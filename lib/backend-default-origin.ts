@@ -11,7 +11,7 @@ export function resolveBackendOrigin(): string {
     "";
   const trimmed = raw.replace(/\/$/, "");
   if (trimmed) return trimmed;
-  return "http://127.0.0.1:3001";
+  return "http://127.0.0.1:8080";
 }
 
 /** Cached default for modules that need a string constant (same resolution as {@link resolveBackendOrigin}). */

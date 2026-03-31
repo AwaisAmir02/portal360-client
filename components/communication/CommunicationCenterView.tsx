@@ -148,7 +148,7 @@ export function CommunicationCenterView({ initialTab = "inbox" }: { initialTab?:
               <p className="truncate text-[11px] text-muted-foreground">{userEmail ?? "Signed-in account"}</p>
             </div>
             <p className="mt-3 text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Clients</p>
-            <Input className="mt-1 h-8" placeholder="Search clients…" />
+            <Input className="mt-1 h-11" placeholder="Search clients…" />
             <div className="mt-2 rounded-lg border border-dashed border-border/60 px-2 py-3 text-center text-[11px] text-muted-foreground">
               No external clients listed yet. Use CRM when contacts are synced.
             </div>
@@ -203,7 +203,7 @@ export function CommunicationCenterView({ initialTab = "inbox" }: { initialTab?:
                       <button className="rounded-md px-2 py-1 text-xs text-muted-foreground">Sent</button>
                     </div>
                     <Button className="mb-2 h-8 w-full rounded-lg bg-[#6366F1] text-white hover:bg-[#5558E3]">+ Compose</Button>
-                    <Input className="h-8" placeholder="Search email..." />
+                    <Input className="h-11" placeholder="Search email..." />
                     <div className="mt-3 space-y-1">
                       {sampleMails.length === 0 ? (
                         <p className="rounded-lg border border-dashed border-border/60 px-2 py-6 text-center text-sm text-muted-foreground">

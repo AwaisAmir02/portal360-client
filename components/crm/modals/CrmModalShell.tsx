@@ -3,6 +3,7 @@
 import * as React from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 export function CrmModalShell({
   open,
@@ -12,6 +13,7 @@ export function CrmModalShell({
   children,
   footer,
   maxWidth = "max-w-3xl",
+  bodyClassName,
 }: {
   open: boolean;
   title: string;
@@ -20,6 +22,8 @@ export function CrmModalShell({
   children: React.ReactNode;
   footer?: React.ReactNode;
   maxWidth?: string;
+  /** Override scroll area (e.g. tall wizards). */
+  bodyClassName?: string;
 }) {
   React.useEffect(() => {
     if (!open) return;
@@ -45,7 +49,10 @@ export function CrmModalShell({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 4, scale: 0.98 }}
             transition={{ type: "spring", damping: 25, stiffness: 280 }}
-            className={`relative w-full ${maxWidth} overflow-hidden rounded-2xl border border-border/60 bg-white shadow-2xl dark:border-white/10 dark:bg-neutral-950`}
+            className={cn(
+              "relative w-full overflow-hidden rounded-2xl border border-border/60 bg-white shadow-2xl dark:border-white/10 dark:bg-neutral-950",
+              maxWidth,
+            )}
           >
             <div className="flex items-start justify-between border-b border-border/60 px-5 py-4 dark:border-white/10">
               <div>
@@ -56,7 +63,7 @@ export function CrmModalShell({
                 <X className="size-4" />
               </button>
             </div>
-            <div className="max-h-[70vh] overflow-y-auto px-5 py-4">{children}</div>
+            <div className={cn("overflow-y-auto px-5 py-4", bodyClassName ?? "max-h-[70vh]")}>{children}</div>
             {footer ? <div className="flex items-center justify-end gap-2 border-t border-border/60 bg-muted/20 px-5 py-3 dark:border-white/10">{footer}</div> : null}
           </motion.div>
         </motion.div>

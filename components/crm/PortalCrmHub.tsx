@@ -35,7 +35,8 @@ export function PortalCrmHub() {
           Portal 360 CRM
         </h1>
         <p className="mt-2 max-w-3xl text-sm text-muted-foreground">
-          Leads, companies, and team directory are wired to live APIs. No demo data.
+          Leads use the pipeline API; clients save as company leads; CRM contacts are people linked to deals. Team
+          directory lists workspace users.
         </p>
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -64,14 +65,14 @@ export function PortalCrmHub() {
             <Button
               variant="outline"
               size="sm"
-              className="h-8 rounded-lg text-xs"
+              className="h-11 rounded-lg px-4 text-sm"
               onClick={() => setOpenProposal(true)}
             >
               Send Proposal
             </Button>
             <Button
               size="sm"
-              className="h-8 rounded-lg bg-[#6366F1] text-xs text-white hover:bg-[#5558E3]"
+              className="h-11 rounded-lg px-4 bg-[#6366F1] text-sm text-white hover:bg-[#5558E3]"
               onClick={() => setOpenAddClient(true)}
             >
               + Add Client

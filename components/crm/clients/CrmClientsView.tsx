@@ -95,21 +95,21 @@ export function CrmClientsView({
 
       <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-border/60 bg-muted/20 p-2 dark:border-white/10">
         <div className="relative min-w-[240px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={query} onChange={(e) => onQueryChange(e.target.value)} placeholder="Search company by name..." className="h-9 rounded-lg border-border/60 bg-background pl-9" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-muted-foreground" />
+          <Input value={query} onChange={(e) => onQueryChange(e.target.value)} placeholder="Search company by name..." className="h-11 rounded-lg border-border/60 bg-background pl-10" />
         </div>
-        <Button variant="outline" size="sm" className="h-9 rounded-lg text-xs" disabled={isFetching} onClick={() => void refetch()}>
+        <Button variant="outline" size="sm" className="h-11 rounded-lg px-3 text-xs" disabled={isFetching} onClick={() => void refetch()}>
           <RefreshCw className={cn("size-3.5", isFetching && "animate-spin")} />
         </Button>
-        <Button variant="outline" size="sm" className="h-9 rounded-lg text-xs">
+        <Button variant="outline" size="sm" className="h-11 rounded-lg px-3 text-xs">
           <Filter className="size-3.5" />
           All...
         </Button>
-        <Button variant="outline" size="sm" className="h-9 rounded-lg text-xs">
+        <Button variant="outline" size="sm" className="h-11 rounded-lg px-3 text-xs">
           <Download className="size-3.5" />
           Export CSV
         </Button>
-        <Button size="sm" className="h-9 rounded-lg bg-[#6366F1] text-white hover:bg-[#5558E3]" onClick={onAddClient}>
+        <Button size="sm" className="h-11 rounded-lg px-4 bg-[#6366F1] text-white hover:bg-[#5558E3]" onClick={onAddClient}>
           Add Client
         </Button>
       </div>

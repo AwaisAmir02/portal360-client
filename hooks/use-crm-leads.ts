@@ -23,6 +23,8 @@ export type CrmLeadRecord = {
   id: string;
   title: string;
   status: CrmLeadStatus;
+  /** Kanban order within column; default 0 if omitted (older payloads). */
+  boardPosition?: number;
   firstName?: string | null;
   lastName?: string | null;
   email?: string | null;
@@ -34,6 +36,8 @@ export type CrmLeadRecord = {
   industry?: string | null;
   leadScore?: number | null;
   tags?: unknown;
+  /** Client wizard / CRM extended payload (e.g. entity profile v1). */
+  extendedProfile?: Record<string, unknown> | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -48,6 +52,10 @@ export type CreateCrmLeadInput = {
   companyName?: string;
   source?: string;
   notes?: string;
+  assignedToUserId?: string;
+  industry?: string;
+  leadScore?: number;
+  extendedProfile?: Record<string, unknown>;
 };
 
 export type UpdateCrmLeadInput = Partial<{
@@ -62,6 +70,10 @@ export type UpdateCrmLeadInput = Partial<{
   notes: string;
   leadScore: number;
   statusChangeNote: string;
+  assignedToUserId: string | null;
+  industry: string;
+  boardPosition: number;
+  extendedProfile: Record<string, unknown> | null;
 }>;
 
 async function fetchLeads(search?: string) {
@@ -111,6 +123,27 @@ export function useCreateCrmLeadMutation() {
         "/api/crm/leads",
         body,
       );
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["crm", "leads"] });
+    },
+  });
+}
+
+export type ReorderCrmLeadsInput = {
+  status: CrmLeadStatus;
+  orderedIds: string[];
+};
+
+export function useReorderCrmLeadsMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: ReorderCrmLeadsInput) => {
+      const raw = await apiPost<
+        ApiSuccessEnvelope<{ ok: boolean }>,
+        ReorderCrmLeadsInput
+      >("/api/crm/leads/reorder", body);
       return unwrapApiData(raw);
     },
     onSuccess: () => {

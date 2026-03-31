@@ -24,17 +24,17 @@ function getAccessToken(): string | undefined {
 
 /**
  * Base URL for REST calls.
- * - In the browser, default to same-origin (empty string) so `fetch("/api/...")` hits Next and is rewritten to the backend.
- * - Override with `NEXT_PUBLIC_API_BASE_URL` / `NEXT_PUBLIC_BACKEND_URL` when needed.
+ * - In the browser, always use same-origin (empty string) so `fetch("/api/...")` hits Next and is rewritten to the backend
+ *   (see `next.config.ts`). Avoids CORS and wrong-port issues when `NEXT_PUBLIC_BACKEND_URL` is set for rewrites/sockets only.
  * - On the server (SSR), use env or localhost.
  */
 function getApiBaseUrl() {
+  if (typeof window !== "undefined") return "";
   const fromEnv =
     (typeof process !== "undefined" &&
       (process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_BACKEND_URL)) ||
     "";
   if (fromEnv) return fromEnv.replace(/\/$/, "");
-  if (typeof window !== "undefined") return "";
   return DEFAULT_API_BASE_URL;
 }
 

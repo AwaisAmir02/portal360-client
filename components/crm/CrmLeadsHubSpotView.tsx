@@ -11,8 +11,10 @@ import {
   useCreateCrmLeadMutation,
   useUpdateCrmLeadMutation,
 } from "@/hooks/use-crm-leads";
+import { useTeamMembersQuery } from "@/hooks/use-team-members";
 import { LayoutGrid, List, Loader2, Plus, Search } from "lucide-react";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
+import { CrmKanbanBoard } from "@/components/crm/CrmKanbanBoard";
 
 const STATUSES: CrmLeadStatus[] = [
   "NEW",
@@ -23,6 +25,16 @@ const STATUSES: CrmLeadStatus[] = [
   "CLOSED_WON",
   "CLOSED_LOST",
 ];
+
+const LEAD_SOURCES = [
+  "Website",
+  "Referral",
+  "Partner",
+  "Cold outreach",
+  "Event",
+  "Social",
+  "Other",
+] as const;
 
 function labelStatus(s: CrmLeadStatus) {
   return s.replace(/_/g, " ");
@@ -35,15 +47,25 @@ function contactName(lead: CrmLeadRecord) {
 
 export function CrmLeadsHubSpotView() {
   const [query, setQuery] = React.useState("");
-  const [view, setView] = React.useState<"table" | "pipeline">("table");
+  const [view, setView] = React.useState<"table" | "board">("table");
   const [openCreate, setOpenCreate] = React.useState(false);
   const { data: leads = [], isLoading, isError, refetch } = useCrmLeadsQuery();
+  const { data: teamMembers = [] } = useTeamMembersQuery();
   const updateLead = useUpdateCrmLeadMutation();
   const createLead = useCreateCrmLeadMutation();
 
   const [draftTitle, setDraftTitle] = React.useState("");
+  const [draftFirstName, setDraftFirstName] = React.useState("");
+  const [draftLastName, setDraftLastName] = React.useState("");
   const [draftCompany, setDraftCompany] = React.useState("");
   const [draftEmail, setDraftEmail] = React.useState("");
+  const [draftPhone, setDraftPhone] = React.useState("");
+  const [draftIndustry, setDraftIndustry] = React.useState("");
+  const [draftSource, setDraftSource] = React.useState<string>(LEAD_SOURCES[0]);
+  const [draftNotes, setDraftNotes] = React.useState("");
+  const [draftStatus, setDraftStatus] = React.useState<CrmLeadStatus>("NEW");
+  const [draftScore, setDraftScore] = React.useState("");
+  const [draftAssignee, setDraftAssignee] = React.useState("");
 
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -66,14 +88,33 @@ export function CrmLeadsHubSpotView() {
   const onCreate = async () => {
     const title = draftTitle.trim();
     if (!title) return;
+    const score = draftScore.trim() ? parseInt(draftScore, 10) : undefined;
     await createLead.mutateAsync({
       title,
+      status: draftStatus,
+      firstName: draftFirstName.trim() || undefined,
+      lastName: draftLastName.trim() || undefined,
       companyName: draftCompany.trim() || undefined,
       email: draftEmail.trim() || undefined,
+      phone: draftPhone.trim() || undefined,
+      industry: draftIndustry.trim() || undefined,
+      source: draftSource || undefined,
+      notes: draftNotes.trim() || undefined,
+      leadScore: Number.isFinite(score) ? score : undefined,
+      assignedToUserId: draftAssignee || undefined,
     });
     setDraftTitle("");
+    setDraftFirstName("");
+    setDraftLastName("");
     setDraftCompany("");
     setDraftEmail("");
+    setDraftPhone("");
+    setDraftIndustry("");
+    setDraftSource(LEAD_SOURCES[0]);
+    setDraftNotes("");
+    setDraftStatus("NEW");
+    setDraftScore("");
+    setDraftAssignee("");
     setOpenCreate(false);
   };
 
@@ -100,12 +141,12 @@ export function CrmLeadsHubSpotView() {
     <section className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/60 bg-muted/20 p-2 dark:border-white/10">
         <div className="relative min-w-[240px] flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search name, email, company…"
-            className="h-9 rounded-lg border-border/60 bg-background pl-9"
+            className="h-11 rounded-lg border-border/60 bg-background pl-10"
           />
         </div>
         <div className="inline-flex rounded-lg border border-border/60 bg-background p-0.5">
@@ -123,16 +164,16 @@ export function CrmLeadsHubSpotView() {
             type="button"
             className={cn(
               "inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs",
-              view === "pipeline" && "bg-[#6366F1]/15 text-[#6366F1]",
+              view === "board" && "bg-[#6366F1]/15 text-[#6366F1]",
             )}
-            onClick={() => setView("pipeline")}
+            onClick={() => setView("board")}
           >
-            <LayoutGrid className="size-3.5" /> Pipeline
+            <LayoutGrid className="size-3.5" /> Board
           </button>
         </div>
         <Button
           size="sm"
-          className="h-9 rounded-lg bg-[#6366F1] text-white hover:bg-[#5558E3]"
+          className="h-11 rounded-lg bg-[#6366F1] px-4 text-white hover:bg-[#5558E3]"
           onClick={() => setOpenCreate(true)}
         >
           <Plus className="mr-1 size-3.5" /> Create lead
@@ -172,9 +213,7 @@ export function CrmLeadsHubSpotView() {
                           value={lead.title}
                           onSave={(v) => patchField(lead.id, { title: v })}
                         />
-                        <p className="text-[11px] text-muted-foreground">
-                          {contactName(lead)}
-                        </p>
+                        <p className="text-[11px] text-muted-foreground">{contactName(lead)}</p>
                       </td>
                       <td className="px-2 py-1.5 align-top">
                         <InlineText
@@ -201,7 +240,7 @@ export function CrmLeadsHubSpotView() {
                       </td>
                       <td className="px-2 py-1.5 align-top">
                         <select
-                          className="h-8 w-full max-w-[160px] rounded-md border border-border/60 bg-background px-2 text-xs"
+                          className="h-10 w-full max-w-[180px] rounded-md border border-border/60 bg-background px-2.5 text-sm"
                           value={lead.status}
                           onChange={(e) =>
                             patchField(lead.id, {
@@ -242,49 +281,23 @@ export function CrmLeadsHubSpotView() {
           </div>
         </div>
       ) : (
-        <div className="overflow-x-auto pb-2">
-          <div className="flex min-w-[1100px] gap-3">
-            {STATUSES.map((st) => {
-              const col = filtered.filter((l) => l.status === st);
-              return (
-                <div
-                  key={st}
-                  className="w-[200px] shrink-0 rounded-2xl border border-border/60 bg-muted/20 p-2 dark:border-white/10"
-                >
-                  <div className="mb-2 flex items-center justify-between text-[10px] font-bold uppercase text-muted-foreground">
-                    <span className="truncate">{labelStatus(st)}</span>
-                    <span>{col.length}</span>
-                  </div>
-                  <div className="space-y-2">
-                    {col.map((lead) => (
-                      <div
-                        key={lead.id}
-                        className="rounded-xl border border-border/60 bg-background p-2 text-xs dark:border-white/10"
-                      >
-                        <p className="font-semibold">{lead.title}</p>
-                        <p className="text-muted-foreground">{lead.companyName ?? "—"}</p>
-                        <select
-                          className="mt-2 h-7 w-full rounded-md border border-border/60 bg-background px-1 text-[10px]"
-                          value={lead.status}
-                          onChange={(e) =>
-                            patchField(lead.id, {
-                              status: e.target.value as CrmLeadStatus,
-                            })
-                          }
-                        >
-                          {STATUSES.map((s) => (
-                            <option key={s} value={s}>
-                              {labelStatus(s)}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+        <div className="rounded-2xl border border-border/60 bg-muted/10 p-3 dark:border-white/10">
+          <p className="mb-2 text-xs text-muted-foreground">
+            Drag cards between columns to change stage. Order is saved when you move across columns.
+          </p>
+          <CrmKanbanBoard
+            leads={filtered}
+            disabled={updateLead.isPending}
+            onMoveToColumn={async (leadId, newStatus) => {
+              await updateLead.mutateAsync({
+                id: leadId,
+                patch: {
+                  status: newStatus,
+                  statusChangeNote: "Moved on Kanban board",
+                },
+              });
+            }}
+          />
         </div>
       )}
 
@@ -292,6 +305,8 @@ export function CrmLeadsHubSpotView() {
         open={openCreate}
         onClose={() => setOpenCreate(false)}
         title="Create lead"
+        subtitle="Title is required. Add context for faster follow-up."
+        maxWidth="max-w-lg"
         footer={
           <>
             <Button variant="outline" size="sm" onClick={() => setOpenCreate(false)}>
@@ -308,9 +323,9 @@ export function CrmLeadsHubSpotView() {
           </>
         }
       >
-        <div className="space-y-3">
+        <div className="max-h-[70vh] space-y-3 overflow-y-auto pr-1">
           <div>
-            <label className="text-xs font-medium text-muted-foreground">Title *</label>
+            <label className="text-xs font-medium text-muted-foreground">Deal / lead title *</label>
             <Input
               className="mt-1"
               value={draftTitle}
@@ -318,21 +333,103 @@ export function CrmLeadsHubSpotView() {
               placeholder="e.g. Enterprise rollout"
             />
           </div>
-          <div>
-            <label className="text-xs font-medium text-muted-foreground">Company</label>
-            <Input
-              className="mt-1"
-              value={draftCompany}
-              onChange={(e) => setDraftCompany(e.target.value)}
-            />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">First name</label>
+              <Input className="mt-1" value={draftFirstName} onChange={(e) => setDraftFirstName(e.target.value)} />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Last name</label>
+              <Input className="mt-1" value={draftLastName} onChange={(e) => setDraftLastName(e.target.value)} />
+            </div>
           </div>
           <div>
-            <label className="text-xs font-medium text-muted-foreground">Email</label>
-            <Input
-              className="mt-1"
-              type="email"
-              value={draftEmail}
-              onChange={(e) => setDraftEmail(e.target.value)}
+            <label className="text-xs font-medium text-muted-foreground">Company</label>
+            <Input className="mt-1" value={draftCompany} onChange={(e) => setDraftCompany(e.target.value)} />
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Email</label>
+              <Input
+                type="email"
+                className="mt-1"
+                value={draftEmail}
+                onChange={(e) => setDraftEmail(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Phone</label>
+              <Input className="mt-1" value={draftPhone} onChange={(e) => setDraftPhone(e.target.value)} />
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Industry</label>
+              <Input className="mt-1" value={draftIndustry} onChange={(e) => setDraftIndustry(e.target.value)} />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Source</label>
+              <select
+                className="mt-1 h-11 w-full rounded-lg border border-border/60 bg-background px-3 text-sm"
+                value={draftSource}
+                onChange={(e) => setDraftSource(e.target.value)}
+              >
+                {LEAD_SOURCES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Initial stage</label>
+              <select
+                className="mt-1 h-11 w-full rounded-lg border border-border/60 bg-background px-3 text-sm"
+                value={draftStatus}
+                onChange={(e) => setDraftStatus(e.target.value as CrmLeadStatus)}
+              >
+                {STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {labelStatus(s)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Lead score</label>
+              <Input
+                className="mt-1"
+                inputMode="numeric"
+                value={draftScore}
+                onChange={(e) => setDraftScore(e.target.value)}
+                placeholder="0–100"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="text-xs font-medium text-muted-foreground">Assign to</label>
+            <select
+              className="mt-1 h-11 w-full rounded-lg border border-border/60 bg-background px-3 text-sm"
+              value={draftAssignee}
+              onChange={(e) => setDraftAssignee(e.target.value)}
+            >
+              <option value="">— Unassigned —</option>
+              {teamMembers.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.fullName || m.email}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="text-xs font-medium text-muted-foreground">Notes</label>
+            <textarea
+              className="mt-1 min-h-[120px] w-full rounded-lg border border-border/60 bg-background px-3 py-2.5 text-sm leading-relaxed"
+              value={draftNotes}
+              onChange={(e) => setDraftNotes(e.target.value)}
+              placeholder="Context, next steps…"
             />
           </div>
         </div>

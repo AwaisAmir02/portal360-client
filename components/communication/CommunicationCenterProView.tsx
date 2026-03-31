@@ -161,7 +161,7 @@ export function CommunicationCenterProView() {
               <p className="truncate text-[11px] text-muted-foreground">{userEmail ?? "Signed-in account"}</p>
             </div>
             <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Clients</p>
-            <Input className="mt-1.5 h-8 rounded-lg bg-white dark:bg-neutral-900" placeholder="Search clients…" />
+            <Input className="mt-1.5 h-11 rounded-lg bg-white dark:bg-neutral-900" placeholder="Search clients…" />
             <div className="mt-2 rounded-lg border border-dashed border-border/60 px-2 py-3 text-center text-[11px] text-muted-foreground dark:border-white/10">
               No external clients listed yet. Sync contacts from CRM when available.
             </div>
@@ -211,7 +211,7 @@ export function CommunicationCenterProView() {
                         <Button variant="outline" size="sm" className="mb-2 h-8 w-full rounded-lg text-xs" onClick={() => void refetchChat()}>
                           Refresh
                         </Button>
-                        <Input className="h-8 rounded-lg" placeholder="Search in messages…" />
+                        <Input className="h-11 rounded-lg" placeholder="Search in messages…" />
                         <div className="mt-3 max-h-[480px] space-y-1 overflow-auto">
                           {chatLoading ? (
                             <div className="flex justify-center py-8">

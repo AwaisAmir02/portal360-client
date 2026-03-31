@@ -107,6 +107,12 @@ const FeatureDescription = ({ children }: { children?: React.ReactNode }) => {
   );
 };
 
+/** Deterministic tilt in [-10, 10] — same on server and client (unlike Math.random()). */
+function stackImageTilt(idx: number, row: 0 | 1): number {
+  const x = Math.sin((idx + 1) * 12.9898 + row * 78.233) * 43758.5453;
+  return (x - Math.floor(x)) * 20 - 10;
+}
+
 export const SkeletonOne = () => {
   return (
     <div className="relative flex h-full gap-10 px-2 py-8">
@@ -183,7 +189,7 @@ export const SkeletonTwo = () => {
             variants={imageVariants}
             key={"images-first" + idx}
             style={{
-              rotate: Math.random() * 20 - 10,
+              rotate: stackImageTilt(idx, 0),
             }}
             whileHover="whileHover"
             whileTap="whileTap"
@@ -204,7 +210,7 @@ export const SkeletonTwo = () => {
           <motion.div
             key={"images-second" + idx}
             style={{
-              rotate: Math.random() * 20 - 10,
+              rotate: stackImageTilt(idx, 1),
             }}
             variants={imageVariants}
             whileHover="whileHover"

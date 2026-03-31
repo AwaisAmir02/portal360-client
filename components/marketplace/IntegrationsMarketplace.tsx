@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -10,12 +11,11 @@ import {
   useDisconnectIntegrationMutation,
   useEnqueueSyncMutation,
   useIntegrationsQuery,
-  useXeroContactsSyncedQuery,
   type IntegrationConnectionRow,
-  type SyncedDataItemRow,
 } from "@/hooks/use-integrations-catalog";
+import { PiIntelligenceHub } from "@/components/pi-intelligence/PiIntelligenceHub";
 import Link from "next/link";
-import { Loader2, Mail, RefreshCw, Unplug, Users } from "lucide-react";
+import { Mail, RefreshCw, Search, Unplug, X } from "lucide-react";
 import { apiErrorMessage } from "@/lib/api-client";
 import { ConfirmDialog } from "@/components/common/AppDialog";
 
@@ -24,26 +24,33 @@ type CatalogItem = {
   name: string;
   description: string;
   accent: string;
+  searchBlob: string;
 };
 
 const CATALOG: CatalogItem[] = [
   {
     id: "XERO",
     name: "Xero",
-    description: "Accounting, invoices, contacts — sync into Portal 360.",
-    accent: "from-sky-500/20 to-blue-600/10",
+    description: "GST, invoices, contacts — sync into Portal 360.",
+    accent: "from-sky-500/10 to-blue-600/5",
+    searchBlob:
+      "xero accounting cloud gst bas invoices contacts payroll bank feeds practice australia nz",
   },
   {
     id: "MYOB",
     name: "MYOB",
-    description: "Business management & tax workflows.",
-    accent: "from-violet-500/20 to-fuchsia-600/10",
+    description: "Ledger & tax workflows from your MYOB file.",
+    accent: "from-violet-500/10 to-fuchsia-600/5",
+    searchBlob:
+      "myob accountright essentials business ledger tax supplier customer australia",
   },
   {
     id: "QUICKBOOKS",
     name: "QuickBooks Online",
-    description: "Financials and company info from Intuit.",
-    accent: "from-emerald-500/20 to-teal-600/10",
+    description: "QBO customers & suppliers synced for your firm.",
+    accent: "from-emerald-500/10 to-teal-600/5",
+    searchBlob:
+      "quickbooks qbo intuit online financials customer supplier gst australia",
   },
 ];
 
@@ -54,17 +61,39 @@ function connectionFor(
   return list?.find((c) => c.provider === id);
 }
 
-function xeroContactRow(item: SyncedDataItemRow) {
-  const xc = item.detail?.xeroContact;
-  const name = (xc?.name ?? item.summary.label).trim() || "—";
-  const email = (xc?.email ?? item.summary.sublabel ?? "").trim() || "—";
-  const phone = (xc?.phone ?? "").trim() || "—";
-  const status = (xc?.contactStatus ?? item.summary.status ?? "").trim() || "—";
-  let typeLabel = "—";
-  if (xc?.isCustomer && xc?.isSupplier) typeLabel = "Customer & supplier";
-  else if (xc?.isCustomer) typeLabel = "Customer";
-  else if (xc?.isSupplier) typeLabel = "Supplier";
-  return { name, email, phone, status, typeLabel };
+function catalogMatchesQuery(item: CatalogItem, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const terms = q.split(/\s+/).filter(Boolean);
+  const hay = `${item.name} ${item.description} ${item.searchBlob}`.toLowerCase();
+  return terms.every((t) => hay.includes(t));
+}
+
+function emailSectionMatchesQuery(query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const hay =
+    "microsoft outlook email calendar m365 graph google workspace gmail coming soon".toLowerCase();
+  const terms = q.split(/\s+/).filter(Boolean);
+  return terms.every((t) => hay.includes(t));
+}
+
+function IntegrationCardSkeleton() {
+  return (
+    <div
+      className="flex flex-col rounded-xl border border-border/50 bg-muted/10 p-3.5 dark:border-white/10"
+      aria-hidden
+    >
+      <div className="flex justify-between gap-2">
+        <div className="space-y-1.5">
+          <div className="h-4 w-24 animate-pulse rounded bg-muted" />
+          <div className="h-3 w-36 animate-pulse rounded bg-muted/70" />
+        </div>
+        <div className="h-4 w-14 animate-pulse rounded-full bg-muted" />
+      </div>
+      <div className="mt-3 h-8 w-28 animate-pulse rounded-md bg-muted/60" />
+    </div>
+  );
 }
 
 export function IntegrationsMarketplace() {
@@ -82,12 +111,16 @@ export function IntegrationsMarketplace() {
     message: string;
   } | null>(null);
   const oauthReturnHandled = React.useRef(false);
+  const [searchQuery, setSearchQuery] = React.useState("");
 
   const searchParams = useSearchParams();
   const connectProvider = (searchParams.get("connect") ?? "").toUpperCase();
 
-  const xeroConnected = Boolean(connectionFor(connections, "XERO"));
-  const xeroContacts = useXeroContactsSyncedQuery(!isLoading && xeroConnected);
+  const filteredCatalog = React.useMemo(
+    () => CATALOG.filter((c) => catalogMatchesQuery(c, searchQuery)),
+    [searchQuery],
+  );
+  const showEmailSection = emailSectionMatchesQuery(searchQuery);
 
   React.useEffect(() => {
     if (oauthReturnHandled.current) return;
@@ -101,8 +134,7 @@ export function IntegrationsMarketplace() {
         void qc.invalidateQueries({ queryKey: ["integrations", "synced"] });
         setOauthBanner({
           kind: "ok",
-          message:
-            "Xero connected. Initial sync is running; contacts and other data appear below when ready. Use Sync now if something looks empty.",
+          message: "Xero connected. Sync runs in the background; refresh if contacts are empty.",
         });
       } else if (rs === "error") {
         const er = searchParams.get("error");
@@ -136,17 +168,15 @@ export function IntegrationsMarketplace() {
   React.useEffect(() => {
     if (isLoading) return;
     if (connectProvider !== "XERO") return;
-    // If already connected, don't trigger OAuth again.
     const xeroConn = connectionFor(connections, "XERO");
     if (xeroConn) return;
-    // Don't trigger while we're already busy with another provider.
     if (busy) return;
     void connect("XERO");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connectProvider, connections, isLoading]);
 
   return (
-    <div className="mx-auto max-w-[1100px] space-y-8 p-4 md:p-8">
+    <div className="w-full max-w-none space-y-5 px-4 py-4 sm:px-6 lg:px-8">
       <ConfirmDialog
         open={disconnectTarget !== null}
         onOpenChange={(open) => !open && setDisconnectTarget(null)}
@@ -165,263 +195,218 @@ export function IntegrationsMarketplace() {
           await disconnect.mutateAsync(disconnectTarget.id);
         }}
       />
-      <div>
-        <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#6366F1]">
-          App Marketplace
-        </p>
-        <h1 className="mt-1 text-3xl font-black tracking-tight text-foreground dark:text-white">
-          Connect your stack
+
+      <div className="border-b border-border/50 pb-4">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground dark:text-white">
+          Integrations
         </h1>
-        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-          Accounting (OAuth) is live below. Email/calendar (Microsoft Graph) follows the same pattern — enable{" "}
-          <code className="rounded bg-muted px-1 text-xs">MICROSOFT_*</code> environment variables on the API host when
-          you add the controller. Users & client access:{" "}
-          <Link className="font-medium text-[#6366F1] underline" href="/team">
+        <p className="mt-1 text-sm text-muted-foreground">
+          Xero · MYOB · QuickBooks ·{" "}
+          <Link href="/team" className="text-[#6366F1] underline-offset-2 hover:underline">
             Team
           </Link>
-          .
         </p>
-      </div>
-
-      <div>
-        <h2 className="text-sm font-bold uppercase tracking-[0.18em] text-muted-foreground">Accounting</h2>
       </div>
 
       {oauthBanner ? (
         <p
           className={cn(
-            "rounded-lg border px-3 py-2 text-sm",
+            "rounded-lg border px-3 py-2 text-xs",
             oauthBanner.kind === "ok"
-              ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-900 dark:text-emerald-100"
-              : "border-destructive/40 bg-destructive/10 text-destructive",
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-900 dark:text-emerald-100"
+              : "border-destructive/35 bg-destructive/10 text-destructive",
           )}
         >
           {oauthBanner.message}
         </p>
       ) : null}
       {connectErr ? (
-        <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <p className="rounded-lg border border-destructive/35 bg-destructive/10 px-3 py-2 text-xs text-destructive">
           {connectErr}
         </p>
       ) : null}
       {enqueue.isError ? (
-        <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          Sync failed: {apiErrorMessage(enqueue.error)}
+        <p className="rounded-lg border border-destructive/35 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          Sync: {apiErrorMessage(enqueue.error)}
         </p>
       ) : null}
       {disconnect.isError ? (
-        <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          Disconnect failed: {apiErrorMessage(disconnect.error)}
+        <p className="rounded-lg border border-destructive/35 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          {apiErrorMessage(disconnect.error)}
         </p>
       ) : null}
 
-      {isLoading ? (
-        <div className="flex justify-center py-20">
-          <Loader2 className="size-10 animate-spin text-[#6366F1]" />
+      <section id="accounting-apps" className="scroll-mt-20 space-y-2">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground sm:text-sm">
+            Accounting
+          </h2>
+          <div className="flex flex-1 flex-wrap items-center justify-end gap-3 sm:min-w-0 sm:max-w-lg">
+            <div className="relative min-w-0 flex-1 sm:max-w-sm">
+              <Search
+                className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-muted-foreground"
+                aria-hidden
+              />
+              <Input
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search apps & contacts…"
+                className="h-11 rounded-lg border-border/70 bg-background pl-11 pr-11 text-sm"
+                aria-label="Search integrations and contacts"
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-1 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:bg-muted"
+                  aria-label="Clear search"
+                >
+                  <X className="size-3.5" />
+                </button>
+              ) : null}
+            </div>
+            <Button variant="ghost" size="sm" className="h-11 shrink-0 px-4 text-sm" onClick={() => void refetch()}>
+              Refresh
+            </Button>
+          </div>
         </div>
-      ) : isError ? (
-        <p className="text-sm text-destructive">Could not load connections. Sign in and retry.</p>
-      ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {CATALOG.map((app) => {
-            const conn = connectionFor(connections, app.id);
-            const connected = Boolean(conn);
-            return (
-              <div
-                key={app.id}
-                className={cn(
-                  "flex flex-col rounded-2xl border border-border/60 bg-gradient-to-br p-5 shadow-sm dark:border-white/10",
-                  app.accent,
-                )}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h2 className="text-lg font-bold text-foreground dark:text-white">{app.name}</h2>
-                    <p className="mt-1 text-xs text-muted-foreground">{app.description}</p>
-                  </div>
-                  <span
-                    className={cn(
-                      "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase",
-                      connected
-                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                        : "bg-muted text-muted-foreground",
-                    )}
-                  >
-                    {connected ? "Connected" : "Not connected"}
-                  </span>
-                </div>
-                {conn?.externalOrgName ? (
-                  <p className="mt-3 text-xs text-muted-foreground">
-                    Org: <span className="font-medium text-foreground">{conn.externalOrgName}</span>
-                  </p>
-                ) : null}
-                {conn?.lastSyncError ? (
-                  <p className="mt-1 text-xs text-amber-600">Last sync: {conn.lastSyncError}</p>
-                ) : null}
-                {app.id === "XERO" && connected ? (
-                  <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-                    Contacts synced from your organisation appear in the table below. Run{" "}
-                    <span className="font-medium text-foreground">Sync now</span> to refresh.
-                  </p>
-                ) : null}
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {!connected ? (
-                    <Button
-                      size="sm"
-                      className="rounded-lg bg-[#6366F1] text-white hover:bg-[#5558E3]"
-                      disabled={busy === app.id}
-                      onClick={() => void connect(app.id)}
+
+        {isLoading ? (
+          <div className="grid gap-3 sm:grid-cols-3">
+            <IntegrationCardSkeleton />
+            <IntegrationCardSkeleton />
+            <IntegrationCardSkeleton />
+          </div>
+        ) : isError ? (
+          <p className="text-xs text-destructive">Could not load connections.</p>
+        ) : filteredCatalog.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-border/70 px-4 py-6 text-center dark:border-white/10">
+            <p className="text-sm text-foreground">No match for &ldquo;{searchQuery}&rdquo;</p>
+            <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setSearchQuery("")}>
+              Clear search
+            </Button>
+          </div>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-3">
+            {filteredCatalog.map((app) => {
+              const conn = connectionFor(connections, app.id);
+              const connected = Boolean(conn);
+              return (
+                <div
+                  key={app.id}
+                  className={cn(
+                    "flex flex-col justify-between rounded-lg border border-border/60 bg-gradient-to-br p-3.5 dark:border-white/10",
+                    app.accent,
+                  )}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-semibold text-foreground dark:text-white">{app.name}</h3>
+                      <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{app.description}</p>
+                    </div>
+                    <span
+                      className={cn(
+                        "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase",
+                        connected
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          : "bg-muted text-muted-foreground",
+                      )}
                     >
-                      {busy === app.id ? "Opening…" : "Connect"}
-                    </Button>
-                  ) : (
-                    <>
+                      {connected ? "On" : "Off"}
+                    </span>
+                  </div>
+                  {conn?.externalOrgName ? (
+                    <p className="mt-1.5 truncate text-xs text-muted-foreground" title={conn.externalOrgName}>
+                      {conn.externalOrgName}
+                    </p>
+                  ) : null}
+                  {conn?.lastSyncError ? (
+                    <p className="mt-0.5 text-xs text-amber-600">{conn.lastSyncError}</p>
+                  ) : null}
+                  {app.id === "XERO" && connected ? (
+                    <p className="mt-1.5 text-xs text-muted-foreground">
+                      <a href="#pi-intelligence" className="text-[#6366F1] underline-offset-2 hover:underline">
+                        Contacts → table
+                      </a>
+                    </p>
+                  ) : null}
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {!connected ? (
                       <Button
                         size="sm"
-                        variant="outline"
-                        className="gap-1 rounded-lg"
-                        disabled={enqueue.isPending}
-                        onClick={() => enqueue.mutate(app.id)}
+                        className="h-9 rounded-md bg-[#6366F1] px-3 text-sm text-white hover:bg-[#5558E3]"
+                        disabled={busy === app.id}
+                        onClick={() => void connect(app.id)}
                       >
-                        <RefreshCw className="size-3.5" /> Sync now
+                        {busy === app.id ? "…" : "Connect"}
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="gap-1 text-destructive hover:text-destructive"
-                        disabled={disconnect.isPending}
-                        onClick={() => setDisconnectTarget(app)}
-                      >
-                        <Unplug className="size-3.5" /> Disconnect
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {xeroConnected ? (
-        <section className="space-y-3 rounded-2xl border border-border/60 bg-card/40 p-4 dark:border-white/10 md:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <div className="flex size-9 items-center justify-center rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400">
-                <Users className="size-5" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold text-foreground">Xero contacts</h2>
-                <p className="text-xs text-muted-foreground">
-                  Synced from your organisation (same fields as Xero: name, email, phone, status, customer/supplier).
-                </p>
-              </div>
-            </div>
-            {xeroContacts.data ? (
-              <span className="text-xs font-medium text-muted-foreground">
-                {xeroContacts.data.total} contact{xeroContacts.data.total === 1 ? "" : "s"}
-              </span>
-            ) : null}
-          </div>
-
-          {xeroContacts.isLoading ? (
-            <div className="flex justify-center py-10">
-              <Loader2 className="size-8 animate-spin text-[#6366F1]" />
-            </div>
-          ) : xeroContacts.isError ? (
-            <p className="text-sm text-destructive">
-              Could not load contacts: {apiErrorMessage(xeroContacts.error)}
-            </p>
-          ) : (
-            <div className="overflow-x-auto rounded-xl border border-border/60 dark:border-white/10">
-              <table className="w-full min-w-[640px] text-left text-sm">
-                <thead className="border-b border-border/60 bg-muted/30 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground dark:border-white/10">
-                  <tr>
-                    <th className="px-3 py-2.5">Name</th>
-                    <th className="px-3 py-2.5">Email</th>
-                    <th className="px-3 py-2.5">Phone</th>
-                    <th className="px-3 py-2.5">Status</th>
-                    <th className="px-3 py-2.5">Type</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(xeroContacts.data?.items ?? []).length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="px-3 py-10 text-center text-muted-foreground">
-                        No contacts in Portal yet. Run <span className="font-medium text-foreground">Sync now</span> on the
-                        Xero card above and wait for the job to finish—then refresh this page.
-                      </td>
-                    </tr>
-                  ) : (
-                    (xeroContacts.data?.items ?? []).map((row) => {
-                      const r = xeroContactRow(row);
-                      return (
-                        <tr
-                          key={row.id}
-                          className="border-b border-border/40 last:border-0 dark:border-white/5"
+                    ) : (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-9 gap-1.5 rounded-md px-3 text-sm"
+                          disabled={enqueue.isPending}
+                          onClick={() => enqueue.mutate(app.id)}
                         >
-                          <td className="px-3 py-2.5 font-medium text-foreground">{r.name}</td>
-                          <td className="px-3 py-2.5 text-muted-foreground">{r.email}</td>
-                          <td className="px-3 py-2.5 text-muted-foreground">{r.phone}</td>
-                          <td className="px-3 py-2.5 text-muted-foreground">{r.status}</td>
-                          <td className="px-3 py-2.5">
-                            <span className="text-xs text-muted-foreground">{r.typeLabel}</span>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      ) : null}
+                          <RefreshCw className="size-3.5" /> Sync
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-9 gap-1 px-2 text-xs text-destructive hover:text-destructive"
+                          disabled={disconnect.isPending}
+                          onClick={() => setDisconnectTarget(app)}
+                        >
+                          <Unplug className="size-3.5" /> Disconnect
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
-      <div className="space-y-3">
-        <h2 className="text-sm font-bold uppercase tracking-[0.18em] text-muted-foreground">Email & calendar</h2>
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="flex flex-col rounded-2xl border border-border/60 bg-gradient-to-br from-muted/40 to-transparent p-5 dark:border-white/10">
-            <div className="flex items-start gap-3">
-              <div className="flex size-10 items-center justify-center rounded-xl bg-[#6366F1]/15 text-[#6366F1]">
-                <Mail className="size-5" />
-              </div>
-              <div>
-                <h3 className="text-lg font-bold">Microsoft 365 / Outlook</h3>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Connect Microsoft Graph for mailbox and calendar sync (same OAuth flow as Xero; requires
-                  Azure app registration + redirect URI on the API).
-                </p>
-                <span className="mt-2 inline-block rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-800 dark:text-amber-200">
-                  Coming soon
-                </span>
-              </div>
-            </div>
-            <p className="mt-3 text-xs text-muted-foreground">
-              Until Graph is enabled, use{" "}
-              <Link className="font-medium text-[#6366F1] underline" href="/communicationcenter?tab=inbox">
-                Communication → Inbox
-              </Link>{" "}
-              for messaging and{" "}
-              <Link className="font-medium text-[#6366F1] underline" href="/communicationcenter?tab=schedule">
-                scheduled sends
-              </Link>
-              .
-            </p>
-          </div>
-          <div className="rounded-2xl border border-dashed border-border/60 p-5 text-sm text-muted-foreground dark:border-white/10">
-            <p className="font-semibold text-foreground">Google Workspace</p>
-            <p className="mt-2">
-              Sign-in with Google is available on <Link href="/sign-in" className="text-[#6366F1] underline">Sign in</Link>.
-              Gmail API integration can follow the same marketplace pattern as OAuth providers above.
-            </p>
-          </div>
-        </div>
+      <div className="border-t border-border/50 pt-5 dark:border-white/10">
+        <PiIntelligenceHub embedded marketplaceSearch={searchQuery} />
       </div>
 
-      <Button variant="outline" size="sm" onClick={() => void refetch()}>
-        Refresh status
-      </Button>
+      {showEmailSection ? (
+        <section id="email-calendar" className="scroll-mt-20 space-y-3">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground sm:text-sm">
+            Email &amp; calendar
+          </h2>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <div className="rounded-lg border border-border/60 bg-muted/15 p-3 dark:border-white/10">
+              <div className="flex gap-2">
+                <Mail className="mt-0.5 size-4 shrink-0 text-[#6366F1]" />
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">Microsoft 365</p>
+                  <p className="mt-0.5 text-sm text-muted-foreground">Coming soon</p>
+                  <p className="mt-1.5 text-xs text-muted-foreground">
+                    <Link className="text-[#6366F1] underline-offset-2 hover:underline" href="/communicationcenter?tab=inbox">
+                      Inbox
+                    </Link>
+                    {" · "}
+                    <Link className="text-[#6366F1] underline-offset-2 hover:underline" href="/communicationcenter?tab=schedule">
+                      Schedule
+                    </Link>
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="rounded-lg border border-dashed border-border/60 p-3 text-sm text-muted-foreground dark:border-white/10">
+              <span className="font-medium text-foreground">Google</span> — sign-in at{" "}
+              <Link href="/sign-in" className="text-[#6366F1] underline-offset-2 hover:underline">
+                Sign in
+              </Link>
+            </div>
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

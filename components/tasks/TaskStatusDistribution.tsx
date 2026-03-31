@@ -10,12 +10,19 @@ export function TaskStatusDistribution({
   counts,
   className,
 }: {
-  counts: { completed: number; inProgress: number; pending: number; overdue: number };
+  counts: {
+    completed: number;
+    inProgress: number;
+    review: number;
+    pending: number;
+    overdue: number;
+  };
   className?: string;
 }) {
   const data: Row[] = [
     { name: "Completed", value: counts.completed, fill: "#22c55e" },
     { name: "In progress", value: counts.inProgress, fill: "#6366F1" },
+    { name: "Review", value: counts.review, fill: "#8b5cf6" },
     { name: "Pending", value: counts.pending, fill: "#f59e0b" },
     { name: "Overdue", value: counts.overdue, fill: "#ef4444" },
   ];

@@ -1,14 +1,29 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PricingCard } from "@/components/pricing/PricingCard";
 import type { Plan } from "@/lib/plans";
-import { apiGet } from "@/lib/api-client";
+import { apiGet, apiPost } from "@/lib/api-client";
 import { normalizeAddons, normalizePlans } from "@/lib/plans";
+import { useSubscriptionQuery } from "@/hooks/use-subscription";
+import { portalSessionQueryKey } from "@/hooks/use-portal-session";
+import { qk } from "@/lib/query-keys";
+import { AlertDialog } from "@/components/common/AppDialog";
 
-export function PackagesPlansShowcase() {
+export function PackagesPlansShowcase({
+  upgradeMode = false,
+  canUpgrade = true,
+}: {
+  /** When true, signed-in user can switch plans via billing APIs (owner only). */
+  upgradeMode?: boolean;
+  canUpgrade?: boolean;
+}) {
+  const queryClient = useQueryClient();
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
+  const [busyPlanId, setBusyPlanId] = useState<string | null>(null);
+  const [planError, setPlanError] = useState<string | null>(null);
+
   const {
     data: plans = [],
     isLoading,
@@ -16,15 +31,19 @@ export function PackagesPlansShowcase() {
   } = useQuery({
     queryKey: ["plans", "billing"],
     queryFn: async () => {
-      const payload = await apiGet<any>("/api/billing/plans");
+      const payload = await apiGet<unknown>("/api/billing/plans");
       return normalizePlans(payload);
     },
+  });
+
+  const { data: subscription, isLoading: subLoading } = useSubscriptionQuery({
+    enabled: upgradeMode && canUpgrade,
   });
 
   const { data: addonsData } = useQuery({
     queryKey: ["addons", "billing"],
     queryFn: async () => {
-      const payload = await apiGet<any>("/api/billing/addons");
+      const payload = await apiGet<unknown>("/api/billing/addons");
       return normalizeAddons(payload) ?? [];
     },
   });
@@ -41,19 +60,75 @@ export function PackagesPlansShowcase() {
     return best?.id ?? visiblePlans[0]?.id ?? null;
   }, [visiblePlans]);
 
+  const onUpgradePlan = async (planId: string) => {
+    if (!canUpgrade || !upgradeMode) return;
+    setBusyPlanId(planId);
+    try {
+      await apiPost("/api/billing/select-plan", {
+        planId,
+        billingCycle: billingCycle === "annual" ? "YEARLY" : "MONTHLY",
+      });
+      const plan = plans.find((p) => p.id === planId);
+      const monthly = plan?.monthlyPrice ?? 0;
+      const isPaid = typeof monthly === "number" && monthly > 0;
+      if (isPaid && typeof window !== "undefined") {
+        const origin = window.location.origin;
+        try {
+          const checkout = await apiPost<{ data?: { url?: string }; url?: string }>(
+            "/api/billing/stripe/checkout-session",
+            {
+              planId,
+              billingCycle: billingCycle === "annual" ? "YEARLY" : "MONTHLY",
+              successUrl: `${origin}/dashboard?checkout=success`,
+              cancelUrl: `${origin}/packages?checkout=cancel`,
+            },
+          );
+          const url = checkout?.data?.url ?? checkout?.url;
+          if (url) {
+            window.location.href = url;
+            return;
+          }
+        } catch {
+          // Stripe optional
+        }
+      }
+      await queryClient.invalidateQueries({ queryKey: portalSessionQueryKey });
+      await queryClient.invalidateQueries({ queryKey: qk.billingSubscription });
+    } catch (e) {
+      setPlanError((e as Error)?.message ?? "Could not update plan.");
+    } finally {
+      setBusyPlanId(null);
+    }
+  };
+
+  const loading = isLoading || (upgradeMode && subLoading);
+
   return (
     <section className="mx-auto w-full max-w-6xl px-6 pb-16 pt-10 md:px-10">
+      <AlertDialog
+        open={planError !== null}
+        onOpenChange={(v) => !v && setPlanError(null)}
+        title="Could not update plan"
+        description={planError ?? undefined}
+      />
       <div className="max-w-3xl">
         <p className="text-xs font-semibold uppercase tracking-[0.25em] text-primary">
           Packages
         </p>
         <h1 className="mt-3 text-3xl font-semibold tracking-tight text-foreground md:text-4xl">
-          Choose the plan that fits your workflow
+          {upgradeMode ? "Upgrade or change your plan" : "Choose the plan that fits your workflow"}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground md:text-base">
-          Select a package and continue to setup. If you are already signed in,
-          we will take you straight to confirmation.
+          {upgradeMode
+            ? "Plans come from the database. Owners can switch plans; paid plans open Stripe Checkout when the server has a test key."
+            : "Select a package and continue to setup. If you are already signed in, we will take you straight to confirmation."}
         </p>
+
+        {upgradeMode && !canUpgrade ? (
+          <p className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-100">
+            Only the workspace owner can change billing. Ask your admin to upgrade.
+          </p>
+        ) : null}
 
         <div className="mt-6 flex items-center gap-3 rounded-full border border-border/60 bg-card/40 p-1 backdrop-blur">
           <button
@@ -84,7 +159,7 @@ export function PackagesPlansShowcase() {
       </div>
 
       <div className="mt-10">
-        {isLoading ? (
+        {loading ? (
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
             {new Array(3).fill(0).map((_, i) => (
               <div
@@ -99,28 +174,50 @@ export function PackagesPlansShowcase() {
         {error ? (
           <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4">
             <p className="text-sm text-destructive">
-              {(error as any)?.message ?? "Unable to load plans."}
+              {(error as { message?: string })?.message ?? "Unable to load plans."}
             </p>
           </div>
         ) : null}
 
-        {!isLoading && !error && visiblePlans.length ? (
+        {!loading && !error && visiblePlans.length ? (
           <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
-            {visiblePlans.map((plan) => (
-              <PricingCard
-                key={plan.id}
-                plan={plan}
-                mostPopular={plan.id === mostPopularId}
-                billingCycle={billingCycle}
-                addonCount={addonCount}
-                ctaHref={`/get-started?plan=${encodeURIComponent(plan.id)}`}
-                ctaLabel="Select plan"
-              />
-            ))}
+            {visiblePlans.map((plan) => {
+              const isCurrent = Boolean(subscription?.planId && subscription.planId === plan.id);
+              const showUpgrade = upgradeMode && canUpgrade;
+
+              if (showUpgrade) {
+                return (
+                  <PricingCard
+                    key={plan.id}
+                    plan={plan}
+                    mostPopular={plan.id === mostPopularId}
+                    billingCycle={billingCycle}
+                    addonCount={addonCount}
+                    ctaLabel={
+                      isCurrent ? "Current plan" : busyPlanId === plan.id ? "Processing…" : "Switch to this plan"
+                    }
+                    ctaDisabled={isCurrent || busyPlanId === plan.id}
+                    onSelect={() => void onUpgradePlan(plan.id)}
+                  />
+                );
+              }
+
+              return (
+                <PricingCard
+                  key={plan.id}
+                  plan={plan}
+                  mostPopular={plan.id === mostPopularId}
+                  billingCycle={billingCycle}
+                  addonCount={addonCount}
+                  ctaHref={`/get-started?plan=${encodeURIComponent(plan.id)}`}
+                  ctaLabel="Select plan"
+                />
+              );
+            })}
           </div>
         ) : null}
 
-        {!isLoading && !error && !visiblePlans.length ? (
+        {!loading && !error && !visiblePlans.length ? (
           <div className="mt-8 rounded-2xl border border-border/60 bg-card p-6">
             <p className="text-sm text-muted-foreground">No plans are available right now.</p>
           </div>
@@ -129,4 +226,3 @@ export function PackagesPlansShowcase() {
     </section>
   );
 }
-

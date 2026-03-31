@@ -1,10 +1,11 @@
 "use client";
 
 import { motion } from "framer-motion";
+
 import { cn } from "@/lib/utils";
 
 export function PortalPageLoader({
-  label = "Loading workspace...",
+  label = "Loading workspace…",
   fullScreen = true,
   className,
 }: {
@@ -15,31 +16,56 @@ export function PortalPageLoader({
   return (
     <div
       className={cn(
-        "flex items-center justify-center bg-[#F3F4F6] dark:bg-neutral-950",
+        "flex items-center justify-center bg-background",
         fullScreen ? "min-h-screen" : "min-h-[240px]",
-        className
+        className,
       )}
+      role="status"
+      aria-busy="true"
+      aria-label={label}
     >
-      <div className="w-full max-w-sm rounded-2xl border border-border/60 bg-white/85 p-6 shadow-sm dark:border-white/10 dark:bg-neutral-900/80">
-        <div className="mb-4 flex items-center gap-3">
-          <motion.div
-            className="size-9 rounded-xl bg-[#6366F1]"
-            animate={{ rotate: [0, 8, -8, 0], scale: [1, 1.06, 1] }}
-            transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
-          />
-          <div>
-            <p className="text-sm font-semibold text-foreground dark:text-white">Portal 360</p>
-            <p className="text-xs text-muted-foreground">{label}</p>
+      <div className="w-full max-w-sm rounded-2xl border border-border/60 bg-card/90 p-6 shadow-sm backdrop-blur-sm dark:border-white/10 dark:bg-neutral-900/85">
+        <div className="mb-5 flex items-center gap-3">
+          <div className="relative size-11 shrink-0">
+            <motion.span
+              className="absolute inset-0 rounded-xl bg-[#6366F1]/20"
+              animate={{ scale: [1, 1.08, 1], opacity: [0.5, 0.85, 0.5] }}
+              transition={{
+                duration: 1.8,
+                repeat: Infinity,
+                ease: "easeInOut",
+              }}
+            />
+            <motion.div
+              className="relative flex size-11 items-center justify-center rounded-xl bg-[#6366F1] text-xs font-bold text-white shadow-md shadow-[#6366F1]/30"
+              animate={{ rotate: [0, 6, -6, 0] }}
+              transition={{
+                duration: 2,
+                repeat: Infinity,
+                ease: "easeInOut",
+              }}
+            >
+              P
+            </motion.div>
+          </div>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-foreground">Portal 360</p>
+            <p className="truncate text-xs text-muted-foreground">{label}</p>
           </div>
         </div>
-        <div className="space-y-2">
+        <div className="space-y-2.5">
           {[0, 1, 2].map((i) => (
             <motion.div
               key={i}
               className="h-2 rounded-full bg-muted"
-              initial={{ width: "20%" }}
-              animate={{ width: ["20%", "100%", "35%"] }}
-              transition={{ duration: 1.6, repeat: Infinity, delay: i * 0.2, ease: "easeInOut" }}
+              initial={{ width: "18%" }}
+              animate={{ width: ["18%", "92%", "40%"] }}
+              transition={{
+                duration: 1.5,
+                repeat: Infinity,
+                delay: i * 0.18,
+                ease: "easeInOut",
+              }}
             />
           ))}
         </div>
@@ -47,4 +73,3 @@ export function PortalPageLoader({
     </div>
   );
 }
-

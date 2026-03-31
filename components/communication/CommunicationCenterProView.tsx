@@ -20,7 +20,12 @@ import {
   Search,
   Send,
   Trash2,
+  Loader2,
 } from "lucide-react";
+import Link from "next/link";
+import { FileCenterView } from "@/components/file-center/FileCenterView";
+import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
+import { useChatMessagesQuery, usePostChatMessageMutation } from "@/hooks/use-chat-messages";
 
 type CommTab = "inbox" | "chat" | "filecenter" | "notes" | "meetings" | "schedule" | "reminders";
 
@@ -34,18 +39,23 @@ const tabs: { id: CommTab; label: string; icon: React.ElementType }[] = [
   { id: "reminders", label: "Reminders", icon: Bell },
 ];
 
-const seedMails = [
-  { id: "m1", from: "Amit Tanwar in Teams", subject: "Amit sent a message", preview: "Hi, Amit + 2 sent a message in Attendance Group", at: "Mar 27 · 8:15 AM" },
-  { id: "m2", from: "Sahil Yadav in Teams", subject: "Sahil sent a message", preview: "Good morning!", at: "Mar 27 · 6:06 AM" },
-  { id: "m3", from: "Shahid Iqbal in Teams", subject: "Shahid sent a message", preview: "Logout", at: "Mar 26 · 7:45 PM" },
-];
-
 export function CommunicationCenterProView() {
+  const { data: session } = usePortalSession();
+  const { displayName, companyName, email: userEmail } = React.useMemo(
+    () => derivePortalLabels(session),
+    [session],
+  );
+  const clientLabel = companyName?.trim() || displayName || "Workspace";
+
+  const { data: chatData, isLoading: chatLoading, refetch: refetchChat } = useChatMessagesQuery("general");
+  const postChat = usePostChatMessageMutation("general");
+  const messages = chatData?.messages ?? [];
+
   const [tab, setTab] = React.useState<CommTab>("inbox");
-  const [mailId, setMailId] = React.useState(seedMails[0].id);
-  const [notes, setNotes] = React.useState<{ id: string; title: string; body: string; tag: string; date: string }[]>([
-    { id: "n1", title: "Dev test", body: "Need proposal follow-up.", tag: "Meeting", date: "Mar 16, 2026" },
-  ]);
+  const [selectedMsgId, setSelectedMsgId] = React.useState<string | null>(null);
+  const [chatDraft, setChatDraft] = React.useState("");
+
+  const [notes, setNotes] = React.useState<{ id: string; title: string; body: string; tag: string; date: string }[]>([]);
   const [noteTitle, setNoteTitle] = React.useState("");
   const [noteBody, setNoteBody] = React.useState("");
   const [voiceNotes, setVoiceNotes] = React.useState<{ id: string; url: string; duration: number }[]>([]);
@@ -72,7 +82,13 @@ export function CommunicationCenterProView() {
     if (q && allowed.includes(q as CommTab)) setTab(q as CommTab);
   }, []);
 
-  const selectedMail = seedMails.find((x) => x.id === mailId) ?? seedMails[0];
+  React.useEffect(() => {
+    if (messages.length && !selectedMsgId) {
+      setSelectedMsgId(messages[messages.length - 1]!.id);
+    }
+  }, [messages, selectedMsgId]);
+
+  const selectedMsg = messages.find((m) => m.id === selectedMsgId) ?? messages[messages.length - 1];
 
   const startStopRecording = async () => {
     if (recording && mediaRecorderRef.current) {
@@ -141,24 +157,20 @@ export function CommunicationCenterProView() {
             <button className="mb-1 w-full rounded-lg bg-[#6366F1]/10 px-2.5 py-2 text-left text-sm font-semibold text-[#6366F1]">My Inbox</button>
             <button className="w-full rounded-lg bg-[#6366F1]/15 px-2.5 py-2 text-left text-sm font-semibold text-[#6366F1]">All Accounts</button>
             <div className="mt-3 rounded-xl border border-border/60 bg-white p-2 dark:border-white/10 dark:bg-neutral-900">
-              <p className="text-xs font-semibold">MD Osama Khan</p>
-              <p className="text-[11px] text-muted-foreground">utility@digital.ai</p>
+              <p className="text-xs font-semibold">{displayName}</p>
+              <p className="truncate text-[11px] text-muted-foreground">{userEmail ?? "Signed-in account"}</p>
             </div>
-            <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Select client</p>
-            <Input className="mt-1.5 h-8 rounded-lg bg-white dark:bg-neutral-900" placeholder="Search clients..." />
-            <div className="mt-2 space-y-1">
-              {["Jennifer Copeland", "Hidayat samK", "Entity 1", "Lillian Ferrell", "Camden Snyder"].map((x) => (
-                <button key={x} className={cn("w-full rounded-lg px-2 py-1.5 text-left text-sm transition", x === "Hidayat samK" ? "bg-[#6366F1]/15 text-[#6366F1]" : "text-muted-foreground hover:bg-muted")}>
-                  {x}
-                </button>
-              ))}
+            <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Clients</p>
+            <Input className="mt-1.5 h-8 rounded-lg bg-white dark:bg-neutral-900" placeholder="Search clients…" />
+            <div className="mt-2 rounded-lg border border-dashed border-border/60 px-2 py-3 text-center text-[11px] text-muted-foreground dark:border-white/10">
+              No external clients listed yet. Sync contacts from CRM when available.
             </div>
           </aside>
 
           <section className="flex min-h-0 flex-col">
             <div className="border-b border-border/60 px-4 py-3 dark:border-white/10">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="mr-3 text-sm font-semibold uppercase tracking-wide">Client: Hidayat samK</p>
+                <p className="mr-3 text-sm font-semibold uppercase tracking-wide">Client: {clientLabel}</p>
                 {tabs.map((t) => (
                   <button
                     key={t.id}
@@ -176,7 +188,7 @@ export function CommunicationCenterProView() {
               </div>
               <div className="mt-3 grid gap-2 md:grid-cols-4">
                 {[
-                  { label: "Unread", value: seedMails.length },
+                  { label: "Chat messages", value: messages.length },
                   { label: "Meetings", value: meetings.length },
                   { label: "Scheduled", value: scheduled.length },
                   { label: "Reminders", value: reminders.filter((x) => !x.done).length },
@@ -195,37 +207,54 @@ export function CommunicationCenterProView() {
                   {tab === "inbox" && (
                     <div className="grid min-h-[620px] gap-4 lg:grid-cols-[330px_1fr]">
                       <div className="rounded-2xl border border-border/60 p-3 dark:border-white/10">
-                        <div className="mb-2 inline-flex rounded-lg border border-border/60 bg-muted/20 p-0.5">
-                          <button className="rounded-md bg-[#6366F1]/15 px-2 py-1 text-xs font-semibold text-[#6366F1]">Inbox</button>
-                          <button className="rounded-md px-2 py-1 text-xs text-muted-foreground">Sent</button>
-                        </div>
-                        <Button className="mb-2 h-8 w-full rounded-lg bg-[#6366F1] text-white hover:bg-[#5558E3]">+ Compose</Button>
-                        <Input className="h-8 rounded-lg" placeholder="Search email..." />
-                        <div className="mt-3 space-y-1">
-                          {seedMails.map((m) => (
-                            <button
-                              key={m.id}
-                              className={cn(
-                                "w-full rounded-lg border px-2.5 py-2 text-left transition",
-                                m.id === mailId ? "border-[#6366F1]/40 bg-[#6366F1]/10" : "border-border/60 hover:bg-muted/40"
-                              )}
-                              onClick={() => setMailId(m.id)}
-                            >
-                              <p className="text-xs font-semibold">{m.from}</p>
-                              <p className="text-sm font-semibold">{m.subject}</p>
-                              <p className="text-[11px] text-muted-foreground">{m.preview}</p>
-                            </button>
-                          ))}
+                        <p className="mb-2 text-[10px] font-semibold uppercase text-muted-foreground">Tenant chat (same API as Chat tab)</p>
+                        <Button variant="outline" size="sm" className="mb-2 h-8 w-full rounded-lg text-xs" onClick={() => void refetchChat()}>
+                          Refresh
+                        </Button>
+                        <Input className="h-8 rounded-lg" placeholder="Search in messages…" />
+                        <div className="mt-3 max-h-[480px] space-y-1 overflow-auto">
+                          {chatLoading ? (
+                            <div className="flex justify-center py-8">
+                              <Loader2 className="size-6 animate-spin text-[#6366F1]" />
+                            </div>
+                          ) : [...messages].reverse().map((m) => {
+                            const from = m.user?.fullName || m.user?.email || "Member";
+                            const preview = m.body.slice(0, 120);
+                            const at = new Date(m.createdAt).toLocaleString();
+                            return (
+                              <button
+                                key={m.id}
+                                type="button"
+                                className={cn(
+                                  "w-full rounded-lg border px-2.5 py-2 text-left transition",
+                                  m.id === selectedMsgId ? "border-[#6366F1]/40 bg-[#6366F1]/10" : "border-border/60 hover:bg-muted/40"
+                                )}
+                                onClick={() => setSelectedMsgId(m.id)}
+                              >
+                                <p className="text-xs font-semibold">{from}</p>
+                                <p className="text-sm font-semibold line-clamp-2">{m.body.slice(0, 80)}</p>
+                                <p className="text-[11px] text-muted-foreground">{preview}</p>
+                                <p className="text-[10px] text-muted-foreground">{at}</p>
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                       <div className="rounded-2xl border border-border/60 p-4 dark:border-white/10">
-                        <p className="text-3xl font-bold tracking-tight">{selectedMail.subject}</p>
-                        <p className="mt-1 text-sm text-muted-foreground">From: {selectedMail.from} · {selectedMail.at}</p>
-                        <div className="mt-4 rounded-xl border border-border/60 bg-muted/15 p-4">
-                          <p className="text-base font-semibold">Hi,</p>
-                          <p className="mt-2 text-sm text-muted-foreground">{selectedMail.preview}</p>
-                          <Button className="mt-4 h-8 rounded-lg bg-[#6366F1] text-white hover:bg-[#5558E3]">Reply in Teams</Button>
-                        </div>
+                        {selectedMsg ? (
+                          <>
+                            <p className="text-lg font-bold tracking-tight">Message</p>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                              From: {selectedMsg.user?.fullName || selectedMsg.user?.email || "Member"} ·{" "}
+                              {new Date(selectedMsg.createdAt).toLocaleString()}
+                            </p>
+                            <div className="mt-4 rounded-xl border border-border/60 bg-muted/15 p-4">
+                              <p className="text-sm whitespace-pre-wrap">{selectedMsg.body}</p>
+                            </div>
+                          </>
+                        ) : (
+                          <p className="text-sm text-muted-foreground">No messages yet. Post a message in the Chat tab.</p>
+                        )}
                       </div>
                     </div>
                   )}
@@ -233,41 +262,76 @@ export function CommunicationCenterProView() {
                   {tab === "chat" && (
                     <div className="flex min-h-[620px] flex-col rounded-2xl border border-border/60 p-4 dark:border-white/10">
                       <div className="mb-3 flex items-center justify-between">
-                        <p className="text-lg font-semibold">Secure Channel</p>
-                        <p className="text-xs text-muted-foreground">Established</p>
+                        <p className="text-lg font-semibold">Tenant chat</p>
+                        <p className="text-xs text-muted-foreground">GET/POST /api/chat/messages</p>
                       </div>
-                      <div className="flex-1 rounded-xl border border-dashed border-border/60 p-4 text-sm text-muted-foreground">
-                        No messages yet. Type below to start secure chat.
+                      <div className="flex-1 space-y-2 overflow-y-auto rounded-xl border border-border/60 p-3 dark:border-white/10">
+                        {chatLoading ? (
+                          <div className="flex justify-center py-12">
+                            <Loader2 className="size-8 animate-spin text-[#6366F1]" />
+                          </div>
+                        ) : messages.length === 0 ? (
+                          <p className="text-sm text-muted-foreground">No messages yet. Send one below.</p>
+                        ) : (
+                          messages.map((m) => (
+                            <div key={m.id} className="rounded-lg border border-border/50 bg-muted/20 px-3 py-2 text-sm">
+                              <p className="text-[10px] font-semibold text-muted-foreground">
+                                {m.user?.fullName || m.user?.email || "Member"} · {new Date(m.createdAt).toLocaleString()}
+                              </p>
+                              <p className="mt-1 whitespace-pre-wrap">{m.body}</p>
+                            </div>
+                          ))
+                        )}
                       </div>
                       <div className="mt-3 flex gap-2">
-                        <Input placeholder="Type message..." />
-                        <Button className="h-9 rounded-lg bg-[#6366F1] text-white"><Send className="size-4" /></Button>
+                        <Input
+                          placeholder="Type message…"
+                          value={chatDraft}
+                          onChange={(e) => setChatDraft(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" && !e.shiftKey) {
+                              e.preventDefault();
+                              if (chatDraft.trim()) {
+                                postChat.mutate(chatDraft);
+                                setChatDraft("");
+                              }
+                            }
+                          }}
+                        />
+                        <Button
+                          className="h-9 shrink-0 rounded-lg bg-[#6366F1] text-white"
+                          disabled={!chatDraft.trim() || postChat.isPending}
+                          onClick={() => {
+                            if (!chatDraft.trim()) return;
+                            postChat.mutate(chatDraft);
+                            setChatDraft("");
+                          }}
+                        >
+                          {postChat.isPending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+                        </Button>
                       </div>
                     </div>
                   )}
 
                   {tab === "filecenter" && (
-                    <div className="rounded-2xl border border-border/60 p-4 dark:border-white/10">
-                      <div className="flex items-center justify-between">
+                    <div className="space-y-4 rounded-2xl border border-border/60 p-4 dark:border-white/10">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <p className="text-4xl font-black italic tracking-tight text-[#201650] dark:text-indigo-200">FILE CENTER</p>
-                          <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Secure File Storage</p>
+                          <p className="text-2xl font-black tracking-tight text-[#201650] dark:text-indigo-200">
+                            File Center
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            Live folders from the API. Open full page for focus.
+                          </p>
                         </div>
-                        <Button variant="outline" size="sm">Resync</Button>
+                        <Link
+                          href="/file-center"
+                          className="inline-flex h-9 items-center justify-center rounded-md border border-border/60 bg-background px-3 text-xs font-medium text-foreground shadow-sm hover:bg-muted"
+                        >
+                          Open full page
+                        </Link>
                       </div>
-                      <div className="mt-4 grid gap-3 sm:grid-cols-4">
-                        {[
-                          { label: "Files", value: "20" },
-                          { label: "Storage", value: "4.4 MB" },
-                          { label: "Folders", value: "1" },
-                          { label: "Secure", value: "20" },
-                        ].map((s) => (
-                          <div key={s.label} className="rounded-xl border border-border/60 bg-muted/10 p-3">
-                            <p className="text-[10px] uppercase text-muted-foreground">{s.label}</p>
-                            <p className="text-3xl font-black">{s.value}</p>
-                          </div>
-                        ))}
-                      </div>
+                      <FileCenterView />
                     </div>
                   )}
 

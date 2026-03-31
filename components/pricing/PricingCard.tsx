@@ -15,6 +15,7 @@ export function PricingCard({
   onSelect,
   ctaLabel = "Select plan",
   ctaHref,
+  ctaDisabled,
   billingCycle = "monthly",
   addonCount,
 }: {
@@ -24,6 +25,8 @@ export function PricingCard({
   onSelect?: (planId: string) => void;
   ctaLabel?: string;
   ctaHref?: string;
+  /** When true, primary CTA is disabled (e.g. current subscription plan). */
+  ctaDisabled?: boolean;
   billingCycle?: "monthly" | "annual";
   addonCount?: number;
 }) {
@@ -120,7 +123,8 @@ export function PricingCard({
                 className="w-full"
                 variant={mostPopular ? "default" : "secondary"}
                 size="lg"
-                onClick={() => (window.location.href = ctaHref)}
+                disabled={ctaDisabled}
+                onClick={() => (ctaDisabled ? undefined : (window.location.href = ctaHref))}
               >
                 {ctaLabel}
               </Button>
@@ -130,6 +134,7 @@ export function PricingCard({
                 className="w-full"
                 variant={mostPopular ? "default" : selected ? "default" : "secondary"}
                 size="lg"
+                disabled={ctaDisabled}
               >
                 {selected ? "Selected" : ctaLabel}
               </Button>

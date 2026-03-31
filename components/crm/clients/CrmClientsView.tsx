@@ -4,9 +4,48 @@ import { motion } from "framer-motion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { crmClients } from "@/components/crm/crm-mock-data";
 import { cn } from "@/lib/utils";
-import { Download, Filter, RefreshCw, Search } from "lucide-react";
+import { useCrmLeadsQuery, type CrmLeadRecord } from "@/hooks/use-crm-leads";
+import { Download, Filter, Loader2, RefreshCw, Search } from "lucide-react";
+import * as React from "react";
+
+type CompanyRow = {
+  id: string;
+  name: string;
+  email: string;
+  leadCount: number;
+  openLeads: number;
+  status: "active" | "inactive";
+  totalScore: number;
+};
+
+function buildCompanyRows(leads: CrmLeadRecord[]): CompanyRow[] {
+  const map = new Map<string, CrmLeadRecord[]>();
+  for (const l of leads) {
+    const key = (l.companyName?.trim() || "Independent / no company").toLowerCase();
+    const arr = map.get(key) ?? [];
+    arr.push(l);
+    map.set(key, arr);
+  }
+  const rows: CompanyRow[] = [];
+  for (const [, group] of map) {
+    const name =
+      group[0].companyName?.trim() || "Independent / no company";
+    const open = group.filter((x) => x.status !== "CLOSED_LOST" && x.status !== "CLOSED_WON").length;
+    const email = group.map((x) => x.email).find(Boolean) ?? "—";
+    const score = group.reduce((s, x) => s + (x.leadScore ?? 0), 0);
+    rows.push({
+      id: name,
+      name,
+      email: email || "—",
+      leadCount: group.length,
+      openLeads: open,
+      status: open > 0 ? "active" : "inactive",
+      totalScore: score,
+    });
+  }
+  return rows.sort((a, b) => b.leadCount - a.leadCount);
+}
 
 export function CrmClientsView({
   query,
@@ -19,34 +58,52 @@ export function CrmClientsView({
   onAddClient: () => void;
   onOpenProposal: () => void;
 }) {
-  const filtered = crmClients.filter((c) => {
+  const { data: leads = [], isLoading, refetch, isFetching } = useCrmLeadsQuery();
+
+  const companies = React.useMemo(() => buildCompanyRows(leads), [leads]);
+
+  const filtered = companies.filter((c) => {
     const q = query.toLowerCase().trim();
     return !q || c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q);
   });
 
+  const metrics = React.useMemo(() => {
+    const total = companies.length;
+    const active = companies.filter((c) => c.status === "active").length;
+    const score = companies.reduce((s, c) => s + c.totalScore, 0);
+    const stale = leads.filter((l) => l.status === "NEGOTIATION" || l.status === "PROPOSAL").length;
+    return { total, active, score, stale };
+  }, [companies, leads]);
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-[200px] items-center justify-center gap-2 rounded-3xl border border-border/60 bg-white/90 dark:border-white/10">
+        <Loader2 className="size-7 animate-spin text-[#6366F1]" />
+        <span className="text-sm text-muted-foreground">Loading leads to build companies…</span>
+      </div>
+    );
+  }
+
   return (
     <section className="rounded-3xl border border-border/60 bg-white/90 p-4 shadow-sm dark:border-white/10 dark:bg-neutral-900/85">
       <div className="mb-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <CrmMetric label="Total entities" value={60} accent="from-indigo-500/10 to-indigo-500/5" />
-        <CrmMetric label="Active entities" value={53} accent="from-violet-500/10 to-violet-500/5" />
-        <CrmMetric label="Monthly revenue" value={"$100.5"} accent="from-emerald-500/10 to-emerald-500/5" />
-        <CrmMetric label="Overdues" value={24} accent="from-amber-500/10 to-amber-500/5" />
+        <CrmMetric label="Companies (from leads)" value={metrics.total} accent="from-indigo-500/10 to-indigo-500/5" />
+        <CrmMetric label="Active pipelines" value={metrics.active} accent="from-violet-500/10 to-violet-500/5" />
+        <CrmMetric label="Total lead score" value={metrics.score.toLocaleString()} accent="from-emerald-500/10 to-emerald-500/5" />
+        <CrmMetric label="Late-stage leads" value={metrics.stale} accent="from-amber-500/10 to-amber-500/5" />
       </div>
 
       <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-border/60 bg-muted/20 p-2 dark:border-white/10">
         <div className="relative min-w-[240px] flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={query} onChange={(e) => onQueryChange(e.target.value)} placeholder="Search client by name..." className="h-9 rounded-lg border-border/60 bg-background pl-9" />
+          <Input value={query} onChange={(e) => onQueryChange(e.target.value)} placeholder="Search company by name..." className="h-9 rounded-lg border-border/60 bg-background pl-9" />
         </div>
+        <Button variant="outline" size="sm" className="h-9 rounded-lg text-xs" disabled={isFetching} onClick={() => void refetch()}>
+          <RefreshCw className={cn("size-3.5", isFetching && "animate-spin")} />
+        </Button>
         <Button variant="outline" size="sm" className="h-9 rounded-lg text-xs">
           <Filter className="size-3.5" />
           All...
-        </Button>
-        <Button variant="outline" size="sm" className="h-9 rounded-lg text-xs">
-          All Types
-        </Button>
-        <Button variant="outline" size="sm" className="h-9 rounded-lg text-xs">
-          <RefreshCw className="size-3.5" />
         </Button>
         <Button variant="outline" size="sm" className="h-9 rounded-lg text-xs">
           <Download className="size-3.5" />
@@ -61,13 +118,12 @@ export function CrmClientsView({
         <table className="w-full min-w-[980px] text-left text-sm">
           <thead>
             <tr className="border-b border-border/60 bg-muted/35 text-[10px] font-bold uppercase tracking-wide text-muted-foreground dark:border-white/10">
-              <th className="px-4 py-2">Client Name</th>
+              <th className="px-4 py-2">Company</th>
               <th className="px-4 py-2">Status</th>
-              <th className="px-4 py-2">Type</th>
-              <th className="px-4 py-2">Workspace</th>
-              <th className="px-4 py-2">Legal Entity</th>
-              <th className="px-4 py-2">Worksheets</th>
-              <th className="px-4 py-2">Email</th>
+              <th className="px-4 py-2">Leads</th>
+              <th className="px-4 py-2">Open pipeline</th>
+              <th className="px-4 py-2">Score</th>
+              <th className="px-4 py-2">Contact email</th>
               <th className="px-4 py-2 text-right">Actions</th>
             </tr>
           </thead>
@@ -86,15 +142,18 @@ export function CrmClientsView({
                     {c.status}
                   </Badge>
                 </td>
-                <td className="px-4 py-2.5 capitalize text-xs text-muted-foreground">{c.type}</td>
-                <td className="px-4 py-2.5 text-xs text-muted-foreground">{c.workspace}</td>
-                <td className="px-4 py-2.5 text-xs">{c.legalEntity}</td>
-                <td className="px-4 py-2.5 text-xs">{c.worksheets}</td>
+                <td className="px-4 py-2.5 text-xs">{c.leadCount}</td>
+                <td className="px-4 py-2.5 text-xs">{c.openLeads}</td>
+                <td className="px-4 py-2.5 text-xs">{c.totalScore}</td>
                 <td className="px-4 py-2.5 text-xs text-[#6366F1]">{c.email}</td>
                 <td className="px-4 py-2.5 text-right">
                   <div className="inline-flex gap-1">
-                    <Button variant="outline" size="xs">View</Button>
-                    <Button variant="outline" size="xs" onClick={onOpenProposal}>Proposal</Button>
+                    <Button variant="outline" size="sm" className="h-7 text-xs">
+                      View
+                    </Button>
+                    <Button variant="outline" size="sm" className="h-7 text-xs" onClick={onOpenProposal}>
+                      Proposal
+                    </Button>
                   </div>
                 </td>
               </motion.tr>
@@ -114,4 +173,3 @@ function CrmMetric({ label, value, accent }: { label: string; value: string | nu
     </div>
   );
 }
-

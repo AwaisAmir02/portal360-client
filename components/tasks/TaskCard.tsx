@@ -11,6 +11,7 @@ const statusLabel: Record<PortalTask["status"], string> = {
   completed: "Completed",
   in_progress: "In progress",
   pending: "Pending",
+  review: "Review",
   overdue: "Overdue",
 };
 
@@ -18,6 +19,7 @@ const statusStyle: Record<PortalTask["status"], string> = {
   completed: "bg-emerald-500/15 text-emerald-700 ring-1 ring-emerald-500/25 dark:text-emerald-300",
   in_progress: "bg-blue-500/15 text-blue-700 ring-1 ring-blue-500/25 dark:text-blue-300",
   pending: "bg-amber-500/15 text-amber-800 ring-1 ring-amber-500/25 dark:text-amber-200",
+  review: "bg-violet-500/15 text-violet-800 ring-1 ring-violet-500/25 dark:text-violet-200",
   overdue: "bg-red-500/15 text-red-700 ring-1 ring-red-500/25 dark:text-red-300",
 };
 
@@ -47,12 +49,16 @@ export function TaskCard({
   task,
   index = 0,
   onView,
+  variant = "default",
 }: {
   task: PortalTask;
   index?: number;
   onView?: (task: PortalTask) => void;
+  /** Kanban: tighter card, less chrome */
+  variant?: "default" | "compact";
 }) {
   const cd = countdown(task);
+  const compact = variant === "compact";
 
   return (
     <motion.article
@@ -61,8 +67,11 @@ export function TaskCard({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.98 }}
       transition={{ delay: index * 0.04, duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-      whileHover={{ y: -4, transition: { duration: 0.2 } }}
-      className="group flex h-full flex-col rounded-2xl border border-border/60 bg-white/95 p-4 shadow-sm transition-shadow hover:border-[#6366F1]/25 hover:shadow-lg dark:border-white/10 dark:bg-neutral-900/95"
+      whileHover={compact ? undefined : { y: -4, transition: { duration: 0.2 } }}
+      className={cn(
+        "group flex h-full flex-col rounded-2xl border border-border/60 bg-white/95 shadow-sm transition-shadow dark:border-white/10 dark:bg-neutral-900/95",
+        compact ? "p-3 hover:border-[#6366F1]/30" : "p-4 hover:border-[#6366F1]/25 hover:shadow-lg",
+      )}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <span
@@ -79,11 +88,19 @@ export function TaskCard({
       </div>
 
       <p className="mt-3 text-xs font-semibold text-[#6366F1]">{task.code}</p>
-      <h3 className="mt-1 line-clamp-2 min-h-[2.5rem] text-sm font-semibold leading-snug text-foreground dark:text-white">
+      <h3
+        className={cn(
+          "mt-1 line-clamp-2 font-semibold leading-snug text-foreground dark:text-white",
+          compact ? "min-h-0 text-[13px]" : "min-h-[2.5rem] text-sm",
+        )}
+      >
         {task.title}
       </h3>
+      {!compact && task.description ? (
+        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{task.description}</p>
+      ) : null}
 
-      <div className="mt-3 space-y-1.5 text-[11px] text-muted-foreground">
+      <div className={cn("space-y-1.5 text-[11px] text-muted-foreground", compact ? "mt-2" : "mt-3")}>
         <div className="flex items-center gap-1.5">
           <Calendar className="size-3.5 shrink-0" />
           <span>Due {task.dueLabel}</span>
@@ -94,7 +111,7 @@ export function TaskCard({
         </div>
       </div>
 
-      {typeof task.progress === "number" ? (
+      {!compact && typeof task.progress === "number" ? (
         <div className="mt-3">
           <div className="mb-1 flex justify-between text-[10px] font-medium text-muted-foreground">
             <span>Progress</span>
@@ -111,7 +128,7 @@ export function TaskCard({
         </div>
       ) : null}
 
-      {task.assignees && task.assignees.length > 0 ? (
+      {!compact && task.assignees && task.assignees.length > 0 ? (
         <div className="mt-3 flex -space-x-2">
           {task.assignees.map((a) => (
             <div
@@ -125,15 +142,23 @@ export function TaskCard({
         </div>
       ) : null}
 
-      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-3 dark:border-white/10">
+      <div
+        className={cn(
+          "mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border/50 dark:border-white/10",
+          compact ? "pt-2" : "pt-3",
+        )}
+      >
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-          <p className="text-[11px] text-muted-foreground">Created {task.createdDaysAgo}d ago</p>
+          {!compact ? (
+            <p className="text-[11px] text-muted-foreground">Created {task.createdDaysAgo}d ago</p>
+          ) : null}
           <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold uppercase", cd.tone)}>{cd.text}</span>
         </div>
         <Button
           type="button"
           variant="outline"
           size="xs"
+          draggable={false}
           className="shrink-0 border-[#6366F1]/30 font-semibold text-[#6366F1] hover:bg-[#6366F1]/10"
           onClick={() => onView?.(task)}
         >

@@ -4,9 +4,9 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { CalendarRange, Filter, LayoutGrid, List, Search, SlidersHorizontal } from "lucide-react";
+import { CalendarRange, Columns3, Filter, LayoutGrid, List, Search, SlidersHorizontal } from "lucide-react";
 
-export type TaskViewMode = "grid" | "list";
+export type TaskViewMode = "grid" | "list" | "kanban";
 
 type Props = {
   query: string;
@@ -15,6 +15,8 @@ type Props = {
   onViewChange: (v: TaskViewMode) => void;
   filtersOpen: boolean;
   onToggleFilters: () => void;
+  /** When set, replaces default demo workspace options (uses worksheet `value` from API). */
+  workspaceOptions?: { value: string; label: string }[];
   workspace: string;
   onWorkspace: (v: string) => void;
   status: string;
@@ -38,6 +40,7 @@ export function TaskFiltersToolbar(props: Props) {
     onViewChange,
     filtersOpen,
     onToggleFilters,
+    workspaceOptions,
     workspace,
     onWorkspace,
     status,
@@ -108,6 +111,19 @@ export function TaskFiltersToolbar(props: Props) {
               <List className="size-3.5" />
               List
             </button>
+            <button
+              type="button"
+              onClick={() => onViewChange("kanban")}
+              className={cn(
+                "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition",
+                view === "kanban"
+                  ? "bg-background text-foreground shadow-sm dark:bg-neutral-800"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <Columns3 className="size-3.5" />
+              Kanban
+            </button>
           </div>
         </div>
       </div>
@@ -116,13 +132,14 @@ export function TaskFiltersToolbar(props: Props) {
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
           <label className="flex flex-col gap-1 text-[13px]">
             <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              <Filter className="size-3" /> Workspace
+              <Filter className="size-3" /> Worksheet
             </span>
             <select className={selectClass} value={workspace} onChange={(e) => onWorkspace(e.target.value)}>
-              <option value="all">All workspaces</option>
-              <option value="qa">QA · Portal</option>
-              <option value="entity1">Entity 1</option>
-              <option value="ops">Operations hub</option>
+              {(workspaceOptions ?? [{ value: "all", label: "All worksheets" }]).map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
             </select>
           </label>
           <label className="flex flex-col gap-1 text-[13px]">
@@ -132,6 +149,7 @@ export function TaskFiltersToolbar(props: Props) {
               <option value="completed">Completed</option>
               <option value="in_progress">In progress</option>
               <option value="pending">Pending</option>
+              <option value="review">Review</option>
               <option value="overdue">Overdue</option>
             </select>
           </label>

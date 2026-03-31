@@ -1,4 +1,9 @@
-export type TaskStatus = "completed" | "in_progress" | "pending" | "overdue";
+export type TaskStatus =
+  | "completed"
+  | "in_progress"
+  | "pending"
+  | "review"
+  | "overdue";
 
 export type TaskPriority = "critical" | "high" | "medium" | "low" | "none";
 
@@ -6,6 +11,8 @@ export type PortalTask = {
   id: string;
   code: string;
   title: string;
+  /** Short preview from API description */
+  description?: string | null;
   status: TaskStatus;
   priority: TaskPriority;
   dueLabel: string;

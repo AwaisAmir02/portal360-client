@@ -10,6 +10,7 @@ const statusLabel: Record<PortalTask["status"], string> = {
   completed: "Completed",
   in_progress: "In progress",
   pending: "Pending",
+  review: "Review",
   overdue: "Overdue",
 };
 
@@ -53,7 +54,12 @@ export function TaskListView({
                 className="border-b border-border/40 transition-colors hover:bg-muted/40 dark:border-white/5"
               >
                 <td className="px-4 py-3 font-mono text-xs font-semibold text-[#6366F1]">{task.code}</td>
-                <td className="max-w-[320px] px-4 py-3 font-medium">{task.title}</td>
+                <td className="max-w-[320px] px-4 py-3">
+                  <div className="font-medium">{task.title}</div>
+                  {task.description ? (
+                    <div className="mt-1 line-clamp-2 text-xs text-muted-foreground">{task.description}</div>
+                  ) : null}
+                </td>
                 <td className="px-4 py-3">
                   <span
                     className={cn(
@@ -61,6 +67,7 @@ export function TaskListView({
                       task.status === "completed" && "bg-emerald-500/15 text-emerald-700",
                       task.status === "in_progress" && "bg-blue-500/15 text-blue-700",
                       task.status === "pending" && "bg-amber-500/15 text-amber-800",
+                      task.status === "review" && "bg-violet-500/15 text-violet-800",
                       task.status === "overdue" && "bg-red-500/15 text-red-700"
                     )}
                   >

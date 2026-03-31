@@ -31,7 +31,7 @@ const PortalCardContent = ({ blurb }: { blurb: string }) => {
       </p>
       <img
         src="https://assets.aceternity.com/macbook.png"
-        alt="Macbook mockup from Aceternity UI"
+        alt="Product preview artwork"
         height="500"
         width="500"
         className="md:w-1/2 md:h-1/2 h-full w-full mx-auto object-contain mt-8"

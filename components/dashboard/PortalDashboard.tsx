@@ -1,22 +1,23 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
+import { useDashboardOverviewQuery } from "@/hooks/use-dashboard-overview";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PortalAppShell } from "@/components/portal/PortalAppShell";
 import {
+  Bell,
   Calendar,
   Check,
-  CircleDot,
   Clock,
   FileText,
   LayoutGrid,
   LineChart,
   ListTodo,
-  Play,
   Sparkles,
   TrendingUp,
   Users,
@@ -31,7 +32,8 @@ import {
   TaskPipelineBarChart,
 } from "@/components/dashboard/DashboardCharts";
 import type { DashboardPeriod } from "@/lib/dashboard-chart-data";
-import { snapshotActivityPct } from "@/lib/dashboard-chart-data";
+import { activityPctFromOverview } from "@/lib/dashboard-from-overview";
+import { useTeamMembersQuery } from "@/hooks/use-team-members";
 
 const accent = "bg-[#6366F1] text-white";
 
@@ -89,6 +91,19 @@ export function PortalDashboard({
   planLabel,
 }: PortalDashboardProps) {
   const [range, setRange] = React.useState<DashboardPeriod>("Weekly");
+
+  const overviewRange =
+    range === "Daily"
+      ? "daily"
+      : range === "Weekly"
+        ? "weekly"
+        : range === "Monthly"
+          ? "monthly"
+          : "all";
+
+  const { data: overview } = useDashboardOverviewQuery(overviewRange, "full");
+  const { data: teamMembers = [] } = useTeamMembersQuery();
+
   const today = React.useMemo(
     () =>
       new Date().toLocaleDateString("en-US", {
@@ -99,21 +114,26 @@ export function PortalDashboard({
     []
   );
 
-  const activityPct = snapshotActivityPct(range);
+  const activityPct = activityPctFromOverview(overview);
 
-  const finance = React.useMemo(() => {
-    const m =
-      range === "Daily" ? 0.12 : range === "Weekly" ? 0.28 : range === "Monthly" ? 0.55 : 1;
-    const income = Math.round(186000 * m);
-    const expense = Math.round(112000 * m);
-    const profit = Math.max(0, income - expense);
-    return {
-      income,
-      expense,
-      profit,
-      loss: income < expense ? expense - income : 0,
-    };
-  }, [range]);
+  const comm = overview?.communication as
+    | { folders?: number; files?: number; storageBytes?: number }
+    | undefined;
+  const tasksBlock = overview?.tasks as
+    | {
+        overdue?: number;
+        dueInNext7Days?: number;
+        byStatus?: Record<string, number>;
+      }
+    | undefined;
+  const notif = overview?.notifications as { unread?: number } | undefined;
+  const recentTasks = (overview?.recentTasks as Array<{
+    id: string;
+    title: string;
+    status: string;
+    priority: string;
+    worksheet?: { name?: string };
+  }>) ?? [];
 
   const setupSteps = [
     { label: "Connect mailbox", done: true, icon: Mail },
@@ -126,7 +146,8 @@ export function PortalDashboard({
       label: "Connect accounting files",
       done: false,
       icon: FileText,
-      cta: "Connect integration",
+      cta: "Marketplace",
+      href: "/marketplace" as const,
     },
   ] as const;
 
@@ -197,9 +218,21 @@ export function PortalDashboard({
                         <span className="truncate text-sm font-medium">{step.label}</span>
                       </div>
                       {"cta" in step && step.cta ? (
-                        <Button size="sm" className={cn("shrink-0 rounded-lg text-[11px] font-semibold uppercase", accent)}>
-                          {step.cta}
-                        </Button>
+                        "href" in step && step.href ? (
+                          <Link
+                            href={step.href}
+                            className={cn(
+                              "inline-flex h-8 shrink-0 items-center justify-center rounded-lg px-3 text-[11px] font-semibold uppercase text-white",
+                              accent,
+                            )}
+                          >
+                            {step.cta}
+                          </Link>
+                        ) : (
+                          <Button size="sm" className={cn("shrink-0 rounded-lg text-[11px] font-semibold uppercase", accent)}>
+                            {step.cta}
+                          </Button>
+                        )
                       ) : null}
                     </div>
                   ))}
@@ -226,40 +259,48 @@ export function PortalDashboard({
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                {[
-                  {
-                    label: "Total clients",
-                    value: "65",
-                    delta: "+100%",
-                    icon: Sparkles,
-                    box: "bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-200",
-                    deltaClass: "text-emerald-600 dark:text-emerald-400",
-                  },
-                  {
-                    label: "Active worksheets",
-                    value: "47",
-                    delta: "+100%",
-                    icon: LayoutGrid,
-                    box: "bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-200",
-                    deltaClass: "text-emerald-600 dark:text-emerald-400",
-                  },
-                  {
-                    label: "Active tasks",
-                    value: "79",
-                    delta: "+100%",
-                    icon: Zap,
-                    box: "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-200",
-                    deltaClass: "text-emerald-600 dark:text-emerald-400",
-                  },
-                  {
-                    label: "Completed tasks",
-                    value: "0",
-                    delta: "0%",
-                    icon: Check,
-                    box: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-200",
-                    deltaClass: "text-muted-foreground",
-                  },
-                ].map((m) => (
+                {(() => {
+                  const t = overview?.tasks as
+                    | { total?: number; active?: number; completed?: number }
+                    | undefined;
+                  const w = overview?.worksheets as { total?: number } | undefined;
+                  const leads = overview?.leads as { total?: number } | undefined | null;
+                  const team = overview?.team as { activeMembers?: number } | undefined;
+                  return [
+                    {
+                      label: "Team members",
+                      value: team?.activeMembers != null ? String(team.activeMembers) : "—",
+                      delta: "live",
+                      icon: Sparkles,
+                      box: "bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-200",
+                      deltaClass: "text-emerald-600 dark:text-emerald-400",
+                    },
+                    {
+                      label: "Worksheets",
+                      value: w?.total != null ? String(w.total) : "—",
+                      delta: "live",
+                      icon: LayoutGrid,
+                      box: "bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-200",
+                      deltaClass: "text-emerald-600 dark:text-emerald-400",
+                    },
+                    {
+                      label: "Active tasks",
+                      value: t?.active != null ? String(t.active) : "—",
+                      delta: "live",
+                      icon: Zap,
+                      box: "bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-200",
+                      deltaClass: "text-emerald-600 dark:text-emerald-400",
+                    },
+                    {
+                      label: "Completed tasks",
+                      value: t?.completed != null ? String(t.completed) : "—",
+                      delta: leads?.total != null ? `${leads.total} leads` : "—",
+                      icon: Check,
+                      box: "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-200",
+                      deltaClass: "text-muted-foreground",
+                    },
+                  ];
+                })().map((m) => (
                   <Card
                     key={m.label}
                     className={cn(cardSurface, cardLift, "group")}
@@ -288,13 +329,35 @@ export function PortalDashboard({
                   <CardTitle className="text-base font-semibold">Operational alerts</CardTitle>
                 </CardHeader>
                 <CardContent className="flex flex-wrap gap-3 pt-0">
-                  {[
-                    { icon: Clock, label: "10 Pending Tasks", tone: "text-amber-600 bg-amber-500/10" },
-                    { icon: Play, label: "54 Start Tasks", tone: "text-sky-600 bg-sky-500/10" },
-                    { icon: CircleDot, label: "No Progress", tone: "text-violet-600 bg-violet-500/10" },
-                    { icon: Calendar, label: "28 Tasks Due Today", tone: "text-orange-600 bg-orange-500/10" },
-                    { icon: TrendingUp, label: "24% Completion Rate", tone: "text-emerald-600 bg-emerald-500/10" },
-                  ].map((a) => (
+                  {(
+                    [
+                      {
+                        icon: Clock,
+                        label: `${tasksBlock?.overdue ?? 0} overdue tasks`,
+                        tone: "text-amber-600 bg-amber-500/10",
+                      },
+                      {
+                        icon: Calendar,
+                        label: `${tasksBlock?.dueInNext7Days ?? 0} due in 7 days`,
+                        tone: "text-orange-600 bg-orange-500/10",
+                      },
+                      {
+                        icon: Bell,
+                        label: `${notif?.unread ?? 0} unread notifications`,
+                        tone: "text-violet-600 bg-violet-500/10",
+                      },
+                      {
+                        icon: FileText,
+                        label: `${comm?.files ?? 0} files in File Center`,
+                        tone: "text-sky-600 bg-sky-500/10",
+                      },
+                      {
+                        icon: TrendingUp,
+                        label: `${activityPct}% completion (range)`,
+                        tone: "text-emerald-600 bg-emerald-500/10",
+                      },
+                    ] as const
+                  ).map((a) => (
                     <div
                       key={a.label}
                       className="inline-flex items-center gap-2 rounded-xl border border-border/50 px-3 py-2 text-sm transition-all duration-200 hover:border-[#6366F1]/25 hover:shadow-sm dark:border-white/10"
@@ -329,7 +392,7 @@ export function PortalDashboard({
                 </CardHeader>
                 <CardContent className="grid gap-4 pb-4 pt-4 lg:grid-cols-[1fr_220px]">
                   <div className="rounded-2xl border border-border/50 bg-[#FAFBFC] p-2 dark:border-white/10 dark:bg-white/[0.03]">
-                    <OperationalAreaChart period={range} />
+                    <OperationalAreaChart period={range} overview={overview} />
                   </div>
                   <div className="space-y-2 rounded-2xl border border-border/60 bg-muted/20 p-4 dark:border-white/10 dark:bg-white/5">
                     <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
@@ -351,10 +414,22 @@ export function PortalDashboard({
                 <CardContent className="border-t border-border/50 pt-3 pb-4 dark:border-white/10">
                   <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
                     {[
-                      { k: "Income", v: `$${finance.income.toLocaleString()}` },
-                      { k: "Expense", v: `$${finance.expense.toLocaleString()}` },
-                      { k: "Net profit", v: `$${finance.profit.toLocaleString()}` },
-                      { k: "Net loss", v: finance.loss > 0 ? `$${finance.loss.toLocaleString()}` : "$0" },
+                      {
+                        k: "Folders",
+                        v: String(comm?.folders ?? "—"),
+                      },
+                      {
+                        k: "Files",
+                        v: String(comm?.files ?? "—"),
+                      },
+                      {
+                        k: "Storage (bytes)",
+                        v: comm?.storageBytes != null ? comm.storageBytes.toLocaleString() : "—",
+                      },
+                      {
+                        k: "Unread notifications",
+                        v: String(notif?.unread ?? "—"),
+                      },
                     ].map((row) => (
                       <div
                         key={row.k}
@@ -372,40 +447,46 @@ export function PortalDashboard({
                 <CardHeader className="pb-2">
                   <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Staff</p>
                   <CardTitle className="text-base font-semibold">Team progress</CardTitle>
-                  <p className="text-xs text-muted-foreground">Per-member completion (sample)</p>
+                  <p className="text-xs text-muted-foreground">From GET /api/team/members</p>
                 </CardHeader>
                 <CardContent className="space-y-2">
-                  {[
-                    { name: "testuser testuser", pct: 0 },
-                    { name: "second test user", pct: 0 },
-                    { name: "Rimsha Rao", pct: 0 },
-                  ].map((u) => (
-                    <div
-                      key={u.name}
-                      className="flex items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-muted/40"
-                    >
-                      <div className="flex size-9 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground ring-1 ring-border/50">
-                        {u.name
-                          .split(" ")
-                          .map((w) => w[0])
-                          .join("")
-                          .slice(0, 2)
-                          .toUpperCase()}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex justify-between text-sm">
-                          <span className="truncate font-medium">{u.name}</span>
-                          <span className="tabular-nums text-muted-foreground">{u.pct}%</span>
+                  {teamMembers.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">No team members loaded (owner/staff only).</p>
+                  ) : null}
+                  {teamMembers.map((u) => {
+                    const name =
+                      u.fullName ||
+                      [u.firstName, u.lastName].filter(Boolean).join(" ") ||
+                      u.email;
+                    const pct = 0;
+                    return (
+                      <div
+                        key={u.id}
+                        className="flex items-center gap-3 rounded-xl px-2 py-2 transition-colors hover:bg-muted/40"
+                      >
+                        <div className="flex size-9 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground ring-1 ring-border/50">
+                          {name
+                            .split(" ")
+                            .map((w) => w[0])
+                            .join("")
+                            .slice(0, 2)
+                            .toUpperCase()}
                         </div>
-                        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
-                          <div
-                            className="h-full rounded-full bg-[#6366F1]/80 transition-all"
-                            style={{ width: `${u.pct}%` }}
-                          />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex justify-between text-sm">
+                            <span className="truncate font-medium">{name}</span>
+                            <span className="tabular-nums text-muted-foreground">{pct}%</span>
+                          </div>
+                          <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
+                            <div
+                              className="h-full rounded-full bg-[#6366F1]/80 transition-all"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </CardContent>
               </Card>
 
@@ -432,44 +513,32 @@ export function PortalDashboard({
                   </CardHeader>
                   <CardContent className="space-y-4 pt-0">
                     <ul className="space-y-2.5">
-                      {[
-                        {
-                          title: "Is the loading time acceptable for each screen?",
-                          tag: "Critical",
-                          tone: "border-[#6366F1]/40 bg-[#6366F1]/10 text-[#6366F1]",
-                        },
-                        {
-                          title: "Verify error states for empty search results",
-                          tag: "Medium",
-                          tone: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300",
-                        },
-                        {
-                          title: "Cross-browser smoke on dashboard widgets",
-                          tag: "Medium",
-                          tone: "border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300",
-                        },
-                      ].map((t) => (
-                        <li
-                          key={t.title}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/50 bg-muted/20 px-3 py-2.5 text-sm dark:border-white/10"
-                        >
-                          <span className="min-w-0 flex-1 text-[13px] leading-snug">{t.title}</span>
-                          <span
-                            className={cn(
-                              "shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
-                              t.tone
-                            )}
+                      {recentTasks.length === 0 ? (
+                        <li className="text-sm text-muted-foreground">No recent tasks in this range.</li>
+                      ) : (
+                        recentTasks.map((t) => (
+                          <li
+                            key={t.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/50 bg-muted/20 px-3 py-2.5 text-sm dark:border-white/10"
                           >
-                            {t.tag}
-                          </span>
-                        </li>
-                      ))}
+                            <span className="min-w-0 flex-1 text-[13px] leading-snug">{t.title}</span>
+                            <span
+                              className={cn(
+                                "shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
+                                "border-[#6366F1]/40 bg-[#6366F1]/10 text-[#6366F1]",
+                              )}
+                            >
+                              {t.status}
+                            </span>
+                          </li>
+                        ))
+                      )}
                     </ul>
                     <div>
                       <p className="mb-2 text-xs font-medium text-muted-foreground">
                         Pipeline volume · <span className="text-foreground">{range}</span>
                       </p>
-                      <TaskPipelineBarChart period={range} />
+                      <TaskPipelineBarChart period={range} overview={overview} />
                     </div>
                   </CardContent>
                 </Card>
@@ -514,7 +583,7 @@ export function PortalDashboard({
                       <p className="mb-2 text-xs font-medium text-muted-foreground">
                         Pressure trend · <span className="text-foreground">{range}</span>
                       </p>
-                      <DeadlinesLineChart period={range} />
+                      <DeadlinesLineChart period={range} overview={overview} />
                     </div>
                   </CardContent>
                 </Card>

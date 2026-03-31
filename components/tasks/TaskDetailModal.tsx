@@ -27,6 +27,23 @@ import {
   X,
 } from "lucide-react";
 import { Area, AreaChart, ResponsiveContainer, XAxis, YAxis } from "recharts";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiDelete, apiErrorMessage, apiPatch, type ApiError } from "@/lib/api-client";
+import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
+import { unwrapApiData } from "@/lib/api-envelope";
+import { qk } from "@/lib/query-keys";
+import {
+  useAddTaskCommentMutation,
+  useStartTaskTimerMutation,
+  useStopTaskTimerMutation,
+  useTaskDetailQuery,
+  type TaskDetailApi,
+  type TaskDetailAssignee,
+  type TaskDetailComment,
+  type TaskDetailTimeEntry,
+} from "@/hooks/use-task-detail";
+import type { TeamMemberRow } from "@/hooks/use-team-members";
+import { AlertDialog, ConfirmDialog } from "@/components/common/AppDialog";
 
 const TABS: { id: TaskModalTabId; label: string; icon: React.ElementType }[] = [
   { id: "details", label: "Overview", icon: Grid3x3 },
@@ -42,6 +59,8 @@ function headerStatusLabel(s: PortalTask["status"]) {
       return "Pending";
     case "in_progress":
       return "In progress";
+    case "review":
+      return "Review";
     case "completed":
       return "Completed";
     case "overdue":
@@ -70,6 +89,16 @@ type TimeEntryRow = {
   status: string;
 };
 
+const ACTIVE_TIMER_KEY = "portal360.active-task-timer";
+
+function timerStartedAtMsFromApi(data: unknown): number | null {
+  if (!data || typeof data !== "object") return null;
+  const raw = (data as { timerStartedAt?: string | null }).timerStartedAt;
+  if (!raw) return null;
+  const ms = new Date(raw).getTime();
+  return Number.isFinite(ms) ? ms : null;
+}
+
 function formatElapsed(sec: number) {
   const h = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
@@ -92,16 +121,80 @@ function uid() {
   return crypto.randomUUID();
 }
 
+function commentAuthorLabel(u: TaskDetailComment["user"]) {
+  return (
+    u.fullName?.trim() ||
+    [u.firstName, u.lastName].filter(Boolean).join(" ").trim() ||
+    u.email ||
+    "Member"
+  );
+}
+
+function assigneeDisplayName(a: TaskDetailAssignee): string {
+  const u = a.user;
+  return (
+    u?.fullName?.trim() ||
+    [u?.firstName, u?.lastName].filter(Boolean).join(" ").trim() ||
+    u?.email ||
+    a.userId.slice(0, 8)
+  );
+}
+
+function portalStatusFromDetail(detail: TaskDetailApi): PortalTask["status"] {
+  const due = detail.dueDate ? new Date(detail.dueDate) : null;
+  const now = new Date();
+  if (due && detail.status !== "COMPLETED" && due < now) return "overdue";
+  if (detail.status === "COMPLETED") return "completed";
+  if (detail.status === "TODO") return "pending";
+  if (detail.status === "REVIEW") return "review";
+  return "in_progress";
+}
+
+function portalPriorityFromDetail(priority: TaskDetailApi["priority"]): PortalTask["priority"] {
+  switch (priority) {
+    case "URGENT":
+      return "critical";
+    case "HIGH":
+      return "high";
+    case "LOW":
+      return "low";
+    default:
+      return "medium";
+  }
+}
+
+function mapServerTimeEntries(rows: TaskDetailTimeEntry[] | undefined): TimeEntryRow[] {
+  if (!rows?.length) return [];
+  return rows.map((r) => {
+    const start = new Date(r.startTime);
+    const end = r.endTime ? new Date(r.endTime) : start;
+    return {
+      id: r.id,
+      user: r.userId.slice(0, 8),
+      start: start.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      end: end.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      durationSec: Math.max(0, r.durationSeconds),
+      billable: "—",
+      amount: "—",
+      status: "Logged",
+    };
+  });
+}
+
 export function TaskDetailModal({
   task,
   open,
   onClose,
   initialTab = "details",
+  role,
+  teamMembers,
 }: {
   task: PortalTask | null;
   open: boolean;
   onClose: () => void;
   initialTab?: TaskModalTabId;
+  role?: string;
+  teamMembers?: TeamMemberRow[];
 }) {
   const [tab, setTab] = React.useState<TaskModalTabId>(initialTab);
   const [checklist, setChecklist] = React.useState<ChecklistRow[]>([]);
@@ -113,6 +206,17 @@ export function TaskDetailModal({
   const [elapsedSeconds, setElapsedSeconds] = React.useState(0);
   const [timeEntries, setTimeEntries] = React.useState<TimeEntryRow[]>([]);
   const trackingStartedAt = React.useRef<number | null>(null);
+  const localTimerOnly = React.useRef(false);
+  const [closeDialog, setCloseDialog] = React.useState<null | "background" | "stop-local">(null);
+  const [timerAlert, setTimerAlert] = React.useState<string | null>(null);
+
+  const detailQuery = useTaskDetailQuery(task?.id ?? null, Boolean(open && task?.id));
+  const detail = detailQuery.data;
+  /** Prefer API detail so title stays correct after create / refetch. */
+  const mergedTaskTitle = task ? (detail?.title ?? task.title) : "";
+  const startTimerMut = useStartTaskTimerMutation();
+  const stopTimerMut = useStopTaskTimerMutation();
+  const addCommentMut = useAddTaskCommentMutation();
 
   React.useEffect(() => {
     if (open && task) setTab(initialTab);
@@ -129,7 +233,41 @@ export function TaskDetailModal({
     setElapsedSeconds(0);
     setTimeEntries([]);
     trackingStartedAt.current = null;
+    localTimerOnly.current = false;
   }, [open, task]);
+
+  React.useEffect(() => {
+    if (!detail || !task || detail.id !== task.id) return;
+    setTimeEntries(mapServerTimeEntries(detail.timeEntries));
+    if (localTimerOnly.current) return;
+    if (detail.timerStartedAt) {
+      const start = new Date(detail.timerStartedAt).getTime();
+      trackingStartedAt.current = start;
+      setTrackingActive(true);
+      setElapsedSeconds(Math.floor((Date.now() - start) / 1000));
+      try {
+        window.localStorage.setItem(
+          ACTIVE_TIMER_KEY,
+          JSON.stringify({
+            taskId: task.id,
+            taskTitle: mergedTaskTitle,
+            startedAtMs: start,
+          }),
+        );
+      } catch {
+        // ignore storage issues
+      }
+    } else {
+      setTrackingActive(false);
+      trackingStartedAt.current = null;
+      setElapsedSeconds(0);
+      try {
+        window.localStorage.removeItem(ACTIVE_TIMER_KEY);
+      } catch {
+        // ignore storage issues
+      }
+    }
+  }, [detail, task, mergedTaskTitle]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -140,7 +278,7 @@ export function TaskDetailModal({
     };
   }, [open]);
 
-  const stopAndLog = React.useCallback(() => {
+  const stopAndLogLocal = React.useCallback(() => {
     if (!trackingStartedAt.current) return;
     const startMs = trackingStartedAt.current;
     const endMs = Date.now();
@@ -163,16 +301,25 @@ export function TaskDetailModal({
     setTrackingActive(false);
     trackingStartedAt.current = null;
     setElapsedSeconds(0);
+    localTimerOnly.current = false;
+    try {
+      window.localStorage.removeItem(ACTIVE_TIMER_KEY);
+    } catch {
+      // ignore storage issues
+    }
   }, []);
 
   const requestClose = React.useCallback(() => {
-    if (trackingActive) {
-      const ok = window.confirm("Timer is running. Stop tracking, save this session, and close?");
-      if (!ok) return;
-      stopAndLog();
+    if (!trackingActive) {
+      queueMicrotask(() => onClose());
+      return;
     }
-    onClose();
-  }, [trackingActive, onClose, stopAndLog]);
+    if (!localTimerOnly.current) {
+      setCloseDialog("background");
+      return;
+    }
+    setCloseDialog("stop-local");
+  }, [trackingActive, onClose]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -186,30 +333,92 @@ export function TaskDetailModal({
   React.useEffect(() => {
     if (!trackingActive) return;
     const t = window.setInterval(() => {
-      setElapsedSeconds((s) => s + 1);
+      const start = trackingStartedAt.current;
+      if (!start) return;
+      setElapsedSeconds(Math.floor((Date.now() - start) / 1000));
     }, 1000);
     return () => window.clearInterval(t);
   }, [trackingActive]);
 
-  const toggleTracking = React.useCallback(() => {
+  const toggleTracking = React.useCallback(async () => {
+    if (!task?.id) return;
     if (!trackingActive) {
-      trackingStartedAt.current = Date.now();
-      setElapsedSeconds(0);
-      setTrackingActive(true);
+      try {
+        const data = await startTimerMut.mutateAsync(task.id);
+        localTimerOnly.current = false;
+        const startMs = timerStartedAtMsFromApi(data);
+        if (startMs != null) {
+          trackingStartedAt.current = startMs;
+          setTrackingActive(true);
+          setElapsedSeconds(Math.floor((Date.now() - startMs) / 1000));
+          try {
+            window.localStorage.setItem(
+              ACTIVE_TIMER_KEY,
+              JSON.stringify({
+                taskId: task.id,
+                taskTitle: mergedTaskTitle,
+                startedAtMs: startMs,
+              }),
+            );
+          } catch {
+            // ignore storage issues
+          }
+        } else {
+          void detailQuery.refetch();
+        }
+      } catch (e) {
+        const status = (e as ApiError)?.status;
+        const msg = apiErrorMessage(e);
+        if (status === 403 || /portal|not available/i.test(msg)) {
+          localTimerOnly.current = true;
+          trackingStartedAt.current = Date.now();
+          setElapsedSeconds(0);
+          setTrackingActive(true);
+          try {
+            window.localStorage.setItem(
+              ACTIVE_TIMER_KEY,
+              JSON.stringify({
+                taskId: task.id,
+                taskTitle: mergedTaskTitle,
+                startedAtMs: trackingStartedAt.current,
+              }),
+            );
+          } catch {
+            // ignore storage issues
+          }
+          return;
+        }
+        setTimerAlert(msg);
+      }
       return;
     }
-    stopAndLog();
-  }, [trackingActive, stopAndLog]);
+    try {
+      if (!localTimerOnly.current) {
+        await stopTimerMut.mutateAsync(task.id);
+      } else {
+        stopAndLogLocal();
+      }
+    } catch (e) {
+      stopAndLogLocal();
+      setTimerAlert(apiErrorMessage(e));
+    }
+  }, [task, mergedTaskTitle, trackingActive, startTimerMut, stopTimerMut, stopAndLogLocal, detailQuery]);
 
   const totalLoggedSeconds = React.useMemo(
     () => timeEntries.reduce((a, r) => a + r.durationSec, 0),
-    [timeEntries]
+    [timeEntries],
   );
   const displayHours = (totalLoggedSeconds + (trackingActive ? elapsedSeconds : 0)) / 3600;
 
   if (!task) return null;
 
+  const displayStatus = detail ? portalStatusFromDetail(detail) : task.status;
+  const displayPriority = detail ? portalPriorityFromDetail(detail.priority) : task.priority;
+  const displayDescription =
+    detail?.description?.trim() || task.description?.trim() || "";
+
   return (
+    <>
     <AnimatePresence>
       {open ? (
         <motion.div
@@ -270,7 +479,7 @@ export function TaskDetailModal({
                       </span>
                       <div className="min-w-0">
                         <h2 id="task-modal-title" className="text-lg font-semibold leading-tight tracking-tight dark:text-white">
-                          {task.title}
+                          {mergedTaskTitle}
                         </h2>
                         <p className="mt-0.5 font-mono text-xs text-[#6366F1]">{task.code}</p>
                       </div>
@@ -290,14 +499,14 @@ export function TaskDetailModal({
                       className="rounded-full border-sky-500/40 bg-sky-500/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sky-800 dark:text-sky-200"
                     >
                       <span className="mr-1.5 inline-block size-1.5 rounded-full bg-sky-500" />
-                      {headerStatusLabel(task.status)}
+                      {headerStatusLabel(displayStatus)}
                     </Badge>
                     <Badge
                       variant="outline"
                       className="rounded-full border-violet-500/40 bg-violet-500/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-800 dark:text-violet-200"
                     >
                       <span className="mr-1.5 inline-block size-1.5 rounded-full bg-violet-600" />
-                      {headerPriorityLabel(task.priority)}
+                      {headerPriorityLabel(displayPriority)}
                     </Badge>
                     {trackingActive ? (
                       <motion.div
@@ -335,7 +544,8 @@ export function TaskDetailModal({
                           variant="outline"
                           size="sm"
                           className="h-8 gap-1.5 rounded-lg border-red-500/40 text-xs font-semibold text-red-600 hover:bg-red-500/10 dark:text-red-400"
-                          onClick={toggleTracking}
+                          disabled={startTimerMut.isPending || stopTimerMut.isPending}
+                          onClick={() => void toggleTracking()}
                         >
                           <Square className="size-3 fill-current" />
                           Stop & log
@@ -347,13 +557,17 @@ export function TaskDetailModal({
                         variant="outline"
                         size="sm"
                         className="h-8 gap-1.5 rounded-lg text-xs font-semibold"
-                        onClick={toggleTracking}
+                        disabled={startTimerMut.isPending || stopTimerMut.isPending}
+                        onClick={() => void toggleTracking()}
                       >
                         <Play className="size-3.5" />
                         Start tracking
                       </Button>
                     )}
                   </div>
+                  {displayDescription ? (
+                    <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{displayDescription}</p>
+                  ) : null}
                 </header>
 
                 <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
@@ -398,7 +612,17 @@ export function TaskDetailModal({
                           onRemoveSubtask={(id) => setSubtasks((s) => s.filter((x) => x.id !== id))}
                         />
                       )}
-                      {tab === "comments" && <CommentsTab />}
+                      {tab === "comments" && task ? (
+                        <CommentsTab
+                          comments={detail?.comments ?? []}
+                          isLoading={detailQuery.isLoading}
+                          postError={addCommentMut.isError ? apiErrorMessage(addCommentMut.error) : null}
+                          isPosting={addCommentMut.isPending}
+                          onPost={async (body) => {
+                            await addCommentMut.mutateAsync({ taskId: task.id, content: body });
+                          }}
+                        />
+                      ) : null}
                       {tab === "attachments" && <AttachmentsTab task={task} />}
                       {tab === "time" && <TimeEntriesTab entries={timeEntries} />}
                       {tab === "sync" && <SyncTab />}
@@ -407,12 +631,53 @@ export function TaskDetailModal({
                 </div>
               </div>
 
-              <TaskMetaSidebar task={task} hoursTotal={displayHours} onClose={requestClose} />
+              <TaskMetaSidebar
+                task={task}
+                hoursTotal={displayHours}
+                onClose={requestClose}
+                detail={detail}
+                detailLoading={detailQuery.isLoading}
+                detailError={
+                  detailQuery.isError ? apiErrorMessage(detailQuery.error) : null
+                }
+                role={role}
+                teamMembers={teamMembers ?? []}
+              />
             </div>
           </motion.div>
         </motion.div>
       ) : null}
     </AnimatePresence>
+    <AlertDialog
+      open={timerAlert !== null}
+      onOpenChange={(v) => !v && setTimerAlert(null)}
+      title="Timer"
+      description={timerAlert ?? undefined}
+    />
+    <ConfirmDialog
+      open={closeDialog !== null}
+      onOpenChange={(v) => !v && setCloseDialog(null)}
+      title={closeDialog === "background" ? "Close this task?" : "Stop timer?"}
+      description={
+        closeDialog === "background"
+          ? "A timer is running. You can close this window—tracking will continue in the header. Stop it from the timer chip anytime."
+          : closeDialog === "stop-local"
+            ? "This will stop the timer and log the session before closing."
+            : undefined
+      }
+      confirmLabel={closeDialog === "background" ? "Close" : "Stop & close"}
+      cancelLabel="Stay"
+      variant={closeDialog === "stop-local" ? "danger" : "default"}
+      onConfirm={() => {
+        if (closeDialog === "background") {
+          queueMicrotask(() => onClose());
+        } else if (closeDialog === "stop-local") {
+          stopAndLogLocal();
+          queueMicrotask(() => onClose());
+        }
+      }}
+    />
+    </>
   );
 }
 
@@ -420,11 +685,134 @@ function TaskMetaSidebar({
   task,
   hoursTotal,
   onClose,
+  detail,
+  detailLoading,
+  detailError,
+  role,
+  teamMembers,
 }: {
   task: PortalTask;
   hoursTotal: number;
   onClose: () => void;
+  detail?: import("@/hooks/use-task-detail").TaskDetailApi | undefined;
+  detailLoading: boolean;
+  detailError: string | null;
+  role?: string;
+  teamMembers: TeamMemberRow[];
 }) {
+  const qc = useQueryClient();
+  const canEdit = role === "USER";
+  const isClient = role === "CLIENT";
+
+  const toDateInputValue = (iso?: string | null): string => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  };
+
+  const dateInputToIso = (v: string): string => {
+    // Treat input date as UTC midnight.
+    return new Date(`${v}T00:00:00.000Z`).toISOString();
+  };
+
+  const [draftStatus, setDraftStatus] = React.useState<string>("");
+  const [draftPriority, setDraftPriority] = React.useState<string>("");
+  const [draftDueDate, setDraftDueDate] = React.useState<string>("");
+  const [draftStartDate, setDraftStartDate] = React.useState<string>("");
+  const [draftEndDate, setDraftEndDate] = React.useState<string>("");
+  const [draftAssigneeIds, setDraftAssigneeIds] = React.useState<string[]>([]);
+
+  const baseline = React.useMemo(() => {
+    return {
+      status: detail?.status ?? "",
+      priority: detail?.priority ?? "",
+      dueDate: toDateInputValue(detail?.dueDate ?? null),
+      startDate: toDateInputValue(detail?.startDate ?? null),
+      endDate: toDateInputValue(detail?.endDate ?? null),
+      assigneeIds: (detail?.assignees ?? []).map((a) => a.userId),
+    };
+  }, [detail]);
+
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!detail) return;
+    setDraftStatus(detail.status);
+    setDraftPriority(detail.priority);
+    setDraftDueDate(toDateInputValue(detail.dueDate ?? null));
+    setDraftStartDate(toDateInputValue(detail.startDate ?? null));
+    setDraftEndDate(toDateInputValue(detail.endDate ?? null));
+    setDraftAssigneeIds((detail.assignees ?? []).map((a) => a.userId));
+  }, [detail]);
+
+  const isDirty = React.useMemo(() => {
+    if (!detail) return false;
+    if (isClient) return draftStatus !== baseline.status;
+    return (
+      draftStatus !== baseline.status ||
+      draftPriority !== baseline.priority ||
+      draftDueDate !== baseline.dueDate ||
+      draftStartDate !== baseline.startDate ||
+      draftEndDate !== baseline.endDate ||
+      JSON.stringify(draftAssigneeIds) !== JSON.stringify(baseline.assigneeIds)
+    );
+  }, [
+    baseline.assigneeIds,
+    baseline.dueDate,
+    baseline.endDate,
+    baseline.startDate,
+    baseline.status,
+    draftAssigneeIds,
+    draftDueDate,
+    draftEndDate,
+    draftPriority,
+    draftStartDate,
+    draftStatus,
+    detail,
+    isClient,
+  ]);
+
+  const updateTaskMut = useMutation({
+    mutationFn: async () => {
+      const patch: Record<string, unknown> = {};
+      if (draftStatus) patch.status = draftStatus;
+      if (canEdit) {
+        if (draftPriority) patch.priority = draftPriority;
+        if (draftDueDate) patch.dueDate = dateInputToIso(draftDueDate);
+        if (draftStartDate) patch.startDate = dateInputToIso(draftStartDate);
+        if (draftEndDate) patch.endDate = dateInputToIso(draftEndDate);
+        // Empty array clears assignment.
+        patch.assignedToIds = draftAssigneeIds;
+      }
+
+      const raw = await apiPatch<ApiSuccessEnvelope<unknown>, Record<string, unknown>>(
+        `/api/tasks/${task.id}`,
+        patch,
+      );
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["tasks"] });
+      void qc.invalidateQueries({ queryKey: ["tasks", "detail", task.id] });
+      void qc.invalidateQueries({ queryKey: qk.tasks() });
+      void qc.invalidateQueries({ queryKey: ["dashboard"] });
+    },
+  });
+
+  const deleteTaskMut = useMutation({
+    mutationFn: async () => {
+      const raw = await apiDelete<ApiSuccessEnvelope<unknown>>(`/api/tasks/${task.id}`);
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.tasks() });
+      void qc.invalidateQueries({ queryKey: ["tasks", "detail", task.id] });
+    },
+  });
+
   return (
     <aside className="relative w-full shrink-0 border-t border-border/60 bg-muted/20 p-4 dark:border-white/10 dark:bg-neutral-900/80 md:w-[280px] md:border-l md:border-t-0">
       <button
@@ -436,14 +824,20 @@ function TaskMetaSidebar({
         <X className="size-4" />
       </button>
       <p className="pr-10 text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Project details</p>
+      {detailLoading && !detail ? (
+        <p className="mt-3 text-xs text-muted-foreground">Loading task details…</p>
+      ) : null}
+      {detailError ? (
+        <p className="mt-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          {detailError}
+        </p>
+      ) : null}
       <dl className="mt-4 space-y-3 text-sm">
         <div>
-          <dt className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Workspace</dt>
-          <dd className="mt-0.5 font-medium text-foreground dark:text-white">Jennifer Copeland</dd>
-        </div>
-        <div>
           <dt className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Worksheet</dt>
-          <dd className="mt-0.5 font-medium">{task.worksheet}</dd>
+          <dd className="mt-0.5 font-medium text-foreground">
+            {detail?.worksheet?.name?.trim() || task.worksheet || "—"}
+          </dd>
         </div>
         <div>
           <dt className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Task ID</dt>
@@ -453,37 +847,91 @@ function TaskMetaSidebar({
 
       <div className="mt-5">
         <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Assignees</label>
-        <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-border/60 bg-background px-3 py-2 dark:border-white/10">
-          <UserPlus className="size-4 text-muted-foreground" />
-          <select className="w-full bg-transparent text-sm outline-none">
-            <option>Select assignee</option>
-            <option>You</option>
-            <option>Team QA</option>
-          </select>
-        </div>
+        {canEdit ? (
+          <div className="mt-1.5 space-y-2 rounded-xl border border-border/60 bg-background px-3 py-2 dark:border-white/10">
+            {teamMembers.length === 0 ? (
+              <p className="text-xs text-muted-foreground">No team members found.</p>
+            ) : (
+              <div className="max-h-[140px] space-y-1 overflow-y-auto pr-1">
+                {teamMembers.map((m) => {
+                  const checked = draftAssigneeIds.includes(m.id);
+                  const label = m.fullName?.trim() || m.email;
+                  return (
+                    <label
+                      key={m.id}
+                      className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-sm"
+                    >
+                      <span className="min-w-0 flex-1 truncate">{label}</span>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {
+                          setDraftAssigneeIds((prev) =>
+                            prev.includes(m.id) ? prev.filter((x) => x !== m.id) : [...prev, m.id],
+                          );
+                        }}
+                      />
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="mt-1.5 space-y-1.5 rounded-xl border border-border/60 bg-background px-3 py-2 dark:border-white/10">
+            <div className="flex items-center gap-2">
+              <UserPlus className="size-4 shrink-0 text-muted-foreground" />
+              <p className="text-xs font-medium text-muted-foreground">Assignees</p>
+            </div>
+            {detail?.assignees?.length ? (
+              <ul className="space-y-1">
+                {detail.assignees.map((a) => (
+                  <li key={a.userId} className="truncate text-sm text-foreground">
+                    {assigneeDisplayName(a)}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">None assigned</p>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="mt-5 space-y-3">
-        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Time</p>
-        <div>
-          <label className="text-[10px] font-semibold uppercase text-muted-foreground">Start date</label>
-          <button
-            type="button"
-            className="mt-1 flex w-full items-center gap-2 rounded-xl border border-border/60 bg-background px-3 py-2 text-left text-sm text-muted-foreground dark:border-white/10"
-          >
-            <Calendar className="size-4 shrink-0" />
-            Set deadline
-          </button>
+        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Schedule</p>
+
+        <div className="space-y-1">
+          <label className="text-[10px] font-semibold uppercase text-muted-foreground">Due date</label>
+          <input
+            type="date"
+            className="h-10 w-full rounded-xl border border-border/60 bg-background px-3 text-sm text-foreground outline-none dark:border-white/10"
+            value={draftDueDate}
+            onChange={(e) => setDraftDueDate(e.target.value)}
+            disabled={!canEdit}
+          />
         </div>
-        <div>
+
+        <div className="space-y-1">
+          <label className="text-[10px] font-semibold uppercase text-muted-foreground">Start date</label>
+          <input
+            type="date"
+            className="h-10 w-full rounded-xl border border-border/60 bg-background px-3 text-sm text-foreground outline-none dark:border-white/10"
+            value={draftStartDate}
+            onChange={(e) => setDraftStartDate(e.target.value)}
+            disabled={!canEdit}
+          />
+        </div>
+
+        <div className="space-y-1">
           <label className="text-[10px] font-semibold uppercase text-muted-foreground">End date</label>
-          <button
-            type="button"
-            className="mt-1 flex w-full items-center gap-2 rounded-xl border border-red-500/35 bg-red-500/5 px-3 py-2 text-left text-sm text-muted-foreground dark:border-red-500/40"
-          >
-            <Calendar className="size-4 shrink-0 text-red-500/80" />
-            Set deadline
-          </button>
+          <input
+            type="date"
+            className="h-10 w-full rounded-xl border border-border/60 bg-background px-3 text-sm text-foreground outline-none dark:border-white/10"
+            value={draftEndDate}
+            onChange={(e) => setDraftEndDate(e.target.value)}
+            disabled={!canEdit}
+          />
         </div>
       </div>
 
@@ -504,6 +952,107 @@ function TaskMetaSidebar({
           <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Value</p>
           <p className="mt-1 text-lg font-semibold tabular-nums">$0.00</p>
         </div>
+      </div>
+
+      <div className="mt-4 space-y-3">
+        <div className="space-y-1">
+          <label className="flex items-center justify-between text-[10px] font-semibold uppercase text-muted-foreground">
+            Status
+          </label>
+          <select
+            className="h-10 w-full rounded-xl border border-border/60 bg-background px-3 text-sm outline-none dark:border-white/10"
+            value={draftStatus}
+            onChange={(e) => setDraftStatus(e.target.value)}
+          >
+            <option value="TODO">Pending</option>
+            <option value="IN_PROGRESS">In progress</option>
+            <option value="REVIEW">Review</option>
+            <option value="COMPLETED">Completed</option>
+          </select>
+        </div>
+
+        {canEdit ? (
+          <div className="space-y-1">
+            <label className="flex items-center justify-between text-[10px] font-semibold uppercase text-muted-foreground">
+              Priority
+            </label>
+            <select
+              className="h-10 w-full rounded-xl border border-border/60 bg-background px-3 text-sm outline-none dark:border-white/10"
+              value={draftPriority}
+              onChange={(e) => setDraftPriority(e.target.value)}
+            >
+              <option value="LOW">Low</option>
+              <option value="MEDIUM">Medium</option>
+              <option value="HIGH">High</option>
+              <option value="URGENT">Urgent</option>
+            </select>
+          </div>
+        ) : null}
+
+        {updateTaskMut.isError ? (
+          <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {apiErrorMessage(updateTaskMut.error)}
+          </p>
+        ) : null}
+        <Button
+          type="button"
+          className="w-full rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
+          disabled={!detail || !isDirty || updateTaskMut.isPending}
+          onClick={() => updateTaskMut.mutate()}
+        >
+          {updateTaskMut.isPending ? "Saving…" : "Save changes"}
+        </Button>
+
+        {canEdit ? (
+          <div className="pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full border-red-500/40 text-red-600 hover:bg-red-500/10 dark:text-red-400"
+              disabled={deleteTaskMut.isPending}
+              onClick={() => setDeleteOpen(true)}
+            >
+              <Trash2 className="mr-2 size-4" />
+              Delete task
+            </Button>
+            {deleteOpen ? (
+              <div className="mt-3 rounded-xl border border-red-500/40 bg-red-500/5 p-3">
+                <p className="text-xs font-semibold text-red-700 dark:text-red-300">
+                  Are you sure? This task will be marked deleted.
+                </p>
+                <div className="mt-3 flex gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="flex-1 rounded-lg border-border/60"
+                    disabled={deleteTaskMut.isPending}
+                    onClick={() => setDeleteOpen(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    className="flex-1 rounded-lg bg-red-600 text-white hover:bg-red-700"
+                    disabled={deleteTaskMut.isPending}
+                    onClick={() => {
+                      void deleteTaskMut
+                        .mutateAsync()
+                        .then(() => {
+                          setDeleteOpen(false);
+                          onClose();
+                        })
+                        .catch(() => {
+                          // keep dialog open
+                        });
+                    }}
+                  >
+                    {deleteTaskMut.isPending ? "Deleting…" : "Delete"}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </aside>
   );
@@ -677,23 +1226,84 @@ function DetailsTab({
   );
 }
 
-function CommentsTab() {
+function CommentsTab({
+  comments,
+  isLoading,
+  isPosting,
+  postError,
+  onPost,
+}: {
+  comments: TaskDetailComment[];
+  isLoading: boolean;
+  isPosting: boolean;
+  postError: string | null;
+  onPost: (body: string) => void | Promise<void>;
+}) {
+  const [draft, setDraft] = React.useState("");
+  const submit = () => {
+    void (async () => {
+      const t = draft.trim();
+      if (!t || isPosting) return;
+      try {
+        await Promise.resolve(onPost(t));
+        setDraft("");
+      } catch {
+        // Keep draft; error surfaces via postError from mutation
+      }
+    })();
+  };
   return (
     <div className="flex min-h-[320px] flex-col">
       <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
         <span className="size-2 rounded-full bg-[#6366F1]" />
-        Comments (0)
+        Comments ({comments.length})
       </div>
-      <div className="flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-border/60 py-12 text-center dark:border-white/10">
-        <MessageSquare className="size-12 text-muted-foreground/40" />
-        <p className="mt-3 text-sm font-medium text-muted-foreground">Feed empty: awaiting data</p>
+      {postError ? (
+        <p className="mb-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          {postError}
+        </p>
+      ) : null}
+      <div className="min-h-[200px] flex-1 space-y-3 overflow-y-auto rounded-xl border border-border/60 p-3 dark:border-white/10">
+        {isLoading ? (
+          <p className="text-sm text-muted-foreground">Loading comments…</p>
+        ) : comments.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-10 text-center">
+            <MessageSquare className="size-12 text-muted-foreground/40" />
+            <p className="mt-3 text-sm font-medium text-muted-foreground">No comments yet</p>
+          </div>
+        ) : (
+          comments.map((c) => (
+            <div key={c.id} className="rounded-lg border border-border/50 bg-muted/10 px-3 py-2 text-sm dark:border-white/10">
+              <p className="text-xs font-semibold text-foreground">{commentAuthorLabel(c.user)}</p>
+              <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{c.content}</p>
+              <p className="mt-1 text-[10px] text-muted-foreground">
+                {new Date(c.createdAt).toLocaleString()}
+              </p>
+            </div>
+          ))
+        )}
       </div>
       <div className="mt-4 flex gap-2">
         <textarea
           className="min-h-[80px] flex-1 resize-none rounded-xl border border-border/60 bg-background px-3 py-2 text-sm outline-none ring-[#6366F1]/0 transition focus:border-[#6366F1]/50 focus:ring-2 focus:ring-[#6366F1]/20 dark:border-white/10"
-          placeholder="Broadcast a message… (Shift+Enter for new line)"
+          placeholder="Write a comment…"
+          value={draft}
+          disabled={isPosting}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              submit();
+            }
+          }}
         />
-        <Button type="button" size="icon" className="size-11 shrink-0 rounded-full bg-[#6366F1] hover:bg-[#5558E3]">
+        <Button
+          type="button"
+          size="icon"
+          className="size-11 shrink-0 rounded-full bg-[#6366F1] hover:bg-[#5558E3]"
+          disabled={isPosting || !draft.trim()}
+          onClick={submit}
+        >
           <Send className="size-4 text-white" />
         </Button>
       </div>
@@ -728,6 +1338,13 @@ function AttachmentsTab({ task }: { task: PortalTask }) {
 }
 
 function TimeEntriesTab({ entries }: { entries: TimeEntryRow[] }) {
+  const [draftMinutes, setDraftMinutes] = React.useState<Record<string, string>>({});
+  const [rows, setRows] = React.useState<TimeEntryRow[]>(entries);
+
+  React.useEffect(() => {
+    setRows(entries);
+  }, [entries]);
+
   return (
     <div>
       <h3 className="text-base font-semibold dark:text-white">Time entries</h3>
@@ -752,7 +1369,7 @@ function TimeEntriesTab({ entries }: { entries: TimeEntryRow[] }) {
                 </td>
               </tr>
             ) : (
-              entries.map((row) => (
+              rows.map((row) => (
                 <tr
                   key={row.id}
                   className="border-b border-border/40 transition-colors hover:bg-muted/30 dark:border-white/5"
@@ -760,7 +1377,40 @@ function TimeEntriesTab({ entries }: { entries: TimeEntryRow[] }) {
                   <td className="px-3 py-2 font-medium">{row.user}</td>
                   <td className="px-3 py-2 tabular-nums text-muted-foreground">{row.start}</td>
                   <td className="px-3 py-2 tabular-nums text-muted-foreground">{row.end}</td>
-                  <td className="px-3 py-2 tabular-nums">{formatDurationShort(row.durationSec)}</td>
+                  <td className="px-3 py-2">
+                    <div className="flex items-center gap-2">
+                      <span className="tabular-nums">{formatDurationShort(row.durationSec)}</span>
+                      <input
+                        type="number"
+                        min={1}
+                        className="h-7 w-16 rounded-md border border-border/70 bg-background px-1.5 text-[11px] outline-none dark:border-white/10"
+                        placeholder="min"
+                        value={draftMinutes[row.id] ?? ""}
+                        onChange={(e) =>
+                          setDraftMinutes((p) => ({ ...p, [row.id]: e.target.value }))
+                        }
+                      />
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        className="h-7 px-2 text-[10px]"
+                        onClick={() => {
+                          const m = Number(draftMinutes[row.id]);
+                          if (!Number.isFinite(m) || m <= 0) return;
+                          const sec = Math.round(m * 60);
+                          setRows((prev) =>
+                            prev.map((x) =>
+                              x.id === row.id ? { ...x, durationSec: sec, status: "Edited" } : x,
+                            ),
+                          );
+                          setDraftMinutes((p) => ({ ...p, [row.id]: "" }));
+                        }}
+                      >
+                        Edit
+                      </Button>
+                    </div>
+                  </td>
                   <td className="px-3 py-2">{row.billable}</td>
                   <td className="px-3 py-2">{row.amount}</td>
                   <td className="px-3 py-2">

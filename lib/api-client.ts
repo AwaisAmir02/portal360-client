@@ -1,10 +1,15 @@
+import { DEFAULT_BACKEND_ORIGIN } from "@/lib/backend-default-origin";
+
 export type ApiError = {
   message: string;
   status?: number;
   details?: unknown;
 };
 
-const DEFAULT_API_BASE_URL = "http://localhost:4000";
+/** Milliseconds before `fetch` is aborted so React Query does not pend forever. */
+const DEFAULT_FETCH_TIMEOUT_MS = 45_000;
+
+const DEFAULT_API_BASE_URL = DEFAULT_BACKEND_ORIGIN;
 const ACCESS_TOKEN_KEY = "portal360-access-token";
 
 function getAccessToken(): string | undefined {
@@ -17,13 +22,20 @@ function getAccessToken(): string | undefined {
   }
 }
 
+/**
+ * Base URL for REST calls.
+ * - In the browser, default to same-origin (empty string) so `fetch("/api/...")` hits Next and is rewritten to the backend.
+ * - Override with `NEXT_PUBLIC_API_BASE_URL` / `NEXT_PUBLIC_BACKEND_URL` when needed.
+ * - On the server (SSR), use env or localhost.
+ */
 function getApiBaseUrl() {
-  if (typeof process === "undefined") return DEFAULT_API_BASE_URL;
-  return (
-    process.env.NEXT_PUBLIC_API_BASE_URL ||
-    process.env.NEXT_PUBLIC_BACKEND_URL ||
-    DEFAULT_API_BASE_URL
-  );
+  const fromEnv =
+    (typeof process !== "undefined" &&
+      (process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_BACKEND_URL)) ||
+    "";
+  if (fromEnv) return fromEnv.replace(/\/$/, "");
+  if (typeof window !== "undefined") return "";
+  return DEFAULT_API_BASE_URL;
 }
 
 function toAbsoluteUrl(path: string) {
@@ -41,21 +53,108 @@ async function parseJsonSafe(response: Response) {
   }
 }
 
-export async function apiGet<T>(path: string): Promise<T> {
+function isAbortError(e: unknown): boolean {
+  return (
+    e instanceof DOMException && e.name === "AbortError"
+  ) || (e instanceof Error && e.name === "AbortError");
+}
+
+function mapFetchFailure(e: unknown): ApiError {
+  if (isAbortError(e)) {
+    return {
+      message:
+        "Request timed out. Confirm the API is running and NEXT_PUBLIC_API_BASE_URL matches it.",
+      status: 408,
+      details: e,
+    };
+  }
+  if (e instanceof TypeError) {
+    return {
+      message:
+        "Network error — check your connection and that the backend URL is correct.",
+      status: 0,
+      details: e,
+    };
+  }
+  return {
+    message: e instanceof Error ? e.message : String(e),
+    status: undefined,
+    details: e,
+  };
+}
+
+/** Human-readable string for API / validation payloads (Nest may send objects or arrays). */
+function normalizeMessagePart(m: unknown): string | undefined {
+  if (m == null) return undefined;
+  if (typeof m === "string") {
+    const t = m.trim();
+    return t.length ? t : undefined;
+  }
+  if (Array.isArray(m)) {
+    const parts = m.map((x) => normalizeMessagePart(x) ?? String(x)).filter(Boolean);
+    return parts.length ? parts.join("; ") : undefined;
+  }
+  if (typeof m === "object") {
+    const o = m as Record<string, unknown>;
+    if (typeof o.message === "string" || Array.isArray(o.message)) {
+      return normalizeMessagePart(o.message);
+    }
+    try {
+      return JSON.stringify(m);
+    } catch {
+      return String(m);
+    }
+  }
+  return String(m);
+}
+
+export function apiErrorMessage(e: unknown): string {
+  if (e == null) return "Something went wrong";
+  if (e instanceof Error && e.message.trim()) return e.message;
+  if (typeof e === "object" && e !== null && "message" in e) {
+    const m = normalizeMessagePart((e as { message: unknown }).message);
+    if (m) return m;
+  }
+  if (typeof e === "object" && e !== null && "details" in e) {
+    const d = normalizeMessagePart((e as { details: unknown }).details);
+    if (d && d !== "{}") return d;
+  }
+  if (e instanceof Error) return e.message;
+  if (typeof e === "object") {
+    const s = normalizeMessagePart(e);
+    if (s && s !== "{}") return s;
+  }
+  return String(e);
+}
+
+async function requestJson<T>(path: string, init: RequestInit): Promise<T> {
   const token = getAccessToken();
-  const res = await fetch(toAbsoluteUrl(path), {
-    method: "GET",
-    credentials: "include",
-    headers: {
-      Accept: "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-  });
+  let res: Response;
+  try {
+    res = await fetch(toAbsoluteUrl(path), {
+      ...init,
+      credentials: "include",
+      signal: init.signal ?? AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS),
+      headers: {
+        Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...init.headers,
+      },
+    });
+  } catch (e) {
+    throw mapFetchFailure(e);
+  }
 
   if (!res.ok) {
     const data = await parseJsonSafe(res);
+    const raw = data && (data as { message?: unknown; error?: unknown }).message != null
+      ? (data as { message: unknown }).message
+      : data && (data as { error?: unknown }).error != null
+        ? (data as { error: unknown }).error
+        : "Request failed";
+    const message = normalizeMessagePart(raw) ?? "Request failed";
     throw {
-      message: (data && (data.message || data.error)) || "Request failed",
+      message,
       status: res.status,
       details: data,
     } satisfies ApiError;
@@ -63,34 +162,34 @@ export async function apiGet<T>(path: string): Promise<T> {
 
   const data = await parseJsonSafe(res);
   return data as T;
+}
+
+export async function apiGet<T>(path: string): Promise<T> {
+  return requestJson<T>(path, { method: "GET" });
 }
 
 export async function apiPost<T, B = unknown>(
   path: string,
   body: B,
 ): Promise<T> {
-  const token = getAccessToken();
-  const res = await fetch(toAbsoluteUrl(path), {
+  return requestJson<T>(path, {
     method: "POST",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-
-  if (!res.ok) {
-    const data = await parseJsonSafe(res);
-    throw {
-      message: (data && (data.message || data.error)) || "Request failed",
-      status: res.status,
-      details: data,
-    } satisfies ApiError;
-  }
-
-  const data = await parseJsonSafe(res);
-  return data as T;
 }
 
+export async function apiPatch<T, B = unknown>(
+  path: string,
+  body: B,
+): Promise<T> {
+  return requestJson<T>(path, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function apiDelete<T>(path: string): Promise<T> {
+  return requestJson<T>(path, { method: "DELETE" });
+}

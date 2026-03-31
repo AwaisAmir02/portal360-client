@@ -114,7 +114,7 @@ export function PortalHeader() {
               >
                 <span className="inline-flex items-center gap-2">
                   <LogOut className="size-4" />
-                  {authLoading ? "Logging out…" : "Log out"}
+                  {authLoading ? "Logging out…" : "Logout"}
                 </span>
               </NavbarButton>
             ) : !isOnboardingFlow ? (
@@ -170,7 +170,7 @@ export function PortalHeader() {
                   variant="primary"
                   className="w-full"
                 >
-                  {loggedIn ? "Log out" : "Sign in"}
+                  {loggedIn ? "Logout" : "Sign in"}
                 </NavbarButton>
               </div>
             </MobileNavMenu>

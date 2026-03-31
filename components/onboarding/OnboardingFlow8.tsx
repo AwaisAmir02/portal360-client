@@ -12,7 +12,9 @@ import {
   Users,
 } from "lucide-react";
 
-import { type Addon, type Plan } from "@/lib/plans";
+import { apiGet, apiPost } from "@/lib/api-client";
+import { normalizeAddons, normalizePlans, type Addon, type Plan } from "@/lib/plans";
+import { useQuery } from "@tanstack/react-query";
 import { PricingCard } from "@/components/pricing/PricingCard";
 import { AddonsPicker } from "@/components/pricing/AddonsPicker";
 import { Button } from "@/components/ui/button";
@@ -26,110 +28,6 @@ import { Sparkles, Check } from "lucide-react";
 
 type Step = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 const TOTAL_STEPS = 8;
-
-const MOCK_PLANS: Plan[] = [
-  {
-    id: "cmn4mn34z00007yvwxfzf90a8",
-    code: "free",
-    name: "Free",
-    description: "Free Plan",
-    monthlyPrice: 0,
-    annualPrice: 0,
-    price: "$0/mo",
-    discountPercentage: 0,
-    billingInterval: "monthly",
-    userLimitMax: 5,
-    features: [
-      "CRM",
-      "File Centre",
-      "Entity Manager",
-      "Integrations: Xero Only",
-      "Mobile Client Portal: Limited",
-      "Task & Workflow Management",
-      "Signatures: Coming Soon",
-    ],
-    addons: [{ id: "mock-addon" }],
-  },
-  {
-    id: "cmn4mn4wu00017yvw3rkn997d",
-    code: "starter",
-    name: "Starter",
-    description: "Starter Plan",
-    monthlyPrice: 29,
-    annualPrice: 290,
-    price: "$29/mo",
-    discountPercentage: 17,
-    billingInterval: "monthly",
-    userLimitMax: 25,
-    features: [
-      "CRM",
-      "File Centre",
-      "Integrations: All",
-      "Entity Manager",
-      "Consolidated Reporting",
-      "Mobile Client Portal",
-      "Task & Workflow Management",
-    ],
-    addons: [{ id: "mock-addon" }],
-  },
-  {
-    id: "cmn4mn53b00027yvw0ix079kn",
-    code: "professional",
-    name: "Professional",
-    description: "Professional Plan",
-    monthlyPrice: 49,
-    annualPrice: 490,
-    price: "$49/mo",
-    discountPercentage: 17,
-    billingInterval: "monthly",
-    userLimitMax: null,
-    features: [
-      "CRM",
-      "File Centre",
-      "Integrations: All",
-      "Entity Manager",
-      "Consolidated Reporting",
-      "Mobile Client Portal",
-      "Task & Workflow Management",
-    ],
-    addons: [{ id: "mock-addon" }],
-  },
-  {
-    id: "cmn4mn5ba00037yvwcl0sd8vb",
-    code: "advanced",
-    name: "Advanced",
-    description: "Advanced Plan",
-    monthlyPrice: 99,
-    annualPrice: 760,
-    price: "$99/mo",
-    discountPercentage: 36,
-    billingInterval: "monthly",
-    userLimitMax: null,
-    features: [
-      "CRM",
-      "File Centre",
-      "Integrations: All",
-      "Entity Manager",
-      "Consolidated Reporting",
-      "Mobile Client Portal",
-      "Task & Workflow Management",
-    ],
-    addons: [{ id: "mock-addon" }],
-  },
-];
-
-const MOCK_ADDONS: Addon[] = [
-  { id: "cmn4mn6si00077yvw2vj3cn1j", name: "AI Credits", description: "$5 per 1000 AI credits", price: 5 },
-  { id: "cmn4nbayx000467vwl8zr9g69", name: "Additional Clients", description: "$10 per 25 additional clients", price: 10 },
-  { id: "cmn4mn6fg00057yvwyyxx79t4", name: "Additional Contacts", description: "$10 per 250 contacts", price: 10 },
-  { id: "cmn4mn75200087yvw79mmfcua", name: "Mailboxes", description: "$10 per mailbox", price: 10 },
-  { id: "cmn4nbc4m000b67vwshb2f91n", name: "QuickBooks Files", description: "$15 per 5 QuickBooks files", price: 15 },
-  { id: "cmn4nbbyq000a67vw59xaekss", name: "MYOB Files", description: "$15 per 5 MYOB files", price: 15 },
-  { id: "cmn4nbbst000967vwwdott9ml", name: "Xero Files", description: "$15 per 5 Xero files", price: 15 },
-  { id: "cmn4nbbgv000767vwqr5ndee7", name: "Storage", description: "$25 per 50GB extra storage", price: 25 },
-  { id: "cmn4mn5vm00047yvwek8fbm3n", name: "Additional Users", description: "$500 per user", price: 500 },
-  { id: "cmn4mn6ma00067yvwfhgtb9pi", name: "Storage per 50GB", description: "$1500 per 50GB", price: 1500 },
-];
 
 const COUNTRY_OPTIONS = [
   { name: "Australia" },
@@ -150,8 +48,32 @@ export function OnboardingFlow8() {
 
   const [step, setStep] = useState<Step>(1);
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
-  const plans = MOCK_PLANS;
-  const addons = MOCK_ADDONS;
+
+  const plansQuery = useQuery({
+    queryKey: ["plans", "billing", "onboarding8"],
+    queryFn: async () => {
+      const payload = await apiGet<unknown>("/api/billing/plans");
+      return normalizePlans(payload);
+    },
+    enabled: step === 7 || step === 8,
+  });
+
+  const addonsQuery = useQuery({
+    queryKey: ["addons", "billing", "onboarding8"],
+    queryFn: async () => {
+      const payload = await apiGet<unknown>("/api/billing/addons");
+      return normalizeAddons(payload);
+    },
+    enabled: step === 7 || step === 8,
+  });
+
+  const plans: Plan[] = plansQuery.data ?? [];
+  const plansLoading = plansQuery.isLoading;
+  const plansError: string | null = plansQuery.error
+    ? (plansQuery.error as Error)?.message ?? "Unable to load plans."
+    : null;
+
+  const addons: Addon[] = addonsQuery.data ?? [];
 
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(planFromQuery ?? null);
 
@@ -310,7 +232,11 @@ export function OnboardingFlow8() {
   const step4CanContinue = Boolean(industry);
   const step5CanContinue = teamSize > 0;
   const step6CanContinue = distributionComplete;
-  const step7CanContinue = Boolean(selectedPlanId);
+  const step7CanContinue =
+    Boolean(selectedPlanId) &&
+    !plansLoading &&
+    !plansError &&
+    plans.length > 0;
 
   const stepper = (
     <div className="flex flex-wrap gap-2 pb-1">
@@ -442,15 +368,75 @@ export function OnboardingFlow8() {
   const onFinish = async () => {
     if (completed) return;
     if (!selectedPlanId) return;
+    const company = companyName.trim();
+    if (!email.trim() || password.length < 8 || company.length < 2) {
+      setSubmitError("Complete account and company steps (email, password, company) before finishing.");
+      return;
+    }
     setSubmitting(true);
     setSubmitError(null);
     try {
-      // UI-only mode: no backend calls.
-      await new Promise((r) => setTimeout(r, 700));
+      const reg = await apiPost<{
+        data?: { accessToken?: string };
+        accessToken?: string;
+      }>("/api/auth/register", {
+        email: email.trim(),
+        password,
+        clientName: company,
+        planId: selectedPlanId,
+      });
+      const accessToken =
+        reg?.data?.accessToken ?? (reg as { accessToken?: string })?.accessToken;
+      if (accessToken && typeof window !== "undefined") {
+        window.localStorage.setItem("portal360-access-token", accessToken);
+      }
+
+      if (selectedAddonIds.length) {
+        await Promise.all(
+          selectedAddonIds.map((addOnId) =>
+            apiPost("/api/billing/add-addon", { addOnId, quantity: 1 }),
+          ),
+        );
+      }
+
+      const selected = plans.find((p) => p.id === selectedPlanId);
+      const monthly = selected?.monthlyPrice ?? 0;
+      const isPaid = typeof monthly === "number" && monthly > 0;
+
+      if (isPaid && typeof window !== "undefined") {
+        const origin = window.location.origin;
+        try {
+          const checkout = await apiPost<{
+            data?: { url?: string };
+            url?: string;
+          }>("/api/billing/stripe/checkout-session", {
+            planId: selectedPlanId,
+            billingCycle: billingCycle === "annual" ? "YEARLY" : "MONTHLY",
+            successUrl: `${origin}/dashboard?checkout=success`,
+            cancelUrl: `${origin}/get-started?checkout=cancel`,
+          });
+          const url = checkout?.data?.url ?? checkout?.url;
+          if (url) {
+            window.location.href = url;
+            return;
+          }
+        } catch {
+          // Stripe not configured or checkout failed — account still exists; continue to app.
+        }
+      }
+
       setCompleted(true);
-      window.setTimeout(() => router.push("/dashboard"), 900);
-    } catch (e: any) {
-      setSubmitError("Unable to complete setup. Please try again.");
+      window.setTimeout(() => router.push("/dashboard"), 600);
+    } catch (e: unknown) {
+      const msg =
+        e && typeof e === "object" && "message" in e
+          ? String((e as { message?: string }).message)
+          : "Unable to complete setup. Please try again.";
+      if (/already registered/i.test(msg)) {
+        setSubmitError("This email is already registered. Sign in instead.");
+      } else {
+        setSubmitError(msg);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -912,18 +898,30 @@ export function OnboardingFlow8() {
 
                   {step === 7 ? (
                     <div>
-                      <div className="flex items-start justify-between gap-4">
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div>
                           <h1 className="text-2xl font-semibold tracking-tight text-foreground">Plan selection</h1>
                           <p className="mt-2 text-sm text-muted-foreground">
                             Choose the plan that matches your team seats.
                           </p>
                         </div>
-                        {recommendedPlanId && recommendedPlanId !== selectedPlanId ? (
-                          <div className="rounded-full border border-primary/20 bg-primary/5 px-3 py-2 text-xs font-semibold text-primary whitespace-nowrap">
-                            Recommended: {plans.find((p) => p.id === recommendedPlanId)?.name ?? "—"}
-                          </div>
-                        ) : null}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant="outline" className="shrink-0">
+                            {plansLoading ? (
+                              <span className="inline-flex items-center gap-2">
+                                <Loader2 className="size-4 animate-spin" />
+                                Loading plans…
+                              </span>
+                            ) : (
+                              `${plans.length} plan${plans.length === 1 ? "" : "s"}`
+                            )}
+                          </Badge>
+                          {recommendedPlanId && recommendedPlanId !== selectedPlanId ? (
+                            <div className="rounded-full border border-primary/20 bg-primary/5 px-3 py-2 text-xs font-semibold text-primary whitespace-nowrap">
+                              Recommended: {plans.find((p) => p.id === recommendedPlanId)?.name ?? "—"}
+                            </div>
+                          ) : null}
+                        </div>
                       </div>
 
                       <div className="mt-5 flex items-center gap-3 rounded-full border border-border/60 bg-card/40 p-1">
@@ -949,20 +947,32 @@ export function OnboardingFlow8() {
                         </button>
                       </div>
 
+                      {plansError ? (
+                        <p className="mt-4 text-sm text-destructive" role="alert">
+                          {plansError}
+                        </p>
+                      ) : null}
+
                       <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
-                        {plans.slice(0, 4).map((p) => (
-                          <PricingCard
-                            key={p.id}
-                            plan={p}
-                            mostPopular={p.id === mostPopularPlanId}
-                            selected={p.id === selectedPlanId}
-                            onSelect={(id) => setSelectedPlanId(id)}
-                            ctaLabel="Select plan"
-                            billingCycle={billingCycle}
-                            addonCount={addons.length}
-                          />
-                        ))}
+                        {plansLoading
+                          ? null
+                          : plans.slice(0, 4).map((p) => (
+                              <PricingCard
+                                key={p.id}
+                                plan={p}
+                                mostPopular={p.id === mostPopularPlanId}
+                                selected={p.id === selectedPlanId}
+                                onSelect={(id) => setSelectedPlanId(id)}
+                                ctaLabel="Select plan"
+                                billingCycle={billingCycle}
+                                addonCount={addons.length}
+                              />
+                            ))}
                       </div>
+
+                      {!plansLoading && !plans.length && !plansError ? (
+                        <p className="mt-4 text-sm text-muted-foreground">No plans are available right now.</p>
+                      ) : null}
 
                       <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
                         <Button variant="secondary" type="button" onClick={() => setStep(6)} className="w-full sm:w-auto">
@@ -1015,7 +1025,14 @@ export function OnboardingFlow8() {
                       </div>
 
                       <div className="mt-6">
-                        <AddonsPicker addons={addons} selectedAddonIds={selectedAddonIds} onChange={setSelectedAddonIds} />
+                        {addonsQuery.isLoading ? (
+                          <div className="flex items-center gap-2 rounded-2xl border border-border/60 bg-card p-6 text-sm text-muted-foreground">
+                            <Loader2 className="size-4 animate-spin" />
+                            Loading add-ons…
+                          </div>
+                        ) : (
+                          <AddonsPicker addons={addons} selectedAddonIds={selectedAddonIds} onChange={setSelectedAddonIds} />
+                        )}
                       </div>
 
                       {submitError ? (

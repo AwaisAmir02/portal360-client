@@ -6,12 +6,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { useTasksListQuery, type ApiTaskRow } from "@/hooks/use-tasks-list";
 import {
   CheckCircle2,
   CircleDashed,
   Clock3,
   FileText,
   Filter,
+  Loader2,
   RefreshCw,
   Search,
   Send,
@@ -29,16 +31,30 @@ type ApprovalDoc = {
   date: string;
 };
 
-const approvalDocs: ApprovalDoc[] = [
-  { id: "1", title: "test suresh", code: "DOC-225-92F1", progress: 38, status: "in_progress", signers: "0/2 signed", date: "Mar 27, 2026" },
-  { id: "2", title: "ikuqjug", code: "INV-225-67A9", progress: 22, status: "sent", signers: "0/1 signed", date: "Mar 27, 2026" },
-  { id: "3", title: "test 2", code: "DOC-225-C7B2", progress: 100, status: "completed", signers: "2/2 signed", date: "Mar 26, 2026" },
-  { id: "4", title: "awais bhai", code: "INV-225-783A", progress: 75, status: "sent", signers: "0/2 signed", date: "Mar 26, 2026" },
-  { id: "5", title: "test doc", code: "DOC-225-30AF", progress: 100, status: "completed", signers: "0/1 signed", date: "Mar 26, 2026" },
-  { id: "6", title: "ABC", code: "INV-225-49D1", progress: 64, status: "in_progress", signers: "0/2 signed", date: "Mar 26, 2026" },
-  { id: "7", title: "QA team", code: "DOC-225-9AA5", progress: 100, status: "completed", signers: "1/1 signed", date: "Mar 25, 2026" },
-  { id: "8", title: "WEB DEV", code: "INV-225-B1D8", progress: 100, status: "completed", signers: "0/1 signed", date: "Mar 23, 2026" },
-];
+function mapTaskToApproval(t: ApiTaskRow): ApprovalDoc {
+  let status: ApprovalStatus = "in_progress";
+  if (t.status === "COMPLETED") status = "completed";
+  else if (t.status === "TODO") status = "draft";
+  else if (t.internalApproval === false || t.clientApproval === false) status = "sent";
+
+  const assigneeCount = t.assignees?.length ?? 0;
+  const progress =
+    t.status === "COMPLETED" ? 100 : t.status === "REVIEW" ? 75 : t.status === "IN_PROGRESS" ? 45 : 20;
+
+  return {
+    id: t.id,
+    title: t.title,
+    code: t.id.slice(0, 10).toUpperCase(),
+    progress,
+    status,
+    signers: assigneeCount ? `${assigneeCount} assignee(s)` : "Unassigned",
+    date: new Date(t.updatedAt).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }),
+  };
+}
 
 const statusMeta: Record<
   ApprovalStatus,
@@ -50,7 +66,7 @@ const statusMeta: Record<
     Icon: CircleDashed,
   },
   sent: {
-    label: "Sent",
+    label: "Awaiting approval",
     chip: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
     Icon: Send,
   },
@@ -67,9 +83,12 @@ const statusMeta: Record<
 };
 
 export function ApprovalsView() {
+  const { data: tasks = [], isLoading, refetch, isFetching } = useTasksListQuery();
   const [query, setQuery] = React.useState("");
   const [activeTopTab, setActiveTopTab] = React.useState<"client" | "internal" | "signature">("signature");
   const [statusFilter, setStatusFilter] = React.useState<"all" | ApprovalStatus>("all");
+
+  const approvalDocs = React.useMemo(() => tasks.map(mapTaskToApproval), [tasks]);
 
   const filtered = React.useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -78,7 +97,7 @@ export function ApprovalsView() {
       if (statusFilter !== "all" && d.status !== statusFilter) return false;
       return true;
     });
-  }, [query, statusFilter]);
+  }, [approvalDocs, query, statusFilter]);
 
   const totals = React.useMemo(() => {
     return {
@@ -87,7 +106,16 @@ export function ApprovalsView() {
       awaiting: approvalDocs.filter((x) => x.status === "in_progress" || x.status === "sent").length,
       draft: approvalDocs.filter((x) => x.status === "draft").length,
     };
-  }, []);
+  }, [approvalDocs]);
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-[320px] items-center justify-center gap-2 p-8">
+        <Loader2 className="size-8 animate-spin text-[#6366F1]" />
+        <span className="text-sm text-muted-foreground">Loading approvals from tasks API…</span>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-[1380px] space-y-5 p-4 md:p-6 lg:p-8">
@@ -96,16 +124,19 @@ export function ApprovalsView() {
           <div>
             <p className="text-3xl font-black uppercase italic tracking-tight text-foreground dark:text-white">Approvals</p>
             <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-              Review and manage task approvals
+              Driven by live tasks (approval flags + status) from GET /api/tasks
             </p>
           </div>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm" className="h-8 gap-1.5 rounded-lg text-xs">
-              <RefreshCw className="size-3.5" />
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 gap-1.5 rounded-lg text-xs"
+              disabled={isFetching}
+              onClick={() => void refetch()}
+            >
+              <RefreshCw className={cn("size-3.5", isFetching && "animate-spin")} />
               Refresh
-            </Button>
-            <Button size="sm" className="h-8 rounded-lg bg-[#6366F1] text-xs font-semibold text-white hover:bg-[#5558E3]">
-              New document
             </Button>
           </div>
         </div>
@@ -133,9 +164,9 @@ export function ApprovalsView() {
         </div>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <KpiCard label="Total documents" value={totals.total} tone="from-indigo-500/10 to-indigo-500/5" />
+          <KpiCard label="Total items" value={totals.total} tone="from-indigo-500/10 to-indigo-500/5" />
           <KpiCard label="Completed" value={totals.completed} tone="from-emerald-500/10 to-emerald-500/5" />
-          <KpiCard label="Awaiting signature" value={totals.awaiting} tone="from-amber-500/10 to-amber-500/5" />
+          <KpiCard label="Awaiting" value={totals.awaiting} tone="from-amber-500/10 to-amber-500/5" />
           <KpiCard label="Drafts" value={totals.draft} tone="from-slate-500/10 to-slate-500/5" />
         </div>
       </section>
@@ -143,17 +174,8 @@ export function ApprovalsView() {
       <section className="rounded-3xl border border-border/60 bg-white/90 p-4 shadow-sm dark:border-white/10 dark:bg-neutral-900/85">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xl font-bold tracking-tight text-foreground dark:text-white">Signature</p>
-            <p className="text-xs text-muted-foreground">Send, track, and manage documents signatures</p>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" className="h-8 rounded-lg text-xs font-semibold">
-              <RefreshCw className="size-3.5" />
-              Refresh
-            </Button>
-            <Button size="sm" className="h-8 rounded-lg bg-[#6366F1] text-xs font-semibold text-white hover:bg-[#5558E3]">
-              New document
-            </Button>
+            <p className="text-xl font-bold tracking-tight text-foreground dark:text-white">Task-linked approvals</p>
+            <p className="text-xs text-muted-foreground">Same data as Tasks — filter by tab is visual only for now</p>
           </div>
         </div>
 
@@ -163,7 +185,7 @@ export function ApprovalsView() {
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by title or document ID..."
+              placeholder="Search by title or ID..."
               className="h-9 rounded-lg border-border/60 bg-background pl-9 text-sm"
             />
           </div>
@@ -174,7 +196,7 @@ export function ApprovalsView() {
           >
             <option value="all">All status</option>
             <option value="in_progress">In progress</option>
-            <option value="sent">Sent</option>
+            <option value="sent">Awaiting approval</option>
             <option value="completed">Completed</option>
             <option value="draft">Draft</option>
           </select>
@@ -188,10 +210,10 @@ export function ApprovalsView() {
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead>
               <tr className="border-b border-border/60 bg-muted/35 text-[10px] font-bold uppercase tracking-wide text-muted-foreground dark:border-white/10">
-                <th className="px-4 py-2">Document</th>
+                <th className="px-4 py-2">Task</th>
                 <th className="px-4 py-2">Status</th>
-                <th className="px-4 py-2">Signers</th>
-                <th className="px-4 py-2">Date</th>
+                <th className="px-4 py-2">Assignees</th>
+                <th className="px-4 py-2">Updated</th>
                 <th className="px-4 py-2 text-right">Actions</th>
               </tr>
             </thead>
@@ -229,7 +251,7 @@ export function ApprovalsView() {
                     <td className="px-4 py-3 text-xs text-muted-foreground">{doc.signers}</td>
                     <td className="px-4 py-3 text-xs text-muted-foreground">{doc.date}</td>
                     <td className="px-4 py-3 text-right">
-                      <Button variant="outline" size="xs" className="font-semibold">
+                      <Button variant="outline" size="sm" className="font-semibold">
                         View
                       </Button>
                     </td>
@@ -240,11 +262,15 @@ export function ApprovalsView() {
           </table>
         </div>
 
+        {filtered.length === 0 ? (
+          <p className="mt-4 text-center text-sm text-muted-foreground">No tasks to show.</p>
+        ) : null}
+
         <div className="mt-2 flex items-center justify-between text-[11px] text-muted-foreground">
-          <p>Showing {filtered.length} documents</p>
+          <p>Showing {filtered.length} of {approvalDocs.length} tasks</p>
           <p className="inline-flex items-center gap-1">
             <Clock3 className="size-3.5" />
-            Updated just now
+            Data from API
           </p>
         </div>
       </section>

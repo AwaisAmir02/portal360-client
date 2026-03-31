@@ -1,58 +1,125 @@
 "use client";
 
+import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
+import {
+  useCreateTeamMemberMutation,
+} from "@/hooks/use-team-members";
+import { apiErrorMessage } from "@/lib/api-client";
+import { Loader2 } from "lucide-react";
 
 export function AddContactModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const createMember = useCreateTeamMemberMutation();
+  const [email, setEmail] = React.useState("");
+  const [password, setPassword] = React.useState("");
+  const [fullName, setFullName] = React.useState("");
+  const [phone, setPhone] = React.useState("");
+
+  React.useEffect(() => {
+    if (!open) return;
+    createMember.reset();
+    setEmail("");
+    setPassword("");
+    setFullName("");
+    setPhone("");
+    // Only when modal opens — not on mutation identity changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = email.trim().toLowerCase();
+    if (!trimmed || password.length < 8) return;
+    createMember.mutate(
+      {
+        email: trimmed,
+        password,
+        fullName: fullName.trim() || undefined,
+        phone: phone.trim() || undefined,
+      },
+      {
+        onSuccess: () => onClose(),
+      },
+    );
+  };
+
+  const errMsg = createMember.isError ? apiErrorMessage(createMember.error) : null;
+
   return (
     <CrmModalShell
       open={open}
       onClose={onClose}
-      title="Add New Contact"
-      subtitle="Fill required information"
+      title="Add team contact"
+      subtitle="Creates a portal user under your workspace (POST /api/team/members)."
       footer={
         <>
-          <Button variant="outline" size="sm" onClick={onClose}>
+          <Button variant="outline" size="sm" type="button" onClick={onClose} disabled={createMember.isPending}>
             Cancel
           </Button>
-          <Button size="sm" className="bg-[#6366F1] text-white hover:bg-[#5558E3]">
-            Add contact
+          <Button
+            size="sm"
+            type="submit"
+            form="add-contact-form"
+            className="bg-[#6366F1] text-white hover:bg-[#5558E3]"
+            disabled={createMember.isPending || !email.trim() || password.length < 8}
+          >
+            {createMember.isPending ? (
+              <>
+                <Loader2 className="mr-1.5 size-4 animate-spin" />
+                Adding…
+              </>
+            ) : (
+              "Add contact"
+            )}
           </Button>
         </>
       }
-      maxWidth="max-w-2xl"
+      maxWidth="max-w-lg"
     >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Input placeholder="First name" />
-        <Input placeholder="Last name" />
-        <Input placeholder="Email address" />
-        <Input placeholder="+1 (555) 000-0000" />
-        <select className="h-9 rounded-lg border border-border/60 bg-background px-3 text-sm"><option>Associated organization</option></select>
-        <Input placeholder="Position / title" />
-        <select className="h-9 rounded-lg border border-border/60 bg-background px-3 text-sm"><option>System role</option><option>Client</option><option>Manager</option><option>Viewer</option></select>
-        <select className="h-9 rounded-lg border border-border/60 bg-background px-3 text-sm"><option>Status</option><option>Active</option><option>Inactive</option></select>
-        <Input placeholder="Department" />
-        <Input placeholder="LinkedIn / profile URL" />
-      </div>
-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <Input placeholder="Address line 1" />
-        <Input placeholder="Address line 2" />
-        <Input placeholder="City / State" />
-        <Input placeholder="Postal code" />
-      </div>
-      <div className="mt-3">
-        <label className="mb-1 block text-xs font-semibold uppercase text-muted-foreground">Profile pic url</label>
-        <Input placeholder="https://example.com/profile/default.jpg" />
-      </div>
-      <div className="mt-3 rounded-xl border border-border/60 p-3">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Security & access</p>
-        <div className="grid gap-2 sm:grid-cols-3">
-          <label className="flex items-center justify-between rounded-lg border border-border/60 px-2.5 py-2 text-xs">Portal access <input type="checkbox" className="size-4 accent-[#6366F1]" defaultChecked /></label>
-          <label className="flex items-center justify-between rounded-lg border border-border/60 px-2.5 py-2 text-xs">2FA required <input type="checkbox" className="size-4 accent-[#6366F1]" /></label>
-          <label className="flex items-center justify-between rounded-lg border border-border/60 px-2.5 py-2 text-xs">Primary contact <input type="checkbox" className="size-4 accent-[#6366F1]" /></label>
+      <form id="add-contact-form" className="space-y-3" onSubmit={handleSubmit}>
+        {errMsg ? (
+          <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            {errMsg}
+          </p>
+        ) : null}
+        <div className="grid gap-2">
+          <label className="text-xs font-semibold uppercase text-muted-foreground">Email</label>
+          <Input
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="name@company.com"
+            className="h-10"
+          />
         </div>
-      </div>
+        <div className="grid gap-2">
+          <label className="text-xs font-semibold uppercase text-muted-foreground">Temporary password</label>
+          <Input
+            type="password"
+            autoComplete="new-password"
+            required
+            minLength={8}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Min. 8 characters"
+            className="h-10"
+          />
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-2">
+            <label className="text-xs font-semibold uppercase text-muted-foreground">Full name</label>
+            <Input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Optional" className="h-10" />
+          </div>
+          <div className="grid gap-2">
+            <label className="text-xs font-semibold uppercase text-muted-foreground">Phone</label>
+            <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Optional" className="h-10" />
+          </div>
+        </div>
+      </form>
     </CrmModalShell>
   );
 }
@@ -98,4 +165,3 @@ export function ShareInviteModal({ open, onClose }: { open: boolean; onClose: ()
     </CrmModalShell>
   );
 }
-

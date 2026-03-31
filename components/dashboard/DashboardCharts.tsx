@@ -19,10 +19,10 @@ import {
 } from "recharts";
 import type { DashboardPeriod } from "@/lib/dashboard-chart-data";
 import {
-  deadlinesSeries,
-  operationalSeries,
-  taskPipelineSeries,
-} from "@/lib/dashboard-chart-data";
+  deadlinesFromOverview,
+  operationalFromOverview,
+  pipelineFromOverview,
+} from "@/lib/dashboard-from-overview";
 
 function formatSeriesValue(seriesName: string | undefined, v: number) {
   const n = (seriesName || "").toLowerCase();
@@ -78,11 +78,20 @@ function yAxisTick(v: number) {
   return `$${v}`;
 }
 
-export function OperationalAreaChart({ period }: { period: DashboardPeriod }) {
+export function OperationalAreaChart({
+  period,
+  overview,
+}: {
+  period: DashboardPeriod;
+  overview?: Record<string, unknown> | null;
+}) {
   const id = React.useId().replace(/:/g, "");
   const g1 = `rev-${id}`;
   const g2 = `wl-${id}`;
-  const data = React.useMemo(() => operationalSeries(period), [period]);
+  const data = React.useMemo(
+    () => operationalFromOverview(overview ?? undefined),
+    [overview],
+  );
 
   return (
     <motion.div key={period} className="h-[280px] w-full min-h-[240px]" {...chartMotion}>
@@ -148,10 +157,19 @@ export function OperationalAreaChart({ period }: { period: DashboardPeriod }) {
   );
 }
 
-export function TaskPipelineBarChart({ period }: { period: DashboardPeriod }) {
+export function TaskPipelineBarChart({
+  period,
+  overview,
+}: {
+  period: DashboardPeriod;
+  overview?: Record<string, unknown> | null;
+}) {
   const id = React.useId().replace(/:/g, "");
   const colors = ["#6366F1", "#818cf8", "#a5b4fc", "#6366F1", "#4f46e5", "#8b5cf6", "#7c3aed"];
-  const data = React.useMemo(() => taskPipelineSeries(period), [period]);
+  const data = React.useMemo(
+    () => pipelineFromOverview(overview ?? undefined),
+    [overview],
+  );
 
   return (
     <motion.div
@@ -178,8 +196,17 @@ export function TaskPipelineBarChart({ period }: { period: DashboardPeriod }) {
   );
 }
 
-export function DeadlinesLineChart({ period }: { period: DashboardPeriod }) {
-  const data = React.useMemo(() => deadlinesSeries(period), [period]);
+export function DeadlinesLineChart({
+  period,
+  overview,
+}: {
+  period: DashboardPeriod;
+  overview?: Record<string, unknown> | null;
+}) {
+  const data = React.useMemo(
+    () => deadlinesFromOverview(overview ?? undefined),
+    [overview],
+  );
 
   return (
     <motion.div

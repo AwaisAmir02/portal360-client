@@ -5,22 +5,11 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 
-import { DEFAULT_BACKEND_ORIGIN } from "@/lib/backend-default-origin";
-
 import { qk } from "@/lib/query-keys";
 import { portalSessionQueryKey } from "@/hooks/use-portal-session";
+import { getSocketBaseUrl } from "@/lib/socket-base-url";
 
 const NOTIFICATIONS_ENABLED_KEY = "portal360.notifications.socketEnabled";
-
-/** Socket.IO must connect to the real backend (Next rewrites do not upgrade WebSockets reliably). */
-function socketBaseUrl() {
-  const explicit =
-    process.env.NEXT_PUBLIC_SOCKET_URL ||
-    process.env.NEXT_PUBLIC_API_BASE_URL ||
-    process.env.NEXT_PUBLIC_BACKEND_URL;
-  if (explicit) return explicit.replace(/\/$/, "");
-  return DEFAULT_BACKEND_ORIGIN;
-}
 
 export type NotificationSocketStatus =
   | "idle"
@@ -108,6 +97,10 @@ export function useNotificationInbox() {
     const onPayload = (payload: unknown) => {
       if (!readNotificationsEnabled()) return;
       const p = (payload ?? {}) as NotifPayload;
+      const ev = (p.event ?? "").toString();
+      if (ev === "chat_message" || p.meta?.roomKey) {
+        void qc.invalidateQueries({ queryKey: ["chat", "messages"] });
+      }
       setLast(p);
       setUnread((n) => n + 1);
 
@@ -159,13 +152,15 @@ export function useNotificationInbox() {
     setSocketStatus("connecting");
     setSocketError(null);
 
-    const base = socketBaseUrl();
+    const base = getSocketBaseUrl();
     const socket = io(`${base}/notifications`, {
       auth: { token },
       transports: ["websocket", "polling"],
       reconnectionAttempts: 12,
       reconnectionDelay: 1500,
       timeout: 20000,
+      path: "/socket.io",
+      withCredentials: true,
     });
     socketRef.current = socket;
 
@@ -182,6 +177,7 @@ export function useNotificationInbox() {
     });
 
     socket.on("notification", onPayload);
+    socket.on("task_created", onPayload);
     socket.on("task_assigned", onPayload);
     socket.on("task_updated", onPayload);
     socket.on("task_completed", onPayload);

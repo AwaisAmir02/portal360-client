@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 
 const proposalTemplates = [
@@ -68,25 +69,25 @@ export function SendProposalModal({ open, onClose }: { open: boolean; onClose: (
         <Input placeholder="Proposal name" />
         <Input placeholder="Recipient email" />
         <Input placeholder="Client contact person" />
-        <select className="h-9 rounded-lg border border-border/60 bg-background px-3 text-sm">
+        <SelectField className="h-9 px-3 text-sm">
           <option>Select organization</option>
           <option>Aileen Hampton</option>
           <option>Alexandra Rivers</option>
-        </select>
-        <select className="h-9 rounded-lg border border-border/60 bg-background px-3 text-sm">
+        </SelectField>
+        <SelectField className="h-9 px-3 text-sm">
           <option>Deal source</option>
           <option>Inbound</option>
           <option>Referral</option>
           <option>Upsell</option>
-        </select>
+        </SelectField>
         <Input type="date" />
       </div>
 
       <div className="mt-4 rounded-xl border border-border/60 bg-muted/15 p-3">
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Template loader</p>
         <div className="grid gap-3 sm:grid-cols-2">
-          <select
-            className="h-9 rounded-lg border border-border/60 bg-background px-3 text-sm"
+          <SelectField
+            className="h-9 px-3 text-sm"
             value={templateId}
             onChange={(e) => setTemplateId(e.target.value)}
           >
@@ -95,7 +96,7 @@ export function SendProposalModal({ open, onClose }: { open: boolean; onClose: (
                 {t.label}
               </option>
             ))}
-          </select>
+          </SelectField>
           <Button
             type="button"
             variant="outline"
@@ -121,10 +122,10 @@ export function SendProposalModal({ open, onClose }: { open: boolean; onClose: (
         <div>
           <label className="mb-1 block text-xs font-semibold uppercase text-muted-foreground">Currency / Amount</label>
           <div className="grid grid-cols-2 gap-2">
-            <select className="h-9 rounded-lg border border-border/60 bg-background px-3 text-sm">
+            <SelectField className="h-9 px-3 text-sm">
               <option>AUD</option>
               <option>USD</option>
-            </select>
+            </SelectField>
             <Input placeholder="5000" />
           </div>
         </div>

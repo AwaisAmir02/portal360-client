@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/resizable-navbar";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { usePathname } from "next/navigation";
-import { apiPost } from "@/lib/api-client";
+import { apiPost, clearPortalTokens } from "@/lib/api-client";
 
 const navItems = [
   { name: "Features", link: "#features" },
@@ -81,7 +81,7 @@ export function PortalHeader() {
       // Still clear local auth state even if backend logout fails.
     } finally {
       if (typeof window !== "undefined") {
-        window.localStorage.removeItem("portal360-access-token");
+        clearPortalTokens();
       }
       setLoggedIn(false);
       setAuthLoading(false);

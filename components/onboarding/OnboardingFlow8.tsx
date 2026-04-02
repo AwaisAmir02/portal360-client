@@ -12,7 +12,7 @@ import {
   Users,
 } from "lucide-react";
 
-import { apiGet, apiPost } from "@/lib/api-client";
+import { apiGet, apiPost, storePortalTokens } from "@/lib/api-client";
 import { normalizeAddons, normalizePlans, type Addon, type Plan } from "@/lib/plans";
 import { useQuery } from "@tanstack/react-query";
 import { PricingCard } from "@/components/pricing/PricingCard";
@@ -377,8 +377,9 @@ export function OnboardingFlow8() {
     setSubmitError(null);
     try {
       const reg = await apiPost<{
-        data?: { accessToken?: string };
+        data?: { accessToken?: string; refreshToken?: string };
         accessToken?: string;
+        refreshToken?: string;
       }>("/api/auth/register", {
         email: email.trim(),
         password,
@@ -387,8 +388,10 @@ export function OnboardingFlow8() {
       });
       const accessToken =
         reg?.data?.accessToken ?? (reg as { accessToken?: string })?.accessToken;
+      const refreshToken =
+        reg?.data?.refreshToken ?? (reg as { refreshToken?: string })?.refreshToken;
       if (accessToken && typeof window !== "undefined") {
-        window.localStorage.setItem("portal360-access-token", accessToken);
+        storePortalTokens(accessToken, refreshToken);
       }
 
       if (selectedAddonIds.length) {

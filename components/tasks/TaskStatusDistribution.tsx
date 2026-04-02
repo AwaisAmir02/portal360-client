@@ -49,7 +49,18 @@ export function TaskStatusDistribution({
               width={88}
               tick={{ fontSize: 11, fill: "#64748b" }}
             />
-            <Tooltip cursor={{ fill: "rgba(99,102,241,0.06)" }} contentStyle={{ borderRadius: 12, fontSize: 12 }} />
+            <Tooltip
+              cursor={{ fill: "rgba(99,102,241,0.08)" }}
+              contentStyle={{
+                borderRadius: 12,
+                fontSize: 12,
+                border: "1px solid rgba(148,163,184,0.25)",
+                background: "rgba(15,23,42,0.92)",
+                color: "#E2E8F0",
+              }}
+              labelStyle={{ color: "#F8FAFC", fontWeight: 600 }}
+              itemStyle={{ color: "#CBD5E1" }}
+            />
             <Bar dataKey="value" radius={[0, 8, 8, 0]} isAnimationActive animationDuration={700}>
               {data.map((d) => (
                 <Cell key={d.name} fill={d.fill} />

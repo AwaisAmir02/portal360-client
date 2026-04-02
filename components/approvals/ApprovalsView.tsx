@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import { cn } from "@/lib/utils";
 import { useTasksListQuery, type ApiTaskRow } from "@/hooks/use-tasks-list";
 import {
@@ -189,8 +190,8 @@ export function ApprovalsView() {
               className="h-9 rounded-lg border-border/60 bg-background pl-9 text-sm"
             />
           </div>
-          <select
-            className="h-9 rounded-lg border border-border/60 bg-background px-3 text-sm"
+          <SelectField
+            className="h-9 px-3 text-sm"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as "all" | ApprovalStatus)}
           >
@@ -199,7 +200,7 @@ export function ApprovalsView() {
             <option value="sent">Awaiting approval</option>
             <option value="completed">Completed</option>
             <option value="draft">Draft</option>
-          </select>
+          </SelectField>
           <Button variant="outline" size="sm" className="h-9 rounded-lg px-3 text-xs">
             <Filter className="size-3.5" />
             Filter

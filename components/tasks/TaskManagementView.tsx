@@ -23,9 +23,11 @@ import { useCreateWorksheetMutation } from "@/hooks/use-create-worksheet";
 import { useCreateTaskMutation } from "@/hooks/use-create-task";
 import { useTeamMembersQuery, type TeamMemberRow } from "@/hooks/use-team-members";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
+import { useCrmV2Entities } from "@/hooks/crm-v2/use-crm-v2";
 import { mapApiTaskToPortal } from "@/lib/map-api-task";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/select-field";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 
 function teamMemberLabel(m: TeamMemberRow) {
@@ -53,8 +55,9 @@ function filterTasks(
     ) {
       return false;
     }
-    if (worksheet !== "all" && t.worksheet !== worksheet) {
-      return false;
+    if (worksheet !== "all") {
+      const suffix = worksheet.includes(" / ") ? worksheet.split(" / ").slice(1).join(" / ") : worksheet;
+      if (t.worksheet !== worksheet && t.worksheet !== suffix) return false;
     }
     if (status !== "all" && t.status !== status) return false;
     if (priority !== "all" && t.priority !== priority) return false;
@@ -80,6 +83,7 @@ export function TaskManagementView({
 
   const { data: apiTasks, isLoading, isError, refetch } = useTasksListQuery();
   const { data: worksheets = [], isLoading: wsLoading } = useWorksheetsListQuery();
+  const { data: crmEntitiesData } = useCrmV2Entities();
   const createWs = useCreateWorksheetMutation();
   const createTask = useCreateTaskMutation();
   const updateTask = useUpdateTaskMutation();
@@ -88,6 +92,7 @@ export function TaskManagementView({
   });
 
   const [newWsName, setNewWsName] = React.useState("");
+  const [newWsClientName, setNewWsClientName] = React.useState("");
   const [newTaskTitle, setNewTaskTitle] = React.useState("");
   const [newTaskDescription, setNewTaskDescription] = React.useState("");
   const [newTaskWorksheetId, setNewTaskWorksheetId] = React.useState("");
@@ -105,6 +110,21 @@ export function TaskManagementView({
   const [assigned, setAssigned] = React.useState("all");
   const [scope, setScope] = React.useState("all");
   const [period, setPeriod] = React.useState<DashboardPeriod>("Weekly");
+  const crmEntities = (crmEntitiesData?.rows ?? []) as Array<{ entityName?: string }>;
+  const crmClientOptions = React.useMemo(
+    () => {
+      const fromEntities = crmEntities
+        .map((e) => e.entityName?.trim())
+        .filter((v): v is string => Boolean(v));
+      const fromWorksheets = worksheets
+        .map((w) => w.name.split(" / ")[0]?.trim())
+        .filter((v): v is string => Boolean(v) && v.length > 0);
+      return Array.from(new Set([...fromEntities, ...fromWorksheets])).sort((a, b) =>
+        a.localeCompare(b),
+      );
+    },
+    [crmEntities, worksheets],
+  );
 
   const portalTasks = React.useMemo(() => {
     if (!apiTasks?.length) return [];
@@ -270,8 +290,12 @@ export function TaskManagementView({
               onClick={() => {
                 const n = newWsName.trim();
                 if (n.length < 2) return;
-                void createWs.mutateAsync({ name: n }).then(() => {
+                const finalName = newWsClientName.trim()
+                  ? `${newWsClientName.trim()} / ${n}`
+                  : n;
+                void createWs.mutateAsync({ name: finalName }).then(() => {
                   setNewWsName("");
+                  setNewWsClientName("");
                   setCreateWsOpen(false);
                 });
               }}
@@ -282,6 +306,20 @@ export function TaskManagementView({
         }
       >
         <div className="space-y-3">
+          <label className="space-y-1.5">
+            <p className="text-sm font-medium">Client (optional)</p>
+            <SelectField
+              value={newWsClientName}
+              onChange={(e) => setNewWsClientName(e.target.value)}
+            >
+              <option value="">No client prefix</option>
+              {crmClientOptions.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </SelectField>
+          </label>
           <label className="space-y-1.5">
             <p className="text-sm font-medium">Worksheet name</p>
             <Input
@@ -354,7 +392,7 @@ export function TaskManagementView({
           <label className="space-y-1.5">
             <p className="text-sm font-medium">Description (optional)</p>
             <textarea
-              className="min-h-[96px] w-full rounded-lg border border-border/60 bg-background px-3 py-2 text-sm placeholder:text-muted-foreground"
+              className="min-h-[96px] w-full rounded-lg border border-border/60 bg-background px-3 py-2 text-sm placeholder:text-muted-foreground dark:border-white/10 dark:bg-neutral-900"
               placeholder="Add details…"
               value={newTaskDescription}
               onChange={(e) => setNewTaskDescription(e.target.value)}
@@ -365,7 +403,7 @@ export function TaskManagementView({
             <div className="space-y-1.5">
               <p className="text-xs font-medium text-foreground">Worksheet</p>
               <select
-                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
                 value={newTaskWorksheetId}
                 onChange={(e) => setNewTaskWorksheetId(e.target.value)}
                 disabled={wsLoading || worksheets.length === 0}

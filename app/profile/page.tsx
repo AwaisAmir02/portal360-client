@@ -11,7 +11,7 @@ import { ConfirmDialog } from "@/components/common/AppDialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { apiDelete, apiPatch, apiGet } from "@/lib/api-client";
+import { apiDelete, apiPatch, apiGet, clearPortalTokens } from "@/lib/api-client";
 import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
@@ -80,7 +80,7 @@ function ProfilePageContent() {
     },
     onSuccess: async () => {
       if (typeof window !== "undefined") {
-        window.localStorage.removeItem("portal360-access-token");
+        clearPortalTokens();
       }
       router.push("/sign-in");
     },

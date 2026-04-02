@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { apiGet, apiPost } from "@/lib/api-client";
+import { apiGet, apiPost, storePortalTokens } from "@/lib/api-client";
 import { PricingCard } from "@/components/pricing/PricingCard";
 import { AddonsPicker } from "@/components/pricing/AddonsPicker";
 import { cn } from "@/lib/utils";
@@ -262,8 +262,9 @@ export function OnboardingFlow() {
         });
 
         const accessToken = res?.data?.accessToken ?? res?.accessToken;
+        const refreshToken = res?.data?.refreshToken ?? res?.refreshToken;
         if (accessToken && typeof window !== "undefined") {
-          window.localStorage.setItem("portal360-access-token", accessToken);
+          storePortalTokens(accessToken, refreshToken);
         }
       } else {
         await apiPost("/api/client/create", {

@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
-import { apiGet, apiPatch, apiPost } from "@/lib/api-client";
+import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api-client";
 import { type ApiSuccessEnvelope, unwrapApiData } from "@/lib/api-envelope";
 import { qk } from "@/lib/query-keys";
 
@@ -25,6 +25,9 @@ export type CrmLeadRecord = {
   status: CrmLeadStatus;
   /** Kanban order within column; default 0 if omitted (older payloads). */
   boardPosition?: number;
+  isDraft?: boolean;
+  parentLeadId?: string | null;
+  parentLead?: { id: string; title: string } | null;
   firstName?: string | null;
   lastName?: string | null;
   email?: string | null;
@@ -38,6 +41,19 @@ export type CrmLeadRecord = {
   tags?: unknown;
   /** Client wizard / CRM extended payload (e.g. entity profile v1). */
   extendedProfile?: Record<string, unknown> | null;
+  customFieldValues?: Array<{
+    fieldId: string;
+    valueString?: string | null;
+    valueNumber?: number | null;
+    valueBoolean?: boolean | null;
+    field?: {
+      id: string;
+      name: string;
+      label: string;
+      type: "TEXT" | "NUMBER" | "BOOLEAN" | "DROPDOWN";
+      resourceType: "LEAD" | "CONTACT" | "CLIENT";
+    };
+  }>;
   createdAt: string;
   updatedAt: string;
 };
@@ -56,6 +72,14 @@ export type CreateCrmLeadInput = {
   industry?: string;
   leadScore?: number;
   extendedProfile?: Record<string, unknown>;
+  isDraft?: boolean;
+  parentLeadId?: string;
+  customFieldValues?: Array<{
+    fieldId: string;
+    valueString?: string;
+    valueNumber?: number;
+    valueBoolean?: boolean;
+  }>;
 };
 
 export type UpdateCrmLeadInput = Partial<{
@@ -74,6 +98,14 @@ export type UpdateCrmLeadInput = Partial<{
   industry: string;
   boardPosition: number;
   extendedProfile: Record<string, unknown> | null;
+  isDraft: boolean;
+  parentLeadId: string;
+  customFieldValues: Array<{
+    fieldId?: string;
+    valueString?: string;
+    valueNumber?: number;
+    valueBoolean?: boolean;
+  }>;
 }>;
 
 async function fetchLeads(search?: string) {
@@ -144,6 +176,19 @@ export function useReorderCrmLeadsMutation() {
         ApiSuccessEnvelope<{ ok: boolean }>,
         ReorderCrmLeadsInput
       >("/api/crm/leads/reorder", body);
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["crm", "leads"] });
+    },
+  });
+}
+
+export function useDeleteCrmLeadMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const raw = await apiDelete<ApiSuccessEnvelope<{ ok: boolean }>>(`/api/crm/leads/${id}`);
       return unwrapApiData(raw);
     },
     onSuccess: () => {

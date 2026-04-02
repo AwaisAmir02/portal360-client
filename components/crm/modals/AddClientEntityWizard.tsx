@@ -3,15 +3,18 @@
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PhoneInput } from "@/components/ui/phone-input";
+import { CountrySelect } from "@/components/ui/country-select";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 import {
   createEmptyEntityProfile,
   type EntityExtendedProfileV1,
 } from "@/components/crm/modals/entity-client-form.types";
-import { useCreateCrmLeadMutation } from "@/hooks/use-crm-leads";
+import { useCreateCrmLeadMutation, useUpdateCrmLeadMutation } from "@/hooks/use-crm-leads";
+import { useCrmCustomFieldsQuery } from "@/hooks/use-crm-custom-fields";
 import { apiErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import { Copy, Loader2, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, Copy, Loader2, Plus } from "lucide-react";
 
 const AU_STATES = ["", "NSW", "VIC", "QLD", "SA", "WA", "TAS", "NT", "ACT"] as const;
 
@@ -50,11 +53,37 @@ function Labeled({
   );
 }
 
+function SelectField({
+  className,
+  children,
+  ...props
+}: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <div className="relative">
+      <select
+        {...props}
+        className={cn(
+          "h-11 w-full appearance-none rounded-lg border border-border/60 bg-background px-3 pr-9 text-sm outline-none transition focus-visible:border-[#6366F1]/70 focus-visible:ring-2 focus-visible:ring-[#6366F1]/20",
+          className,
+        )}
+      >
+        {children}
+      </select>
+      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+    </div>
+  );
+}
+
 export function AddClientEntityWizard({ open, onClose }: { open: boolean; onClose: () => void }) {
   const createLead = useCreateCrmLeadMutation();
+  const updateLead = useUpdateCrmLeadMutation();
+  const { data: leadCustomFields = [] } = useCrmCustomFieldsQuery("LEAD");
   const [mode, setMode] = React.useState<"invite" | "manual">("manual");
   const [manualTab, setManualTab] = React.useState<"entity" | "contacts" | "ownership">("entity");
   const [profile, setProfile] = React.useState<EntityExtendedProfileV1>(createEmptyEntityProfile);
+  const [draftLeadId, setDraftLeadId] = React.useState<string | null>(null);
+  const [lastDraftSavedAt, setLastDraftSavedAt] = React.useState<string | null>(null);
+  const [customFieldValues, setCustomFieldValues] = React.useState<Record<string, string>>({});
 
   const [inviteEmail, setInviteEmail] = React.useState("");
   const [inviteCompany, setInviteCompany] = React.useState("");
@@ -66,28 +95,14 @@ export function AddClientEntityWizard({ open, onClose }: { open: boolean; onClos
     setMode("manual");
     setManualTab("entity");
     setProfile(createEmptyEntityProfile());
+    setDraftLeadId(null);
+    setLastDraftSavedAt(null);
+    setCustomFieldValues({});
     setInviteEmail("");
     setInviteCompany("");
     setInviteNote("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
-
-  const addCustomField = () => {
-    setProfile((p) => ({
-      ...p,
-      customFields: [
-        ...p.customFields,
-        { id: crypto.randomUUID(), label: "", value: "" },
-      ],
-    }));
-  };
-
-  const removeCustomField = (id: string) => {
-    setProfile((p) => ({
-      ...p,
-      customFields: p.customFields.filter((x) => x.id !== id),
-    }));
-  };
 
   const addEntitySlot = () => {
     setProfile((p) => {
@@ -149,21 +164,138 @@ export function AddClientEntityWizard({ open, onClose }: { open: boolean; onClos
     ]
       .filter(Boolean)
       .join("\n\n");
-    createLead.mutate(
-      {
-        title: name,
-        companyName: name,
-        email: em,
-        phone: profile.basic.phone.trim() || undefined,
-        source: "Manual entity",
-        notes: notes || undefined,
-        extendedProfile: profile as Record<string, unknown>,
-      },
-      { onSuccess: () => onClose() },
-    );
+    const customFieldPayload = leadCustomFields
+      .map((field) => {
+        const raw = customFieldValues[field.id];
+        if (raw == null || raw === "") return null;
+        if (field.type === "NUMBER") {
+          const num = Number(raw);
+          return Number.isFinite(num) ? { fieldId: field.id, valueNumber: num } : null;
+        }
+        if (field.type === "BOOLEAN") {
+          if (raw !== "true" && raw !== "false") return null;
+          return { fieldId: field.id, valueBoolean: raw === "true" };
+        }
+        return { fieldId: field.id, valueString: raw };
+      })
+      .filter(Boolean) as Array<{
+      fieldId: string;
+      valueString?: string;
+      valueNumber?: number;
+      valueBoolean?: boolean;
+    }>;
+
+    const payload = {
+      title: name,
+      companyName: name,
+      email: em,
+      phone: profile.basic.phone.trim() || undefined,
+      source: "Manual entity",
+      notes: notes || undefined,
+      extendedProfile: profile as Record<string, unknown>,
+      customFieldValues: customFieldPayload,
+      isDraft: false,
+    };
+
+    if (draftLeadId) {
+      updateLead.mutate({ id: draftLeadId, patch: payload }, { onSuccess: () => onClose() });
+      return;
+    }
+    createLead.mutate(payload, { onSuccess: () => onClose() });
   };
 
-  const errMsg = createLead.isError ? apiErrorMessage(createLead.error) : null;
+  React.useEffect(() => {
+    if (!open || mode !== "manual") return;
+    const name = profile.basic.entityName.trim();
+    const em = profile.basic.email.trim();
+    if (!name || !em) return;
+
+    const notes = [profile.basic.description.trim(), profile.ownership.notes.trim()]
+      .filter(Boolean)
+      .join("\n\n");
+
+    const customFieldPayload = leadCustomFields
+      .map((field) => {
+        const raw = customFieldValues[field.id];
+        if (raw == null || raw === "") return null;
+        if (field.type === "NUMBER") {
+          const num = Number(raw);
+          return Number.isFinite(num) ? { fieldId: field.id, valueNumber: num } : null;
+        }
+        if (field.type === "BOOLEAN") {
+          if (raw !== "true" && raw !== "false") return null;
+          return { fieldId: field.id, valueBoolean: raw === "true" };
+        }
+        return { fieldId: field.id, valueString: raw };
+      })
+      .filter(Boolean) as Array<{
+      fieldId: string;
+      valueString?: string;
+      valueNumber?: number;
+      valueBoolean?: boolean;
+    }>;
+
+    const timer = window.setTimeout(() => {
+      if (!draftLeadId && !createLead.isPending) {
+        createLead.mutate(
+          {
+            title: name,
+            companyName: name,
+            email: em,
+            phone: profile.basic.phone.trim() || undefined,
+            source: "Manual entity",
+            notes: notes || undefined,
+            extendedProfile: profile as Record<string, unknown>,
+            customFieldValues: customFieldPayload,
+            isDraft: true,
+          },
+          {
+            onSuccess: (lead) => {
+              setDraftLeadId(lead.id);
+              setLastDraftSavedAt(new Date().toLocaleTimeString());
+            },
+          },
+        );
+        return;
+      }
+      if (draftLeadId && !updateLead.isPending) {
+        updateLead.mutate(
+          {
+            id: draftLeadId,
+            patch: {
+              title: name,
+              companyName: name,
+              email: em,
+              phone: profile.basic.phone.trim() || undefined,
+              source: "Manual entity",
+              notes: notes || undefined,
+              extendedProfile: profile as Record<string, unknown>,
+              customFieldValues: customFieldPayload,
+              isDraft: true,
+            },
+          },
+          { onSuccess: () => setLastDraftSavedAt(new Date().toLocaleTimeString()) },
+        );
+      }
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [
+    open,
+    mode,
+    profile,
+    draftLeadId,
+    leadCustomFields,
+    customFieldValues,
+    createLead,
+    updateLead,
+  ]);
+
+  const errMsg = createLead.isError
+    ? apiErrorMessage(createLead.error)
+    : updateLead.isError
+      ? apiErrorMessage(updateLead.error)
+      : null;
+  const isSaving = createLead.isPending || updateLead.isPending;
   const stepLabel =
     mode === "manual"
       ? manualTab === "entity"
@@ -179,26 +311,26 @@ export function AddClientEntityWizard({ open, onClose }: { open: boolean; onClos
       onClose={onClose}
       title="Add New Client"
       subtitle={stepLabel}
-      maxWidth="max-w-[min(96rem,calc(100vw-1rem))]"
-      bodyClassName="max-h-[min(85vh,900px)]"
+      maxWidth="max-w-5xl"
+      bodyClassName="max-h-[78vh]"
       footer={
         mode === "invite" ? (
           <>
-            <Button variant="outline" type="button" onClick={onClose} disabled={createLead.isPending}>
+            <Button variant="outline" type="button" onClick={onClose} disabled={isSaving}>
               Cancel
             </Button>
             <Button
               type="submit"
               form="invite-client-form"
               className="bg-[#6366F1] text-white hover:bg-[#5558E3]"
-              disabled={createLead.isPending || !inviteCompany.trim() || !inviteEmail.trim()}
+              disabled={isSaving || !inviteCompany.trim() || !inviteEmail.trim()}
             >
-              {createLead.isPending ? <Loader2 className="size-4 animate-spin" /> : "Send invitation"}
+              {isSaving ? <Loader2 className="size-4 animate-spin" /> : "Send invitation"}
             </Button>
           </>
         ) : (
           <>
-            <Button variant="outline" type="button" onClick={onClose} disabled={createLead.isPending}>
+            <Button variant="outline" type="button" onClick={onClose} disabled={isSaving}>
               Cancel
             </Button>
             {manualTab !== "entity" ? (
@@ -228,12 +360,12 @@ export function AddClientEntityWizard({ open, onClose }: { open: boolean; onClos
                 form="manual-client-form"
                 className="bg-[#6366F1] text-white hover:bg-[#5558E3]"
                 disabled={
-                  createLead.isPending ||
+                  isSaving ||
                   !profile.basic.entityName.trim() ||
                   !profile.basic.email.trim()
                 }
               >
-                {createLead.isPending ? (
+                {isSaving ? (
                   <>
                     <Loader2 className="mr-2 size-4 animate-spin" />
                     Saving…
@@ -316,6 +448,11 @@ export function AddClientEntityWizard({ open, onClose }: { open: boolean; onClos
               <p className="text-xs text-muted-foreground">
                 Managing {(profile.entitySlots?.length ?? 1)} entit{profile.entitySlots?.length === 1 ? "y" : "ies"}
               </p>
+              {draftLeadId ? (
+                <p className="mt-1 text-[11px] text-emerald-600">
+                  Draft saved {lastDraftSavedAt ? `at ${lastDraftSavedAt}` : ""}
+                </p>
+              ) : null}
             </div>
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" variant="outline" className="h-10" onClick={duplicateEntitySlot}>
@@ -396,8 +533,7 @@ export function AddClientEntityWizard({ open, onClose }: { open: boolean; onClos
                       />
                     </Labeled>
                     <Labeled label="Entity Type" required>
-                      <select
-                        className="h-11 w-full rounded-lg border border-border/60 bg-background px-3 text-sm"
+                      <SelectField
                         value={profile.basic.entityType}
                         onChange={(e) =>
                           setProfile((p) => ({
@@ -410,11 +546,10 @@ export function AddClientEntityWizard({ open, onClose }: { open: boolean; onClos
                         <option value="Trust">Trust</option>
                         <option value="Partnership">Partnership</option>
                         <option value="Sole trader">Sole trader</option>
-                      </select>
+                      </SelectField>
                     </Labeled>
                     <Labeled label="Company Category" required>
-                      <select
-                        className="h-11 w-full rounded-lg border border-border/60 bg-background px-3 text-sm"
+                      <SelectField
                         value={profile.basic.companyCategory}
                         onChange={(e) =>
                           setProfile((p) => ({
@@ -427,7 +562,7 @@ export function AddClientEntityWizard({ open, onClose }: { open: boolean; onClos
                         <option>Public company</option>
                         <option>Incorporated association</option>
                         <option>Other</option>
-                      </select>
+                      </SelectField>
                     </Labeled>
                     <Labeled label="Email" required>
                       <Input
@@ -442,19 +577,18 @@ export function AddClientEntityWizard({ open, onClose }: { open: boolean; onClos
                       />
                     </Labeled>
                     <Labeled label="Phone">
-                      <Input
+                      <PhoneInput
                         value={profile.basic.phone}
-                        onChange={(e) =>
+                        onChange={(val) =>
                           setProfile((p) => ({
                             ...p,
-                            basic: { ...p.basic, phone: e.target.value },
+                            basic: { ...p.basic, phone: val },
                           }))
                         }
                       />
                     </Labeled>
                     <Labeled label="Currency">
-                      <select
-                        className="h-11 w-full rounded-lg border border-border/60 bg-background px-3 text-sm"
+                      <SelectField
                         value={profile.basic.currency}
                         onChange={(e) =>
                           setProfile((p) => ({
@@ -467,7 +601,7 @@ export function AddClientEntityWizard({ open, onClose }: { open: boolean; onClos
                         <option>USD</option>
                         <option>NZD</option>
                         <option>GBP</option>
-                      </select>
+                      </SelectField>
                     </Labeled>
                   </div>
                   <Labeled label="Description">
@@ -650,8 +784,7 @@ export function AddClientEntityWizard({ open, onClose }: { open: boolean; onClos
                       />
                     </Labeled>
                     <Labeled label="State">
-                      <select
-                        className="h-11 w-full rounded-lg border border-border/60 bg-background px-3 text-sm"
+                      <SelectField
                         value={profile.registeredAddress.state}
                         onChange={(e) =>
                           setProfile((p) => ({
@@ -668,7 +801,7 @@ export function AddClientEntityWizard({ open, onClose }: { open: boolean; onClos
                             {s || "Select state"}
                           </option>
                         ))}
-                      </select>
+                      </SelectField>
                     </Labeled>
                     <Labeled label="Postcode">
                       <Input
@@ -685,14 +818,14 @@ export function AddClientEntityWizard({ open, onClose }: { open: boolean; onClos
                       />
                     </Labeled>
                     <Labeled label="Country">
-                      <Input
+                      <CountrySelect
                         value={profile.registeredAddress.country}
-                        onChange={(e) =>
+                        onChange={(val) =>
                           setProfile((p) => ({
                             ...p,
                             registeredAddress: {
                               ...p.registeredAddress,
-                              country: e.target.value,
+                              country: val,
                             },
                           }))
                         }
@@ -728,8 +861,8 @@ export function AddClientEntityWizard({ open, onClose }: { open: boolean; onClos
                       />
                     </Labeled>
                     <Labeled label="Type">
-                      <select
-                        className="h-11 w-full rounded-lg border border-border/60 bg-background px-3 text-sm sm:col-span-2"
+                      <SelectField
+                        className="sm:col-span-2"
                         value={profile.financialYear.type}
                         onChange={(e) =>
                           setProfile((p) => ({
@@ -741,7 +874,7 @@ export function AddClientEntityWizard({ open, onClose }: { open: boolean; onClos
                         <option>Standard (1 Jul – 30 Jun)</option>
                         <option>Calendar year</option>
                         <option>Custom</option>
-                      </select>
+                      </SelectField>
                     </Labeled>
                   </div>
                 </Section>
@@ -907,57 +1040,70 @@ export function AddClientEntityWizard({ open, onClose }: { open: boolean; onClos
 
                 <Section title="Custom fields">
                   <p className="text-sm text-muted-foreground">
-                    Add any extra columns you track (like HubSpot custom properties). Stored on this client record.
+                    Dynamic lead properties for this workspace.
                   </p>
-                  {profile.customFields.map((cf) => (
-                    <div key={cf.id} className="flex flex-wrap items-end gap-2">
-                      <div className="min-w-[140px] flex-1">
-                        <Labeled label="Label">
-                          <Input
-                            value={cf.label}
-                            onChange={(e) => {
-                              const v = e.target.value;
-                              setProfile((p) => ({
-                                ...p,
-                                customFields: p.customFields.map((x) =>
-                                  x.id === cf.id ? { ...x, label: v } : x,
-                                ),
-                              }));
-                            }}
-                          />
+                  {leadCustomFields.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      No dynamic custom fields configured yet.
+                    </p>
+                  ) : (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {leadCustomFields.map((field) => (
+                        <Labeled key={field.id} label={field.label}>
+                          {field.type === "BOOLEAN" ? (
+                            <SelectField
+                              value={customFieldValues[field.id] ?? ""}
+                              onChange={(e) =>
+                                setCustomFieldValues((prev) => ({
+                                  ...prev,
+                                  [field.id]: e.target.value,
+                                }))
+                              }
+                            >
+                              <option value="">Select</option>
+                              <option value="true">Yes</option>
+                              <option value="false">No</option>
+                            </SelectField>
+                          ) : field.type === "DROPDOWN" ? (
+                            <SelectField
+                              value={customFieldValues[field.id] ?? ""}
+                              onChange={(e) =>
+                                setCustomFieldValues((prev) => ({
+                                  ...prev,
+                                  [field.id]: e.target.value,
+                                }))
+                              }
+                            >
+                              <option value="">Select</option>
+                              {Array.isArray((field.options as { options?: Array<{ label?: string; value?: string }> } | null)?.options)
+                                ? ((field.options as { options?: Array<{ label?: string; value?: string }> }).options ?? []).map((opt) => {
+                                    const val = opt.value ?? "";
+                                    const lbl = opt.label ?? val;
+                                    return (
+                                      <option key={val || lbl} value={val}>
+                                        {lbl}
+                                      </option>
+                                    );
+                                  })
+                                : null}
+                            </SelectField>
+                          ) : (
+                            <Input
+                              type={field.type === "NUMBER" ? "number" : "text"}
+                              value={customFieldValues[field.id] ?? ""}
+                              onChange={(e) =>
+                                setCustomFieldValues((prev) => ({
+                                  ...prev,
+                                  [field.id]: e.target.value,
+                                }))
+                              }
+                              placeholder={field.type === "NUMBER" ? "0" : "Enter value"}
+                            />
+                          )}
                         </Labeled>
-                      </div>
-                      <div className="min-w-[180px] flex-[2]">
-                        <Labeled label="Value">
-                          <Input
-                            value={cf.value}
-                            onChange={(e) => {
-                              const v = e.target.value;
-                              setProfile((p) => ({
-                                ...p,
-                                customFields: p.customFields.map((x) =>
-                                  x.id === cf.id ? { ...x, value: v } : x,
-                                ),
-                              }));
-                            }}
-                          />
-                        </Labeled>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="size-11 shrink-0"
-                        aria-label="Remove field"
-                        onClick={() => removeCustomField(cf.id)}
-                      >
-                        <Trash2 className="size-4 text-destructive" />
-                      </Button>
+                      ))}
                     </div>
-                  ))}
-                  <Button type="button" variant="outline" onClick={addCustomField}>
-                    <Plus className="mr-1 size-4" /> Add custom field
-                  </Button>
+                  )}
                 </Section>
               </>
             ) : null}

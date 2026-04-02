@@ -7,7 +7,8 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { apiErrorMessage, apiPost } from "@/lib/api-client";
+import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
+import { apiErrorMessage, apiPost, clearPortalTokens } from "@/lib/api-client";
 import {
   BarChart3,
   Bell,
@@ -34,7 +35,14 @@ import {
 } from "lucide-react";
 
 import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
+import { useCreateWorksheetMutation } from "@/hooks/use-create-worksheet";
+import { useChatSocketConnection } from "@/hooks/use-chat-socket";
 import { requestNotificationPermission, useNotificationInbox } from "@/hooks/use-notifications-socket";
+import { GlobalTopLoader } from "@/components/common/GlobalTopLoader";
+import { CallOverlay } from "@/components/calls/CallOverlay";
+import { CallUiProvider } from "@/contexts/call-ui-context";
+import { useCallsSession } from "@/hooks/use-calls-session";
+import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 
 const accent = "bg-[#6366F1] text-white";
 
@@ -81,10 +89,24 @@ type PortalAppShellProps = {
 export function PortalAppShell({ children, displayName, companyName, headerExtra }: PortalAppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { data: portalSessionData } = usePortalSession();
+  const { isClientPortalUser, userId: portalUserId } = React.useMemo(
+    () => derivePortalLabels(portalSessionData),
+    [portalSessionData],
+  );
+
+  const calls = useCallsSession({
+    displayName,
+    currentUserId: portalUserId,
+  });
   const [quickOpen, setQuickOpen] = React.useState(false);
   const quickRef = React.useRef<HTMLDivElement>(null);
   const [workspaceList, setWorkspaceList] = React.useState<string[]>([]);
   const [dragWorkspace, setDragWorkspace] = React.useState<string | null>(null);
+  const [createWsSidebarOpen, setCreateWsSidebarOpen] = React.useState(false);
+  const [newSidebarClient, setNewSidebarClient] = React.useState("");
+  const [newSidebarWorkspace, setNewSidebarWorkspace] = React.useState("");
+  const [expandedClients, setExpandedClients] = React.useState<string[]>([]);
   const [activeTimer, setActiveTimer] = React.useState<{
     taskId: string;
     taskTitle?: string;
@@ -105,6 +127,7 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
     isSuccess: worksheetsOk,
     isError: worksheetsErr,
   } = useWorksheetsListQuery();
+  const createWorksheet = useCreateWorksheetMutation();
 
   const {
     unread: notifUnread,
@@ -116,6 +139,9 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
     socketError,
     reconnect,
   } = useNotificationInbox();
+
+  /** Realtime chat (/chat namespace) — independent of notification bell toggle. */
+  useChatSocketConnection(true);
 
   const notifStatusTitle = !notificationsEnabled
     ? "Live notifications off"
@@ -146,13 +172,31 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
     }
   }, []);
 
-  const apiWorksheetNames = React.useMemo(
+  const apiWorksheetRows = React.useMemo(
     () =>
       [...worksheets]
         .sort((a, b) => a.name.localeCompare(b.name))
-        .map((w) => w.name)
-        .filter((name) => !DEMO_WORKSHEET_NAME_BLACKLIST.has(name)),
+        .filter((w) => !DEMO_WORKSHEET_NAME_BLACKLIST.has(w.name)),
     [worksheets],
+  );
+  const apiWorksheetNames = React.useMemo(() => apiWorksheetRows.map((w) => w.name), [apiWorksheetRows]);
+  const worksheetByName = React.useMemo(
+    () => new Map(apiWorksheetRows.map((w) => [w.name, w])),
+    [apiWorksheetRows],
+  );
+  const groupedWorksheets = React.useMemo(() => {
+    const groups = new Map<string, string[]>();
+    for (const name of workspaceList) {
+      const client = name.includes(" / ") ? name.split(" / ")[0] : "General";
+      const list = groups.get(client) ?? [];
+      list.push(name);
+      groups.set(client, list);
+    }
+    return Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [workspaceList]);
+  const sidebarClientOptions = React.useMemo(
+    () => groupedWorksheets.map(([client]) => client).filter((c) => c !== "General"),
+    [groupedWorksheets],
   );
 
   React.useEffect(() => {
@@ -180,7 +224,7 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
       /* still clear local session */
     } finally {
       try {
-        window.localStorage.removeItem("portal360-access-token");
+        clearPortalTokens();
       } catch {
         /* ignore */
       }
@@ -215,6 +259,14 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
     if (typeof window === "undefined" || workspaceList.length === 0) return;
     window.localStorage.setItem(SIDEBAR_WORKSHEET_ORDER_KEY, JSON.stringify(workspaceList));
   }, [workspaceList]);
+  React.useEffect(() => {
+    setExpandedClients((prev) => {
+      const valid = new Set(groupedWorksheets.map(([c]) => c));
+      const keep = prev.filter((c) => valid.has(c));
+      if (keep.length > 0) return keep;
+      return groupedWorksheets[0] ? [groupedWorksheets[0][0]] : [];
+    });
+  }, [groupedWorksheets]);
 
   React.useEffect(() => {
     if (typeof window === "undefined") return;
@@ -271,7 +323,7 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
 
   const isTasks = pathname?.startsWith("/tasks");
   const isApprovals = pathname?.startsWith("/approvals");
-  const isCrm = pathname?.startsWith("/crm");
+  const isCrm = pathname?.startsWith("/crm-v2") || pathname?.startsWith("/crm");
   const isCommunication = pathname?.startsWith("/communicationcenter");
   const isMarketplace = pathname?.startsWith("/marketplace");
   const isFileCenter = pathname?.startsWith("/file-center");
@@ -281,11 +333,12 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
   const isPackages = pathname?.startsWith("/packages");
   const isProfile = pathname?.startsWith("/profile");
 
-  const primaryNav = [
+  const primaryNavFull = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, match: (p: string) => p === "/dashboard" || p === "/" },
     { href: "/tasks", label: "Tasks", icon: ListTodo, match: (p: string) => p.startsWith("/tasks") },
-    { href: "/crm", label: "CRM", icon: Users2, match: (p: string) => p.startsWith("/crm") },
+    { href: "/crm-v2", label: "CRM", icon: Users2, match: (p: string) => p.startsWith("/crm-v2") || p.startsWith("/crm") },
     { href: "/communicationcenter", label: "Communication", icon: MessageSquare, match: (p: string) => p.startsWith("/communicationcenter") },
+    { href: "/file-center", label: "Files", icon: FolderOpen, match: (p: string) => p.startsWith("/file-center") },
     { href: "/reports", label: "Reports", icon: BarChart3, match: (p: string) => p.startsWith("/reports") },
     { href: "/team", label: "Team", icon: UserPlus, match: (p: string) => p.startsWith("/team") },
     { href: "/profile", label: "Profile", icon: User, match: (p: string) => p.startsWith("/profile") },
@@ -293,10 +346,16 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
     { href: "/marketplace", label: "Marketplace", icon: Store, match: (p: string) => p.startsWith("/marketplace") },
   ];
 
-  const miniRail = [
+  const primaryNav = isClientPortalUser
+    ? primaryNavFull.filter((item) =>
+        ["/dashboard", "/tasks", "/communicationcenter", "/file-center", "/profile"].includes(item.href),
+      )
+    : primaryNavFull;
+
+  const miniRailFull = [
     { href: "/dashboard", label: "Home", icon: LayoutGrid, active: isDashboard },
     { href: "/tasks", label: "Tasks", icon: ListTodo, active: isTasks },
-    { href: "/crm", label: "CRM", icon: Users2, active: isCrm },
+    { href: "/crm-v2", label: "CRM", icon: Users2, active: isCrm },
     { href: "/communicationcenter", label: "Communication", icon: MessageSquare, active: isCommunication },
     { href: "/reports", label: "Reports", icon: BarChart3, active: isReports },
     { href: "/team", label: "Team", icon: UserPlus, active: isTeam },
@@ -308,11 +367,21 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
     { href: "/communicationcenter", label: "Alerts", icon: Bell, active: isCommunication },
     { href: "/profile", label: "Profile", icon: User, active: isProfile },
   ];
-  const quickActions = [
+
+  const miniRail = isClientPortalUser
+    ? [
+        { href: "/dashboard", label: "Home", icon: LayoutGrid, active: isDashboard },
+        { href: "/tasks", label: "Tasks", icon: ListTodo, active: isTasks },
+        { href: "/communicationcenter", label: "Comm", icon: MessageSquare, active: isCommunication },
+        { href: "/file-center", label: "Files", icon: FolderOpen, active: isFileCenter },
+        { href: "/profile", label: "Profile", icon: User, active: isProfile },
+      ]
+    : miniRailFull;
+
+  const quickActionsFull = [
     { label: "Add Note", description: "Create a new note", href: "/communicationcenter?tab=notes" },
     { label: "Add Task", description: "Create a new task", href: "/tasks" },
-    { label: "Add Client", description: "Create a new client", href: "/crm?tab=clients" },
-    { label: "Add Lead", description: "Add a new lead", href: "/crm?tab=leads" },
+    { label: "Add Entity", description: "Create a new client entity", href: "/crm-v2" },
     { label: "Send Message", description: "Open communication center", href: "/communicationcenter?tab=chat" },
     { label: "Approvals", description: "Open approvals", href: "/approvals" },
     { label: "Reports", description: "Export workspace snapshot", href: "/reports" },
@@ -322,8 +391,18 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
     { label: "Log out", description: "Sign out of Portal 360", href: "__logout__" },
   ];
 
+  const quickActions = isClientPortalUser
+    ? quickActionsFull.filter(
+        (a) =>
+          !["Add Entity", "Approvals", "Reports", "Team", "Plans"].includes(a.label) &&
+          !a.href.startsWith("/crm"),
+      )
+    : quickActionsFull;
+
   return (
+    <CallUiProvider value={{ startCall: calls.startCall }}>
     <div className="min-h-screen bg-gradient-to-br from-[#f0f1f5] via-[#f4f5f8] to-[#eceef7] text-foreground dark:from-neutral-950 dark:via-neutral-950 dark:to-neutral-900">
+      <GlobalTopLoader />
       <div className="flex min-h-screen">
         <aside className="hidden w-[52px] shrink-0 flex-col items-center border-r border-white/[0.08] bg-[#171524] py-3 text-neutral-300 shadow-[4px_0_24px_-12px_rgba(0,0,0,0.35)] md:flex">
           <Link
@@ -416,21 +495,33 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
             <div className="flex items-center justify-between px-2 pb-2">
               <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Worksheets</p>
               <div className="flex items-center gap-0.5">
-                <Link
-                  href="/tasks#task-worksheet-actions"
-                  className="hidden items-center justify-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted sm:inline-flex"
-                  title="Create worksheet"
-                >
-                  <Plus className="size-4" />
-                  Create
-                </Link>
-                <Link
-                  href="/tasks#task-worksheet-actions"
-                  className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted sm:hidden"
-                  title="Create worksheet"
-                >
-                  <Plus className="size-4" />
-                </Link>
+                {!isClientPortalUser ? (
+                  <>
+                    <Link
+                      href="#"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setCreateWsSidebarOpen(true);
+                      }}
+                      className="hidden items-center justify-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted sm:inline-flex"
+                      title="Create worksheet"
+                    >
+                      <Plus className="size-4" />
+                      Create
+                    </Link>
+                    <Link
+                      href="#"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setCreateWsSidebarOpen(true);
+                      }}
+                      className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted sm:hidden"
+                      title="Create worksheet"
+                    >
+                      <Plus className="size-4" />
+                    </Link>
+                  </>
+                ) : null}
                 <button
                   type="button"
                   className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
@@ -450,57 +541,109 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
                 </p>
               ) : workspaceList.length === 0 ? (
                 <p className="px-2 py-2 text-sm text-muted-foreground">
-                  No worksheets yet.{" "}
-                  <Link href="/tasks#task-worksheet-actions" className="font-medium text-[#6366F1] hover:underline">
-                    Create one on Tasks
-                  </Link>
-                  .
+                  No worksheets yet.
+                  {!isClientPortalUser ? (
+                    <>
+                      {" "}
+                      <button
+                        type="button"
+                        onClick={() => setCreateWsSidebarOpen(true)}
+                        className="font-medium text-[#6366F1] hover:underline"
+                      >
+                        Create one now
+                      </button>
+                      .
+                    </>
+                  ) : (
+                    " Your firm will share worksheets linked to your entity."
+                  )}
                 </p>
               ) : (
-                workspaceList.map((name) => (
-                  <Link
-                    key={name}
-                    href={`/tasks?worksheet=${encodeURIComponent(name)}`}
-                    draggable
-                    onDragStart={() => setDragWorkspace(name)}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={() => {
-                      if (!dragWorkspace || dragWorkspace === name) return;
-                      const srcIndex = workspaceList.indexOf(dragWorkspace);
-                      const dstIndex = workspaceList.indexOf(name);
-                      if (srcIndex < 0 || dstIndex < 0) return;
-                      const next = [...workspaceList];
-                      const [removed] = next.splice(srcIndex, 1);
-                      next.splice(dstIndex, 0, removed);
-                      setWorkspaceList(next);
-                      setDragWorkspace(null);
-                    }}
-                    onDragEnd={() => setDragWorkspace(null)}
-                    className="group flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground"
-                  >
-                    <span className="min-w-0 flex-1 truncate">{name}</span>
-                    <ChevronDown className="size-4 shrink-0 opacity-40" />
-                  </Link>
-                ))
+                groupedWorksheets.map(([client, worksheetNames]) => {
+                  const open = expandedClients.includes(client);
+                  return (
+                    <div key={client} className="rounded-lg border border-border/60 bg-background/60 dark:border-white/10 dark:bg-white/[0.02]">
+                      <button
+                        type="button"
+                        className="flex w-full items-center justify-between gap-2 px-2 py-2 text-left"
+                        onClick={() =>
+                          setExpandedClients((prev) =>
+                            prev.includes(client)
+                              ? prev.filter((x) => x !== client)
+                              : [...prev, client],
+                          )
+                        }
+                      >
+                        <span className="truncate text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                          {client}
+                        </span>
+                        <ChevronDown className={cn("size-4 shrink-0 opacity-50 transition", open && "rotate-180")} />
+                      </button>
+                      {open ? (
+                        <div className="space-y-0.5 border-t border-border/50 px-1 py-1 dark:border-white/10">
+                          {worksheetNames.map((name) => {
+                            const workspaceLabel = name.includes(" / ")
+                              ? name.split(" / ").slice(1).join(" / ")
+                              : name;
+                            const row = worksheetByName.get(name);
+                            return (
+                              <Link
+                                key={name}
+                                href={`/tasks?worksheet=${encodeURIComponent(name)}`}
+                                draggable
+                                onDragStart={() => setDragWorkspace(name)}
+                                onDragOver={(e) => e.preventDefault()}
+                                onDrop={() => {
+                                  if (!dragWorkspace || dragWorkspace === name) return;
+                                  const srcIndex = workspaceList.indexOf(dragWorkspace);
+                                  const dstIndex = workspaceList.indexOf(name);
+                                  if (srcIndex < 0 || dstIndex < 0) return;
+                                  const next = [...workspaceList];
+                                  const [removed] = next.splice(srcIndex, 1);
+                                  next.splice(dstIndex, 0, removed);
+                                  setWorkspaceList(next);
+                                  setDragWorkspace(null);
+                                }}
+                                onDragEnd={() => setDragWorkspace(null)}
+                                className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground"
+                              >
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate">{workspaceLabel}</span>
+                                  {row?.description ? (
+                                    <span className="block truncate text-[10px] text-muted-foreground">
+                                      {row.description}
+                                    </span>
+                                  ) : null}
+                                </span>
+                              </Link>
+                            );
+                          })}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })
               )}
             </div>
-            <p className="px-2 pt-2 text-[10px] text-muted-foreground">Drag to reorder. Opens Tasks filtered by worksheet.</p>
+            <p className="px-2 pt-2 text-[10px] text-muted-foreground">Client pe click karo, uske worksheets open hongay.</p>
           </div>
 
           <div className="mt-auto space-y-2 border-t border-border/60 p-3 dark:border-white/10">
-            <div className="rounded-xl border border-border/60 bg-gradient-to-br from-muted/50 to-muted/20 p-3 text-xs shadow-inner dark:border-white/10 dark:from-white/5 dark:to-transparent">
-              <p className="font-semibold text-foreground dark:text-white">Need more seats?</p>
-              <p className="mt-1 text-muted-foreground">Upgrade your Portal 360 plan.</p>
-              <Link
-                href="/packages"
-                className={cn(
-                  "mt-3 inline-flex h-8 w-full items-center justify-center rounded-lg text-sm font-medium shadow-md transition hover:brightness-105",
-                  accent,
-                )}
-              >
-                View plans
-              </Link>
-            </div>
+            {!isClientPortalUser ? (
+              <div className="rounded-xl border border-border/60 bg-gradient-to-br from-muted/50 to-muted/20 p-3 text-xs shadow-inner dark:border-white/10 dark:from-white/5 dark:to-transparent">
+                <p className="font-semibold text-foreground dark:text-white">Need more seats?</p>
+                <p className="mt-1 text-muted-foreground">Upgrade your Portal 360 plan.</p>
+                <Link
+                  href="/packages"
+                  className={cn(
+                    "mt-3 inline-flex h-8 w-full items-center justify-center rounded-lg text-sm font-medium shadow-md transition hover:brightness-105",
+                    accent,
+                  )}
+                >
+                  View plans
+                </Link>
+              </div>
+            ) : null}
             <div className="flex items-center gap-3 rounded-xl border border-border/60 bg-muted/15 p-3 dark:border-white/10">
               <div className="size-9 rounded-full bg-gradient-to-br from-[#6366F1] to-violet-600" />
               <div className="min-w-0 flex-1">
@@ -512,7 +655,7 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
           </div>
         </aside>
 
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border/60 bg-white/90 px-3 shadow-sm shadow-black/[0.03] backdrop-blur-xl dark:border-white/10 dark:bg-neutral-950/90 dark:shadow-black/20 sm:gap-4 sm:px-4">
             <div className="hidden items-center gap-2 sm:flex">
               <LogoMark />
@@ -780,7 +923,88 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
             </div>
           </header>
 
-          <main className="relative flex-1 overflow-auto pb-10">{children}</main>
+          <main
+            className={cn(
+              "relative flex-1",
+              pathname?.startsWith("/communicationcenter")
+                ? "flex min-h-0 flex-col overflow-hidden p-0"
+                : "overflow-auto pb-10",
+            )}
+          >
+            {children}
+          </main>
+          <CrmModalShell
+            open={createWsSidebarOpen}
+            onClose={() => setCreateWsSidebarOpen(false)}
+            title="Create worksheet"
+            subtitle="Select client, then add worksheet name"
+            maxWidth="max-w-xl"
+            footer={
+              <div className="flex items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="rounded-xl"
+                  disabled={createWorksheet.isPending}
+                  onClick={() => setCreateWsSidebarOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  className="rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
+                  disabled={!newSidebarWorkspace.trim() || createWorksheet.isPending}
+                  onClick={() => {
+                    const ws = newSidebarWorkspace.trim();
+                    if (!ws) return;
+                    const finalName = newSidebarClient.trim()
+                      ? `${newSidebarClient.trim()} / ${ws}`
+                      : ws;
+                    void createWorksheet
+                      .mutateAsync({ name: finalName })
+                      .then(() => {
+                        setNewSidebarWorkspace("");
+                        setCreateWsSidebarOpen(false);
+                      })
+                      .catch(() => undefined);
+                  }}
+                >
+                  {createWorksheet.isPending ? "Creating…" : "Create"}
+                </Button>
+              </div>
+            }
+          >
+            <div className="space-y-3">
+              <label className="space-y-1.5">
+                <p className="text-sm font-medium">Client (optional)</p>
+                <select
+                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
+                  value={newSidebarClient}
+                  onChange={(e) => setNewSidebarClient(e.target.value)}
+                >
+                  <option value="">No client prefix</option>
+                  {sidebarClientOptions.map((client) => (
+                    <option key={client} value={client}>
+                      {client}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="space-y-1.5">
+                <p className="text-sm font-medium">Worksheet name</p>
+                <Input
+                  placeholder="e.g. BAS April"
+                  value={newSidebarWorkspace}
+                  onChange={(e) => setNewSidebarWorkspace(e.target.value)}
+                />
+              </label>
+              {createWorksheet.isError ? (
+                <p className="text-xs text-destructive">
+                  {(createWorksheet.error as Error | undefined)?.message ?? "Could not create worksheet."}
+                </p>
+              ) : null}
+            </div>
+          </CrmModalShell>
 
           <button
             type="button"
@@ -793,5 +1017,23 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
         </div>
       </div>
     </div>
+    <CallOverlay
+      incoming={calls.incoming}
+      phase={calls.phase}
+      activeCallKind={calls.activeCallKind}
+      error={calls.error}
+      localStream={calls.localStream}
+      remoteStream={calls.remoteStream}
+      callConnectedAtMs={calls.callConnectedAtMs}
+      onBeginAnswer={calls.beginAnswerCall}
+      onReject={calls.reject}
+      onEndCall={calls.endCall}
+      mediaPermissionGate={calls.mediaPermissionGate}
+      onConfirmMediaPermission={calls.confirmMediaPermission}
+      onCancelMediaPermission={calls.cancelMediaPermission}
+      screenSharing={calls.screenSharing}
+      onToggleScreenShare={calls.toggleScreenShare}
+    />
+    </CallUiProvider>
   );
 }

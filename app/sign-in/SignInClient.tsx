@@ -6,7 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
-import { apiErrorMessage, apiPost } from "@/lib/api-client";
+import { apiErrorMessage, apiPost, storePortalTokens } from "@/lib/api-client";
 import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
 import { Button } from "@/components/ui/button";
@@ -98,8 +98,8 @@ export function SignInClient() {
   const redirectRef = useRef(afterAuthRedirect);
   redirectRef.current = afterAuthRedirect;
 
-  const persistToken = useCallback((accessToken: string) => {
-    window.localStorage.setItem("portal360-access-token", accessToken);
+  const persistToken = useCallback((accessToken: string, refreshToken?: string) => {
+    storePortalTokens(accessToken, refreshToken);
   }, []);
 
   useEffect(() => {
@@ -126,7 +126,7 @@ export function SignInClient() {
             );
             const data = unwrapApiData(raw);
             if (isLoginSuccess(data)) {
-              persistToken(data.accessToken);
+              persistToken(data.accessToken, data.refreshToken);
               redirectRef.current();
               return;
             }
@@ -185,7 +185,7 @@ export function SignInClient() {
       }
 
       if (isLoginSuccess(data)) {
-        persistToken(data.accessToken);
+        persistToken(data.accessToken, data.refreshToken);
         afterAuthRedirect();
         return;
       }
@@ -216,7 +216,7 @@ export function SignInClient() {
       });
       const data = unwrapApiData(raw);
       if (isLoginSuccess(data)) {
-        persistToken(data.accessToken);
+        persistToken(data.accessToken, data.refreshToken);
         setTwoFactorToken(null);
         setTotpCode("");
         afterAuthRedirect();

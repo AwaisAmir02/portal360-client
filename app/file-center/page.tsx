@@ -16,7 +16,7 @@ export default function FileCenterPage() {
   return (
     <OnboardingGate>
       <PortalAppShell displayName={displayName} companyName={companyName}>
-        <div className="mx-auto max-w-[1100px] space-y-8 p-4 md:p-8">
+        <div className="mx-auto max-w-[1400px] space-y-6 p-3 md:p-6 lg:p-8">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#6366F1]">
               File Center

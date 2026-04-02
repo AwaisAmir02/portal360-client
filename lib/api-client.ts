@@ -11,6 +11,7 @@ const DEFAULT_FETCH_TIMEOUT_MS = 45_000;
 
 const DEFAULT_API_BASE_URL = DEFAULT_BACKEND_ORIGIN;
 const ACCESS_TOKEN_KEY = "portal360-access-token";
+const REFRESH_TOKEN_KEY = "portal360-refresh-token";
 
 function getAccessToken(): string | undefined {
   if (typeof window === "undefined") return undefined;
@@ -19,6 +20,26 @@ function getAccessToken(): string | undefined {
     return token || undefined;
   } catch {
     return undefined;
+  }
+}
+
+function getRefreshToken(): string | undefined {
+  if (typeof window === "undefined") return undefined;
+  try {
+    const token = window.localStorage.getItem(REFRESH_TOKEN_KEY);
+    return token || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function persistTokens(accessToken?: string, refreshToken?: string) {
+  if (typeof window === "undefined") return;
+  try {
+    if (accessToken) window.localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
+    if (refreshToken) window.localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+  } catch {
+    // ignore localStorage failures
   }
 }
 
@@ -51,6 +72,41 @@ async function parseJsonSafe(response: Response) {
   } catch {
     return null;
   }
+}
+
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function tryRefreshTokens(): Promise<boolean> {
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) return false;
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    try {
+      const res = await fetch(toAbsoluteUrl("/api/auth/refresh"), {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ refreshToken }),
+      });
+      if (!res.ok) return false;
+      const payload = (await parseJsonSafe(res)) as
+        | { data?: { accessToken?: string; refreshToken?: string } }
+        | null;
+      const nextAccess = payload?.data?.accessToken;
+      const nextRefresh = payload?.data?.refreshToken;
+      if (!nextAccess || !nextRefresh) return false;
+      persistTokens(nextAccess, nextRefresh);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
 }
 
 function isAbortError(e: unknown): boolean {
@@ -127,7 +183,7 @@ export function apiErrorMessage(e: unknown): string {
   return String(e);
 }
 
-async function requestJson<T>(path: string, init: RequestInit): Promise<T> {
+async function requestJson<T>(path: string, init: RequestInit, hasRetried = false): Promise<T> {
   const token = getAccessToken();
   let res: Response;
   try {
@@ -146,6 +202,13 @@ async function requestJson<T>(path: string, init: RequestInit): Promise<T> {
   }
 
   if (!res.ok) {
+    const isAuthPath = path.startsWith("/api/auth/");
+    if (res.status === 401 && !hasRetried && !isAuthPath) {
+      const refreshed = await tryRefreshTokens();
+      if (refreshed) {
+        return requestJson<T>(path, init, true);
+      }
+    }
     const data = await parseJsonSafe(res);
     const raw = data && (data as { message?: unknown; error?: unknown }).message != null
       ? (data as { message: unknown }).message
@@ -192,4 +255,18 @@ export async function apiPatch<T, B = unknown>(
 
 export async function apiDelete<T>(path: string): Promise<T> {
   return requestJson<T>(path, { method: "DELETE" });
+}
+
+export function storePortalTokens(accessToken: string, refreshToken?: string) {
+  persistTokens(accessToken, refreshToken);
+}
+
+export function clearPortalTokens() {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(ACCESS_TOKEN_KEY);
+    window.localStorage.removeItem(REFRESH_TOKEN_KEY);
+  } catch {
+    // ignore localStorage failures
+  }
 }

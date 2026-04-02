@@ -16,7 +16,7 @@ export function PortalPageLoader({
   return (
     <div
       className={cn(
-        "flex items-center justify-center bg-background",
+        "relative flex items-center justify-center overflow-hidden bg-background",
         fullScreen ? "min-h-screen" : "min-h-[240px]",
         className,
       )}
@@ -24,12 +24,22 @@ export function PortalPageLoader({
       aria-busy="true"
       aria-label={label}
     >
-      <div className="w-full max-w-sm rounded-2xl border border-border/60 bg-card/90 p-6 shadow-sm backdrop-blur-sm dark:border-white/10 dark:bg-neutral-900/85">
+      <motion.div
+        className="pointer-events-none absolute -top-24 right-[-10%] h-64 w-64 rounded-full bg-[#6366F1]/15 blur-3xl"
+        animate={{ x: [0, -20, 0], y: [0, 20, 0] }}
+        transition={{ duration: 6, repeat: Infinity, ease: "easeInOut" }}
+      />
+      <motion.div
+        className="pointer-events-none absolute -bottom-24 left-[-10%] h-64 w-64 rounded-full bg-cyan-400/10 blur-3xl"
+        animate={{ x: [0, 24, 0], y: [0, -18, 0] }}
+        transition={{ duration: 7, repeat: Infinity, ease: "easeInOut" }}
+      />
+      <div className="w-full max-w-sm rounded-3xl border border-border/60 bg-card/90 p-6 shadow-xl backdrop-blur-sm dark:border-white/10 dark:bg-neutral-900/88">
         <div className="mb-5 flex items-center gap-3">
           <div className="relative size-11 shrink-0">
             <motion.span
-              className="absolute inset-0 rounded-xl bg-[#6366F1]/20"
-              animate={{ scale: [1, 1.08, 1], opacity: [0.5, 0.85, 0.5] }}
+              className="absolute inset-0 rounded-2xl bg-[#6366F1]/20"
+              animate={{ scale: [1, 1.1, 1], opacity: [0.45, 0.9, 0.45] }}
               transition={{
                 duration: 1.8,
                 repeat: Infinity,
@@ -37,7 +47,7 @@ export function PortalPageLoader({
               }}
             />
             <motion.div
-              className="relative flex size-11 items-center justify-center rounded-xl bg-[#6366F1] text-xs font-bold text-white shadow-md shadow-[#6366F1]/30"
+              className="relative flex size-11 items-center justify-center rounded-2xl bg-[#6366F1] text-xs font-bold text-white shadow-md shadow-[#6366F1]/30"
               animate={{ rotate: [0, 6, -6, 0] }}
               transition={{
                 duration: 2,

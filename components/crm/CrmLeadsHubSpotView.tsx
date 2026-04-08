@@ -172,7 +172,6 @@ export function CrmLeadsHubSpotView() {
     } catch {
       // ignore local storage parse issues
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   React.useEffect(() => {
@@ -751,20 +750,20 @@ export function CrmLeadsHubSpotView() {
       </div>
 
       {view === "table" ? (
-        <div className="overflow-hidden rounded-2xl border border-border/60 bg-white/95 shadow-sm dark:border-white/10 dark:bg-neutral-900/85">
+        <div className="portal-table-wrap">
           <div className="max-h-[62vh] overflow-auto">
-            <table className="w-full min-w-[960px] text-left text-sm">
+            <table className="portal-data-table min-w-[960px]">
               <thead>
-                <tr className="sticky top-0 z-10 border-b border-border/60 bg-muted/70 text-[10px] font-bold uppercase tracking-wide text-muted-foreground backdrop-blur dark:border-white/10">
-                  <th className="px-3 py-2.5">Name</th>
-                  {visibleCols.draft ? <th className="px-3 py-2.5">Draft</th> : null}
-                  {visibleCols.parent ? <th className="px-3 py-2.5">Parent</th> : null}
-                  {visibleCols.company ? <th className="px-3 py-2.5">Company</th> : null}
-                  {visibleCols.email ? <th className="px-3 py-2.5">Email</th> : null}
-                  {visibleCols.phone ? <th className="px-3 py-2.5">Phone</th> : null}
-                  {visibleCols.stage ? <th className="px-3 py-2.5">Stage</th> : null}
-                  {visibleCols.score ? <th className="px-3 py-2.5">Score</th> : null}
-                  {visibleCols.source ? <th className="px-3 py-2.5">Source</th> : null}
+                <tr>
+                  <th>Name</th>
+                  {visibleCols.draft ? <th>Draft</th> : null}
+                  {visibleCols.parent ? <th>Parent</th> : null}
+                  {visibleCols.company ? <th>Company</th> : null}
+                  {visibleCols.email ? <th>Email</th> : null}
+                  {visibleCols.phone ? <th>Phone</th> : null}
+                  {visibleCols.stage ? <th>Stage</th> : null}
+                  {visibleCols.score ? <th>Score</th> : null}
+                  {visibleCols.source ? <th>Source</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -793,7 +792,6 @@ export function CrmLeadsHubSpotView() {
                   filtered.map((lead) => (
                     <tr
                       key={lead.id}
-                      className="border-b border-border/40 transition hover:bg-[#6366F1]/[0.04] dark:border-white/5"
                       draggable
                       onDragStart={() => setDragLeadId(lead.id)}
                       onDragOver={(e) => e.preventDefault()}
@@ -811,7 +809,7 @@ export function CrmLeadsHubSpotView() {
                         setDragLeadId(null);
                       }}
                     >
-                      <td className="px-2 py-1.5 align-top">
+                      <td className="px-3 py-2 align-top">
                         <InlineText
                           value={lead.title}
                           onSave={(v) => patchField(lead.id, { title: v })}
@@ -826,7 +824,7 @@ export function CrmLeadsHubSpotView() {
                         </button>
                       </td>
                       {visibleCols.draft ? (
-                        <td className="px-2 py-1.5 align-top">
+                        <td className="px-3 py-2 align-top">
                           {lead.isDraft ? (
                             <span className="rounded-full bg-amber-500/15 px-2 py-1 text-[10px] font-semibold text-amber-700">
                               Draft
@@ -837,12 +835,12 @@ export function CrmLeadsHubSpotView() {
                         </td>
                       ) : null}
                       {visibleCols.parent ? (
-                        <td className="px-2 py-1.5 align-top text-xs">
+                        <td className="px-3 py-2 align-top text-xs">
                           {lead.parentLead?.title ?? "—"}
                         </td>
                       ) : null}
                       {visibleCols.company ? (
-                      <td className="px-2 py-1.5 align-top">
+                      <td className="px-3 py-2 align-top">
                         <InlineText
                           value={lead.companyName ?? ""}
                           placeholder="Company"
@@ -853,7 +851,7 @@ export function CrmLeadsHubSpotView() {
                       </td>
                       ) : null}
                       {visibleCols.email ? (
-                      <td className="px-2 py-1.5 align-top">
+                      <td className="px-3 py-2 align-top">
                         <InlineText
                           value={lead.email ?? ""}
                           placeholder="email@…"
@@ -862,7 +860,7 @@ export function CrmLeadsHubSpotView() {
                       </td>
                       ) : null}
                       {visibleCols.phone ? (
-                      <td className="px-2 py-1.5 align-top">
+                      <td className="px-3 py-2 align-top">
                         <InlineText
                           value={lead.phone ?? ""}
                           placeholder="Phone"
@@ -871,7 +869,7 @@ export function CrmLeadsHubSpotView() {
                       </td>
                       ) : null}
                       {visibleCols.stage ? (
-                      <td className="px-2 py-1.5 align-top">
+                      <td className="px-3 py-2 align-top">
                         <SelectField
                           className="h-10 max-w-[180px] rounded-md px-2.5"
                           value={lead.status}
@@ -891,7 +889,7 @@ export function CrmLeadsHubSpotView() {
                       </td>
                       ) : null}
                       {visibleCols.score ? (
-                      <td className="px-2 py-1.5 align-top">
+                      <td className="px-3 py-2 align-top">
                         <InlineNumber
                           value={lead.leadScore ?? ""}
                           onSave={(n) =>
@@ -903,7 +901,7 @@ export function CrmLeadsHubSpotView() {
                       </td>
                       ) : null}
                       {visibleCols.source ? (
-                      <td className="px-2 py-1.5 align-top">
+                      <td className="px-3 py-2 align-top">
                         <InlineText
                           value={lead.source ?? ""}
                           placeholder="Source"
@@ -1037,7 +1035,9 @@ export function CrmLeadsHubSpotView() {
         <div className="rounded-2xl border border-border/60 bg-white/90 p-4 dark:border-white/10 dark:bg-neutral-900/85">
           <div className="space-y-2">
             {filtered.map((lead) => {
-              const due = new Date(lead.updatedAt || lead.createdAt || Date.now());
+              const due = new Date(
+                lead.updatedAt || lead.createdAt || "1970-01-01T00:00:00.000Z",
+              );
               due.setDate(due.getDate() + 14);
               return (
                 <div key={lead.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/50 px-3 py-2">

@@ -19,7 +19,14 @@ export default function CommunicationCenterPage() {
 
   return (
     <OnboardingGate>
-      <PortalAppShell displayName={displayName} companyName={companyName}>
+      <PortalAppShell
+        displayName={displayName}
+        companyName={companyName}
+        aiContext={{
+          pageKey: "communication",
+          pageTitle: "Communication Center",
+        }}
+      >
         <CommunicationCenterProView />
       </PortalAppShell>
     </OnboardingGate>

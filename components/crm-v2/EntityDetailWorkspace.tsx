@@ -744,9 +744,9 @@ export function EntityDetailWorkspace() {
                               <p className="mt-1 text-[11px] text-muted-foreground">
                                 {new Date(item.happenedAt).toLocaleTimeString()}
                               </p>
-                              {item.content ? (
+                              {item.content || item.notes ? (
                                 <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">
-                                  {item.content}
+                                  {item.content ?? item.notes}
                                 </p>
                               ) : null}
                             </div>

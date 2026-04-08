@@ -12,7 +12,7 @@ export function CrmModalShell({
   onClose,
   children,
   footer,
-  maxWidth = "max-w-3xl",
+  maxWidth = "max-w-2xl",
   bodyClassName,
 }: {
   open: boolean;
@@ -42,28 +42,28 @@ export function CrmModalShell({
   return (
     <AnimatePresence>
       {open ? (
-        <motion.div className="fixed inset-0 z-[130] flex items-center justify-center p-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-          <button type="button" className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} aria-label="Close modal" />
+        <motion.div className="fixed inset-0 z-[130] flex items-center justify-center p-4 sm:p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+          <button type="button" className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} aria-label="Close modal" />
           <motion.div
             initial={{ opacity: 0, y: 8, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 4, scale: 0.98 }}
             transition={{ type: "spring", damping: 25, stiffness: 280 }}
             className={cn(
-              "relative w-full overflow-hidden rounded-2xl border border-border/60 bg-white shadow-2xl dark:border-white/10 dark:bg-neutral-950",
+              "relative w-full overflow-hidden rounded-[20px] border border-border/70 bg-card shadow-2xl dark:border-white/10 dark:bg-neutral-950",
               maxWidth,
             )}
           >
-            <div className="flex items-start justify-between border-b border-border/60 px-5 py-4 dark:border-white/10">
+            <div className="flex items-start justify-between gap-4 border-b border-border/60 px-5 py-4 dark:border-white/10">
               <div>
-                <p className="text-2xl font-bold tracking-tight">{title}</p>
-                {subtitle ? <p className="text-sm text-muted-foreground">{subtitle}</p> : null}
+                <p className="text-xl font-semibold tracking-tight">{title}</p>
+                {subtitle ? <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p> : null}
               </div>
-              <button type="button" onClick={onClose} className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground">
+              <button type="button" onClick={onClose} className="flex size-9 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground">
                 <X className="size-4" />
               </button>
             </div>
-            <div className={cn("overflow-y-auto px-5 py-4", bodyClassName ?? "max-h-[70vh]")}>{children}</div>
+            <div className={cn("overflow-y-auto px-5 py-4", bodyClassName ?? "max-h-[72vh] space-y-4")}>{children}</div>
             {footer ? <div className="flex items-center justify-end gap-2 border-t border-border/60 bg-muted/20 px-5 py-3 dark:border-white/10">{footer}</div> : null}
           </motion.div>
         </motion.div>
@@ -71,4 +71,3 @@ export function CrmModalShell({
     </AnimatePresence>
   );
 }
-

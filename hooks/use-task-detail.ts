@@ -43,6 +43,16 @@ export type TaskDetailAssignee = {
   };
 };
 
+export type TaskDetailAttachment = {
+  id: string;
+  uploadedBy: string;
+  fileUrl: string;
+  fileName: string;
+  mimeType?: string | null;
+  sizeBytes?: number | null;
+  createdAt: string;
+};
+
 function normalizeTaskDetail(raw: unknown): TaskDetailApi {
   const t = raw as Record<string, unknown>;
   const assigneesIn = t.assignees as
@@ -91,6 +101,7 @@ function normalizeTaskDetail(raw: unknown): TaskDetailApi {
     priority: (t.priority as TaskDetailApi["priority"]) ?? "MEDIUM",
     assignees,
     comments: (t.comments as TaskDetailApi["comments"]) ?? [],
+    attachments: (t.attachments as TaskDetailApi["attachments"]) ?? [],
     timeEntries: (t.timeEntries as TaskDetailApi["timeEntries"]) ?? [],
   } as TaskDetailApi;
 }
@@ -111,6 +122,7 @@ export type TaskDetailApi = {
   assignedTo?: string | null;
   assignees?: TaskDetailAssignee[];
   comments: TaskDetailComment[];
+  attachments: TaskDetailAttachment[];
   timeEntries: TaskDetailTimeEntry[];
 };
 
@@ -130,11 +142,17 @@ export function useTaskDetailQuery(taskId: string | null, enabled: boolean) {
 export function useAddTaskCommentMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ taskId, content }: { taskId: string; content: string }) => {
-      const raw = await apiPost<ApiSuccessEnvelope<unknown>, { content: string }>(
-        `/api/tasks/${taskId}/comments`,
-        { content },
-      );
+    mutationFn: async ({
+      taskId,
+      content,
+    }: {
+      taskId: string;
+      content: string;
+    }) => {
+      const raw = await apiPost<
+        ApiSuccessEnvelope<unknown>,
+        { content: string }
+      >(`/api/tasks/${taskId}/comments`, { content });
       return unwrapApiData(raw);
     },
     onSuccess: (_, { taskId }) => {
@@ -148,10 +166,10 @@ export function useStartTaskTimerMutation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (taskId: string) => {
-      const raw = await apiPost<ApiSuccessEnvelope<unknown>, Record<string, never>>(
-        `/api/tasks/${taskId}/start-timer`,
-        {},
-      );
+      const raw = await apiPost<
+        ApiSuccessEnvelope<unknown>,
+        Record<string, never>
+      >(`/api/tasks/${taskId}/start-timer`, {});
       return unwrapApiData(raw);
     },
     onSuccess: (_, taskId) => {
@@ -165,10 +183,10 @@ export function useStopTaskTimerMutation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (taskId: string) => {
-      const raw = await apiPost<ApiSuccessEnvelope<unknown>, Record<string, never>>(
-        `/api/tasks/${taskId}/stop-timer`,
-        {},
-      );
+      const raw = await apiPost<
+        ApiSuccessEnvelope<unknown>,
+        Record<string, never>
+      >(`/api/tasks/${taskId}/stop-timer`, {});
       return unwrapApiData(raw);
     },
     onSuccess: (_, taskId) => {

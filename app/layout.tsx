@@ -17,8 +17,12 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Portal360 UI Setup",
-  description: "shadcn/ui, Aceternity UI, and HeroUI are configured.",
+  title: {
+    default: "Portal 360",
+    template: "%s · Portal 360",
+  },
+  description:
+    "Workspace for tasks, CRM, communication, files, and team collaboration.",
 };
 
 export default function RootLayout({
@@ -29,7 +33,8 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body
-        className={`${plusJakarta.variable} ${jetbrainsMono.variable} min-h-screen bg-background antialiased`}
+        suppressHydrationWarning
+        className={`${plusJakarta.variable} ${jetbrainsMono.variable} min-h-screen bg-background`}
       >
         <Providers>{children}</Providers>
       </body>

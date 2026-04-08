@@ -186,11 +186,24 @@ export function TeamManagementView({ canManage }: { canManage: boolean }) {
             <ul className="divide-y divide-border/60">
               {members.map((m: TeamMemberRow) => (
                 <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-                  <div>
-                    <p className="font-medium">{m.fullName || m.email}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {m.email} · {m.role} {m.memberKind ? `· ${m.memberKind}` : ""}
-                    </p>
+                  <div className="flex items-center gap-3">
+                    <div className="flex size-11 items-center justify-center overflow-hidden rounded-2xl border border-border/60 bg-gradient-to-br from-[#6366F1] to-indigo-600 text-sm font-semibold text-white">
+                      {m.profileImage ? (
+                        <img
+                          src={m.profileImage}
+                          alt={`${m.fullName || m.email} profile`}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        (m.fullName || m.email || "U").slice(0, 1).toUpperCase()
+                      )}
+                    </div>
+                    <div>
+                      <p className="font-medium">{m.fullName || m.email}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {m.email} · {m.role} {m.memberKind ? `· ${m.memberKind}` : ""}
+                      </p>
+                    </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-muted-foreground">{m.isActive ? "Active" : "Inactive"}</span>

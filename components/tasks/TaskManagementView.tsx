@@ -21,6 +21,9 @@ import { useTasksListQuery, useUpdateTaskMutation } from "@/hooks/use-tasks-list
 import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
 import { useCreateWorksheetMutation } from "@/hooks/use-create-worksheet";
 import { useCreateTaskMutation } from "@/hooks/use-create-task";
+import { useDuplicateTaskMutation } from "@/hooks/use-duplicate-task";
+import { useChecklistTemplatesQuery } from "@/hooks/use-checklist-templates";
+import { useTaskTemplatesQuery } from "@/hooks/use-task-templates";
 import { useTeamMembersQuery, type TeamMemberRow } from "@/hooks/use-team-members";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 import { useCrmV2Entities } from "@/hooks/crm-v2/use-crm-v2";
@@ -86,7 +89,10 @@ export function TaskManagementView({
   const { data: crmEntitiesData } = useCrmV2Entities();
   const createWs = useCreateWorksheetMutation();
   const createTask = useCreateTaskMutation();
+  const duplicateTask = useDuplicateTaskMutation();
   const updateTask = useUpdateTaskMutation();
+  const { data: checklistTemplates = [] } = useChecklistTemplatesQuery(showCreateForms);
+  const { data: taskPresets = [] } = useTaskTemplatesQuery(showCreateForms);
   const { data: teamMembers = [], isLoading: teamLoading } = useTeamMembersQuery({
     enabled: showCreateForms,
   });
@@ -97,6 +103,9 @@ export function TaskManagementView({
   const [newTaskDescription, setNewTaskDescription] = React.useState("");
   const [newTaskWorksheetId, setNewTaskWorksheetId] = React.useState("");
   const [newTaskAssigneeIds, setNewTaskAssigneeIds] = React.useState<string[]>([]);
+  /** Checklist template id (lines), not task preset */
+  const [newTaskChecklistTemplateId, setNewTaskChecklistTemplateId] = React.useState<string>("");
+  const [newTaskPresetId, setNewTaskPresetId] = React.useState<string>("");
   const [createWsOpen, setCreateWsOpen] = React.useState(false);
   const [createTaskOpen, setCreateTaskOpen] = React.useState(false);
 
@@ -366,11 +375,17 @@ export function TaskManagementView({
                     worksheetId: newTaskWorksheetId,
                     ...(newTaskDescription.trim() ? { description: newTaskDescription.trim() } : {}),
                     ...(newTaskAssigneeIds.length ? { assignedToIds: newTaskAssigneeIds } : {}),
+                    ...(newTaskChecklistTemplateId.trim()
+                      ? { checklistTemplateId: newTaskChecklistTemplateId.trim() }
+                      : {}),
+                    ...(newTaskPresetId.trim() ? { taskTemplateId: newTaskPresetId.trim() } : {}),
                   })
                   .then(() => {
                     setNewTaskTitle("");
                     setNewTaskDescription("");
                     setNewTaskAssigneeIds([]);
+                    setNewTaskChecklistTemplateId("");
+                    setNewTaskPresetId("");
                     setCreateTaskOpen(false);
                   });
               }}
@@ -381,6 +396,33 @@ export function TaskManagementView({
         }
       >
         <div className="space-y-4">
+          <label className="space-y-1.5">
+            <p className="text-sm font-medium">Task preset (optional)</p>
+            <select
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
+              value={newTaskPresetId}
+              onChange={(e) => {
+                const id = e.target.value;
+                setNewTaskPresetId(id);
+                if (!id) return;
+                const t = taskPresets.find((x) => x.id === id);
+                if (!t) return;
+                setNewTaskTitle(t.title);
+                setNewTaskDescription(t.description ?? "");
+                if (t.checklistTemplateId) setNewTaskChecklistTemplateId(t.checklistTemplateId);
+              }}
+            >
+              <option value="">None — fill manually</option>
+              {taskPresets.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-muted-foreground">
+              Fills title, description, and checklist from Settings → Tasks. You can edit before creating.
+            </p>
+          </label>
           <label className="space-y-1.5">
             <p className="text-sm font-medium">Task title</p>
             <Input
@@ -463,6 +505,29 @@ export function TaskManagementView({
                 </div>
               )}
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-foreground">Checklist template (optional)</p>
+            <select
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
+              value={newTaskChecklistTemplateId}
+              onChange={(e) => setNewTaskChecklistTemplateId(e.target.value)}
+            >
+              <option value="">None</option>
+              {checklistTemplates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-muted-foreground">
+              Create templates under{" "}
+              <a className="font-medium text-[#6366F1] underline" href="/settings?tab=tasks">
+                Settings → Tasks
+              </a>
+              .
+            </p>
           </div>
 
           {createTask.isError ? (
@@ -555,12 +620,24 @@ export function TaskManagementView({
             className="space-y-2"
           >
             <p className="text-xs text-muted-foreground">
-              Drag cards between columns to update status. Columns match API: To do, In progress, Review, Done, Overdue.
+              Drag cards between columns to update status. Use the copy icon to duplicate a task (same worksheet).
             </p>
+            {duplicateTask.isError ? (
+              <p className="text-sm text-destructive">
+                {(duplicateTask.error as Error | undefined)?.message ?? "Could not duplicate task."}
+              </p>
+            ) : null}
             <TaskKanbanView
               tasks={filtered}
               canMove
               onOpenTask={setModalTask}
+              onDuplicateTask={
+                showCreateForms
+                  ? (t) => {
+                      void duplicateTask.mutateAsync(t.id);
+                    }
+                  : undefined
+              }
               updateTask={updateTask}
             />
           </motion.div>

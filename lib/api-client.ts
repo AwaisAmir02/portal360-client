@@ -37,7 +37,8 @@ function persistTokens(accessToken?: string, refreshToken?: string) {
   if (typeof window === "undefined") return;
   try {
     if (accessToken) window.localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
-    if (refreshToken) window.localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+    if (refreshToken)
+      window.localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
   } catch {
     // ignore localStorage failures
   }
@@ -53,7 +54,8 @@ function getApiBaseUrl() {
   if (typeof window !== "undefined") return "";
   const fromEnv =
     (typeof process !== "undefined" &&
-      (process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_BACKEND_URL)) ||
+      (process.env.NEXT_PUBLIC_API_BASE_URL ||
+        process.env.NEXT_PUBLIC_BACKEND_URL)) ||
     "";
   if (fromEnv) return fromEnv.replace(/\/$/, "");
   return DEFAULT_API_BASE_URL;
@@ -92,9 +94,9 @@ async function tryRefreshTokens(): Promise<boolean> {
         body: JSON.stringify({ refreshToken }),
       });
       if (!res.ok) return false;
-      const payload = (await parseJsonSafe(res)) as
-        | { data?: { accessToken?: string; refreshToken?: string } }
-        | null;
+      const payload = (await parseJsonSafe(res)) as {
+        data?: { accessToken?: string; refreshToken?: string };
+      } | null;
       const nextAccess = payload?.data?.accessToken;
       const nextRefresh = payload?.data?.refreshToken;
       if (!nextAccess || !nextRefresh) return false;
@@ -111,8 +113,9 @@ async function tryRefreshTokens(): Promise<boolean> {
 
 function isAbortError(e: unknown): boolean {
   return (
-    e instanceof DOMException && e.name === "AbortError"
-  ) || (e instanceof Error && e.name === "AbortError");
+    (e instanceof DOMException && e.name === "AbortError") ||
+    (e instanceof Error && e.name === "AbortError")
+  );
 }
 
 function mapFetchFailure(e: unknown): ApiError {
@@ -147,7 +150,9 @@ function normalizeMessagePart(m: unknown): string | undefined {
     return t.length ? t : undefined;
   }
   if (Array.isArray(m)) {
-    const parts = m.map((x) => normalizeMessagePart(x) ?? String(x)).filter(Boolean);
+    const parts = m
+      .map((x) => normalizeMessagePart(x) ?? String(x))
+      .filter(Boolean);
     return parts.length ? parts.join("; ") : undefined;
   }
   if (typeof m === "object") {
@@ -183,7 +188,11 @@ export function apiErrorMessage(e: unknown): string {
   return String(e);
 }
 
-async function requestJson<T>(path: string, init: RequestInit, hasRetried = false): Promise<T> {
+async function requestJson<T>(
+  path: string,
+  init: RequestInit,
+  hasRetried = false,
+): Promise<T> {
   const token = getAccessToken();
   let res: Response;
   try {
@@ -210,11 +219,12 @@ async function requestJson<T>(path: string, init: RequestInit, hasRetried = fals
       }
     }
     const data = await parseJsonSafe(res);
-    const raw = data && (data as { message?: unknown; error?: unknown }).message != null
-      ? (data as { message: unknown }).message
-      : data && (data as { error?: unknown }).error != null
-        ? (data as { error: unknown }).error
-        : "Request failed";
+    const raw =
+      data && (data as { message?: unknown; error?: unknown }).message != null
+        ? (data as { message: unknown }).message
+        : data && (data as { error?: unknown }).error != null
+          ? (data as { error: unknown }).error
+          : "Request failed";
     const message = normalizeMessagePart(raw) ?? "Request failed";
     throw {
       message,
@@ -242,6 +252,13 @@ export async function apiPost<T, B = unknown>(
   });
 }
 
+export async function apiPostForm<T>(path: string, body: FormData): Promise<T> {
+  return requestJson<T>(path, {
+    method: "POST",
+    body,
+  });
+}
+
 export async function apiPatch<T, B = unknown>(
   path: string,
   body: B,
@@ -255,6 +272,17 @@ export async function apiPatch<T, B = unknown>(
 
 export async function apiDelete<T>(path: string): Promise<T> {
   return requestJson<T>(path, { method: "DELETE" });
+}
+
+export async function apiDeleteWithBody<T, B = unknown>(
+  path: string,
+  body: B,
+): Promise<T> {
+  return requestJson<T>(path, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
 }
 
 export function storePortalTokens(accessToken: string, refreshToken?: string) {

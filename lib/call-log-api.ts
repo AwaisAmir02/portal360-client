@@ -4,6 +4,7 @@ import { unwrapApiData } from "@/lib/api-envelope";
 
 export type CallLogRow = {
   id: string;
+  crmEntityId?: string | null;
   peerName: string;
   peerUserId: string | null;
   roomId: string;
@@ -22,6 +23,7 @@ export type AppendCallLogPayload = {
   outcome: "completed" | "missed" | "cancelled" | "failed";
   peerName: string;
   peerUserId?: string;
+  entityId?: string;
   startedAt: string;
   endedAt: string;
   durationSec?: number;
@@ -42,9 +44,15 @@ export async function appendCallLog(payload: AppendCallLogPayload): Promise<void
   }
 }
 
-export async function fetchCallLogs(limit = 80): Promise<CallLogRow[]> {
+export async function fetchCallLogs(limit = 80, entityId?: string | null): Promise<CallLogRow[]> {
+  const sp = new URLSearchParams({
+    limit: String(limit),
+  });
+  if (entityId?.trim()) {
+    sp.set("entityId", entityId.trim());
+  }
   const raw = await apiGet<ApiSuccessEnvelope<{ logs: CallLogRow[] }>>(
-    `/api/calls/logs?limit=${encodeURIComponent(String(limit))}`,
+    `/api/calls/logs?${sp.toString()}`,
   );
   const data = unwrapApiData(raw);
   return data.logs ?? [];

@@ -86,7 +86,7 @@ export function CrmV2Hub() {
   const { createEntityContact, updateEntityContact } = useCrmV2Mutations();
   const { data: entitiesData, refetch: refetchEntities } = useCrmV2Entities();
   const { data: leads = [] } = useCrmLeadsQuery();
-  const entities = entitiesData?.rows ?? [];
+  const entities = useMemo(() => entitiesData?.rows ?? [], [entitiesData?.rows]);
 
   useEffect(() => {
     try {
@@ -140,6 +140,14 @@ export function CrmV2Hub() {
       ? [{ id: "settings" as const, label: "CRM Settings", icon: Settings2 }]
       : []),
   ];
+  const activeTabConfig = tabs.find((item) => item.id === tab) ?? tabs[0]!;
+  const tabDescriptions: Record<(typeof tabs)[number]["id"], string> = {
+    clients: "Client operations, account health, and entity management.",
+    detail: "Deep entity workspace without changing the underlying workflows.",
+    leads: "Pipeline and lead conversion activity in the same visual system.",
+    contacts: "People, roles, portal access, and bulk actions.",
+    settings: "CRM rules, saved filters, masking, and custom configuration.",
+  };
 
   const stats = useMemo((): HubStat[] => {
     if (tab === "clients") {
@@ -327,29 +335,56 @@ export function CrmV2Hub() {
   };
 
   return (
-    <div className="mx-auto max-w-[1400px] space-y-6 p-4 md:p-6 lg:p-8">
-      <div className="relative overflow-hidden rounded-3xl border border-border/60 bg-gradient-to-br from-card via-card to-indigo-500/[0.07] p-6 shadow-sm ring-1 ring-border/30 dark:border-white/10 dark:from-neutral-950 dark:via-neutral-950 dark:to-indigo-500/[0.12] dark:ring-white/5">
-        <div className="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full bg-[#6366F1]/10 blur-3xl dark:bg-[#6366F1]/20" />
-        <div className="relative">
-          <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-[#6366F1]">
-            <Sparkles className="size-4" />
-            Relationship Management
+    <div className="mx-auto max-w-[1480px] space-y-6 p-4 md:p-6 lg:p-8">
+      <div className="relative overflow-hidden rounded-[28px] border border-border/70 bg-[radial-gradient(circle_at_top_right,rgba(99,102,241,0.16),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.94),rgba(255,255,255,0.84))] p-6 shadow-sm dark:border-white/10 dark:bg-[radial-gradient(circle_at_top_right,rgba(99,102,241,0.22),transparent_28%),linear-gradient(180deg,rgba(10,10,12,0.96),rgba(10,10,12,0.9))]">
+        <div className="pointer-events-none absolute -right-20 -top-20 size-64 rounded-full bg-[#6366F1]/12 blur-3xl dark:bg-[#6366F1]/18" />
+        <div className="relative flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
+          <div className="max-w-3xl">
+            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-[#6366F1]">
+              <Sparkles className="size-4" />
+              Relationship Management
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <h2 className="text-3xl font-semibold tracking-tight text-foreground dark:text-white">
+                Portal360 CRM
+              </h2>
+              <span className="inline-flex items-center gap-2 rounded-full border border-[#6366F1]/20 bg-[#6366F1]/8 px-3 py-1 text-xs font-semibold text-[#6366F1]">
+                {activeTabConfig.label}
+              </span>
+            </div>
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+              {tabDescriptions[activeTabConfig.id]}
+            </p>
           </div>
-          <h2 className="mt-2 text-2xl font-bold tracking-tight text-foreground dark:text-white">
-            Portal360 CRM
-          </h2>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Clients, leads, contacts — same visual language as Tasks (cards, borders, charts).
-          </p>
+
+          <div className="grid gap-3 sm:grid-cols-2 xl:min-w-[360px]">
+            <div className="rounded-3xl border border-white/70 bg-white/85 p-4 shadow-sm dark:border-white/10 dark:bg-white/[0.04]">
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Client scope</p>
+              <p className="mt-2 text-lg font-semibold text-foreground">{insightsClientId === "ALL" ? "Firm-wide" : entities.find((entity) => entity.id === insightsClientId)?.entityName ?? "Firm-wide"}</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Charts and summary cards stay aligned with this scope.
+              </p>
+            </div>
+            <div className="rounded-3xl border border-white/70 bg-white/85 p-4 shadow-sm dark:border-white/10 dark:bg-white/[0.04]">
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Insights</p>
+              <p className="mt-2 text-lg font-semibold text-foreground">
+                {insightsVisible ? "Visible" : "Hidden"}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Use the controls below to focus on operations or open up more workspace.
+              </p>
+            </div>
+          </div>
         </div>
       </div>
+
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map((item) => (
           <div
             key={item.label}
-            className="group relative overflow-hidden rounded-2xl border border-border/60 bg-card/85 p-4 shadow-sm backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#6366F1]/35 hover:shadow-lg dark:border-white/10 dark:bg-neutral-900/90 dark:hover:border-white/20"
+            className="group relative overflow-hidden rounded-[24px] border border-border/70 bg-white/85 p-4 shadow-sm backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#6366F1]/30 hover:shadow-lg dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-white/20"
           >
-            <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#6366F1]/40 to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
+            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#6366F1]/0 via-[#6366F1]/55 to-[#6366F1]/0 opacity-70" />
             <div
               className={`mb-3 inline-flex size-11 items-center justify-center rounded-xl ${item.iconClass}`}
             >
@@ -363,34 +398,38 @@ export function CrmV2Hub() {
         ))}
       </section>
 
-      <div className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-card/50 p-3 sm:flex-row sm:items-center sm:justify-between dark:border-white/10 dark:bg-neutral-900/60">
+      <div className="grid gap-3 rounded-[24px] border border-border/70 bg-white/80 p-4 shadow-sm dark:border-white/10 dark:bg-white/[0.04] lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:items-center">
+        <div className="min-w-0">
+          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Operations controls</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Toggle insight panels and narrow charts to a single client when needed.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-muted-foreground">Client scope</span>
+          <SelectField
+            className="h-10 min-w-[240px] rounded-2xl text-xs dark:border-white/15 dark:bg-neutral-950"
+            value={insightsClientId}
+            onChange={(e) => setInsightsClientId(e.target.value || "ALL")}
+          >
+            <option value="ALL">All clients (firm-wide)</option>
+            {entities.map((entity) => (
+              <option key={entity.id} value={entity.id}>
+                {entity.entityName}
+              </option>
+            ))}
+          </SelectField>
+        </div>
         <Button
           type="button"
           variant="outline"
           size="sm"
-          className="w-fit gap-2 border-border/80 bg-background/80 dark:border-white/15 dark:bg-neutral-950/80"
+          className="w-fit gap-2 rounded-2xl border-border/80 bg-background/85 dark:border-white/15 dark:bg-neutral-950/80"
           onClick={() => setInsightsVisible((v) => !v)}
         >
           {insightsVisible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-          {insightsVisible ? "Hide charts & insights" : "Show charts & insights"}
+          {insightsVisible ? "Hide insights" : "Show insights"}
         </Button>
-        {insightsVisible ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-muted-foreground">Client scope</span>
-            <SelectField
-              className="h-9 min-w-[220px] text-xs dark:border-white/15 dark:bg-neutral-950"
-              value={insightsClientId}
-              onChange={(e) => setInsightsClientId(e.target.value || "ALL")}
-            >
-              <option value="ALL">All clients (firm-wide)</option>
-              {entities.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.entityName}
-                </option>
-              ))}
-            </SelectField>
-          </div>
-        ) : null}
       </div>
 
       {insightsVisible ? (
@@ -401,7 +440,7 @@ export function CrmV2Hub() {
         />
       ) : null}
 
-      <div className="sticky top-16 z-20 rounded-2xl border border-border/60 bg-card/90 p-1.5 shadow-md shadow-black/5 backdrop-blur-md supports-[backdrop-filter]:bg-card/80 dark:border-white/10 dark:bg-neutral-950/95 dark:shadow-black/40">
+      <div className="sticky top-16 z-20 rounded-[24px] border border-border/70 bg-white/90 p-2 shadow-md shadow-black/5 backdrop-blur-md supports-[backdrop-filter]:bg-white/85 dark:border-white/10 dark:bg-neutral-950/92 dark:shadow-black/40">
         <div className="grid grid-cols-2 gap-1 md:grid-cols-5">
           {tabs.map((item) => {
             const active = tab === item.id;
@@ -410,9 +449,9 @@ export function CrmV2Hub() {
                 key={item.id}
                 variant="ghost"
                 onClick={() => setTab(item.id)}
-                className={`relative h-10 justify-start gap-2 rounded-xl px-3 text-[13px] font-medium transition-all duration-200 ${
+                className={`relative h-11 justify-start gap-2 rounded-2xl px-3 text-[13px] font-medium transition-all duration-200 ${
                   active
-                    ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md ring-1 ring-white/10"
+                    ? "bg-[#6366F1] text-white shadow-md shadow-[#6366F1]/20 ring-1 ring-white/10"
                     : "text-muted-foreground hover:bg-muted/60 hover:text-foreground dark:hover:bg-white/5"
                 }`}
               >
@@ -763,10 +802,10 @@ export function CrmV2Hub() {
                 </Button>
               </div>
             </div>
-            <table className="w-full text-sm">
-              <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900">
+            <table className="portal-data-table">
+              <thead>
                 <tr>
-                  <th className="px-3 py-2 text-left">
+                  <th>
                     <input
                       type="checkbox"
                       checked={allVisibleSelected}
@@ -781,27 +820,27 @@ export function CrmV2Hub() {
                       }}
                     />
                   </th>
-                  <th className="px-3 py-2 text-left">Name</th>
-                  <th className="px-3 py-2 text-left">Email</th>
-                  <th className="px-3 py-2 text-left">Phone</th>
-                  <th className="px-3 py-2 text-left">Role</th>
-                  <th className="px-3 py-2 text-left">Primary</th>
-                  <th className="px-3 py-2 text-left">Portal</th>
-                  <th className="px-3 py-2 text-left">Entity (Owner)</th>
-                  <th className="px-3 py-2 text-left">Action</th>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Phone</th>
+                  <th>Role</th>
+                  <th>Primary</th>
+                  <th>Portal</th>
+                  <th>Entity (Owner)</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {visibleContacts.length === 0 ? (
                   <tr>
-                    <td className="py-6 text-center text-muted-foreground" colSpan={8}>
+                    <td className="py-8 text-center text-muted-foreground" colSpan={8}>
                       No contacts found.
                     </td>
                   </tr>
                 ) : (
                   pagedVisibleContacts.map((c) => (
-                    <tr key={c.id} className="border-t border-slate-200/80 transition hover:bg-indigo-50/40 dark:border-white/10 dark:hover:bg-slate-900">
-                      <td className="px-3 py-2">
+                    <tr key={c.id}>
+                      <td>
                         <input
                           type="checkbox"
                           checked={selectedContactIds.includes(c.id)}
@@ -814,27 +853,27 @@ export function CrmV2Hub() {
                           }}
                         />
                       </td>
-                      <td className="px-3 py-2">{`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "-"}</td>
-                      <td className="px-3 py-2">{c.email ?? "-"}</td>
-                      <td className="px-3 py-2">{c.phone ?? "-"}</td>
-                      <td className="px-3 py-2">
+                      <td>{`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "-"}</td>
+                      <td>{c.email ?? "-"}</td>
+                      <td>{c.phone ?? "-"}</td>
+                      <td>
                         <span className="rounded-full border bg-slate-50 px-2 py-0.5 text-[10px]">
                           {c.role ?? "-"}
                         </span>
                       </td>
-                      <td className="px-3 py-2 text-xs">
+                      <td className="text-xs">
                         {(c as { isPrimaryContact?: boolean }).isPrimaryContact ? "Yes" : "No"}
                       </td>
-                      <td className="px-3 py-2 text-xs">
+                      <td className="text-xs">
                         {(c as { hasPortalAccess?: boolean }).hasPortalAccess ? "Enabled" : "No"}
                       </td>
-                      <td className="px-3 py-2">
+                      <td>
                         <span className="inline-flex rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700 dark:border-indigo-400/40 dark:bg-indigo-500/10 dark:text-indigo-300">
                           {c.entityName}
                         </span>
                       </td>
-                      <td className="px-3 py-2">
-                        <div className="flex gap-2">
+                      <td>
+                        <div className="flex flex-wrap gap-1.5">
                           <Button size="sm" variant="outline" onClick={() => setViewContactId(c.id)}>
                             View
                           </Button>

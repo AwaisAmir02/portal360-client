@@ -35,7 +35,14 @@ export default function CrmV2Page() {
 
   return (
     <OnboardingGate>
-      <PortalAppShell displayName={displayName} companyName={companyName}>
+      <PortalAppShell
+        displayName={displayName}
+        companyName={companyName}
+        aiContext={{
+          pageKey: "crm",
+          pageTitle: "CRM",
+        }}
+      >
         <CrmV2Hub />
       </PortalAppShell>
     </OnboardingGate>

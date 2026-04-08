@@ -168,17 +168,17 @@ export function CrmClientsView({
           </p>
         </div>
       ) : (
-      <div className="overflow-hidden rounded-2xl border border-border/60 dark:border-white/10">
-        <table className="w-full min-w-[980px] text-left text-sm">
+      <div className="portal-table-wrap">
+        <table className="portal-data-table min-w-[980px]">
           <thead>
-            <tr className="border-b border-border/60 bg-muted/35 text-[10px] font-bold uppercase tracking-wide text-muted-foreground dark:border-white/10">
-              <th className="px-4 py-2">Company</th>
-              <th className="px-4 py-2">Status</th>
-              <th className="px-4 py-2">Leads</th>
-              <th className="px-4 py-2">Open pipeline</th>
-              <th className="px-4 py-2">Score</th>
-              <th className="px-4 py-2">Contact email</th>
-              <th className="px-4 py-2 text-right">Actions</th>
+            <tr>
+              <th>Company</th>
+              <th>Status</th>
+              <th>Leads</th>
+              <th>Open pipeline</th>
+              <th>Score</th>
+              <th>Contact email</th>
+              <th className="text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -188,20 +188,19 @@ export function CrmClientsView({
                 initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: i * 0.015, duration: 0.2 }}
-                className="border-b border-border/40 transition-colors hover:bg-muted/25 dark:border-white/5"
               >
-                <td className="px-4 py-2.5 font-medium">{c.name}</td>
-                <td className="px-4 py-2.5">
+                <td className="font-medium">{c.name}</td>
+                <td>
                   <Badge variant="outline" className={cn("text-[10px] uppercase", c.status === "active" ? "bg-emerald-500/10 text-emerald-700" : "bg-slate-500/10 text-slate-600")}>
                     {c.status}
                   </Badge>
                 </td>
-                <td className="px-4 py-2.5 text-xs">{c.leadCount}</td>
-                <td className="px-4 py-2.5 text-xs">{c.openLeads}</td>
-                <td className="px-4 py-2.5 text-xs">{c.totalScore}</td>
-                <td className="px-4 py-2.5 text-xs text-[#6366F1]">{c.email}</td>
-                <td className="px-4 py-2.5 text-right">
-                  <div className="inline-flex gap-1">
+                <td className="text-xs">{c.leadCount}</td>
+                <td className="text-xs">{c.openLeads}</td>
+                <td className="text-xs">{c.totalScore}</td>
+                <td className="text-xs text-[#6366F1]">{c.email}</td>
+                <td className="text-right">
+                  <div className="inline-flex gap-1.5">
                     <Button variant="outline" size="sm" className="h-7 text-xs">
                       View
                     </Button>

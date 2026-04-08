@@ -9,6 +9,39 @@ import {
   getChatSocketIfAny,
   releaseChatSocket,
 } from "@/lib/chat-socket-shared";
+import { teamMembersQueryKey } from "@/hooks/use-team-members";
+
+/** True WebSocket state for `/chat` — not user presence (avoid “Live” = people online). */
+export type ChatFeedUplink = "connected" | "connecting" | "disconnected";
+
+export function useChatFeedUplink(enabled = true): ChatFeedUplink {
+  const [uplink, setUplink] = React.useState<ChatFeedUplink>("disconnected");
+
+  useEffect(() => {
+    if (!enabled || typeof window === "undefined") return;
+
+    const socket = acquireChatSocket();
+    if (!socket) return;
+
+    const sync = () => {
+      setUplink(socket.connected ? "connected" : "connecting");
+    };
+
+    const onDisconnect = () => setUplink("disconnected");
+
+    sync();
+    socket.on("connect", sync);
+    socket.on("disconnect", onDisconnect);
+
+    return () => {
+      socket.off("connect", sync);
+      socket.off("disconnect", onDisconnect);
+      releaseChatSocket();
+    };
+  }, [enabled]);
+
+  return uplink;
+}
 
 /**
  * Subscribes to `/chat` Socket.IO namespace so new messages appear without manual refresh.
@@ -16,7 +49,10 @@ import {
 export function useChatSocketConnection(enabled = true) {
   const qc = useQueryClient();
   const qcRef = useRef(qc);
-  qcRef.current = qc;
+
+  useEffect(() => {
+    qcRef.current = qc;
+  }, [qc]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !enabled) return;
@@ -30,11 +66,16 @@ export function useChatSocketConnection(enabled = true) {
       void qcRef.current.invalidateQueries({ queryKey: ["chat", "messages", room] });
       void qcRef.current.invalidateQueries({ queryKey: ["chat", "messages"] });
     };
+    const onPresence = () => {
+      void qcRef.current.invalidateQueries({ queryKey: teamMembersQueryKey });
+    };
 
     socket.on("chat:message", onMessage);
+    socket.on("chat:presence", onPresence);
 
     return () => {
       socket.off("chat:message", onMessage);
+      socket.off("chat:presence", onPresence);
       releaseChatSocket();
     };
   }, [enabled]);
@@ -147,8 +188,11 @@ export function useChatTypingState(
 
   const roomKeyRef = useRef(roomKey);
   const displayNameRef = useRef(displayName);
-  roomKeyRef.current = roomKey;
-  displayNameRef.current = displayName;
+
+  useEffect(() => {
+    roomKeyRef.current = roomKey;
+    displayNameRef.current = displayName;
+  }, [roomKey, displayName]);
 
   useEffect(() => {
     return () => {

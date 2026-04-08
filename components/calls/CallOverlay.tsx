@@ -11,6 +11,8 @@ import { GripVertical, MonitorUp, Phone, PhoneOff, Shield, Video } from "lucide-
 type CallOverlayProps = {
   incoming: IncomingCallPayload | null;
   phase: "idle" | "calling" | "in_call";
+  /** Outgoing: name of the teammate being rung. */
+  ringingPeerName?: string | null;
   activeCallKind: CallKind;
   error: string | null;
   localStream: MediaStream | null;
@@ -52,6 +54,7 @@ function formatCallDuration(connectedAtMs: number | null) {
 export function CallOverlay({
   incoming,
   phase,
+  ringingPeerName,
   activeCallKind,
   error,
   localStream,
@@ -238,9 +241,15 @@ export function CallOverlay({
                       <span className="absolute inline-flex size-full animate-ping rounded-full bg-[#6366F1]/70" />
                       <span className="relative inline-flex size-2 rounded-full bg-[#6366F1]" />
                     </span>
-                    <div>
-                      <p className="text-sm font-medium">Ringing…</p>
-                      <p className="text-[10px] text-white/50">Waiting for someone to answer</p>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">
+                        Ringing{ringingPeerName ? ` ${ringingPeerName}` : ""}…
+                      </p>
+                      <p className="text-[10px] text-white/50">
+                        {ringingPeerName
+                          ? "Waiting for them to answer (shown in their call log)"
+                          : "Waiting for someone to answer"}
+                      </p>
                     </div>
                   </>
                 ) : (

@@ -95,12 +95,42 @@ export type AddClientWizardPayload = {
 /** PATCH body for `/crm-v2/entities/:id` — same field surface as wizard entity. */
 export type CrmEntityUpdatePayload = AddClientWizardPayload["entity"];
 
+/** Row from GET `/crm-activities-v2/timeline` (Prisma `CrmActivityV2`). */
+/** PATCH `/crm-activities-v2/:id` — partial update. */
+export type UpdateTimelinePayload = {
+  status?: "OPEN" | "COMPLETED" | "CANCELED";
+  title?: string;
+  subject?: string;
+  body?: string;
+  notes?: string;
+  content?: string;
+  description?: string;
+  dueDate?: string;
+  happenedAt?: string;
+  meetingDate?: string;
+  metadata?: Record<string, unknown>;
+};
+
 export type CrmTimelineItem = {
   id: string;
   type: "TASK" | "MEETING" | "NOTE" | "EMAIL_LOG";
   title: string;
   content?: string | null;
+  notes?: string | null;
+  description?: string | null;
+  subject?: string | null;
+  body?: string | null;
+  status?: "OPEN" | "COMPLETED" | "CANCELED";
+  meetingDate?: string | null;
+  dueDate?: string | null;
   happenedAt: string;
+  metadata?: unknown;
+};
+
+/** GET `/crm-v2/entities/hierarchy` */
+export type CrmV2HierarchyResponse = {
+  ownerships: unknown[];
+  tree: unknown[];
 };
 
 export type CreateCrmV2ContactPayload = {
@@ -115,3 +145,6 @@ export type CreateCrmV2ContactPayload = {
   hasPortalAccess?: boolean;
   portalPassword?: string;
 };
+
+/** PATCH contact — all fields optional (matches Nest `UpdateCrmV2ContactDto`). */
+export type UpdateCrmV2ContactPayload = Partial<CreateCrmV2ContactPayload>;

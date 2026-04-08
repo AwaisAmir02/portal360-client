@@ -10,7 +10,10 @@ import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session
 
 export default function PackagesPage() {
   const { data, status } = usePortalSession();
-  const { displayName, companyName, role } = useMemo(() => derivePortalLabels(data), [data]);
+  const { displayName, companyName, role, isClientPortalUser } = useMemo(
+    () => derivePortalLabels(data),
+    [data],
+  );
   const inPortal = status === "success" && Boolean(data?.userRes?.data);
 
   if (status === "pending") {
@@ -38,7 +41,11 @@ export default function PackagesPage() {
   return (
     <OnboardingGate>
       <PortalAppShell displayName={displayName} companyName={companyName}>
-        <PackagesPlansShowcase upgradeMode canUpgrade={role === "USER"} />
+        <PackagesPlansShowcase
+          upgradeMode={role === "USER" && !isClientPortalUser}
+          canUpgrade={role === "USER" && !isClientPortalUser}
+          billingBrowseOnly={Boolean(isClientPortalUser || role !== "USER")}
+        />
       </PortalAppShell>
     </OnboardingGate>
   );

@@ -14,10 +14,13 @@ import { AlertDialog } from "@/components/common/AppDialog";
 export function PackagesPlansShowcase({
   upgradeMode = false,
   canUpgrade = true,
+  /** Signed-in client portal / non-owner: browse plans only (no checkout). */
+  billingBrowseOnly = false,
 }: {
   /** When true, signed-in user can switch plans via billing APIs (owner only). */
   upgradeMode?: boolean;
   canUpgrade?: boolean;
+  billingBrowseOnly?: boolean;
 }) {
   const queryClient = useQueryClient();
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
@@ -94,6 +97,7 @@ export function PackagesPlansShowcase({
       }
       await queryClient.invalidateQueries({ queryKey: portalSessionQueryKey });
       await queryClient.invalidateQueries({ queryKey: qk.billingSubscription });
+      await queryClient.invalidateQueries({ queryKey: qk.tenantUsage });
     } catch (e) {
       setPlanError((e as Error)?.message ?? "Could not update plan.");
     } finally {
@@ -116,15 +120,21 @@ export function PackagesPlansShowcase({
           Packages
         </p>
         <h1 className="mt-3 text-3xl font-semibold tracking-tight text-foreground md:text-4xl">
-          {upgradeMode ? "Upgrade or change your plan" : "Choose the plan that fits your workflow"}
+          {billingBrowseOnly
+            ? "Workspace plans"
+            : upgradeMode
+              ? "Upgrade or change your plan"
+              : "Choose the plan that fits your workflow"}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground md:text-base">
-          {upgradeMode
-            ? "Plans come from the database. Owners can switch plans; paid plans open Stripe Checkout when the server has a test key."
-            : "Select a package and continue to setup. If you are already signed in, we will take you straight to confirmation."}
+          {billingBrowseOnly
+            ? "Your workspace subscription is managed by the account owner (the user who purchased the plan). Contact them to upgrade or change billing."
+            : upgradeMode
+              ? "Plans come from the database. Owners can switch plans; paid plans open Stripe Checkout when the server has a test key."
+              : "Select a package and continue to setup. If you are already signed in, we will take you straight to confirmation."}
         </p>
 
-        {upgradeMode && !canUpgrade ? (
+        {upgradeMode && !canUpgrade && !billingBrowseOnly ? (
           <p className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-100">
             Only the workspace owner can change billing. Ask your admin to upgrade.
           </p>
@@ -184,6 +194,20 @@ export function PackagesPlansShowcase({
             {visiblePlans.map((plan) => {
               const isCurrent = Boolean(subscription?.planId && subscription.planId === plan.id);
               const showUpgrade = upgradeMode && canUpgrade;
+
+              if (billingBrowseOnly) {
+                return (
+                  <PricingCard
+                    key={plan.id}
+                    plan={plan}
+                    mostPopular={plan.id === mostPopularId}
+                    billingCycle={billingCycle}
+                    addonCount={addonCount}
+                    billingLocked
+                    ctaLabel="Owner manages billing"
+                  />
+                );
+              }
 
               if (showUpgrade) {
                 return (

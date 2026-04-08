@@ -143,6 +143,7 @@ export function useUpdateCrmLeadMutation() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["crm", "leads"] });
+      void qc.invalidateQueries({ queryKey: qk.tenantUsage });
     },
   });
 }
@@ -159,6 +160,7 @@ export function useCreateCrmLeadMutation() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["crm", "leads"] });
+      void qc.invalidateQueries({ queryKey: qk.tenantUsage });
     },
   });
 }
@@ -180,6 +182,7 @@ export function useReorderCrmLeadsMutation() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["crm", "leads"] });
+      void qc.invalidateQueries({ queryKey: qk.tenantUsage });
     },
   });
 }
@@ -193,6 +196,7 @@ export function useDeleteCrmLeadMutation() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["crm", "leads"] });
+      void qc.invalidateQueries({ queryKey: qk.tenantUsage });
     },
   });
 }

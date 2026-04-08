@@ -6,6 +6,9 @@ import type {
   CrmEntityUpdatePayload,
   CrmEntityV2,
   CrmTimelineItem,
+  CrmV2HierarchyResponse,
+  UpdateCrmV2ContactPayload,
+  UpdateTimelinePayload,
 } from "./types";
 
 export async function createEntityWizard(payload: AddClientWizardPayload) {
@@ -24,7 +27,7 @@ export async function fetchEntities(q?: string, listOpts?: { pageSize?: number }
 
 export async function fetchHierarchy() {
   const res = await apiGet("/api/crm-v2/entities/hierarchy");
-  return unwrapApiData(res);
+  return unwrapApiData<CrmV2HierarchyResponse>(res);
 }
 
 export async function fetchEntityDetail(id: string) {
@@ -37,7 +40,10 @@ export async function createEntityContact(entityId: string, payload: CreateCrmV2
   return unwrapApiData(res);
 }
 
-export async function updateEntityContact(contactId: string, payload: CreateCrmV2ContactPayload) {
+export async function updateEntityContact(
+  contactId: string,
+  payload: UpdateCrmV2ContactPayload,
+) {
   const res = await apiPatch(`/api/crm-v2/contacts/${contactId}`, payload);
   return unwrapApiData(res);
 }
@@ -66,6 +72,16 @@ export async function createTimelineItem(payload: Record<string, unknown>) {
 export async function fetchTimeline(entityId: string) {
   const res = await apiGet(`/api/crm-activities-v2/timeline?entityId=${encodeURIComponent(entityId)}`);
   return unwrapApiData<CrmTimelineItem[]>(res);
+}
+
+export async function updateTimelineItem(id: string, payload: UpdateTimelinePayload) {
+  const res = await apiPatch(`/api/crm-activities-v2/${encodeURIComponent(id)}`, payload);
+  return unwrapApiData(res);
+}
+
+export async function deleteTimelineItem(id: string) {
+  const res = await apiDelete(`/api/crm-activities-v2/${encodeURIComponent(id)}`);
+  return unwrapApiData(res);
 }
 
 export async function fetchCustomFields() {

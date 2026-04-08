@@ -35,6 +35,7 @@ export function Providers({ children }: ProvidersProps) {
         attribute="class"
         defaultTheme="system"
         enableSystem
+        enableColorScheme
         disableTransitionOnChange
         storageKey="portal360-theme"
       >

@@ -57,11 +57,13 @@ export function TaskKanbanView({
   tasks,
   canMove,
   onOpenTask,
+  onDuplicateTask,
   updateTask,
 }: {
   tasks: PortalTask[];
   canMove: boolean;
   onOpenTask: (task: PortalTask) => void;
+  onDuplicateTask?: (task: PortalTask) => void;
   updateTask: {
     mutateAsync: (args: {
       id: string;
@@ -208,6 +210,7 @@ export function TaskKanbanView({
                         index={i}
                         variant="compact"
                         onView={onOpenTask}
+                        onDuplicate={onDuplicateTask}
                       />
                     </div>
                   </motion.div>

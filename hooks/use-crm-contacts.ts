@@ -68,6 +68,7 @@ export function useCreateCrmContactMutation() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["crm", "contacts"] });
+      void qc.invalidateQueries({ queryKey: qk.tenantUsage });
     },
   });
 }
@@ -90,6 +91,7 @@ export function useUpdateCrmContactMutation() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["crm", "contacts"] });
+      void qc.invalidateQueries({ queryKey: qk.tenantUsage });
     },
   });
 }
@@ -105,6 +107,7 @@ export function useDeleteCrmContactMutation() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["crm", "contacts"] });
+      void qc.invalidateQueries({ queryKey: qk.tenantUsage });
     },
   });
 }

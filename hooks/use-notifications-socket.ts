@@ -1,12 +1,15 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 
+import { apiGet, apiPost } from "@/lib/api-client";
+import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
+import { unwrapApiData } from "@/lib/api-envelope";
 import { qk } from "@/lib/query-keys";
-import { portalSessionQueryKey } from "@/hooks/use-portal-session";
+import { portalSessionQueryKey, usePortalSession } from "@/hooks/use-portal-session";
 import { getSocketBaseUrl } from "@/lib/socket-base-url";
 
 const NOTIFICATIONS_ENABLED_KEY = "portal360.notifications.socketEnabled";
@@ -34,7 +37,24 @@ export type NotifPayload = {
   title?: string;
   body?: string;
   event?: string;
+  type?: string;
   meta?: Record<string, unknown>;
+};
+
+type NotificationsInboxRow = {
+  id: string;
+  event: string;
+  title: string;
+  body: string;
+  type?: string;
+  meta?: Record<string, unknown> | null;
+  readAt: string | null;
+  createdAt: string;
+};
+
+type NotificationsInboxResponse = {
+  items: NotificationsInboxRow[];
+  unread: number;
 };
 
 function shouldInvalidateTasks(p: NotifPayload): boolean {
@@ -47,14 +67,28 @@ function shouldInvalidateTasks(p: NotifPayload): boolean {
 
 /**
  * Subscribes to `/notifications` Socket.IO namespace (same JWT as REST).
- * - In-app badge + last payload
+ * - In-app badge + last payload (REST inbox + live socket)
  * - Refetches tasks / dashboard when task-related events arrive
  * - Optional OS notifications if user granted permission ({@link requestNotificationPermission})
  */
 export function useNotificationInbox() {
   const qc = useQueryClient();
   const pathname = usePathname();
-  const [unread, setUnread] = useState(0);
+  const { data: portalSession, isSuccess: sessionOk } = usePortalSession();
+  const hasUserSession = sessionOk && portalSession?.userRes?.data != null;
+
+  const { data: inbox } = useQuery({
+    queryKey: qk.notificationsInbox,
+    queryFn: async () => {
+      const raw = await apiGet<ApiSuccessEnvelope<NotificationsInboxResponse>>("/api/notifications");
+      return unwrapApiData(raw);
+    },
+    enabled: !!hasUserSession,
+    staleTime: 20_000,
+  });
+
+  const unread = inbox?.unread ?? 0;
+
   const [last, setLast] = useState<NotifPayload | null>(null);
   const [notificationsEnabled, setNotificationsEnabledState] = useState(true);
   const [socketStatus, setSocketStatus] =
@@ -63,7 +97,27 @@ export function useNotificationInbox() {
   const [reconnectNonce, setReconnectNonce] = useState(0);
   const socketRef = useRef<Socket | undefined>(undefined);
 
-  const clearUnread = useCallback(() => setUnread(0), []);
+  const lastDisplay = useMemo((): NotifPayload | null => {
+    if (last) return last;
+    const row = inbox?.items?.[0];
+    if (!row) return null;
+    return {
+      title: row.title,
+      body: row.body,
+      event: row.event,
+      meta: (row.meta ?? {}) as Record<string, unknown>,
+    };
+  }, [last, inbox]);
+
+  const clearUnread = useCallback(async () => {
+    try {
+      await apiPost("/api/notifications/read-all", {});
+    } catch {
+      /* still refresh local state */
+    }
+    await qc.invalidateQueries({ queryKey: qk.notificationsInbox });
+    await qc.invalidateQueries({ queryKey: ["dashboard"] });
+  }, [qc]);
 
   const setNotificationsEnabled = useCallback((enabled: boolean) => {
     setNotificationsEnabledState(enabled);
@@ -102,7 +156,7 @@ export function useNotificationInbox() {
         void qc.invalidateQueries({ queryKey: ["chat", "messages"] });
       }
       setLast(p);
-      setUnread((n) => n + 1);
+      void qc.invalidateQueries({ queryKey: qk.notificationsInbox });
 
       const taskId = typeof p.meta?.taskId === "string" ? p.meta.taskId : undefined;
       if (shouldInvalidateTasks(p)) {
@@ -167,6 +221,7 @@ export function useNotificationInbox() {
     socket.on("connect", () => {
       setSocketStatus("connected");
       setSocketError(null);
+      void qc.invalidateQueries({ queryKey: qk.notificationsInbox });
     });
     socket.on("disconnect", () => {
       setSocketStatus("disconnected");
@@ -198,8 +253,9 @@ export function useNotificationInbox() {
   }, [pathname, qc, notificationsEnabled, reconnectNonce]);
 
   return {
+    inbox,
     unread,
-    last,
+    last: lastDisplay,
     clearUnread,
     notificationsEnabled,
     setNotificationsEnabled,

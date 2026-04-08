@@ -10,6 +10,7 @@ import {
   createEntityWizard,
   createSavedFilter,
   createTimelineItem,
+  deleteTimelineItem,
   fetchCustomFields,
   fetchEntities,
   fetchEntityDetail,
@@ -19,9 +20,15 @@ import {
   revealProtectedField,
   syncPortalLoginFromContact,
   updateEntity,
+  updateTimelineItem,
   upsertProtectedFieldPolicy,
 } from "@/lib/crm-v2/api";
-import type { CrmEntityUpdatePayload } from "@/lib/crm-v2/types";
+import type {
+  CreateCrmV2ContactPayload,
+  CrmEntityUpdatePayload,
+  UpdateCrmV2ContactPayload,
+  UpdateTimelinePayload,
+} from "@/lib/crm-v2/types";
 
 export function useCrmV2Entities(q?: string, listOpts?: { pageSize?: number }) {
   return useQuery({
@@ -72,6 +79,7 @@ export function useCrmV2Mutations() {
       qc.invalidateQueries({ queryKey: ["crm-v2"] }),
       qc.invalidateQueries({ queryKey: qk.crmV2CustomFields }),
       qc.invalidateQueries({ queryKey: qk.crmV2SavedFilters }),
+      qc.invalidateQueries({ queryKey: qk.tenantUsage }),
     ]);
   };
 
@@ -81,8 +89,13 @@ export function useCrmV2Mutations() {
       onSuccess: invalidateCore,
     }),
     createEntityContact: useMutation({
-      mutationFn: ({ entityId, payload }: { entityId: string; payload: Record<string, unknown> }) =>
-        createEntityContact(entityId, payload),
+      mutationFn: ({
+        entityId,
+        payload,
+      }: {
+        entityId: string;
+        payload: CreateCrmV2ContactPayload;
+      }) => createEntityContact(entityId, payload),
       onSuccess: invalidateCore,
     }),
     updateEntityContact: useMutation({
@@ -91,7 +104,7 @@ export function useCrmV2Mutations() {
         payload,
       }: {
         contactId: string;
-        payload: Record<string, unknown>;
+        payload: UpdateCrmV2ContactPayload;
       }) => updateEntityContact(contactId, payload),
       onSuccess: invalidateCore,
     }),
@@ -115,6 +128,15 @@ export function useCrmV2Mutations() {
     }),
     createTimelineItem: useMutation({
       mutationFn: createTimelineItem,
+      onSuccess: invalidateCore,
+    }),
+    updateTimelineItem: useMutation({
+      mutationFn: ({ id, payload }: { id: string; payload: UpdateTimelinePayload }) =>
+        updateTimelineItem(id, payload),
+      onSuccess: invalidateCore,
+    }),
+    deleteTimelineItem: useMutation({
+      mutationFn: deleteTimelineItem,
       onSuccess: invalidateCore,
     }),
     createCustomField: useMutation({

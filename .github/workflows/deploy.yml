@@ -15,7 +15,6 @@ concurrency:
 env:
   NODE_VERSION: '24'
   AZURE_WEBAPP_NAME: Portal360V2Frontend
-  AZURE_WEBAPP_PUBLISH_PROFILE: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_PORTAL360V2FRONTEND }}
   BUILD_ARTIFACT_NAME: frontend-release
   BUILD_OUTPUT_DIR: ./.azure-package
   BUILD_ARCHIVE: frontend-release.zip
@@ -102,6 +101,8 @@ jobs:
           path: ./
 
       - name: Verify Azure publish profile secret
+        env:
+          AZURE_WEBAPP_PUBLISH_PROFILE: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_PORTAL360V2FRONTEND }}
         run: |
           if [ -z "${AZURE_WEBAPP_PUBLISH_PROFILE}" ]; then
             echo "AZUREAPPSERVICE_PUBLISHPROFILE_PORTAL360V2FRONTEND is missing or unavailable in this workflow run."
@@ -114,5 +115,5 @@ jobs:
         with:
           app-name: ${{ env.AZURE_WEBAPP_NAME }}
           slot-name: Production
-          publish-profile: ${{ env.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_PORTAL360V2FRONTEND }}
           package: ${{ env.BUILD_ARCHIVE }}

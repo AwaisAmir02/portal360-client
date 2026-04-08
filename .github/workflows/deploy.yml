@@ -106,7 +106,7 @@ jobs:
       - name: Resolve Azure publish profile
         id: resolve-publish-profile
         env:
-          AZURE_WEBAPP_PUBLISH_PROFILE: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_PORTAL360V2FRONTEND }}
+          AZURE_WEBAPP_PUBLISH_PROFILE: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_68E8B5743F87437BB14524128B4FE0BF }}
         run: |
           if [ -n "${AZURE_WEBAPP_PUBLISH_PROFILE}" ]; then
             publish_profile="${AZURE_WEBAPP_PUBLISH_PROFILE}"
@@ -115,7 +115,7 @@ jobs:
             publish_profile="$(tr -d '\r\n' < Portal360V2Frontend.PublishSettings)"
             publish_profile_source="file"
           else
-            echo "AZUREAPPSERVICE_PUBLISHPROFILE_PORTAL360V2FRONTEND is missing and Portal360V2Frontend.PublishSettings was not found."
+            echo "AZUREAPPSERVICE_PUBLISHPROFILE_68E8B5743F87437BB14524128B4FE0BF is missing and Portal360V2Frontend.PublishSettings was not found."
             exit 1
           fi
 

@@ -49,17 +49,15 @@ jobs:
           NEXT_PUBLIC_ENABLE_EMAIL_UI: ${{ vars.NEXT_PUBLIC_ENABLE_EMAIL_UI }}
         run: npm run build
 
-      - name: Prune dev dependencies
-        run: npm prune --omit=dev
-
       - name: Prepare Azure deployment package
         run: |
           rm -rf "${BUILD_OUTPUT_DIR}" "${BUILD_ARCHIVE}"
           mkdir -p "${BUILD_OUTPUT_DIR}"
 
-          cp package.json package-lock.json next.config.ts "${BUILD_OUTPUT_DIR}/"
-          cp -R .next "${BUILD_OUTPUT_DIR}/.next"
-          cp -R node_modules "${BUILD_OUTPUT_DIR}/node_modules"
+          cp package.json package-lock.json "${BUILD_OUTPUT_DIR}/"
+          cp -R .next/standalone/* "${BUILD_OUTPUT_DIR}/"
+          mkdir -p "${BUILD_OUTPUT_DIR}/.next"
+          cp -R .next/static "${BUILD_OUTPUT_DIR}/.next/static"
 
           if [ -d public ]; then
             cp -R public "${BUILD_OUTPUT_DIR}/public"

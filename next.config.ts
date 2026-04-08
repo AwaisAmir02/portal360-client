@@ -12,6 +12,7 @@ const nm = (pkg: string) => path.join(projectRoot, "node_modules", pkg);
 const backend = resolveBackendOrigin();
 
 const nextConfig: NextConfig = {
+  output: "standalone",
   /** Monorepo / stray lockfiles: keep tracing & imports anchored to this app. */
   outputFileTracingRoot: projectRoot,
   turbopack: {

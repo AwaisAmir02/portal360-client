@@ -49,6 +49,13 @@ jobs:
           NEXT_PUBLIC_ENABLE_EMAIL_UI: ${{ vars.NEXT_PUBLIC_ENABLE_EMAIL_UI }}
         run: npm run build
 
+      - name: Verify Next.js build output
+        run: |
+          test -d .next
+          test -f .next/BUILD_ID
+          test -f package.json
+          test -d node_modules
+
       - name: Prepare Azure deployment package
         run: |
           rm -rf "${BUILD_OUTPUT_DIR}" "${BUILD_ARCHIVE}"

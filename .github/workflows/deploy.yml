@@ -15,6 +15,7 @@ concurrency:
 env:
   NODE_VERSION: '24'
   AZURE_WEBAPP_NAME: Portal360V2Frontend
+  AZURE_WEBAPP_PUBLISH_PROFILE: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_PORTAL360V2FRONTEND }}
   BUILD_ARTIFACT_NAME: frontend-release
   BUILD_OUTPUT_DIR: ./.azure-package
   BUILD_ARCHIVE: frontend-release.zip
@@ -92,8 +93,6 @@ jobs:
     needs: build
     environment:
       name: production
-    env:
-      AZURE_WEBAPP_PUBLISH_PROFILE: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_PORTAL360V2FRONTEND }}
 
     steps:
       - name: Download deployment artifact

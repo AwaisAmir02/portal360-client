@@ -12,6 +12,9 @@ export function resolveBackendOrigin(): string {
     "";
   const trimmed = raw.replace(/\/$/, "");
   if (trimmed) return trimmed;
+  if (process.env.NODE_ENV === "production") {
+    return "https://portal360v2backend.azurewebsites.net";
+  }
   return "http://127.0.0.1:3001";
 }
 

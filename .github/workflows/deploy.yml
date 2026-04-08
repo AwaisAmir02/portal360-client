@@ -94,20 +94,38 @@ jobs:
       name: production
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
       - name: Download deployment artifact
         uses: actions/download-artifact@v4
         with:
           name: ${{ env.BUILD_ARTIFACT_NAME }}
           path: ./
 
-      - name: Verify Azure publish profile secret
+      - name: Resolve Azure publish profile
+        id: resolve-publish-profile
         env:
           AZURE_WEBAPP_PUBLISH_PROFILE: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_PORTAL360V2FRONTEND }}
         run: |
-          if [ -z "${AZURE_WEBAPP_PUBLISH_PROFILE}" ]; then
-            echo "AZUREAPPSERVICE_PUBLISHPROFILE_PORTAL360V2FRONTEND is missing or unavailable in this workflow run."
+          if [ -n "${AZURE_WEBAPP_PUBLISH_PROFILE}" ]; then
+            publish_profile="${AZURE_WEBAPP_PUBLISH_PROFILE}"
+            publish_profile_source="secret"
+          elif [ -f "Portal360V2Frontend.PublishSettings" ]; then
+            publish_profile="$(tr -d '\r\n' < Portal360V2Frontend.PublishSettings)"
+            publish_profile_source="file"
+          else
+            echo "AZUREAPPSERVICE_PUBLISHPROFILE_PORTAL360V2FRONTEND is missing and Portal360V2Frontend.PublishSettings was not found."
             exit 1
           fi
+
+          {
+            echo "publish-profile<<EOF"
+            printf '%s\n' "${publish_profile}"
+            echo "EOF"
+          } >> "${GITHUB_OUTPUT}"
+
+          echo "Using publish profile from ${publish_profile_source}."
 
       - name: Deploy release to Azure Web App
         id: deploy-to-webapp
@@ -115,5 +133,5 @@ jobs:
         with:
           app-name: ${{ env.AZURE_WEBAPP_NAME }}
           slot-name: Production
-          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_PORTAL360V2FRONTEND }}
+          publish-profile: ${{ steps.resolve-publish-profile.outputs.publish-profile }}
           package: ${{ env.BUILD_ARCHIVE }}

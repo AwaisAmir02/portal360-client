@@ -92,6 +92,8 @@ jobs:
     needs: build
     environment:
       name: production
+    env:
+      AZURE_WEBAPP_PUBLISH_PROFILE: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_PORTAL360V2FRONTEND }}
 
     steps:
       - name: Download deployment artifact
@@ -100,11 +102,18 @@ jobs:
           name: ${{ env.BUILD_ARTIFACT_NAME }}
           path: ./
 
+      - name: Verify Azure publish profile secret
+        run: |
+          if [ -z "${AZURE_WEBAPP_PUBLISH_PROFILE}" ]; then
+            echo "AZUREAPPSERVICE_PUBLISHPROFILE_PORTAL360V2FRONTEND is missing or unavailable in this workflow run."
+            exit 1
+          fi
+
       - name: Deploy release to Azure Web App
         id: deploy-to-webapp
         uses: azure/webapps-deploy@v3
         with:
           app-name: ${{ env.AZURE_WEBAPP_NAME }}
           slot-name: Production
-          publish-profile: ${{ secrets.AZUREAPPSERVICE_PUBLISHPROFILE_PORTAL360V2FRONTEND }}
+          publish-profile: ${{ env.AZURE_WEBAPP_PUBLISH_PROFILE }}
           package: ${{ env.BUILD_ARCHIVE }}

@@ -13,9 +13,9 @@ export function resolveBackendOrigin(): string {
   const trimmed = raw.replace(/\/$/, "");
   if (trimmed) return trimmed;
   if (process.env.NODE_ENV === "production") {
-    return "https://portal360v2backend.azurewebsites.net";
+    return "https://portal360v2backend-chhyc3dccdcug6d9.australiaeast-01.azurewebsites.net";
   }
-  return "http://127.0.0.1:3001";
+  return "https://portal360v2backend-chhyc3dccdcug6d9.australiaeast-01.azurewebsites.net";
 }
 
 /** Cached default for modules that need a string constant (same resolution as {@link resolveBackendOrigin}). */

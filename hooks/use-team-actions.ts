@@ -3,6 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { apiDelete, apiPost } from "@/lib/api-client";
+import { qk } from "@/lib/query-keys";
 
 export function useTeamInviteMutation() {
   const qc = useQueryClient();
@@ -11,6 +12,7 @@ export function useTeamInviteMutation() {
       apiPost("/api/team/invite", body),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["team", "members"] });
+      void qc.invalidateQueries({ queryKey: qk.tenantUsage });
     },
   });
 }
@@ -26,6 +28,7 @@ export function useCreateTeamMemberMutation() {
     }) => apiPost("/api/team/members", body),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["team", "members"] });
+      void qc.invalidateQueries({ queryKey: qk.tenantUsage });
     },
   });
 }
@@ -37,6 +40,7 @@ export function useRemoveTeamMemberMutation() {
       apiDelete(`/api/team/${memberUserId}`),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["team", "members"] });
+      void qc.invalidateQueries({ queryKey: qk.tenantUsage });
     },
   });
 }

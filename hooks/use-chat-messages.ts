@@ -41,6 +41,10 @@ export function useChatMessagesQuery(roomKey = "general") {
     queryKey: ["chat", "messages", roomKey],
     queryFn: () => fetchMessages(roomKey),
     retry: 1,
+    staleTime: 20_000,
+    /** Fallback when socket misses an event — pauses when tab is in background. */
+    refetchInterval: 12_000,
+    refetchIntervalInBackground: false,
   });
 }
 
@@ -54,8 +58,18 @@ export function usePostChatMessageMutation(roomKey = "general") {
       );
       return unwrapApiData(raw);
     },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["chat", "messages", roomKey] });
+    onSuccess: (row) => {
+      const key = ["chat", "messages", roomKey] as const;
+      qc.setQueryData<ChatListResponse>(key, (prev) => {
+        if (!prev) {
+          return { roomKey, messages: [row] };
+        }
+        if (prev.messages.some((m) => m.id === row.id)) {
+          return prev;
+        }
+        return { ...prev, messages: [...prev.messages, row] };
+      });
+      /* Socket + other tabs invalidate; skip immediate refetch to avoid list flicker / full-page spinners. */
     },
   });
 }

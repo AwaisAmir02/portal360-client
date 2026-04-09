@@ -13,7 +13,14 @@ export default function ReportsPage() {
 
   return (
     <OnboardingGate>
-      <PortalAppShell displayName={displayName} companyName={companyName}>
+      <PortalAppShell
+        displayName={displayName}
+        companyName={companyName}
+        aiContext={{
+          pageKey: "reports",
+          pageTitle: "Reports",
+        }}
+      >
         <PortalReportsView />
       </PortalAppShell>
     </OnboardingGate>

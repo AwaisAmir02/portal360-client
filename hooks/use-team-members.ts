@@ -5,6 +5,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiGet, apiPost } from "@/lib/api-client";
 import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
+import { qk } from "@/lib/query-keys";
+
+export type TeamMemberPresenceStatus = "online" | "offline" | "on_call";
 
 export type TeamMemberRow = {
   id: string;
@@ -12,10 +15,12 @@ export type TeamMemberRow = {
   firstName?: string | null;
   lastName?: string | null;
   fullName?: string | null;
+  profileImage?: string | null;
   role: string;
   memberKind?: string | null;
   isActive: boolean;
   createdAt: string;
+  presenceStatus?: TeamMemberPresenceStatus;
 };
 
 async function fetchMembers() {
@@ -34,12 +39,16 @@ export type CreateTeamMemberPayload = {
   phone?: string;
 };
 
-export function useTeamMembersQuery(opts?: { enabled?: boolean }) {
+export function useTeamMembersQuery(opts?: {
+  enabled?: boolean;
+  refetchIntervalMs?: number | false;
+}) {
   return useQuery({
     queryKey: teamMembersQueryKey,
     queryFn: fetchMembers,
     retry: 1,
     enabled: opts?.enabled ?? true,
+    refetchInterval: opts?.enabled === false ? false : opts?.refetchIntervalMs,
   });
 }
 
@@ -55,6 +64,7 @@ export function useCreateTeamMemberMutation() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: teamMembersQueryKey });
+      void qc.invalidateQueries({ queryKey: qk.tenantUsage });
     },
   });
 }

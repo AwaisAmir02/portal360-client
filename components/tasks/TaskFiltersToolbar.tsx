@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/select-field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { CalendarRange, Columns3, Filter, LayoutGrid, List, Search, SlidersHorizontal } from "lucide-react";
@@ -28,9 +29,6 @@ type Props = {
   scope: string;
   onScope: (v: string) => void;
 };
-
-const selectClass =
-  "h-9 rounded-md border border-border/70 bg-white px-2 text-xs font-medium text-foreground shadow-sm dark:border-white/10 dark:bg-neutral-900";
 
 export function TaskFiltersToolbar(props: Props) {
   const {
@@ -134,52 +132,72 @@ export function TaskFiltersToolbar(props: Props) {
             <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
               <Filter className="size-3" /> Worksheet
             </span>
-            <select className={selectClass} value={workspace} onChange={(e) => onWorkspace(e.target.value)}>
+            <SelectField
+              className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
+              value={workspace}
+              onChange={(e) => onWorkspace(e.target.value)}
+            >
               {(workspaceOptions ?? [{ value: "all", label: "All worksheets" }]).map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
                 </option>
               ))}
-            </select>
+            </SelectField>
           </label>
           <label className="flex flex-col gap-1 text-[13px]">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Status</span>
-            <select className={selectClass} value={status} onChange={(e) => onStatus(e.target.value)}>
+            <SelectField
+              className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
+              value={status}
+              onChange={(e) => onStatus(e.target.value)}
+            >
               <option value="all">All statuses</option>
               <option value="completed">Completed</option>
               <option value="in_progress">In progress</option>
               <option value="pending">Pending</option>
               <option value="review">Review</option>
               <option value="overdue">Overdue</option>
-            </select>
+            </SelectField>
           </label>
           <label className="flex flex-col gap-1 text-[13px]">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Priority</span>
-            <select className={selectClass} value={priority} onChange={(e) => onPriority(e.target.value)}>
+            <SelectField
+              className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
+              value={priority}
+              onChange={(e) => onPriority(e.target.value)}
+            >
               <option value="all">All priorities</option>
               <option value="critical">Critical</option>
               <option value="high">High</option>
               <option value="medium">Medium</option>
               <option value="low">Low</option>
               <option value="none">No priority</option>
-            </select>
+            </SelectField>
           </label>
           <label className="flex flex-col gap-1 text-[13px]">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Assigned to</span>
-            <select className={selectClass} value={assigned} onChange={(e) => onAssigned(e.target.value)}>
+            <SelectField
+              className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
+              value={assigned}
+              onChange={(e) => onAssigned(e.target.value)}
+            >
               <option value="all">Everyone</option>
               <option value="me">Me</option>
               <option value="unassigned">Unassigned</option>
-            </select>
+            </SelectField>
           </label>
           <label className="flex flex-col gap-1 text-[13px]">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Type & scope</span>
-            <select className={selectClass} value={scope} onChange={(e) => onScope(e.target.value)}>
+            <SelectField
+              className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
+              value={scope}
+              onChange={(e) => onScope(e.target.value)}
+            >
               <option value="all">All types</option>
               <option value="feature">Feature</option>
               <option value="bug">Bug</option>
               <option value="chore">Chore</option>
-            </select>
+            </SelectField>
           </label>
         </div>
       ) : null}

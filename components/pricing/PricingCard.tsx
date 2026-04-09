@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { FeatureItem } from "@/components/pricing/FeatureItem";
 
+/** `billingLocked`: client portal / non-owner — plan info only, no purchase or switch. */
 export function PricingCard({
   plan,
   mostPopular,
@@ -18,6 +19,7 @@ export function PricingCard({
   ctaDisabled,
   billingCycle = "monthly",
   addonCount,
+  billingLocked,
 }: {
   plan: Plan;
   mostPopular?: boolean;
@@ -29,6 +31,7 @@ export function PricingCard({
   ctaDisabled?: boolean;
   billingCycle?: "monthly" | "annual";
   addonCount?: number;
+  billingLocked?: boolean;
 }) {
   const features = plan.features ?? [];
   const addons = plan.addons ?? [];
@@ -118,7 +121,11 @@ export function PricingCard({
           ) : null}
 
           <div className="mt-auto pt-6">
-            {ctaHref ? (
+            {billingLocked ? (
+              <Button className="w-full" variant="secondary" size="lg" disabled>
+                {ctaLabel}
+              </Button>
+            ) : ctaHref ? (
               <Button
                 className="w-full"
                 variant={mostPopular ? "default" : "secondary"}

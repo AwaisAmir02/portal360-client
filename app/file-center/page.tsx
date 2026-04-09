@@ -1,32 +1,47 @@
 "use client";
 
 import { OnboardingGate } from "@/components/auth/OnboardingGate";
-import { FileCenterView } from "@/components/file-center/FileCenterView";
+import { FileCenterCompanyCard } from "@/components/file-center/FileCenterCompanyCard";
+import { UserFileCenterView } from "@/components/file-center/UserFileCenterView";
 import { PortalAppShell } from "@/components/portal/PortalAppShell";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 import { useMemo } from "react";
 
 export default function FileCenterPage() {
   const { data } = usePortalSession();
-  const { displayName, companyName } = useMemo(
+  const { displayName, companyName, role } = useMemo(
     () => derivePortalLabels(data),
     [data],
   );
+  const canEditCompany = role === "USER";
 
   return (
     <OnboardingGate>
-      <PortalAppShell displayName={displayName} companyName={companyName}>
-        <div className="mx-auto max-w-[1100px] space-y-8 p-4 md:p-8">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#6366F1]">
-              File Center
-            </p>
-            <h1 className="mt-1 text-3xl font-black tracking-tight">Shared folders</h1>
-            <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-              Tenant-scoped folders from the communication module — same backend as Communication Center.
-            </p>
-          </div>
-          <FileCenterView />
+      <PortalAppShell
+        displayName={displayName}
+        companyName={companyName}
+        aiContext={{
+          pageKey: "file-center",
+          pageTitle: "File Center",
+        }}
+      >
+        <div className="space-y-6">
+          <section className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+            <div className="rounded-[24px] border border-border/70 bg-card/95 p-5 shadow-sm dark:border-white/10">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-indigo-600 dark:text-indigo-400">
+                File Center
+              </p>
+              <h1 className="mt-2 text-3xl font-semibold tracking-tight text-foreground dark:text-white">
+                Secure workspace files
+              </h1>
+              <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                Personal folders on the left, encrypted files on the right. Shared client documents remain in{" "}
+                <span className="font-medium text-foreground/90">Communication Center</span>.
+              </p>
+            </div>
+            <FileCenterCompanyCard canEdit={canEditCompany} />
+          </section>
+          <UserFileCenterView />
         </div>
       </PortalAppShell>
     </OnboardingGate>

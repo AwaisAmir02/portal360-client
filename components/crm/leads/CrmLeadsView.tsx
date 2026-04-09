@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { CrmLead, LeadStage } from "@/components/crm/crm-types";
 import { cn } from "@/lib/utils";
+import { SelectField } from "@/components/ui/select-field";
 import { GripVertical, LayoutGrid, List, Search } from "lucide-react";
 
 const stages: LeadStage[] = ["new", "contacted", "qualified", "proposal", "negotiation"];
@@ -122,8 +123,8 @@ export function CrmLeadsView({
                           <p className="mt-1 font-semibold">${lead.value.toLocaleString()}</p>
                           <div className="mt-2">
                             <label className="mb-1 block text-[10px] uppercase text-muted-foreground">Move to</label>
-                            <select
-                              className="h-7 w-full rounded-md border border-border/60 bg-background px-2 text-[11px] uppercase"
+                            <SelectField
+                              className="h-7 px-2 text-[11px] uppercase"
                               value={lead.stage}
                               onChange={(e) => moveLeadToStage(lead.id, e.target.value as LeadStage)}
                             >
@@ -132,7 +133,7 @@ export function CrmLeadsView({
                                   {s}
                                 </option>
                               ))}
-                            </select>
+                            </SelectField>
                           </div>
                         </div>
                       ))

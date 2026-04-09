@@ -1,0 +1,1684 @@
+"use client";
+
+import * as React from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+import { FileCenterShareModal } from "@/components/file-center/FileCenterShareModal";
+import { FileCenterStatsBar } from "@/components/file-center/FileCenterStatsBar";
+import {
+  useBatchDeletePersonalFilesMutation,
+  useCreatePersonalFileMutation,
+  useCreatePersonalFolderMutation,
+  useDeletePersonalFolderMutation,
+  useDuplicatePersonalFolderMutation,
+  useMovePersonalFolderMutation,
+  useSendPersonalDeleteOtpMutation,
+  useUploadPersonalFileMutation,
+  useUpdatePersonalFolderMutation,
+  useUserPersonalWorkspaceQuery,
+  type UserPersonalFileRow,
+  type UserPersonalFolderRow,
+} from "@/hooks/use-user-personal-workspace";
+import { apiErrorMessage } from "@/lib/api-client";
+import { formatBytes } from "@/lib/format-bytes";
+import { formatDistanceToNow } from "date-fns";
+import {
+  Archive,
+  ChevronRight,
+  ClipboardPaste,
+  Code2,
+  Copy,
+  ExternalLink,
+  FileSpreadsheet,
+  FileText,
+  Film,
+  FolderInput,
+  FolderOpen,
+  GripVertical,
+  Home,
+  Image as ImageIcon,
+  Link2,
+  Loader2,
+  Lock,
+  Mail,
+  MoreVertical,
+  Music2,
+  Pencil,
+  Plus,
+  Presentation,
+  RefreshCw,
+  Search,
+  Share2,
+  Star,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
+
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+
+const COLOR_THEME: Record<
+  string,
+  { stripe: string; iconBg: string; chip: string; ring: string }
+> = {
+  slate: {
+    stripe: "bg-slate-500",
+    iconBg: "bg-slate-500/15 text-slate-700 dark:text-slate-200",
+    chip: "border-slate-400/35 bg-slate-500/10 text-slate-800 dark:text-slate-100",
+    ring: "ring-slate-400/40",
+  },
+  orange: {
+    stripe: "bg-orange-500",
+    iconBg: "bg-orange-500/15 text-orange-700 dark:text-orange-200",
+    chip: "border-orange-400/45 bg-orange-500/12 text-orange-900 dark:text-orange-100",
+    ring: "ring-orange-400/50",
+  },
+  red: {
+    stripe: "bg-red-500",
+    iconBg: "bg-red-500/15 text-red-700 dark:text-red-200",
+    chip: "border-red-400/45 bg-red-500/12 text-red-900 dark:text-red-100",
+    ring: "ring-red-400/50",
+  },
+  amber: {
+    stripe: "bg-amber-500",
+    iconBg: "bg-amber-500/15 text-amber-800 dark:text-amber-100",
+    chip: "border-amber-400/45 bg-amber-500/12 text-amber-950 dark:text-amber-50",
+    ring: "ring-amber-400/50",
+  },
+  emerald: {
+    stripe: "bg-emerald-500",
+    iconBg: "bg-emerald-500/15 text-emerald-800 dark:text-emerald-100",
+    chip: "border-emerald-400/45 bg-emerald-500/12 text-emerald-950 dark:text-emerald-50",
+    ring: "ring-emerald-400/50",
+  },
+  violet: {
+    stripe: "bg-violet-500",
+    iconBg: "bg-violet-500/15 text-violet-800 dark:text-violet-100",
+    chip: "border-violet-400/45 bg-violet-500/12 text-violet-950 dark:text-violet-50",
+    ring: "ring-violet-400/50",
+  },
+};
+
+function theme(key: string) {
+  return COLOR_THEME[key] ?? COLOR_THEME.slate;
+}
+
+function fileNameFromUrl(href: string): string {
+  try {
+    const u = new URL(href);
+    const seg = u.pathname.split("/").filter(Boolean).pop();
+    if (seg && seg.length > 0) return decodeURIComponent(seg);
+    return u.hostname || "link";
+  } catch {
+    return "link";
+  }
+}
+
+type DeleteTarget =
+  | { kind: "folder"; row: UserPersonalFolderRow }
+  | { kind: "files"; ids: string[]; summary: string };
+
+function SecureDeleteModal({
+  open,
+  onOpenChange,
+  target,
+  onConfirm,
+  busy,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  target: DeleteTarget | null;
+  onConfirm: (opts: { password?: string; otp?: string }) => Promise<void>;
+  busy: boolean;
+}) {
+  const [step, setStep] = React.useState<"password" | "otp">("password");
+  const [password, setPassword] = React.useState("");
+  const [otp, setOtp] = React.useState("");
+  const sendOtp = useSendPersonalDeleteOtpMutation();
+  const pwdRef = React.useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    if (!open) {
+      setPassword("");
+      setOtp("");
+      setStep("password");
+    } else {
+      const t = window.setTimeout(() => pwdRef.current?.focus(), 120);
+      return () => clearTimeout(t);
+    }
+  }, [open]);
+
+  if (!open || !target) return null;
+
+  const title =
+    target.kind === "folder"
+      ? "Delete folder?"
+      : target.ids.length === 1
+        ? "Delete file?"
+        : `Delete ${target.ids.length} files?`;
+
+  const subtitle =
+    target.kind === "folder"
+      ? `“${target.row.name}” and everything inside will be removed.`
+      : target.summary;
+
+  return (
+    <div
+      className="fixed inset-0 z-[300] flex items-center justify-center p-4"
+      role="dialog"
+      aria-modal="true"
+    >
+      <motion.button
+        type="button"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        className="absolute inset-0 bg-black/55 backdrop-blur-md"
+        aria-label="Close"
+        disabled={busy}
+        onClick={() => !busy && onOpenChange(false)}
+      />
+      <motion.div
+        initial={{ opacity: 0, y: 16, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ type: "spring", damping: 28, stiffness: 320 }}
+        className="relative z-10 w-full max-w-[420px] overflow-hidden rounded-3xl border border-white/10 bg-white shadow-2xl dark:bg-neutral-950"
+      >
+        <div className="bg-gradient-to-br from-red-500/10 via-transparent to-transparent px-6 pb-2 pt-6">
+          <div className="flex items-start gap-4">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-red-500/15 text-red-600 dark:text-red-400">
+              <Lock className="size-6" />
+            </span>
+            <div>
+              <h2 className="text-lg font-semibold tracking-tight text-neutral-900 dark:text-white">
+                {title}
+              </h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-neutral-600 dark:text-neutral-400">
+                {subtitle}
+              </p>
+              <p className="mt-3 text-xs text-neutral-500 dark:text-neutral-500">
+                Enter your account password to confirm. You can use a one-time
+                email code instead.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-4 px-6 pb-6 pt-2">
+          <div className="flex rounded-2xl bg-neutral-100 p-1 dark:bg-white/5">
+            <button
+              type="button"
+              onClick={() => setStep("password")}
+              className={cn(
+                "flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold transition-all duration-200",
+                step === "password"
+                  ? "bg-white text-neutral-900 shadow-sm dark:bg-neutral-800 dark:text-white"
+                  : "text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-300",
+              )}
+            >
+              <Lock className="size-3.5" /> Password
+            </button>
+            <button
+              type="button"
+              onClick={() => setStep("otp")}
+              className={cn(
+                "flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-semibold transition-all duration-200",
+                step === "otp"
+                  ? "bg-white text-neutral-900 shadow-sm dark:bg-neutral-800 dark:text-white"
+                  : "text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-300",
+              )}
+            >
+              <Mail className="size-3.5" /> Email code
+            </button>
+          </div>
+
+          <AnimatePresence mode="wait">
+            {step === "password" ? (
+              <motion.div
+                key="pw"
+                initial={{ opacity: 0, x: -8 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: 8 }}
+                transition={{ duration: 0.15 }}
+              >
+                <label className="text-xs font-medium text-neutral-600 dark:text-neutral-400">
+                  Account password
+                </label>
+                <Input
+                  ref={pwdRef}
+                  type="password"
+                  autoComplete="current-password"
+                  className="mt-1.5 h-12 rounded-2xl border-neutral-200 bg-neutral-50/80 text-base dark:border-white/10 dark:bg-neutral-900/80"
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && password.trim() && !busy) {
+                      void onConfirm({ password: password.trim() });
+                    }
+                  }}
+                />
+              </motion.div>
+            ) : (
+              <motion.div
+                key="otp"
+                initial={{ opacity: 0, x: 8 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -8 }}
+                transition={{ duration: 0.15 }}
+                className="space-y-3"
+              >
+                <div className="flex gap-2">
+                  <Input
+                    className="h-12 flex-1 rounded-2xl"
+                    placeholder="6-digit code"
+                    inputMode="numeric"
+                    value={otp}
+                    onChange={(e) =>
+                      setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))
+                    }
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="h-12 shrink-0 rounded-2xl px-4"
+                    disabled={sendOtp.isPending}
+                    onClick={() => void sendOtp.mutateAsync()}
+                  >
+                    {sendOtp.isPending ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      "Send"
+                    )}
+                  </Button>
+                </div>
+                {sendOtp.isSuccess ? (
+                  <p className="text-xs text-emerald-600 dark:text-emerald-400">
+                    Check your inbox for the code.
+                  </p>
+                ) : null}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <div className="flex gap-3 pt-2">
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-11 flex-1 rounded-2xl"
+              disabled={busy}
+              onClick={() => onOpenChange(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              className="h-11 flex-[1.2] rounded-2xl bg-red-600 font-semibold text-white shadow-lg shadow-red-600/20 hover:bg-red-700"
+              disabled={busy}
+              onClick={() => {
+                void onConfirm(
+                  step === "password"
+                    ? { password: password.trim() || undefined }
+                    : { otp: otp.trim() || undefined },
+                );
+              }}
+            >
+              {busy ? "Please wait…" : "Confirm delete"}
+            </Button>
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+function TagEditor({
+  tags,
+  onSave,
+  disabled,
+}: {
+  tags: string[];
+  onSave: (next: string[]) => void;
+  disabled?: boolean;
+}) {
+  const [draft, setDraft] = React.useState("");
+  const [local, setLocal] = React.useState(tags);
+  React.useEffect(() => {
+    setLocal(tags);
+  }, [tags]);
+
+  const add = () => {
+    const t = draft.trim();
+    if (!t || local.includes(t)) return;
+    const next = [...local, t];
+    setLocal(next);
+    setDraft("");
+    onSave(next);
+  };
+
+  const remove = (t: string) => {
+    const next = local.filter((x) => x !== t);
+    setLocal(next);
+    onSave(next);
+  };
+
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-semibold text-neutral-600 dark:text-neutral-400">
+        Tags
+      </p>
+      <div className="flex min-h-[44px] flex-wrap gap-2 rounded-2xl border border-neutral-200/80 bg-white/50 p-2 dark:border-white/10 dark:bg-neutral-900/40">
+        {local.map((t) => (
+          <span
+            key={t}
+            className="inline-flex items-center gap-1 rounded-full border border-indigo-500/25 bg-indigo-500/10 px-2.5 py-1 text-xs font-medium text-indigo-800 dark:text-indigo-200"
+          >
+            {t}
+            <button
+              type="button"
+              disabled={disabled}
+              className="rounded-full p-0.5 hover:bg-indigo-500/20"
+              onClick={() => remove(t)}
+              aria-label={`Remove ${t}`}
+            >
+              <X className="size-3" />
+            </button>
+          </span>
+        ))}
+        <input
+          className="min-w-[120px] flex-1 bg-transparent text-sm outline-none placeholder:text-neutral-400"
+          placeholder="Add tag, Enter"
+          value={draft}
+          disabled={disabled}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              add();
+            }
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+export function UserFileCenterView() {
+  const { data, isLoading, isError, refetch } = useUserPersonalWorkspaceQuery();
+  const createFolder = useCreatePersonalFolderMutation();
+  const updateFolder = useUpdatePersonalFolderMutation();
+  const moveFolder = useMovePersonalFolderMutation();
+  const dupFolder = useDuplicatePersonalFolderMutation();
+  const uploadPersonalFile = useUploadPersonalFileMutation();
+  const createLinkedFile = useCreatePersonalFileMutation();
+  const batchDeleteFiles = useBatchDeletePersonalFilesMutation();
+  const delFolder = useDeletePersonalFolderMutation();
+
+  const [search, setSearch] = React.useState("");
+  const [selectedId, setSelectedId] = React.useState<string | null>(null);
+  const [newFolderName, setNewFolderName] = React.useState("");
+  const [newColor, setNewColor] = React.useState("slate");
+  const [newTags, setNewTags] = React.useState("");
+  const [dragFolderId, setDragFolderId] = React.useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = React.useState<DeleteTarget | null>(
+    null,
+  );
+  const [deleteBusy, setDeleteBusy] = React.useState(false);
+  const [showComposer, setShowComposer] = React.useState(false);
+  const [selectedFileIds, setSelectedFileIds] = React.useState<Set<string>>(
+    new Set(),
+  );
+  const [dropActive, setDropActive] = React.useState(false);
+  const [uploadQueue, setUploadQueue] = React.useState<
+    { name: string; error?: string }[]
+  >([]);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const [shareFile, setShareFile] = React.useState<UserPersonalFileRow | null>(
+    null,
+  );
+  const [linkUrl, setLinkUrl] = React.useState("");
+  const [linkLabel, setLinkLabel] = React.useState("");
+  const [linkErr, setLinkErr] = React.useState<string | null>(null);
+  const [folderMenuOpen, setFolderMenuOpen] = React.useState(false);
+  const [folderNameEditing, setFolderNameEditing] = React.useState(false);
+  const [folderNameDraft, setFolderNameDraft] = React.useState("");
+  const folderMenuRef = React.useRef<HTMLDivElement>(null);
+  const folderRenameRef = React.useRef<HTMLInputElement>(null);
+
+  const folders = React.useMemo(() => data?.folders ?? [], [data?.folders]);
+  const files = React.useMemo(() => data?.files ?? [], [data?.files]);
+  const usage = data?.usage;
+
+  const sortedFolders = React.useMemo(() => {
+    return [...folders].sort((a, b) => {
+      if (a.isFavorite !== b.isFavorite) return a.isFavorite ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+  }, [folders]);
+
+  const treeFolders = React.useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return sortedFolders;
+    const keep = new Set<string>();
+    for (const f of sortedFolders) {
+      if (f.name.toLowerCase().includes(q)) {
+        keep.add(f.id);
+        let pid: string | null = f.parentId;
+        while (pid) {
+          keep.add(pid);
+          const p = sortedFolders.find((x) => x.id === pid);
+          pid = p?.parentId ?? null;
+        }
+      }
+    }
+    return sortedFolders.filter((f) => keep.has(f.id));
+  }, [sortedFolders, search]);
+
+  const childFolders = React.useMemo(
+    () => sortedFolders.filter((f) => f.parentId === selectedId),
+    [sortedFolders, selectedId],
+  );
+
+  const folderFiles = React.useMemo(
+    () =>
+      selectedId
+        ? files.filter(
+            (f) =>
+              f.folderId === selectedId &&
+              (!search.trim() ||
+                f.fileName.toLowerCase().includes(search.trim().toLowerCase())),
+          )
+        : [],
+    [files, selectedId, search],
+  );
+
+  const selectedFolder = React.useMemo(
+    () => (selectedId ? (folders.find((f) => f.id === selectedId) ?? null) : null),
+    [folders, selectedId],
+  );
+
+  React.useEffect(() => {
+    if (selectedFolder && !folderNameEditing)
+      setFolderNameDraft(selectedFolder.name);
+  }, [selectedFolder, folderNameEditing]);
+
+  React.useEffect(() => {
+    setFolderMenuOpen(false);
+    setFolderNameEditing(false);
+  }, [selectedId]);
+
+  React.useEffect(() => {
+    if (!folderMenuOpen) return;
+    const down = (e: MouseEvent) => {
+      if (
+        folderMenuRef.current &&
+        !folderMenuRef.current.contains(e.target as Node)
+      )
+        setFolderMenuOpen(false);
+    };
+    document.addEventListener("mousedown", down);
+    return () => document.removeEventListener("mousedown", down);
+  }, [folderMenuOpen]);
+
+  React.useEffect(() => {
+    if (!folderNameEditing) return;
+    const t = window.setTimeout(() => {
+      folderRenameRef.current?.focus();
+      folderRenameRef.current?.select();
+    }, 0);
+    return () => clearTimeout(t);
+  }, [folderNameEditing]);
+
+  React.useEffect(() => {
+    setSelectedFileIds(new Set());
+  }, [selectedId]);
+
+  const breadcrumb = React.useMemo(() => {
+    const parts: UserPersonalFolderRow[] = [];
+    let cur: UserPersonalFolderRow | null = selectedFolder;
+    while (cur) {
+      parts.unshift(cur);
+      const pid = cur.parentId;
+      cur = pid ? (folders.find((x) => x.id === pid) ?? null) : null;
+    }
+    return parts;
+  }, [selectedFolder, folders]);
+
+  const onDropOnFolder = async (
+    targetParentId: string | null,
+    draggedId: string,
+  ) => {
+    if (draggedId === targetParentId) return;
+    try {
+      await moveFolder.mutateAsync({
+        folderId: draggedId,
+        parentId: targetParentId,
+      });
+    } catch {
+      /* silent */
+    }
+  };
+
+  const processFilesForUpload = async (list: FileList | File[]) => {
+    const arr = Array.from(list);
+    if (!selectedId || arr.length === 0) return;
+    const errors: { name: string; error?: string }[] = [];
+    for (const file of arr) {
+      if (file.size > MAX_UPLOAD_BYTES) {
+        errors.push({
+          name: file.name,
+          error: `Max ${Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))}MB per file`,
+        });
+        continue;
+      }
+      try {
+        await uploadPersonalFile.mutateAsync({
+          folderId: selectedId,
+          file,
+        });
+      } catch (e) {
+        errors.push({ name: file.name, error: apiErrorMessage(e) });
+      }
+    }
+    setUploadQueue(errors);
+    if (errors.length === 0) setUploadQueue([]);
+  };
+
+  const addHostedLink = async () => {
+    if (!selectedId) return;
+    const raw = linkUrl.trim();
+    if (!raw) {
+      setLinkErr("Paste a URL.");
+      return;
+    }
+    let url: URL;
+    try {
+      url = new URL(raw);
+    } catch {
+      setLinkErr("Enter a valid URL (https://…)");
+      return;
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      setLinkErr("Only http or https links.");
+      return;
+    }
+    setLinkErr(null);
+    const name = linkLabel.trim() || fileNameFromUrl(raw);
+    try {
+      await createLinkedFile.mutateAsync({
+        folderId: selectedId,
+        fileName: name,
+        fileUrl: raw,
+      });
+      setLinkUrl("");
+      setLinkLabel("");
+    } catch (e) {
+      setLinkErr(apiErrorMessage(e));
+    }
+  };
+
+  const commitFolderRename = async () => {
+    if (!selectedFolder) return;
+    const next = folderNameDraft.trim();
+    if (!next) {
+      setFolderNameDraft(selectedFolder.name);
+      setFolderNameEditing(false);
+      return;
+    }
+    if (next === selectedFolder.name) {
+      setFolderNameEditing(false);
+      return;
+    }
+    try {
+      await updateFolder.mutateAsync({
+        folderId: selectedFolder.id,
+        patch: { name: next },
+      });
+      setFolderNameEditing(false);
+    } catch (e) {
+      alert(apiErrorMessage(e));
+    }
+  };
+
+  const handleDeleteConfirm = async (opts: {
+    password?: string;
+    otp?: string;
+  }) => {
+    if (!deleteTarget) return;
+    setDeleteBusy(true);
+    try {
+      if (deleteTarget.kind === "folder") {
+        await delFolder.mutateAsync({ folderId: deleteTarget.row.id, ...opts });
+        if (selectedId === deleteTarget.row.id)
+          setSelectedId(deleteTarget.row.parentId);
+      } else {
+        await batchDeleteFiles.mutateAsync({
+          fileIds: deleteTarget.ids,
+          ...opts,
+        });
+        setSelectedFileIds(new Set());
+      }
+      setDeleteTarget(null);
+    } catch (e) {
+      alert(apiErrorMessage(e));
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
+  const allSelected =
+    folderFiles.length > 0 &&
+    folderFiles.every((f) => selectedFileIds.has(f.id));
+  const toggleAll = () => {
+    if (allSelected) setSelectedFileIds(new Set());
+    else setSelectedFileIds(new Set(folderFiles.map((f) => f.id)));
+  };
+  const toggleOne = (id: string) => {
+    setSelectedFileIds((prev) => {
+      const n = new Set(prev);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-[400px] flex-col items-center justify-center gap-4 rounded-3xl border border-dashed border-neutral-200 bg-neutral-50/50 dark:border-white/10 dark:bg-neutral-950/30">
+        <Loader2 className="size-10 animate-spin text-indigo-500" />
+        <p className="text-sm text-neutral-500">Loading workspace…</p>
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="rounded-3xl border border-red-500/20 bg-red-500/5 px-6 py-10 text-center">
+        <p className="text-sm font-medium text-red-700 dark:text-red-400">
+          Could not load workspace
+        </p>
+        <Button
+          className="mt-4 rounded-2xl"
+          variant="outline"
+          size="sm"
+          onClick={() => void refetch()}
+        >
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="overflow-hidden rounded-[28px] border border-border/70 bg-card/95 shadow-xl shadow-black/10 dark:border-white/10">
+      <div className="grid min-h-[620px] lg:grid-cols-[280px_1fr]">
+        <aside className="flex flex-col border-b border-border/70 bg-muted/25 dark:border-white/10 dark:bg-white/[0.03]">
+          <div className="border-b border-neutral-100 px-4 py-4 dark:border-white/5">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-neutral-500">
+              Folders
+            </p>
+            <div className="relative mt-3 transition-all duration-200">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
+              <Input
+                className="h-11 rounded-2xl border-neutral-200/80 bg-white pl-10 shadow-sm transition-shadow focus-visible:ring-2 focus-visible:ring-indigo-500/30 dark:border-white/10 dark:bg-neutral-900"
+                placeholder="Search…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div className="min-h-0 flex-1 overflow-y-auto scroll-smooth px-2 py-3">
+            <button
+              type="button"
+              onClick={() => setSelectedId(null)}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (dragFolderId) void onDropOnFolder(null, dragFolderId);
+              }}
+              className={cn(
+                "group mb-2 flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-all duration-200",
+                selectedId === null
+                  ? "bg-indigo-500/12 text-indigo-900 shadow-sm ring-1 ring-indigo-500/20 dark:text-indigo-100"
+                  : "text-neutral-600 hover:bg-white hover:shadow-sm dark:hover:bg-white/5",
+              )}
+            >
+              <span className="flex size-10 items-center justify-center rounded-xl bg-white shadow-sm dark:bg-neutral-900">
+                <Home className="size-[18px] text-indigo-600" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">All folders</span>
+                <span className="text-[11px] text-neutral-500">
+                  Root · drop here to move
+                </span>
+              </span>
+            </button>
+
+            <div className="space-y-0.5">
+              {treeFolders
+                .filter((f) => f.parentId === null)
+                .map((f) => (
+                  <FolderRow
+                    key={f.id}
+                    folder={f}
+                    depth={0}
+                    allFolders={treeFolders}
+                    selectedId={selectedId}
+                    onSelect={setSelectedId}
+                    onDragStart={setDragFolderId}
+                    onDragEnd={() => setDragFolderId(null)}
+                    onDropOn={(targetId) =>
+                      dragFolderId && onDropOnFolder(targetId, dragFolderId)
+                    }
+                  />
+                ))}
+            </div>
+          </div>
+
+          <div className="border-t border-neutral-100 p-4 dark:border-white/5">
+            <button
+              type="button"
+              onClick={() => setShowComposer((v) => !v)}
+              className="flex w-full items-center justify-between rounded-2xl bg-indigo-600 px-4 py-3 text-left text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition-all duration-200 hover:bg-indigo-500 active:scale-[0.99]"
+            >
+              <span className="flex items-center gap-2">
+                <FolderInput className="size-4 opacity-90" />
+                New folder
+              </span>
+              <Plus
+                className={cn(
+                  "size-4 transition-transform duration-200",
+                  showComposer && "rotate-45",
+                )}
+              />
+            </button>
+            <AnimatePresence>
+              {showComposer ? (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="mt-3 space-y-3 overflow-hidden rounded-2xl border border-neutral-200/80 bg-white p-4 dark:border-white/10 dark:bg-neutral-900/90"
+                >
+                  <div>
+                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-neutral-500">
+                      Accent
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {Object.keys(COLOR_THEME).map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          title={c}
+                          className={cn(
+                            "size-8 rounded-xl border-2 transition-all duration-150",
+                            theme(c).chip,
+                            newColor === c
+                              ? cn(
+                                  "ring-2 ring-offset-2 ring-offset-white dark:ring-offset-neutral-900",
+                                  theme(c).ring,
+                                )
+                              : "opacity-90 hover:opacity-100",
+                          )}
+                          onClick={() => setNewColor(c)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <Input
+                    className="h-10 rounded-xl"
+                    placeholder="Tags (optional, comma separated)"
+                    value={newTags}
+                    onChange={(e) => setNewTags(e.target.value)}
+                  />
+                  <div className="flex gap-2">
+                    <Input
+                      className="h-10 flex-1 rounded-xl"
+                      placeholder="Folder name"
+                      value={newFolderName}
+                      onChange={(e) => setNewFolderName(e.target.value)}
+                    />
+                    <Button
+                      className="h-10 shrink-0 rounded-xl bg-indigo-600 px-4 text-white"
+                      disabled={!newFolderName.trim() || createFolder.isPending}
+                      onClick={() => {
+                        void createFolder
+                          .mutateAsync({
+                            name: newFolderName.trim(),
+                            parentId: selectedId,
+                            colorKey: newColor,
+                            tags: newTags
+                              .split(/[,;]/)
+                              .map((t) => t.trim())
+                              .filter(Boolean),
+                          })
+                          .then(() => {
+                            setNewFolderName("");
+                            setNewTags("");
+                            setShowComposer(false);
+                          });
+                      }}
+                    >
+                      {createFolder.isPending ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        "Create"
+                      )}
+                    </Button>
+                  </div>
+                  <p className="text-[11px] text-neutral-500">
+                    Creates inside{" "}
+                    <span className="font-medium text-neutral-700 dark:text-neutral-300">
+                      {selectedFolder?.name ?? "root"}
+                    </span>
+                  </p>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
+          </div>
+        </aside>
+
+        <section className="flex min-h-0 flex-col bg-background/90 dark:bg-neutral-950/90">
+          <div className="border-b border-neutral-100 px-5 py-3 dark:border-white/5">
+            <div className="flex flex-wrap items-center gap-1 text-xs text-neutral-500">
+              <button
+                type="button"
+                className="rounded-lg px-2 py-1 font-medium transition-colors hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-white/5 dark:hover:text-white"
+                onClick={() => setSelectedId(null)}
+              >
+                Workspace
+              </button>
+              {breadcrumb.map((b) => (
+                <React.Fragment key={b.id}>
+                  <ChevronRight className="size-3.5 shrink-0 opacity-40" />
+                  <button
+                    type="button"
+                    className={cn(
+                      "rounded-lg px-2 py-1 font-medium transition-colors hover:bg-neutral-100 dark:hover:bg-white/5",
+                      selectedId === b.id && "text-neutral-900 dark:text-white",
+                    )}
+                    onClick={() => setSelectedId(b.id)}
+                  >
+                    {b.name}
+                  </button>
+                </React.Fragment>
+              ))}
+            </div>
+          </div>
+
+          <FileCenterStatsBar usage={usage} />
+
+          <div className="min-h-0 flex-1 overflow-y-auto scroll-smooth px-5 py-6">
+            {selectedId === null ? (
+              <div>
+                <h2 className="text-xl font-bold tracking-tight text-neutral-900 dark:text-white">
+                  Root
+                </h2>
+                <p className="mt-1 max-w-lg text-sm text-neutral-500">
+                  Open a folder or create one from the library.
+                </p>
+                {childFolders.length === 0 ? (
+                  <motion.div
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="mt-10 flex flex-col items-center rounded-3xl border border-dashed border-neutral-200 py-16 dark:border-white/10"
+                  >
+                    <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-indigo-500/10 text-indigo-600">
+                      <FolderOpen className="size-7" />
+                    </div>
+                    <p className="font-medium text-neutral-800 dark:text-neutral-200">
+                      No folders yet
+                    </p>
+                    <Button
+                      className="mt-5 rounded-2xl bg-indigo-600 text-white"
+                      onClick={() => setShowComposer(true)}
+                    >
+                      <Plus className="mr-2 size-4" /> New folder
+                    </Button>
+                  </motion.div>
+                ) : (
+                  <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                    {childFolders.map((f) => (
+                      <motion.button
+                        key={f.id}
+                        type="button"
+                        layout
+                        whileHover={{ y: -3 }}
+                        transition={{
+                          type: "spring",
+                          stiffness: 400,
+                          damping: 28,
+                        }}
+                        onClick={() => setSelectedId(f.id)}
+                        className="group relative flex flex-col overflow-hidden rounded-2xl border border-neutral-200/80 bg-white text-left shadow-sm transition-shadow duration-200 hover:border-indigo-500/30 hover:shadow-md dark:border-white/10 dark:bg-neutral-900/40"
+                      >
+                        <div
+                          className={cn(
+                            "absolute left-0 top-0 h-full w-1 rounded-l-xl",
+                            theme(f.colorKey).stripe,
+                          )}
+                        />
+                        <div className="flex items-start gap-3 p-4 pl-5">
+                          <span
+                            className={cn(
+                              "flex size-11 shrink-0 items-center justify-center rounded-xl",
+                              theme(f.colorKey).iconBg,
+                            )}
+                          >
+                            <FolderOpen className="size-5" />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span className="truncate font-semibold text-neutral-900 dark:text-white">
+                                {f.name}
+                              </span>
+                              {f.isFavorite ? (
+                                <Star className="size-3.5 shrink-0 fill-amber-400 text-amber-500" />
+                              ) : null}
+                            </div>
+                            {f.tags.length ? (
+                              <div className="mt-2 flex flex-wrap gap-1">
+                                {f.tags.slice(0, 4).map((t) => (
+                                  <span
+                                    key={t}
+                                    className="rounded-md bg-neutral-100 px-2 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-white/5 dark:text-neutral-400"
+                                  >
+                                    {t}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : null}
+                          </div>
+                        </div>
+                      </motion.button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : selectedFolder ? (
+              <div className="space-y-8">
+                <div className="relative min-w-0 pl-4">
+                  <div
+                    className={cn(
+                      "absolute left-0 top-0 h-full w-1 rounded-full",
+                      theme(selectedFolder.colorKey).stripe,
+                    )}
+                  />
+                  <div className="flex items-start gap-3">
+                    <span
+                      className={cn(
+                        "flex size-12 shrink-0 items-center justify-center rounded-2xl",
+                        theme(selectedFolder.colorKey).iconBg,
+                      )}
+                    >
+                      <FolderOpen className="size-6" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          {folderNameEditing ? (
+                            <Input
+                              ref={folderRenameRef}
+                              className="h-11 max-w-xl rounded-xl text-lg font-semibold"
+                              value={folderNameDraft}
+                              disabled={updateFolder.isPending}
+                              onChange={(e) =>
+                                setFolderNameDraft(e.target.value)
+                              }
+                              onBlur={() => void commitFolderRename()}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  void commitFolderRename();
+                                }
+                                if (e.key === "Escape") {
+                                  e.preventDefault();
+                                  setFolderNameDraft(selectedFolder.name);
+                                  setFolderNameEditing(false);
+                                }
+                              }}
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              className="group flex max-w-full items-start gap-2 rounded-lg text-left outline-none ring-offset-2 focus-visible:ring-2 focus-visible:ring-indigo-500/50"
+                              onClick={() => {
+                                setFolderNameEditing(true);
+                                setFolderNameDraft(selectedFolder.name);
+                              }}
+                            >
+                              <span className="text-2xl font-bold tracking-tight text-neutral-900 underline decoration-transparent decoration-2 underline-offset-4 transition-colors group-hover:decoration-neutral-400 dark:text-white dark:group-hover:decoration-neutral-500">
+                                {selectedFolder.name}
+                              </span>
+                              <Pencil
+                                className="mt-1 size-4 shrink-0 text-neutral-400 opacity-60 transition-opacity group-hover:opacity-100"
+                                aria-hidden
+                              />
+                            </button>
+                          )}
+                          <p className="mt-1 text-[11px] text-neutral-500">
+                            Click name to edit ·{" "}
+                            <kbd className="rounded bg-neutral-100 px-1 dark:bg-white/10">
+                              Enter
+                            </kbd>{" "}
+                            save ·{" "}
+                            <kbd className="rounded bg-neutral-100 px-1 dark:bg-white/10">
+                              Esc
+                            </kbd>{" "}
+                            cancel
+                          </p>
+                        </div>
+                        <div className="relative shrink-0" ref={folderMenuRef}>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            className="size-10 rounded-xl text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-white/10"
+                            aria-expanded={folderMenuOpen}
+                            aria-haspopup="menu"
+                            aria-label="Folder actions"
+                            onClick={() => setFolderMenuOpen((o) => !o)}
+                          >
+                            <MoreVertical className="size-5" />
+                          </Button>
+                          {folderMenuOpen ? (
+                            <div
+                              role="menu"
+                              className="absolute right-0 top-full z-[200] mt-1 min-w-[13.5rem] overflow-hidden rounded-xl border border-neutral-200 bg-white py-1 shadow-lg dark:border-white/10 dark:bg-neutral-950"
+                            >
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-neutral-800 transition-colors hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-white/10"
+                                onClick={() => {
+                                  setFolderMenuOpen(false);
+                                  void updateFolder.mutateAsync({
+                                    folderId: selectedFolder.id,
+                                    patch: {
+                                      isFavorite: !selectedFolder.isFavorite,
+                                    },
+                                  });
+                                }}
+                              >
+                                <Star
+                                  className={cn(
+                                    "size-4",
+                                    selectedFolder.isFavorite
+                                      ? "fill-amber-400 text-amber-500"
+                                      : "text-neutral-500",
+                                  )}
+                                />
+                                {selectedFolder.isFavorite
+                                  ? "Remove from favorites"
+                                  : "Add to favorites"}
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-neutral-800 transition-colors hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-white/10"
+                                onClick={() => {
+                                  setFolderMenuOpen(false);
+                                  setFolderNameEditing(true);
+                                  setFolderNameDraft(selectedFolder.name);
+                                  window.setTimeout(
+                                    () => folderRenameRef.current?.focus(),
+                                    0,
+                                  );
+                                }}
+                              >
+                                <Pencil className="size-4 text-neutral-500" />
+                                Rename folder
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-neutral-800 transition-colors hover:bg-neutral-100 disabled:opacity-50 dark:text-neutral-200 dark:hover:bg-white/10"
+                                disabled={dupFolder.isPending}
+                                onClick={() => {
+                                  setFolderMenuOpen(false);
+                                  void dupFolder.mutateAsync(selectedFolder.id);
+                                }}
+                              >
+                                <ClipboardPaste className="size-4 text-neutral-500" />
+                                Duplicate this folder
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-neutral-800 transition-colors hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-white/10"
+                                onClick={() => {
+                                  setFolderMenuOpen(false);
+                                  void navigator.clipboard
+                                    .writeText(selectedFolder.id)
+                                    .catch(() => undefined);
+                                }}
+                              >
+                                <Copy className="size-4 text-neutral-500" />
+                                Copy folder reference
+                              </button>
+                              <div className="my-1 h-px bg-neutral-100 dark:bg-white/10" />
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-500/10"
+                                onClick={() => {
+                                  setFolderMenuOpen(false);
+                                  setDeleteTarget({
+                                    kind: "folder",
+                                    row: selectedFolder,
+                                  });
+                                }}
+                              >
+                                <Trash2 className="size-4" />
+                                Delete folder…
+                              </button>
+                            </div>
+                          ) : null}
+                        </div>
+                      </div>
+                      <div className="mt-4 max-w-xl">
+                        <TagEditor
+                          tags={selectedFolder.tags}
+                          disabled={updateFolder.isPending}
+                          onSave={(next) =>
+                            void updateFolder.mutateAsync({
+                              folderId: selectedFolder.id,
+                              patch: { tags: next },
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  className={cn(
+                    "rounded-3xl border-2 border-dashed px-5 py-8 transition-all duration-200",
+                    dropActive
+                      ? "border-indigo-500 bg-indigo-500/5"
+                      : "border-neutral-200 bg-neutral-50/50 dark:border-white/10 dark:bg-neutral-900/30",
+                  )}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDropActive(true);
+                  }}
+                  onDragLeave={() => setDropActive(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDropActive(false);
+                    if (e.dataTransfer.files?.length)
+                      void processFilesForUpload(e.dataTransfer.files);
+                  }}
+                >
+                  <div className="flex flex-col items-center text-center sm:flex-row sm:text-left">
+                    <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                      <Upload className="size-7" />
+                    </span>
+                    <div className="mt-4 min-w-0 flex-1 sm:ml-5 sm:mt-0">
+                      <p className="font-semibold text-neutral-900 dark:text-white">
+                        Upload files
+                      </p>
+                      <p className="mt-1 text-sm text-neutral-500">
+                        Drag & drop here, or choose files — multiple supported
+                        (max ~{Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))}MB
+                        each). Encrypted and stored in Azure.
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      className="mt-4 shrink-0 rounded-2xl bg-indigo-600 px-5 text-white shadow-md transition-all duration-150 hover:bg-indigo-500 active:scale-[0.98] sm:mt-0 sm:ml-4"
+                      disabled={uploadPersonalFile.isPending}
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      {uploadPersonalFile.isPending ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        "Browse"
+                      )}
+                    </Button>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      multiple
+                      className="hidden"
+                      onChange={(e) => {
+                        if (e.target.files?.length)
+                          void processFilesForUpload(e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                  </div>
+                  {uploadQueue.length > 0 ? (
+                    <ul className="mt-4 space-y-1 text-left text-xs">
+                      {uploadQueue.map((u, i) => (
+                        <li
+                          key={i}
+                          className={
+                            u.error ? "text-red-600" : "text-neutral-500"
+                          }
+                        >
+                          {u.name}
+                          {u.error ? ` — ${u.error}` : null}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+
+                  <div className="mt-8 border-t border-neutral-200/80 pt-6 dark:border-white/10">
+                    <div className="flex items-start gap-3">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/10 text-violet-600">
+                        <Link2 className="size-5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-neutral-900 dark:text-white">
+                          Add a hosted link
+                        </p>
+                        <p className="mt-1 text-sm text-neutral-500">
+                          Paste a public{" "}
+                          <code className="rounded bg-neutral-100 px-1 text-[11px] dark:bg-white/10">
+                            https://
+                          </code>{" "}
+                          URL (Drive, S3, signed URL, etc.). These files can use
+                          password-protected share links.
+                        </p>
+                        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                          <Input
+                            className="h-10 min-w-0 flex-1 rounded-xl sm:min-w-[200px]"
+                            placeholder="https://example.com/file.pdf"
+                            value={linkUrl}
+                            onChange={(e) => {
+                              setLinkUrl(e.target.value);
+                              if (linkErr) setLinkErr(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") void addHostedLink();
+                            }}
+                          />
+                          <Input
+                            className="h-10 min-w-0 flex-1 rounded-xl sm:max-w-[200px]"
+                            placeholder="Display name (optional)"
+                            value={linkLabel}
+                            onChange={(e) => setLinkLabel(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") void addHostedLink();
+                            }}
+                          />
+                          <Button
+                            type="button"
+                            className="h-10 shrink-0 rounded-xl bg-violet-600 text-white hover:bg-violet-500"
+                            disabled={
+                              createLinkedFile.isPending || !linkUrl.trim()
+                            }
+                            onClick={() => void addHostedLink()}
+                          >
+                            {createLinkedFile.isPending ? (
+                              <Loader2 className="size-4 animate-spin" />
+                            ) : (
+                              "Add link"
+                            )}
+                          </Button>
+                        </div>
+                        {linkErr ? (
+                          <p className="mt-2 text-xs text-red-600">{linkErr}</p>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                    <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">
+                      Files
+                    </h3>
+                    {selectedFileIds.size > 0 ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        className="rounded-xl"
+                        onClick={() =>
+                          setDeleteTarget({
+                            kind: "files",
+                            ids: [...selectedFileIds],
+                            summary: `${selectedFileIds.size} selected file(s) will be removed.`,
+                          })
+                        }
+                      >
+                        <Trash2 className="mr-1.5 size-3.5" /> Delete selected (
+                        {selectedFileIds.size})
+                      </Button>
+                    ) : null}
+                  </div>
+                  {folderFiles.length === 0 ? (
+                    <p className="rounded-2xl border border-neutral-100 bg-neutral-50/50 py-12 text-center text-sm text-neutral-500 dark:border-white/5 dark:bg-white/[0.02]">
+                      No files yet. Upload above or add a hosted link.
+                    </p>
+                  ) : (
+                    <ul className="overflow-hidden rounded-2xl border border-neutral-200/80 bg-white dark:border-white/10 dark:bg-neutral-900/20">
+                      <li className="flex flex-wrap items-center gap-2 border-b border-neutral-100 bg-neutral-50/80 px-4 py-2.5 text-xs font-medium text-neutral-500 dark:border-white/5 dark:bg-white/5 sm:gap-3">
+                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                          <input
+                            type="checkbox"
+                            className="size-4 shrink-0 rounded border-neutral-300 accent-indigo-600"
+                            checked={allSelected}
+                            onChange={toggleAll}
+                          />
+                          <span className="truncate">Name</span>
+                        </label>
+                        <span className="hidden w-16 shrink-0 text-right sm:block">
+                          Size
+                        </span>
+                        <span className="hidden w-[7.5rem] shrink-0 text-right md:block">
+                          Updated
+                        </span>
+                        <span className="hidden w-[11.5rem] shrink-0 sm:block sm:text-right">
+                          Actions
+                        </span>
+                      </li>
+                      {folderFiles.map((file) => (
+                        <motion.li
+                          key={file.id}
+                          layout
+                          className="flex flex-wrap items-center gap-2 border-b border-neutral-100 px-4 py-3 transition-colors duration-150 last:border-0 hover:bg-neutral-50/80 dark:border-white/5 dark:hover:bg-white/[0.03] sm:gap-3"
+                        >
+                          <span className="flex min-w-0 flex-1 items-center gap-3">
+                            <input
+                              type="checkbox"
+                              className="size-4 shrink-0 rounded border-neutral-300 accent-indigo-600"
+                              checked={selectedFileIds.has(file.id)}
+                              onChange={() => toggleOne(file.id)}
+                            />
+                            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-neutral-100 dark:bg-white/5">
+                              <FileTypeIcon
+                                fileName={file.fileName}
+                                mimeType={file.mimeType}
+                              />
+                            </span>
+                            <span className="min-w-0 truncate font-medium text-neutral-900 dark:text-white">
+                              {file.fileName}
+                            </span>
+                          </span>
+                          <span className="hidden w-16 shrink-0 text-right text-xs tabular-nums text-neutral-500 sm:block">
+                            {file.sizeBytes != null
+                              ? formatBytes(file.sizeBytes)
+                              : "—"}
+                          </span>
+                          <span className="hidden w-[7.5rem] shrink-0 text-right text-xs text-neutral-500 md:block">
+                            {formatDistanceToNow(new Date(file.updatedAt), {
+                              addSuffix: true,
+                            })}
+                          </span>
+                          <div className="flex w-full shrink-0 items-center justify-end gap-1 sm:w-[11.5rem]">
+                            <a
+                              href={file.fileUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold text-indigo-600 transition-colors hover:bg-indigo-500/10 dark:text-indigo-400"
+                            >
+                              <ExternalLink className="size-3.5" /> Open
+                            </a>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="h-9 gap-1 rounded-xl px-2 text-xs text-neutral-600 hover:bg-indigo-500/10 hover:text-indigo-700 dark:text-neutral-400 dark:hover:text-indigo-300"
+                              onClick={() => setShareFile(file)}
+                            >
+                              <Share2 className="size-3.5" /> Share
+                            </Button>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              className="size-9 rounded-xl text-neutral-400 transition-colors hover:bg-red-500/10 hover:text-red-600"
+                              onClick={() =>
+                                setDeleteTarget({
+                                  kind: "files",
+                                  ids: [file.id],
+                                  summary: `“${file.fileName}” will be removed.`,
+                                })
+                              }
+                            >
+                              <Trash2 className="size-4" />
+                            </Button>
+                          </div>
+                        </motion.li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div>
+                  <h3 className="mb-3 text-sm font-semibold text-neutral-900 dark:text-white">
+                    Subfolders
+                  </h3>
+                  {folders.filter((x) => x.parentId === selectedId).length ===
+                  0 ? (
+                    <p className="text-sm text-neutral-500">No subfolders.</p>
+                  ) : (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {folders
+                        .filter((x) => x.parentId === selectedId)
+                        .map((sf) => (
+                          <button
+                            key={sf.id}
+                            type="button"
+                            onClick={() => setSelectedId(sf.id)}
+                            className="flex items-center gap-3 rounded-2xl border border-neutral-200/80 bg-white px-4 py-3 text-left transition-all duration-150 hover:border-indigo-500/35 hover:shadow-sm dark:border-white/10 dark:bg-neutral-900/40"
+                          >
+                            <span
+                              className={cn(
+                                "flex size-9 items-center justify-center rounded-lg",
+                                theme(sf.colorKey).iconBg,
+                              )}
+                            >
+                              <FolderOpen className="size-4" />
+                            </span>
+                            <span className="truncate font-medium">
+                              {sf.name}
+                            </span>
+                            <ChevronRight className="ml-auto size-4 shrink-0 text-neutral-400" />
+                          </button>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-neutral-500">Select a folder.</p>
+            )}
+
+            <div className="mt-10 flex justify-end border-t border-neutral-100 pt-6 dark:border-white/5">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="gap-2 rounded-xl text-neutral-500"
+                onClick={() => void refetch()}
+              >
+                <RefreshCw className="size-3.5" /> Sync
+              </Button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <SecureDeleteModal
+        open={deleteTarget !== null}
+        onOpenChange={(v) => !v && !deleteBusy && setDeleteTarget(null)}
+        target={deleteTarget}
+        onConfirm={handleDeleteConfirm}
+        busy={deleteBusy}
+      />
+      <FileCenterShareModal
+        file={shareFile}
+        open={shareFile !== null}
+        onOpenChange={(v) => !v && setShareFile(null)}
+      />
+    </div>
+  );
+}
+
+function FileTypeIcon({
+  fileName,
+  mimeType,
+}: {
+  fileName: string;
+  mimeType: string | null;
+}) {
+  const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
+  const m = (mimeType ?? "").toLowerCase();
+  if (
+    m.startsWith("image/") ||
+    ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "heic"].includes(
+      ext,
+    )
+  ) {
+    return <ImageIcon className="size-4 text-violet-500" />;
+  }
+  if (
+    m.startsWith("video/") ||
+    ["mp4", "webm", "mov", "mkv", "avi"].includes(ext)
+  ) {
+    return <Film className="size-4 text-rose-500" />;
+  }
+  if (
+    m.startsWith("audio/") ||
+    ["mp3", "wav", "ogg", "m4a", "flac"].includes(ext)
+  ) {
+    return <Music2 className="size-4 text-fuchsia-600" />;
+  }
+  if (
+    m.includes("spreadsheet") ||
+    m.includes("excel") ||
+    ["xlsx", "xls", "csv", "ods"].includes(ext)
+  ) {
+    return <FileSpreadsheet className="size-4 text-emerald-600" />;
+  }
+  if (m.includes("presentation") || ["ppt", "pptx", "odp"].includes(ext)) {
+    return <Presentation className="size-4 text-orange-500" />;
+  }
+  if (m === "application/pdf" || ext === "pdf") {
+    return <FileText className="size-4 text-red-600" />;
+  }
+  if (["zip", "rar", "7z", "tar", "gz"].includes(ext) || m.includes("zip")) {
+    return <Archive className="size-4 text-amber-700" />;
+  }
+  if (
+    [
+      "js",
+      "ts",
+      "tsx",
+      "jsx",
+      "json",
+      "py",
+      "rb",
+      "go",
+      "rs",
+      "java",
+      "c",
+      "cpp",
+      "cs",
+      "html",
+      "css",
+    ].includes(ext)
+  ) {
+    return <Code2 className="size-4 text-sky-600" />;
+  }
+  return <FileText className="size-4 text-neutral-500" />;
+}
+
+function FolderRow({
+  folder,
+  depth,
+  allFolders,
+  selectedId,
+  onSelect,
+  onDragStart,
+  onDragEnd,
+  onDropOn,
+}: {
+  folder: UserPersonalFolderRow;
+  depth: number;
+  allFolders: UserPersonalFolderRow[];
+  selectedId: string | null;
+  onSelect: (id: string | null) => void;
+  onDragStart: (id: string | null) => void;
+  onDragEnd: () => void;
+  onDropOn: (id: string) => void;
+}) {
+  const children = allFolders.filter((f) => f.parentId === folder.id);
+  const active = selectedId === folder.id;
+  const th = theme(folder.colorKey);
+
+  return (
+    <div>
+      <div
+        draggable
+        onDragStart={() => onDragStart(folder.id)}
+        onDragEnd={onDragEnd}
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onDropOn(folder.id);
+        }}
+        className={cn(
+          "group flex w-full items-center gap-0.5 rounded-xl py-1 pr-1 transition-all duration-150",
+          active
+            ? "bg-indigo-500/10 ring-1 ring-indigo-500/20"
+            : "hover:bg-white/80 dark:hover:bg-white/5",
+        )}
+        style={{ paddingLeft: 10 + depth * 14 }}
+      >
+        <GripVertical className="size-3.5 shrink-0 cursor-grab text-neutral-300 opacity-0 transition-opacity group-hover:opacity-100 dark:text-neutral-600" />
+        <button
+          type="button"
+          className="min-w-0 flex-1 truncate rounded-lg py-1.5 text-left"
+          onClick={() => onSelect(folder.id)}
+        >
+          <span className="flex items-center gap-2">
+            <span
+              className={cn(
+                "flex size-7 shrink-0 items-center justify-center rounded-lg text-xs",
+                th.iconBg,
+              )}
+            >
+              <FolderOpen className="size-3.5" />
+            </span>
+            <span
+              className={cn(
+                "truncate text-sm font-medium",
+                active
+                  ? "text-indigo-900 dark:text-indigo-100"
+                  : "text-neutral-800 dark:text-neutral-200",
+              )}
+            >
+              {folder.name}
+            </span>
+            {folder.isFavorite ? (
+              <Star className="size-3 shrink-0 fill-amber-400 text-amber-500" />
+            ) : null}
+          </span>
+        </button>
+      </div>
+      {children.map((ch) => (
+        <FolderRow
+          key={ch.id}
+          folder={ch}
+          depth={depth + 1}
+          allFolders={allFolders}
+          selectedId={selectedId}
+          onSelect={onSelect}
+          onDragStart={onDragStart}
+          onDragEnd={onDragEnd}
+          onDropOn={onDropOn}
+        />
+      ))}
+    </div>
+  );
+}

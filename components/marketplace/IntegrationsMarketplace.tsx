@@ -11,20 +11,23 @@ import {
   useDisconnectIntegrationMutation,
   useEnqueueSyncMutation,
   useIntegrationsQuery,
+  type AccountingProvider,
   type IntegrationConnectionRow,
 } from "@/hooks/use-integrations-catalog";
 import { PiIntelligenceHub } from "@/components/pi-intelligence/PiIntelligenceHub";
 import Link from "next/link";
-import { Mail, RefreshCw, Search, Unplug, X } from "lucide-react";
+import { RefreshCw, Search, Unplug, X } from "lucide-react";
 import { apiErrorMessage } from "@/lib/api-client";
 import { ConfirmDialog } from "@/components/common/AppDialog";
 
 type CatalogItem = {
-  id: "XERO" | "MYOB" | "QUICKBOOKS";
+  id: "XERO" | "MYOB" | "QUICKBOOKS" | "GMAIL" | "OUTLOOK";
   name: string;
   description: string;
   accent: string;
   searchBlob: string;
+  /** Accounting apps enqueue background sync; mail OAuth does not. */
+  supportsSync: boolean;
 };
 
 const CATALOG: CatalogItem[] = [
@@ -35,6 +38,7 @@ const CATALOG: CatalogItem[] = [
     accent: "from-sky-500/10 to-blue-600/5",
     searchBlob:
       "xero accounting cloud gst bas invoices contacts payroll bank feeds practice australia nz",
+    supportsSync: true,
   },
   {
     id: "MYOB",
@@ -43,6 +47,7 @@ const CATALOG: CatalogItem[] = [
     accent: "from-violet-500/10 to-fuchsia-600/5",
     searchBlob:
       "myob accountright essentials business ledger tax supplier customer australia",
+    supportsSync: true,
   },
   {
     id: "QUICKBOOKS",
@@ -51,6 +56,23 @@ const CATALOG: CatalogItem[] = [
     accent: "from-emerald-500/10 to-teal-600/5",
     searchBlob:
       "quickbooks qbo intuit online financials customer supplier gst australia",
+    supportsSync: true,
+  },
+  {
+    id: "GMAIL",
+    name: "Gmail",
+    description: "Send email as your Google Workspace / Gmail account (OAuth).",
+    accent: "from-red-500/10 to-amber-500/5",
+    searchBlob: "gmail google mail workspace smtp send inbox",
+    supportsSync: false,
+  },
+  {
+    id: "OUTLOOK",
+    name: "Microsoft 365 / Outlook",
+    description: "Send email via Microsoft Graph (Outlook / Exchange Online).",
+    accent: "from-blue-600/10 to-slate-600/5",
+    searchBlob: "outlook microsoft 365 exchange m365 graph email teams",
+    supportsSync: false,
   },
 ];
 
@@ -66,15 +88,6 @@ function catalogMatchesQuery(item: CatalogItem, query: string): boolean {
   if (!q) return true;
   const terms = q.split(/\s+/).filter(Boolean);
   const hay = `${item.name} ${item.description} ${item.searchBlob}`.toLowerCase();
-  return terms.every((t) => hay.includes(t));
-}
-
-function emailSectionMatchesQuery(query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  const hay =
-    "microsoft outlook email calendar m365 graph google workspace gmail coming soon".toLowerCase();
-  const terms = q.split(/\s+/).filter(Boolean);
   return terms.every((t) => hay.includes(t));
 }
 
@@ -120,7 +133,6 @@ export function IntegrationsMarketplace() {
     () => CATALOG.filter((c) => catalogMatchesQuery(c, searchQuery)),
     [searchQuery],
   );
-  const showEmailSection = emailSectionMatchesQuery(searchQuery);
 
   React.useEffect(() => {
     if (oauthReturnHandled.current) return;
@@ -128,19 +140,22 @@ export function IntegrationsMarketplace() {
     if (!cr) return;
     oauthReturnHandled.current = true;
     void refetch();
-    if (cr === "XERO") {
+    if (cr === "XERO" || cr === "GMAIL" || cr === "OUTLOOK") {
       const rs = searchParams.get("result");
       if (rs === "success") {
         void qc.invalidateQueries({ queryKey: ["integrations", "synced"] });
         setOauthBanner({
           kind: "ok",
-          message: "Xero connected. Sync runs in the background; refresh if contacts are empty.",
+          message:
+            cr === "XERO"
+              ? "Xero connected. Sync runs in the background; refresh if contacts are empty."
+              : `${cr === "GMAIL" ? "Gmail" : "Outlook"} connected. You can send mail from Communication → Inbox.`,
         });
       } else if (rs === "error") {
         const er = searchParams.get("error");
         setOauthBanner({
           kind: "err",
-          message: er ? decodeURIComponent(er) : "Xero callback failed.",
+          message: er ? decodeURIComponent(er) : `${cr} callback failed.`,
         });
       }
     }
@@ -153,7 +168,11 @@ export function IntegrationsMarketplace() {
         ? "xero"
         : id === "MYOB"
           ? "myob"
-          : "quickbooks";
+          : id === "QUICKBOOKS"
+            ? "quickbooks"
+            : id === "GMAIL"
+              ? "gmail"
+              : "outlook";
     setConnectErr(null);
     setBusy(id);
     try {
@@ -272,7 +291,9 @@ export function IntegrationsMarketplace() {
         </div>
 
         {isLoading ? (
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <IntegrationCardSkeleton />
+            <IntegrationCardSkeleton />
             <IntegrationCardSkeleton />
             <IntegrationCardSkeleton />
             <IntegrationCardSkeleton />
@@ -287,7 +308,7 @@ export function IntegrationsMarketplace() {
             </Button>
           </div>
         ) : (
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
             {filteredCatalog.map((app) => {
               const conn = connectionFor(connections, app.id);
               const connected = Boolean(conn);
@@ -342,15 +363,17 @@ export function IntegrationsMarketplace() {
                       </Button>
                     ) : (
                       <>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-9 gap-1.5 rounded-md px-3 text-sm"
-                          disabled={enqueue.isPending}
-                          onClick={() => enqueue.mutate(app.id)}
-                        >
-                          <RefreshCw className="size-3.5" /> Sync
-                        </Button>
+                        {app.supportsSync ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-9 gap-1.5 rounded-md px-3 text-sm"
+                            disabled={enqueue.isPending}
+                            onClick={() => enqueue.mutate(app.id as AccountingProvider)}
+                          >
+                            <RefreshCw className="size-3.5" /> Sync
+                          </Button>
+                        ) : null}
                         <Button
                           size="sm"
                           variant="ghost"
@@ -373,40 +396,6 @@ export function IntegrationsMarketplace() {
       <div className="border-t border-border/50 pt-5 dark:border-white/10">
         <PiIntelligenceHub embedded marketplaceSearch={searchQuery} />
       </div>
-
-      {showEmailSection ? (
-        <section id="email-calendar" className="scroll-mt-20 space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground sm:text-sm">
-            Email &amp; calendar
-          </h2>
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            <div className="rounded-lg border border-border/60 bg-muted/15 p-3 dark:border-white/10">
-              <div className="flex gap-2">
-                <Mail className="mt-0.5 size-4 shrink-0 text-[#6366F1]" />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium">Microsoft 365</p>
-                  <p className="mt-0.5 text-sm text-muted-foreground">Coming soon</p>
-                  <p className="mt-1.5 text-xs text-muted-foreground">
-                    <Link className="text-[#6366F1] underline-offset-2 hover:underline" href="/communicationcenter?tab=inbox">
-                      Inbox
-                    </Link>
-                    {" · "}
-                    <Link className="text-[#6366F1] underline-offset-2 hover:underline" href="/communicationcenter?tab=schedule">
-                      Schedule
-                    </Link>
-                  </p>
-                </div>
-              </div>
-            </div>
-            <div className="rounded-lg border border-dashed border-border/60 p-3 text-sm text-muted-foreground dark:border-white/10">
-              <span className="font-medium text-foreground">Google</span> — sign-in at{" "}
-              <Link href="/sign-in" className="text-[#6366F1] underline-offset-2 hover:underline">
-                Sign in
-              </Link>
-            </div>
-          </div>
-        </section>
-      ) : null}
     </div>
   );
 }

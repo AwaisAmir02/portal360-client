@@ -75,12 +75,21 @@ export function derivePortalLabels(data: PortalSessionPayload | undefined) {
 
   const emailOut = typeof email === "string" ? email : undefined;
 
+  const memberKind =
+    typeof user.memberKind === "string" ? user.memberKind.trim() : undefined;
+
+  const userId = typeof user.id === "string" ? user.id : undefined;
+
   return {
     displayName: name,
     companyName,
     planLabel,
     role,
     email: emailOut,
+    memberKind,
+    userId,
+    /** External client login (portal access) — not internal staff. */
+    isClientPortalUser: memberKind === "CLIENT_PORTAL",
   };
 }
 

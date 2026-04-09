@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { PortalTask } from "@/components/tasks/task-types";
-import { Calendar, Layers } from "lucide-react";
+import { Calendar, Copy, Layers } from "lucide-react";
 
 const statusLabel: Record<PortalTask["status"], string> = {
   completed: "Completed",
@@ -49,11 +49,14 @@ export function TaskCard({
   task,
   index = 0,
   onView,
+  onDuplicate,
   variant = "default",
 }: {
   task: PortalTask;
   index?: number;
   onView?: (task: PortalTask) => void;
+  /** Kanban: copy task (same worksheet, new task) */
+  onDuplicate?: (task: PortalTask) => void;
   /** Kanban: tighter card, less chrome */
   variant?: "default" | "compact";
 }) {
@@ -154,16 +157,34 @@ export function TaskCard({
           ) : null}
           <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold uppercase", cd.tone)}>{cd.text}</span>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          draggable={false}
-          className="shrink-0 border-[#6366F1]/30 font-semibold text-[#6366F1] hover:bg-[#6366F1]/10"
-          onClick={() => onView?.(task)}
-        >
-          View
-        </Button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {compact && onDuplicate ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              draggable={false}
+              title="Duplicate task"
+              className="border-border/50 px-2 font-semibold text-muted-foreground hover:bg-muted"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDuplicate(task);
+              }}
+            >
+              <Copy className="size-3.5" />
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            draggable={false}
+            className="shrink-0 border-[#6366F1]/30 font-semibold text-[#6366F1] hover:bg-[#6366F1]/10"
+            onClick={() => onView?.(task)}
+          >
+            View
+          </Button>
+        </div>
       </div>
     </motion.article>
   );

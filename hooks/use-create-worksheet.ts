@@ -17,6 +17,7 @@ export function useCreateWorksheetMutation() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: qk.worksheetsList });
       void qc.invalidateQueries({ queryKey: ["dashboard"] });
+      void qc.invalidateQueries({ queryKey: qk.tenantUsage });
     },
   });
 }

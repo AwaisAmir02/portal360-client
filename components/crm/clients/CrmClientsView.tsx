@@ -59,11 +59,15 @@ export function CrmClientsView({
   onOpenProposal: () => void;
 }) {
   const { data: leads = [], isLoading, refetch, isFetching } = useCrmLeadsQuery();
+  const [viewMode, setViewMode] = React.useState<"table" | "card" | "hierarchy" | "lodgements">("table");
+  const [showAdvancedFilters, setShowAdvancedFilters] = React.useState(false);
+  const [statusFilter, setStatusFilter] = React.useState<"all" | "active" | "inactive">("all");
 
   const companies = React.useMemo(() => buildCompanyRows(leads), [leads]);
 
   const filtered = companies.filter((c) => {
     const q = query.toLowerCase().trim();
+    if (statusFilter !== "all" && c.status !== statusFilter) return false;
     return !q || c.name.toLowerCase().includes(q) || c.email.toLowerCase().includes(q);
   });
 
@@ -101,10 +105,25 @@ export function CrmClientsView({
         <Button variant="outline" size="sm" className="h-11 rounded-lg px-3 text-xs" disabled={isFetching} onClick={() => void refetch()}>
           <RefreshCw className={cn("size-3.5", isFetching && "animate-spin")} />
         </Button>
-        <Button variant="outline" size="sm" className="h-11 rounded-lg px-3 text-xs">
+        <Button variant="outline" size="sm" className="h-11 rounded-lg px-3 text-xs" onClick={() => setShowAdvancedFilters((v) => !v)}>
           <Filter className="size-3.5" />
-          All...
+          {showAdvancedFilters ? "Hide Filters" : "Advanced Filters"}
         </Button>
+        <div className="inline-flex rounded-lg border border-border/60 bg-background p-1">
+          {(["table", "card", "hierarchy", "lodgements"] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setViewMode(mode)}
+              className={cn(
+                "rounded-md px-2.5 py-1 text-[11px] font-semibold uppercase",
+                viewMode === mode ? "bg-[#6366F1]/15 text-[#6366F1]" : "text-muted-foreground",
+              )}
+            >
+              {mode}
+            </button>
+          ))}
+        </div>
         <Button variant="outline" size="sm" className="h-11 rounded-lg px-3 text-xs">
           <Download className="size-3.5" />
           Export CSV
@@ -114,17 +133,52 @@ export function CrmClientsView({
         </Button>
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-border/60 dark:border-white/10">
-        <table className="w-full min-w-[980px] text-left text-sm">
+      {showAdvancedFilters ? (
+        <div className="mb-3 grid gap-2 rounded-xl border border-border/60 bg-muted/10 p-3 sm:grid-cols-3">
+          <label className="text-xs text-muted-foreground">
+            Status
+            <select
+              className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-background px-3 text-sm"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value as "all" | "active" | "inactive")}
+            >
+              <option value="all">All</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          </label>
+          <label className="text-xs text-muted-foreground">
+            Lead count
+            <input className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-background px-3 text-sm" placeholder="e.g. >= 2 (soon)" />
+          </label>
+          <label className="text-xs text-muted-foreground">
+            Score
+            <input className="mt-1 h-10 w-full rounded-lg border border-border/60 bg-background px-3 text-sm" placeholder="e.g. > 50 (soon)" />
+          </label>
+        </div>
+      ) : null}
+
+      {viewMode !== "table" ? (
+        <div className="rounded-2xl border border-border/60 bg-muted/10 p-6 text-sm text-muted-foreground dark:border-white/10">
+          <p className="font-semibold text-foreground">{viewMode.toUpperCase()} VIEW</p>
+          <p className="mt-1">
+            {viewMode === "card" && "Card layout with client tiles is ready for next pass."}
+            {viewMode === "hierarchy" && "Hierarchy layout (parent/child entities) is ready for next pass."}
+            {viewMode === "lodgements" && "Lodgements/compliance matrix view is ready for next pass."}
+          </p>
+        </div>
+      ) : (
+      <div className="portal-table-wrap">
+        <table className="portal-data-table min-w-[980px]">
           <thead>
-            <tr className="border-b border-border/60 bg-muted/35 text-[10px] font-bold uppercase tracking-wide text-muted-foreground dark:border-white/10">
-              <th className="px-4 py-2">Company</th>
-              <th className="px-4 py-2">Status</th>
-              <th className="px-4 py-2">Leads</th>
-              <th className="px-4 py-2">Open pipeline</th>
-              <th className="px-4 py-2">Score</th>
-              <th className="px-4 py-2">Contact email</th>
-              <th className="px-4 py-2 text-right">Actions</th>
+            <tr>
+              <th>Company</th>
+              <th>Status</th>
+              <th>Leads</th>
+              <th>Open pipeline</th>
+              <th>Score</th>
+              <th>Contact email</th>
+              <th className="text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -134,20 +188,19 @@ export function CrmClientsView({
                 initial={{ opacity: 0, y: 4 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: i * 0.015, duration: 0.2 }}
-                className="border-b border-border/40 transition-colors hover:bg-muted/25 dark:border-white/5"
               >
-                <td className="px-4 py-2.5 font-medium">{c.name}</td>
-                <td className="px-4 py-2.5">
+                <td className="font-medium">{c.name}</td>
+                <td>
                   <Badge variant="outline" className={cn("text-[10px] uppercase", c.status === "active" ? "bg-emerald-500/10 text-emerald-700" : "bg-slate-500/10 text-slate-600")}>
                     {c.status}
                   </Badge>
                 </td>
-                <td className="px-4 py-2.5 text-xs">{c.leadCount}</td>
-                <td className="px-4 py-2.5 text-xs">{c.openLeads}</td>
-                <td className="px-4 py-2.5 text-xs">{c.totalScore}</td>
-                <td className="px-4 py-2.5 text-xs text-[#6366F1]">{c.email}</td>
-                <td className="px-4 py-2.5 text-right">
-                  <div className="inline-flex gap-1">
+                <td className="text-xs">{c.leadCount}</td>
+                <td className="text-xs">{c.openLeads}</td>
+                <td className="text-xs">{c.totalScore}</td>
+                <td className="text-xs text-[#6366F1]">{c.email}</td>
+                <td className="text-right">
+                  <div className="inline-flex gap-1.5">
                     <Button variant="outline" size="sm" className="h-7 text-xs">
                       View
                     </Button>
@@ -161,6 +214,7 @@ export function CrmClientsView({
           </tbody>
         </table>
       </div>
+      )}
     </section>
   );
 }

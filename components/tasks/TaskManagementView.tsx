@@ -21,11 +21,16 @@ import { useTasksListQuery, useUpdateTaskMutation } from "@/hooks/use-tasks-list
 import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
 import { useCreateWorksheetMutation } from "@/hooks/use-create-worksheet";
 import { useCreateTaskMutation } from "@/hooks/use-create-task";
+import { useDuplicateTaskMutation } from "@/hooks/use-duplicate-task";
+import { useChecklistTemplatesQuery } from "@/hooks/use-checklist-templates";
+import { useTaskTemplatesQuery } from "@/hooks/use-task-templates";
 import { useTeamMembersQuery, type TeamMemberRow } from "@/hooks/use-team-members";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
+import { useCrmV2Entities } from "@/hooks/crm-v2/use-crm-v2";
 import { mapApiTaskToPortal } from "@/lib/map-api-task";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/select-field";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 
 function teamMemberLabel(m: TeamMemberRow) {
@@ -53,8 +58,9 @@ function filterTasks(
     ) {
       return false;
     }
-    if (worksheet !== "all" && t.worksheet !== worksheet) {
-      return false;
+    if (worksheet !== "all") {
+      const suffix = worksheet.includes(" / ") ? worksheet.split(" / ").slice(1).join(" / ") : worksheet;
+      if (t.worksheet !== worksheet && t.worksheet !== suffix) return false;
     }
     if (status !== "all" && t.status !== status) return false;
     if (priority !== "all" && t.priority !== priority) return false;
@@ -80,18 +86,26 @@ export function TaskManagementView({
 
   const { data: apiTasks, isLoading, isError, refetch } = useTasksListQuery();
   const { data: worksheets = [], isLoading: wsLoading } = useWorksheetsListQuery();
+  const { data: crmEntitiesData } = useCrmV2Entities();
   const createWs = useCreateWorksheetMutation();
   const createTask = useCreateTaskMutation();
+  const duplicateTask = useDuplicateTaskMutation();
   const updateTask = useUpdateTaskMutation();
+  const { data: checklistTemplates = [] } = useChecklistTemplatesQuery(showCreateForms);
+  const { data: taskPresets = [] } = useTaskTemplatesQuery(showCreateForms);
   const { data: teamMembers = [], isLoading: teamLoading } = useTeamMembersQuery({
     enabled: showCreateForms,
   });
 
   const [newWsName, setNewWsName] = React.useState("");
+  const [newWsClientName, setNewWsClientName] = React.useState("");
   const [newTaskTitle, setNewTaskTitle] = React.useState("");
   const [newTaskDescription, setNewTaskDescription] = React.useState("");
   const [newTaskWorksheetId, setNewTaskWorksheetId] = React.useState("");
   const [newTaskAssigneeIds, setNewTaskAssigneeIds] = React.useState<string[]>([]);
+  /** Checklist template id (lines), not task preset */
+  const [newTaskChecklistTemplateId, setNewTaskChecklistTemplateId] = React.useState<string>("");
+  const [newTaskPresetId, setNewTaskPresetId] = React.useState<string>("");
   const [createWsOpen, setCreateWsOpen] = React.useState(false);
   const [createTaskOpen, setCreateTaskOpen] = React.useState(false);
 
@@ -105,6 +119,21 @@ export function TaskManagementView({
   const [assigned, setAssigned] = React.useState("all");
   const [scope, setScope] = React.useState("all");
   const [period, setPeriod] = React.useState<DashboardPeriod>("Weekly");
+  const crmEntities = (crmEntitiesData?.rows ?? []) as Array<{ entityName?: string }>;
+  const crmClientOptions = React.useMemo(
+    () => {
+      const fromEntities = crmEntities
+        .map((e) => e.entityName?.trim())
+        .filter((v): v is string => Boolean(v));
+      const fromWorksheets = worksheets
+        .map((w) => w.name.split(" / ")[0]?.trim())
+        .filter((v): v is string => Boolean(v) && v.length > 0);
+      return Array.from(new Set([...fromEntities, ...fromWorksheets])).sort((a, b) =>
+        a.localeCompare(b),
+      );
+    },
+    [crmEntities, worksheets],
+  );
 
   const portalTasks = React.useMemo(() => {
     if (!apiTasks?.length) return [];
@@ -270,8 +299,12 @@ export function TaskManagementView({
               onClick={() => {
                 const n = newWsName.trim();
                 if (n.length < 2) return;
-                void createWs.mutateAsync({ name: n }).then(() => {
+                const finalName = newWsClientName.trim()
+                  ? `${newWsClientName.trim()} / ${n}`
+                  : n;
+                void createWs.mutateAsync({ name: finalName }).then(() => {
                   setNewWsName("");
+                  setNewWsClientName("");
                   setCreateWsOpen(false);
                 });
               }}
@@ -282,6 +315,20 @@ export function TaskManagementView({
         }
       >
         <div className="space-y-3">
+          <label className="space-y-1.5">
+            <p className="text-sm font-medium">Client (optional)</p>
+            <SelectField
+              value={newWsClientName}
+              onChange={(e) => setNewWsClientName(e.target.value)}
+            >
+              <option value="">No client prefix</option>
+              {crmClientOptions.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </SelectField>
+          </label>
           <label className="space-y-1.5">
             <p className="text-sm font-medium">Worksheet name</p>
             <Input
@@ -328,11 +375,17 @@ export function TaskManagementView({
                     worksheetId: newTaskWorksheetId,
                     ...(newTaskDescription.trim() ? { description: newTaskDescription.trim() } : {}),
                     ...(newTaskAssigneeIds.length ? { assignedToIds: newTaskAssigneeIds } : {}),
+                    ...(newTaskChecklistTemplateId.trim()
+                      ? { checklistTemplateId: newTaskChecklistTemplateId.trim() }
+                      : {}),
+                    ...(newTaskPresetId.trim() ? { taskTemplateId: newTaskPresetId.trim() } : {}),
                   })
                   .then(() => {
                     setNewTaskTitle("");
                     setNewTaskDescription("");
                     setNewTaskAssigneeIds([]);
+                    setNewTaskChecklistTemplateId("");
+                    setNewTaskPresetId("");
                     setCreateTaskOpen(false);
                   });
               }}
@@ -344,6 +397,33 @@ export function TaskManagementView({
       >
         <div className="space-y-4">
           <label className="space-y-1.5">
+            <p className="text-sm font-medium">Task preset (optional)</p>
+            <select
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
+              value={newTaskPresetId}
+              onChange={(e) => {
+                const id = e.target.value;
+                setNewTaskPresetId(id);
+                if (!id) return;
+                const t = taskPresets.find((x) => x.id === id);
+                if (!t) return;
+                setNewTaskTitle(t.title);
+                setNewTaskDescription(t.description ?? "");
+                if (t.checklistTemplateId) setNewTaskChecklistTemplateId(t.checklistTemplateId);
+              }}
+            >
+              <option value="">None — fill manually</option>
+              {taskPresets.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-muted-foreground">
+              Fills title, description, and checklist from Settings → Tasks. You can edit before creating.
+            </p>
+          </label>
+          <label className="space-y-1.5">
             <p className="text-sm font-medium">Task title</p>
             <Input
               placeholder="e.g. Prepare roadmap"
@@ -354,7 +434,7 @@ export function TaskManagementView({
           <label className="space-y-1.5">
             <p className="text-sm font-medium">Description (optional)</p>
             <textarea
-              className="min-h-[96px] w-full rounded-lg border border-border/60 bg-background px-3 py-2 text-sm placeholder:text-muted-foreground"
+              className="min-h-[96px] w-full rounded-lg border border-border/60 bg-background px-3 py-2 text-sm placeholder:text-muted-foreground dark:border-white/10 dark:bg-neutral-900"
               placeholder="Add details…"
               value={newTaskDescription}
               onChange={(e) => setNewTaskDescription(e.target.value)}
@@ -365,7 +445,7 @@ export function TaskManagementView({
             <div className="space-y-1.5">
               <p className="text-xs font-medium text-foreground">Worksheet</p>
               <select
-                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
                 value={newTaskWorksheetId}
                 onChange={(e) => setNewTaskWorksheetId(e.target.value)}
                 disabled={wsLoading || worksheets.length === 0}
@@ -425,6 +505,29 @@ export function TaskManagementView({
                 </div>
               )}
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-foreground">Checklist template (optional)</p>
+            <select
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
+              value={newTaskChecklistTemplateId}
+              onChange={(e) => setNewTaskChecklistTemplateId(e.target.value)}
+            >
+              <option value="">None</option>
+              {checklistTemplates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-muted-foreground">
+              Create templates under{" "}
+              <a className="font-medium text-[#6366F1] underline" href="/settings?tab=tasks">
+                Settings → Tasks
+              </a>
+              .
+            </p>
           </div>
 
           {createTask.isError ? (
@@ -517,12 +620,24 @@ export function TaskManagementView({
             className="space-y-2"
           >
             <p className="text-xs text-muted-foreground">
-              Drag cards between columns to update status. Columns match API: To do, In progress, Review, Done, Overdue.
+              Drag cards between columns to update status. Use the copy icon to duplicate a task (same worksheet).
             </p>
+            {duplicateTask.isError ? (
+              <p className="text-sm text-destructive">
+                {(duplicateTask.error as Error | undefined)?.message ?? "Could not duplicate task."}
+              </p>
+            ) : null}
             <TaskKanbanView
               tasks={filtered}
               canMove
               onOpenTask={setModalTask}
+              onDuplicateTask={
+                showCreateForms
+                  ? (t) => {
+                      void duplicateTask.mutateAsync(t.id);
+                    }
+                  : undefined
+              }
               updateTask={updateTask}
             />
           </motion.div>

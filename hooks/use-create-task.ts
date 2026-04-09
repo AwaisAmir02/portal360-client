@@ -13,6 +13,10 @@ export type CreateTaskBody = {
   description?: string;
   /** Team user ids — mirrors backend `assignedToIds` */
   assignedToIds?: string[];
+  /** Pre-fill checklist from Settings → Tasks template */
+  checklistTemplateId?: string;
+  /** Merge description + checklist from Settings task template */
+  taskTemplateId?: string;
 };
 
 export function useCreateTaskMutation() {
@@ -27,6 +31,7 @@ export function useCreateTaskMutation() {
       void qc.invalidateQueries({ queryKey: qk.tasks() });
       void qc.invalidateQueries({ queryKey: qk.worksheetsList });
       void qc.invalidateQueries({ queryKey: ["dashboard"] });
+      void qc.invalidateQueries({ queryKey: qk.tenantUsage });
     },
   });
 }

@@ -57,11 +57,13 @@ export function TaskKanbanView({
   tasks,
   canMove,
   onOpenTask,
+  onDuplicateTask,
   updateTask,
 }: {
   tasks: PortalTask[];
   canMove: boolean;
   onOpenTask: (task: PortalTask) => void;
+  onDuplicateTask?: (task: PortalTask) => void;
   updateTask: {
     mutateAsync: (args: {
       id: string;
@@ -73,6 +75,13 @@ export function TaskKanbanView({
   const [draggingId, setDraggingId] = React.useState<string | null>(null);
   const [dropTarget, setDropTarget] = React.useState<TaskStatus | null>(null);
   const [moveError, setMoveError] = React.useState<string | null>(null);
+  const [wipLimit] = React.useState<Record<TaskStatus, number>>({
+    pending: 12,
+    in_progress: 8,
+    review: 6,
+    completed: 999,
+    overdue: 999,
+  });
 
   const byColumn = React.useMemo(() => {
     const m = new Map<TaskStatus, PortalTask[]>();
@@ -161,6 +170,18 @@ export function TaskKanbanView({
                 </span>
               </div>
               <p className="mt-0.5 text-[10px] text-muted-foreground/80">{col.hint}</p>
+              {wipLimit[col.id] < 900 ? (
+                <p
+                  className={cn(
+                    "mt-1 text-[10px]",
+                    colTasks.length > wipLimit[col.id]
+                      ? "text-red-600 dark:text-red-400"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  WIP limit {wipLimit[col.id]} {colTasks.length > wipLimit[col.id] ? "• exceeded" : ""}
+                </p>
+              ) : null}
             </div>
             <div
               className={cn(
@@ -189,6 +210,7 @@ export function TaskKanbanView({
                         index={i}
                         variant="compact"
                         onView={onOpenTask}
+                        onDuplicate={onDuplicateTask}
                       />
                     </div>
                   </motion.div>

@@ -2,75 +2,437 @@
 
 import * as React from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { DayPicker } from "react-day-picker";
-import "react-day-picker/style.css";
+import { compareAsc, format, isSameDay, isSameMonth, startOfMonth } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import {
   Bell,
   CalendarDays,
   CheckCircle2,
-  Clock3,
   FileText,
   FolderOpen,
   Mail,
   MessageSquare,
   Mic,
-  Search,
+  Phone,
   Send,
+  Store,
   Trash2,
   Loader2,
+  Pencil,
 } from "lucide-react";
 import Link from "next/link";
-import { FileCenterView } from "@/components/file-center/FileCenterView";
+import { CallHistoryPanel } from "@/components/calls/CallHistoryPanel";
+import { TeamChatPanel } from "@/components/communication/TeamChatPanel";
+import { CommunicationClientFilesView } from "@/components/file-center/CommunicationClientFilesView";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 import { useChatMessagesQuery, usePostChatMessageMutation } from "@/hooks/use-chat-messages";
+import { useTeamMembersQuery } from "@/hooks/use-team-members";
+import { useCrmV2Entities, useCrmV2Mutations, useCrmV2Timeline } from "@/hooks/crm-v2/use-crm-v2";
+import {
+  useEmailInboxInfiniteQuery,
+  useEmailMessageQuery,
+  useIntegrationsQuery,
+  useSendIntegrationEmailMutation,
+  type InboxMessageSummary,
+} from "@/hooks/use-integrations-catalog";
+import { apiErrorMessage } from "@/lib/api-client";
+import type { CrmEntityV2ListRow } from "@/lib/crm-v2/types";
+import { collectEntityEmails, resolveEntityPrimaryEmail } from "@/lib/crm-v2/entity-email";
+import type { CrmTimelineItem } from "@/lib/crm-v2/types";
+import { COMM_META, isCommMeta, resetScheduledDispatchMeta } from "@/lib/comm-activity-meta";
+import {
+  formatCommListDateTime,
+  isoToDatetimeLocalValue,
+  parseDatetimeLocalToIso,
+  parseLocalDateTimeInput,
+  uniqueDayMarkers,
+} from "@/lib/comm-datetime";
+import { useCommTimeAlarms } from "@/hooks/use-comm-time-alarms";
+import {
+  buildMeetingMetadata,
+  DEFAULT_MEETING_PREFS,
+  MEETING_FORMAT_CHIP,
+  MEETING_TIME_CHIP,
+  formatMeetingPrefsSummary,
+  parseMeetingPrefs,
+  type MeetingPrefs,
+} from "@/lib/meeting-prefs";
+import { CommAgendaCalendar } from "@/components/communication/CommAgendaCalendar";
+import { CommAlarmBanner } from "@/components/communication/CommAlarmBanner";
+import { ScheduleRecipientCombobox } from "@/components/communication/ScheduleRecipientCombobox";
+import { MeetingClientPrefsFields } from "@/components/communication/MeetingClientPrefsFields";
+import { VoiceNoteClip } from "@/components/communication/VoiceNoteClip";
+import { ConfirmDialog } from "@/components/common/AppDialog";
 
-type CommTab = "inbox" | "chat" | "filecenter" | "notes" | "meetings" | "schedule" | "reminders";
+/** Gmail / Outlook mailbox UI — toggled via env to allow gradual rollout. */
+const ENABLE_EMAIL_INTEGRATION_UI =
+  process.env.NEXT_PUBLIC_ENABLE_EMAIL_UI !== "0";
+
+type CommTab = "inbox" | "chat" | "calls" | "filecenter" | "notes" | "schedule";
+type ScheduleWorkspaceMode = "meeting" | "message" | "email" | "alarm";
 
 const tabs: { id: CommTab; label: string; icon: React.ElementType }[] = [
   { id: "inbox", label: "Client Inbox", icon: Mail },
   { id: "chat", label: "Chat", icon: MessageSquare },
+  { id: "calls", label: "Calls", icon: Phone },
   { id: "filecenter", label: "File Center", icon: FolderOpen },
   { id: "notes", label: "Notes", icon: FileText },
-  { id: "meetings", label: "Meetings", icon: CalendarDays },
-  { id: "schedule", label: "Schedule Message", icon: Clock3 },
-  { id: "reminders", label: "Reminders", icon: Bell },
+  { id: "schedule", label: "Schedule", icon: CalendarDays },
 ];
+
+function buildMailboxThreadKey(message: InboxMessageSummary) {
+  const threadId = message.threadId?.trim();
+  if (threadId) return threadId;
+  return `${message.from.trim().toLowerCase()}::${message.subject.trim().toLowerCase()}`;
+}
 
 export function CommunicationCenterProView() {
   const { data: session } = usePortalSession();
-  const { displayName, companyName, email: userEmail } = React.useMemo(
+  const { displayName, companyName, isClientPortalUser, userId } = React.useMemo(
     () => derivePortalLabels(session),
     [session],
   );
-  const clientLabel = companyName?.trim() || displayName || "Workspace";
+  const { data: teamMembers = [] } = useTeamMembersQuery({
+    enabled: !isClientPortalUser,
+    refetchIntervalMs: 15_000,
+  });
+  const { data: crmList, isLoading: crmLoading } = useCrmV2Entities(undefined, { pageSize: 100 });
+  const { data: integrationConnections } = useIntegrationsQuery({
+    enabled: !isClientPortalUser && ENABLE_EMAIL_INTEGRATION_UI,
+  });
+  const sendEmail = useSendIntegrationEmailMutation();
+  const hasGmailConn = Boolean(integrationConnections?.some((c) => c.provider === "GMAIL"));
+  const hasOutlookConn = Boolean(integrationConnections?.some((c) => c.provider === "OUTLOOK"));
+  const [mailProvider, setMailProvider] = React.useState<"GMAIL" | "OUTLOOK">("GMAIL");
+  const [mailboxSelectedId, setMailboxSelectedId] = React.useState<string | null>(null);
+  const [mailboxSelectedThreadKey, setMailboxSelectedThreadKey] = React.useState<string | null>(null);
+  const [mailboxSearch, setMailboxSearch] = React.useState("");
+  const inboxEnabled =
+    ENABLE_EMAIL_INTEGRATION_UI &&
+    !isClientPortalUser &&
+    ((mailProvider === "GMAIL" && hasGmailConn) ||
+      (mailProvider === "OUTLOOK" && hasOutlookConn));
+  const inboxQuery = useEmailInboxInfiniteQuery({
+    provider: mailProvider,
+    enabled: inboxEnabled,
+  });
+  const mailboxRows = React.useMemo(
+    () => inboxQuery.data?.pages.flatMap((p) => p.messages) ?? [],
+    [inboxQuery.data?.pages],
+  );
+  const mailboxDetailQuery = useEmailMessageQuery({
+    provider: mailProvider,
+    messageId: mailboxSelectedId,
+    enabled: inboxEnabled && Boolean(mailboxSelectedId),
+  });
+  React.useEffect(() => {
+    setMailboxSelectedId(null);
+  }, [mailProvider]);
+  const [composeTo, setComposeTo] = React.useState("");
+  const [composeSubject, setComposeSubject] = React.useState("");
+  const [composeBody, setComposeBody] = React.useState("");
 
-  const { data: chatData, isLoading: chatLoading, refetch: refetchChat } = useChatMessagesQuery("general");
-  const postChat = usePostChatMessageMutation("general");
+  React.useEffect(() => {
+    if (hasGmailConn && !hasOutlookConn) setMailProvider("GMAIL");
+    else if (hasOutlookConn && !hasGmailConn) setMailProvider("OUTLOOK");
+  }, [hasGmailConn, hasOutlookConn]);
+
+  const crmRows = React.useMemo(
+    () => (crmList?.rows ?? []) as CrmEntityV2ListRow[],
+    [crmList?.rows],
+  );
+  const [clientSidebarSearch, setClientSidebarSearch] = React.useState("");
+  const [selectedEntityId, setSelectedEntityId] = React.useState<string | null>(null);
+  const { data: timelineRaw, isLoading: timelineLoading } = useCrmV2Timeline(selectedEntityId ?? undefined);
+  const { createTimelineItem, updateTimelineItem, deleteTimelineItem } = useCrmV2Mutations();
+  const timeline = React.useMemo(() => timelineRaw ?? [], [timelineRaw]);
+
+  const filteredEntities = React.useMemo(() => {
+    const q = clientSidebarSearch.trim().toLowerCase();
+    if (!q) return crmRows;
+    return crmRows.filter((row) => {
+      const name = row.entityName.toLowerCase();
+      const trading = (row.tradingName ?? "").toLowerCase();
+      const entityMail = (row.email ?? "").toLowerCase();
+      const contactMatch = (row.contacts ?? []).some((c) => (c.email ?? "").toLowerCase().includes(q));
+      return (
+        name.includes(q) ||
+        trading.includes(q) ||
+        entityMail.includes(q) ||
+        contactMatch ||
+        resolveEntityPrimaryEmail(row)?.toLowerCase().includes(q)
+      );
+    });
+  }, [crmRows, clientSidebarSearch]);
+
+  React.useEffect(() => {
+    if (!crmRows.length) {
+      setSelectedEntityId(null);
+      return;
+    }
+    setSelectedEntityId((prev) => {
+      if (prev && crmRows.some((r) => r.id === prev)) return prev;
+      return crmRows[0]!.id;
+    });
+  }, [crmRows]);
+
+  const selectedEntity = selectedEntityId ? crmRows.find((r) => r.id === selectedEntityId) : undefined;
+  const clientLabel =
+    selectedEntity?.entityName?.trim() ||
+    companyName?.trim() ||
+    displayName ||
+    "";
+
+  const clientMailboxEmails = React.useMemo(() => {
+    if (!selectedEntity) return [] as string[];
+    const set = new Set<string>();
+    const add = (e?: string | null) => {
+      const t = e?.trim().toLowerCase();
+      if (t) set.add(t);
+    };
+    add(resolveEntityPrimaryEmail(selectedEntity));
+    add(selectedEntity.email);
+    for (const c of selectedEntity.contacts ?? []) add(c.email);
+    return [...set];
+  }, [selectedEntity]);
+
+  const scheduleEmailOptions = React.useMemo(() => {
+    if (!selectedEntity) return [];
+    return collectEntityEmails(selectedEntity);
+  }, [selectedEntity]);
+
+  const activeChatRoomKey = React.useMemo(
+    () => (selectedEntityId ? `crm-entity:${selectedEntityId}` : "general"),
+    [selectedEntityId],
+  );
+
+  const filteredMailboxRows = React.useMemo(() => {
+    let rows = mailboxRows;
+    const q = mailboxSearch.trim().toLowerCase();
+    if (q) {
+      rows = rows.filter(
+        (m) =>
+          m.subject.toLowerCase().includes(q) ||
+          m.from.toLowerCase().includes(q) ||
+          m.snippet.toLowerCase().includes(q),
+      );
+    }
+    if (clientMailboxEmails.length === 0) return [];
+    return rows.filter((m) => {
+      const blob = `${m.from} ${m.snippet} ${m.subject}`.toLowerCase();
+      return clientMailboxEmails.some((em) => blob.includes(em));
+    });
+  }, [mailboxRows, mailboxSearch, clientMailboxEmails]);
+
+  const mailboxThreads = React.useMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        key: string;
+        from: string;
+        subject: string;
+        latestAt: string;
+        unreadCount: number;
+        messages: InboxMessageSummary[];
+      }
+    >();
+    for (const message of filteredMailboxRows) {
+      const key = buildMailboxThreadKey(message);
+      const existing = groups.get(key);
+      if (!existing) {
+        groups.set(key, {
+          key,
+          from: message.from,
+          subject: message.subject,
+          latestAt: message.receivedAt,
+          unreadCount: message.isRead === false ? 1 : 0,
+          messages: [message],
+        });
+        continue;
+      }
+      existing.messages.push(message);
+      if (new Date(message.receivedAt).getTime() > new Date(existing.latestAt).getTime()) {
+        existing.latestAt = message.receivedAt;
+        existing.subject = message.subject;
+        existing.from = message.from;
+      }
+      if (message.isRead === false) existing.unreadCount += 1;
+    }
+    return [...groups.values()]
+      .map((group) => ({
+        ...group,
+        messages: [...group.messages].sort(
+          (a, b) =>
+            new Date(b.receivedAt).getTime() - new Date(a.receivedAt).getTime(),
+        ),
+      }))
+      .sort(
+        (a, b) =>
+          new Date(b.latestAt).getTime() - new Date(a.latestAt).getTime(),
+      );
+  }, [filteredMailboxRows]);
+
+  React.useEffect(() => {
+    setMailboxSelectedThreadKey((prev) => {
+      if (prev && mailboxThreads.some((thread) => thread.key === prev)) return prev;
+      return mailboxThreads[0]?.key ?? null;
+    });
+  }, [mailboxThreads, selectedEntityId]);
+
+  const selectedMailboxThread = React.useMemo(
+    () =>
+      mailboxThreads.find((thread) => thread.key === mailboxSelectedThreadKey) ??
+      mailboxThreads[0] ??
+      null,
+    [mailboxThreads, mailboxSelectedThreadKey],
+  );
+
+  React.useEffect(() => {
+    setMailboxSelectedId((prev) => {
+      if (
+        prev &&
+        selectedMailboxThread?.messages.some((message) => message.id === prev)
+      ) {
+        return prev;
+      }
+      return selectedMailboxThread?.messages[0]?.id ?? null;
+    });
+  }, [selectedMailboxThread, selectedEntityId]);
+
+  const {
+    data: chatData,
+    isPending: chatBootPending,
+    isFetching: chatRefetching,
+  } = useChatMessagesQuery(activeChatRoomKey);
+  const postChat = usePostChatMessageMutation(activeChatRoomKey);
   const messages = chatData?.messages ?? [];
+  const chatInitialOnly = chatBootPending && messages.length === 0;
 
   const [tab, setTab] = React.useState<CommTab>("inbox");
-  const [selectedMsgId, setSelectedMsgId] = React.useState<string | null>(null);
-  const [chatDraft, setChatDraft] = React.useState("");
 
-  const [notes, setNotes] = React.useState<{ id: string; title: string; body: string; tag: string; date: string }[]>([]);
+  const [noteSearch, setNoteSearch] = React.useState("");
   const [noteTitle, setNoteTitle] = React.useState("");
   const [noteBody, setNoteBody] = React.useState("");
   const [voiceNotes, setVoiceNotes] = React.useState<{ id: string; url: string; duration: number }[]>([]);
   const [recording, setRecording] = React.useState(false);
   const [meetingTitle, setMeetingTitle] = React.useState("");
   const [meetingAt, setMeetingAt] = React.useState("");
-  const [meetings, setMeetings] = React.useState<{ id: string; title: string; at: string }[]>([]);
+  const [scheduleMode, setScheduleMode] = React.useState<ScheduleWorkspaceMode>("meeting");
   const [selectedDate, setSelectedDate] = React.useState<Date | undefined>(new Date());
+  const [meetingsCalendarMonth, setMeetingsCalendarMonth] = React.useState(() => new Date());
+  const [scheduleCalendarMonth, setScheduleCalendarMonth] = React.useState(() => new Date());
+  const [scheduleDayFilter, setScheduleDayFilter] = React.useState<Date | undefined>(() => new Date());
+  const [reminderCalendarMonth, setReminderCalendarMonth] = React.useState(() => new Date());
+  const [reminderDayFilter, setReminderDayFilter] = React.useState<Date | undefined>(() => new Date());
   const [scheduleTo, setScheduleTo] = React.useState("");
   const [scheduleAt, setScheduleAt] = React.useState("");
+  const [scheduleSubject, setScheduleSubject] = React.useState("");
   const [scheduleBody, setScheduleBody] = React.useState("");
-  const [scheduled, setScheduled] = React.useState<{ id: string; to: string; at: string; body: string }[]>([]);
   const [remTitle, setRemTitle] = React.useState("");
   const [remAt, setRemAt] = React.useState("");
-  const [reminders, setReminders] = React.useState<{ id: string; title: string; at: string; done: boolean }[]>([]);
+  const [meetingPrefs, setMeetingPrefs] = React.useState<MeetingPrefs>({ ...DEFAULT_MEETING_PREFS });
+  const [editingMeeting, setEditingMeeting] = React.useState<{
+    id: string;
+    title: string;
+    at: string;
+    prefs: MeetingPrefs;
+  } | null>(null);
+  const [editingSchedule, setEditingSchedule] = React.useState<{
+    id: string;
+    to: string;
+    at: string;
+    channel: "message" | "email";
+    emailSubject: string;
+    body: string;
+  } | null>(null);
+
+  React.useEffect(() => {
+    const m = selectedEntity ? resolveEntityPrimaryEmail(selectedEntity) : "";
+    setComposeTo(m ?? "");
+  }, [selectedEntity]);
+
+  React.useEffect(() => {
+    const primary = selectedEntity ? resolveEntityPrimaryEmail(selectedEntity) : "";
+    setScheduleTo(primary ?? "");
+  }, [selectedEntity]);
+
+  /** CRM timeline delete — always confirm in a modal (no instant delete). */
+  const [pendingDelete, setPendingDelete] = React.useState<{
+    kind: "note" | "meeting" | "schedule" | "reminder";
+    id: string;
+    summary: string;
+  } | null>(null);
+
+  const meetings = React.useMemo(() => {
+    return timeline
+      .filter((t): t is CrmTimelineItem => t.type === "MEETING")
+      .map((t) => ({
+        id: t.id,
+        title: t.title,
+        at: t.meetingDate ?? t.happenedAt,
+        prefs: parseMeetingPrefs(t.metadata),
+      }));
+  }, [timeline]);
+
+  const notes = React.useMemo(() => {
+    return timeline
+      .filter((t) => t.type === "NOTE")
+      .map((t) => ({
+        id: t.id,
+        title: t.title,
+        body: (t.notes ?? t.content ?? "").trim() || "—",
+        tag: "Note",
+        date: new Date(t.happenedAt).toLocaleDateString(),
+      }));
+  }, [timeline]);
+
+  const scheduled = React.useMemo(() => {
+    return timeline
+      .filter(
+        (t) =>
+          t.type === "EMAIL_LOG" && isCommMeta(t.metadata, "scheduled_message"),
+      )
+      .map((t) => {
+        const meta =
+          t.metadata != null && typeof t.metadata === "object" && !Array.isArray(t.metadata)
+            ? (t.metadata as Record<string, unknown>)
+            : {};
+        const dispatchStatus =
+          typeof meta.dispatchStatus === "string" ? meta.dispatchStatus : "pending";
+        const channel: "message" | "email" = meta.channel === "email" ? "email" : "message";
+        const emailSubject =
+          typeof meta.emailSubject === "string" ? meta.emailSubject : "";
+        return {
+          id: t.id,
+          to: t.subject ?? "",
+          at: t.dueDate ?? t.happenedAt,
+          channel,
+          emailSubject,
+          body: t.body ?? "",
+          dispatchStatus,
+        };
+      });
+  }, [timeline]);
+
+  const reminders = React.useMemo(() => {
+    return timeline
+      .filter((t) => t.type === "TASK" && isCommMeta(t.metadata, "reminder"))
+      .map((t) => ({
+        id: t.id,
+        title: t.title,
+        at: t.dueDate ?? t.happenedAt,
+        done: t.status === "COMPLETED",
+      }));
+  }, [timeline]);
 
   const mediaRecorderRef = React.useRef<MediaRecorder | null>(null);
   const chunksRef = React.useRef<BlobPart[]>([]);
@@ -78,17 +440,19 @@ export function CommunicationCenterProView() {
 
   React.useEffect(() => {
     const q = new URLSearchParams(window.location.search).get("tab");
-    const allowed: CommTab[] = ["inbox", "chat", "filecenter", "notes", "meetings", "schedule", "reminders"];
+    const allowed: CommTab[] = ["inbox", "chat", "calls", "filecenter", "notes", "schedule"];
+    if (q === "meetings") {
+      setScheduleMode("meeting");
+      setTab("schedule");
+      return;
+    }
+    if (q === "reminders") {
+      setScheduleMode("alarm");
+      setTab("schedule");
+      return;
+    }
     if (q && allowed.includes(q as CommTab)) setTab(q as CommTab);
   }, []);
-
-  React.useEffect(() => {
-    if (messages.length && !selectedMsgId) {
-      setSelectedMsgId(messages[messages.length - 1]!.id);
-    }
-  }, [messages, selectedMsgId]);
-
-  const selectedMsg = messages.find((m) => m.id === selectedMsgId) ?? messages[messages.length - 1];
 
   const startStopRecording = async () => {
     if (recording && mediaRecorderRef.current) {
@@ -120,400 +484,1825 @@ export function CommunicationCenterProView() {
   };
 
   const addNote = () => {
-    if (!noteTitle.trim()) return;
-    setNotes((p) => [{ id: crypto.randomUUID(), title: noteTitle.trim(), body: noteBody.trim() || "No details", tag: "Other", date: new Date().toLocaleDateString() }, ...p]);
+    if (!selectedEntityId || !noteTitle.trim()) return;
+    const bodyText = noteBody.trim() || "No details";
+    void createTimelineItem.mutateAsync({
+      entityId: selectedEntityId,
+      type: "NOTE",
+      title: noteTitle.trim(),
+      notes: bodyText,
+      content: bodyText,
+      happenedAt: new Date().toISOString(),
+    });
     setNoteTitle("");
     setNoteBody("");
   };
 
   const addMeeting = () => {
-    if (!meetingTitle.trim() || !meetingAt) return;
-    setMeetings((p) => [{ id: crypto.randomUUID(), title: meetingTitle.trim(), at: meetingAt }, ...p]);
+    if (!selectedEntityId || !meetingTitle.trim() || !meetingAt) return;
+    const iso = parseDatetimeLocalToIso(meetingAt);
+    if (!iso) return;
+    void createTimelineItem.mutateAsync({
+      entityId: selectedEntityId,
+      type: "MEETING",
+      title: meetingTitle.trim(),
+      meetingDate: iso,
+      happenedAt: iso,
+      metadata: buildMeetingMetadata(meetingPrefs),
+    });
     setMeetingTitle("");
     setMeetingAt("");
+    setMeetingPrefs({ ...DEFAULT_MEETING_PREFS });
   };
 
+  const queueScheduledSend = React.useCallback(
+    async (
+      toRaw: string,
+      atLocal: string,
+      body: string,
+      options?: { channel?: "message" | "email"; emailSubject?: string },
+    ) => {
+      if (!selectedEntityId || !toRaw.trim() || !atLocal || !body.trim()) return;
+      const iso = parseDatetimeLocalToIso(atLocal);
+      if (!iso) return;
+      const to = toRaw.trim();
+      const channel = options?.channel === "email" ? "email" : "message";
+      const emailSubject = options?.emailSubject?.trim() ?? "";
+      await createTimelineItem.mutateAsync({
+        entityId: selectedEntityId,
+        type: "EMAIL_LOG",
+        subject: to,
+        body: body.trim(),
+        dueDate: iso,
+        happenedAt: iso,
+        title: channel === "email" ? `Scheduled email → ${to}` : `Scheduled message → ${to}`,
+        metadata: {
+          ...COMM_META.scheduled,
+          channel,
+          ...(emailSubject ? { emailSubject } : {}),
+        },
+      });
+    },
+    [selectedEntityId, createTimelineItem],
+  );
+
   const addSchedule = () => {
-    if (!scheduleTo.trim() || !scheduleAt || !scheduleBody.trim()) return;
-    setScheduled((p) => [{ id: crypto.randomUUID(), to: scheduleTo.trim(), at: scheduleAt, body: scheduleBody.trim() }, ...p]);
-    setScheduleTo("");
-    setScheduleAt("");
-    setScheduleBody("");
+    if (!selectedEntityId || !scheduleTo.trim() || !scheduleAt || !scheduleBody.trim()) return;
+    const channel = scheduleMode === "email" ? "email" : "message";
+    void queueScheduledSend(scheduleTo, scheduleAt, scheduleBody, {
+      channel,
+      emailSubject: channel === "email" ? scheduleSubject : "",
+    }).then(() => {
+      setScheduleTo("");
+      setScheduleAt("");
+      setScheduleSubject("");
+      setScheduleBody("");
+    });
   };
 
   const addReminder = () => {
-    if (!remTitle.trim() || !remAt) return;
-    setReminders((p) => [{ id: crypto.randomUUID(), title: remTitle.trim(), at: remAt, done: false }, ...p]);
+    if (!selectedEntityId || !remTitle.trim() || !remAt) return;
+    const iso = parseDatetimeLocalToIso(remAt);
+    if (!iso) return;
+    void createTimelineItem.mutateAsync({
+      entityId: selectedEntityId,
+      type: "TASK",
+      title: remTitle.trim(),
+      dueDate: iso,
+      happenedAt: iso,
+      status: "OPEN",
+      metadata: { ...COMM_META.reminder },
+    });
     setRemTitle("");
     setRemAt("");
   };
 
-  return (
-    <div className="mx-auto max-w-[1520px] p-4 md:p-6 lg:p-8">
-      <div className="overflow-hidden rounded-[26px] border border-border/70 bg-white shadow-sm dark:border-white/10 dark:bg-neutral-900">
-        <div className="grid min-h-[780px] grid-cols-1 xl:grid-cols-[260px_1fr]">
-          <aside className="border-r border-border/60 bg-[#F7F8FC] p-3 dark:border-white/10 dark:bg-neutral-950/40">
-            <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Global inboxes</p>
-            <button className="mb-1 w-full rounded-lg bg-[#6366F1]/10 px-2.5 py-2 text-left text-sm font-semibold text-[#6366F1]">My Inbox</button>
-            <button className="w-full rounded-lg bg-[#6366F1]/15 px-2.5 py-2 text-left text-sm font-semibold text-[#6366F1]">All Accounts</button>
-            <div className="mt-3 rounded-xl border border-border/60 bg-white p-2 dark:border-white/10 dark:bg-neutral-900">
-              <p className="text-xs font-semibold">{displayName}</p>
-              <p className="truncate text-[11px] text-muted-foreground">{userEmail ?? "Signed-in account"}</p>
-            </div>
-            <p className="mt-4 text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Clients</p>
-            <Input className="mt-1.5 h-11 rounded-lg bg-white dark:bg-neutral-900" placeholder="Search clients…" />
-            <div className="mt-2 rounded-lg border border-dashed border-border/60 px-2 py-3 text-center text-[11px] text-muted-foreground dark:border-white/10">
-              No external clients listed yet. Sync contacts from CRM when available.
-            </div>
-          </aside>
+  const visibleNotes = React.useMemo(() => {
+    const q = noteSearch.trim().toLowerCase();
+    if (!q) return notes;
+    return notes.filter(
+      (n) =>
+        n.title.toLowerCase().includes(q) ||
+        n.body.toLowerCase().includes(q) ||
+        n.tag.toLowerCase().includes(q),
+    );
+  }, [notes, noteSearch]);
 
-          <section className="flex min-h-0 flex-col">
-            <div className="border-b border-border/60 px-4 py-3 dark:border-white/10">
-              <div className="flex flex-wrap items-center gap-2">
-                <p className="mr-3 text-sm font-semibold uppercase tracking-wide">Client: {clientLabel}</p>
-                {tabs.map((t) => (
-                  <button
-                    key={t.id}
+  const [meetingSearch, setMeetingSearch] = React.useState("");
+  const meetingMarkedDays = React.useMemo(
+    () =>
+      uniqueDayMarkers(
+        meetings.map((m) => parseLocalDateTimeInput(m.at)).filter((d) => !Number.isNaN(d.getTime())),
+      ),
+    [meetings],
+  );
+  const visibleMeetings = React.useMemo(() => {
+    const q = meetingSearch.trim().toLowerCase();
+    let list = meetings;
+    if (q) {
+      list = meetings.filter((m) => {
+        const blob = `${m.title} ${m.at} ${m.prefs.clientNote ?? ""} ${formatMeetingPrefsSummary(m.prefs)}`.toLowerCase();
+        return blob.includes(q);
+      });
+    }
+    list = [...list].sort((a, b) =>
+      compareAsc(parseLocalDateTimeInput(a.at), parseLocalDateTimeInput(b.at)),
+    );
+    if (!selectedDate) return list;
+    return list.filter((m) => {
+      const d = parseLocalDateTimeInput(m.at);
+      return !Number.isNaN(d.getTime()) && isSameDay(d, selectedDate);
+    });
+  }, [meetings, meetingSearch, selectedDate]);
+  const scheduleMarkedDays = React.useMemo(
+    () =>
+      uniqueDayMarkers(
+        scheduled.map((s) => parseLocalDateTimeInput(s.at)).filter((d) => !Number.isNaN(d.getTime())),
+      ),
+    [scheduled],
+  );
+  const sortedScheduledForDay = React.useMemo(() => {
+    const sorted = [...scheduled].sort((a, b) =>
+      compareAsc(parseLocalDateTimeInput(a.at), parseLocalDateTimeInput(b.at)),
+    );
+    if (!scheduleDayFilter) return sorted;
+    return sorted.filter((s) => {
+      const d = parseLocalDateTimeInput(s.at);
+      return !Number.isNaN(d.getTime()) && isSameDay(d, scheduleDayFilter);
+    });
+  }, [scheduled, scheduleDayFilter]);
+  const scheduledMessagesForDay = React.useMemo(
+    () => sortedScheduledForDay.filter((item) => item.channel === "message"),
+    [sortedScheduledForDay],
+  );
+  const scheduledEmailsForDay = React.useMemo(
+    () => sortedScheduledForDay.filter((item) => item.channel === "email"),
+    [sortedScheduledForDay],
+  );
+  const reminderMarkedDays = React.useMemo(
+    () =>
+      uniqueDayMarkers(
+        reminders.map((r) => parseLocalDateTimeInput(r.at)).filter((d) => !Number.isNaN(d.getTime())),
+      ),
+    [reminders],
+  );
+  const sortedRemindersForDay = React.useMemo(() => {
+    const open = reminders.filter((r) => !r.done);
+    const done = reminders.filter((r) => r.done);
+    const byTime = (a: (typeof reminders)[number], b: (typeof reminders)[number]) =>
+      compareAsc(parseLocalDateTimeInput(a.at), parseLocalDateTimeInput(b.at));
+    const sorted = [...open.sort(byTime), ...done.sort(byTime)];
+    if (!reminderDayFilter) return sorted;
+    return sorted.filter((r) => {
+      const d = parseLocalDateTimeInput(r.at);
+      return !Number.isNaN(d.getTime()) && isSameDay(d, reminderDayFilter);
+    });
+  }, [reminders, reminderDayFilter]);
+
+  const alarmEvents = React.useMemo(() => {
+    const m = meetings.map((x) => ({
+      id: x.id,
+      at: x.at,
+      label: `Meeting: ${x.title}`,
+      kind: "meeting" as const,
+    }));
+    const s = scheduled.map((x) => ({
+      id: x.id,
+      at: x.at,
+      label: `${x.channel === "email" ? "Email" : "Message"} → ${x.to}`,
+      kind: "schedule" as const,
+    }));
+    const r = reminders
+      .filter((x) => !x.done)
+      .map((x) => ({
+        id: x.id,
+        at: x.at,
+        label: `Reminder: ${x.title}`,
+        kind: "reminder" as const,
+      }));
+    return [...m, ...s, ...r];
+  }, [meetings, scheduled, reminders]);
+
+  const {
+    banner: alarmBanner,
+    dismiss: dismissAlarm,
+    stopThisEvent,
+    stopAllAlarms,
+    requestNotificationPermission,
+  } = useCommTimeAlarms(alarmEvents, Boolean(selectedEntityId));
+
+  const saveMeetingEdit = () => {
+    if (!editingMeeting) return;
+    const iso = parseDatetimeLocalToIso(editingMeeting.at);
+    if (!iso) return;
+    void updateTimelineItem
+      .mutateAsync({
+        id: editingMeeting.id,
+        payload: {
+          title: editingMeeting.title.trim(),
+          meetingDate: iso,
+          happenedAt: iso,
+          metadata: buildMeetingMetadata(editingMeeting.prefs),
+        },
+      })
+      .then(() => setEditingMeeting(null));
+  };
+
+  const saveScheduleEdit = () => {
+    if (!editingSchedule) return;
+    const iso = parseDatetimeLocalToIso(editingSchedule.at);
+    if (!iso) return;
+    const to = editingSchedule.to.trim();
+    const prevItem = timeline.find((t) => t.id === editingSchedule.id);
+    const metadata = {
+      ...resetScheduledDispatchMeta(prevItem?.metadata),
+      channel: editingSchedule.channel,
+      ...(editingSchedule.channel === "email" && editingSchedule.emailSubject.trim()
+        ? { emailSubject: editingSchedule.emailSubject.trim() }
+        : {}),
+    };
+    void updateTimelineItem
+      .mutateAsync({
+        id: editingSchedule.id,
+        payload: {
+          subject: to,
+          body: editingSchedule.body.trim(),
+          dueDate: iso,
+          happenedAt: iso,
+          title:
+            editingSchedule.channel === "email"
+              ? `Scheduled email → ${to}`
+              : `Scheduled message → ${to}`,
+          metadata,
+        },
+      })
+      .then(() => setEditingSchedule(null));
+  };
+
+  /** Keep visible month and selected day in sync (avoids “June grid + April filter” empty lists). */
+  const handleMeetingsMonthChange = React.useCallback((m: Date) => {
+    setMeetingsCalendarMonth(m);
+    setSelectedDate((prev) => {
+      if (!prev) return startOfMonth(m);
+      return isSameMonth(prev, m) ? prev : startOfMonth(m);
+    });
+  }, []);
+
+  const handleScheduleMonthChange = React.useCallback((m: Date) => {
+    setScheduleCalendarMonth(m);
+    setScheduleDayFilter((prev) => {
+      if (!prev) return startOfMonth(m);
+      return isSameMonth(prev, m) ? prev : startOfMonth(m);
+    });
+  }, []);
+
+  const handleReminderMonthChange = React.useCallback((m: Date) => {
+    setReminderCalendarMonth(m);
+    setReminderDayFilter((prev) => {
+      if (!prev) return startOfMonth(m);
+      return isSameMonth(prev, m) ? prev : startOfMonth(m);
+    });
+  }, []);
+
+  const activeTabMeta = tabs.find((item) => item.id === tab) ?? tabs[0]!;
+  const clientSelectRows = React.useMemo(() => {
+    if (!selectedEntity) return filteredEntities;
+    return filteredEntities.some((row) => row.id === selectedEntity.id)
+      ? filteredEntities
+      : [selectedEntity, ...filteredEntities];
+  }, [filteredEntities, selectedEntity]);
+  const selectedEntityPrimaryEmail = selectedEntity
+    ? resolveEntityPrimaryEmail(selectedEntity) ?? selectedEntity.email ?? ""
+    : "";
+  const activeTeamMembers = React.useMemo(
+    () => teamMembers.filter((member) => member.isActive),
+    [teamMembers],
+  );
+  const onlineTeamCount = activeTeamMembers.filter((member) => member.presenceStatus === "online").length;
+  const selectedClientContacts = selectedEntity?.contacts ?? [];
+  const sectionDescriptions: Record<CommTab, string> = {
+    inbox: "Email threads for the selected client only.",
+    chat: "Internal team discussion tied to this client.",
+    calls: "Call history and live calls linked to the selected client.",
+    filecenter: "Folders and recent files for this client workspace.",
+    notes: "CRM notes anchored to the selected client.",
+    schedule: "Meetings, messages, emails, and alarms in one timeline.",
+  };
+  const scheduleModes: {
+    id: ScheduleWorkspaceMode;
+    label: string;
+    icon: React.ElementType;
+    description: string;
+  }[] = [
+    {
+      id: "meeting",
+      label: "Meeting",
+      icon: CalendarDays,
+      description: "Save client meetings into the CRM timeline.",
+    },
+    {
+      id: "message",
+      label: "Message",
+      icon: MessageSquare,
+      description: "Queue a client message for later delivery.",
+    },
+    {
+      id: "email",
+      label: "Email",
+      icon: Mail,
+      description: "Schedule an email-style send with subject and body.",
+    },
+    {
+      id: "alarm",
+      label: "Alarm",
+      icon: Bell,
+      description: "Set follow-up reminders for the current client.",
+    },
+  ];
+
+  return (
+    <>
+      <div className="flex min-h-0 flex-1 bg-[#0b0f14]">
+        <div className="flex min-h-0 flex-1 p-4">
+          <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[24px] border border-white/8 bg-[#0f1722] shadow-[0_30px_90px_-55px_rgba(15,23,42,0.95)]">
+            <div className="shrink-0 border-b border-white/8 bg-[#111c2a] px-4 py-4 sm:px-5">
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#8ea1ff]">
+                    Client-centric communication
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <h1 className="text-2xl font-semibold tracking-tight text-white">Communication</h1>
+                    <span className="inline-flex items-center gap-2 rounded-full border border-[#5468ff]/30 bg-[#5468ff]/12 px-3 py-1 text-xs font-semibold text-[#a9b7ff]">
+                      Client
+                      <span className="max-w-[16rem] truncate text-white">
+                        {clientLabel || "Select a client"}
+                      </span>
+                    </span>
+                    <span className="inline-flex items-center rounded-full border border-white/10 bg-[#0c1420] px-3 py-1 text-xs font-medium text-slate-300">
+                      {activeTabMeta.label}
+                    </span>
+                  </div>
+                  <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-400">
+                    Select a client once, then handle chat, inbox, files, notes, calls, and schedule in one connected workspace.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+                  <Button
                     type="button"
-                    onClick={() => setTab(t.id)}
+                    variant="outline"
+                    size="sm"
+                    className="border-[#5468ff]/30 bg-[#5468ff]/12 text-white hover:bg-[#5468ff]/18"
+                    onClick={() => {
+                      setScheduleMode("meeting");
+                      setTab("schedule");
+                    }}
+                  >
+                    <CalendarDays className="size-3.5 text-[#8ea1ff]" />
+                    Create meeting
+                  </Button>
+                  <Link
+                    href="/file-center"
+                    className="inline-flex h-9 items-center justify-center rounded-xl border border-white/10 bg-[#0c1420] px-3 text-xs font-medium text-slate-200 transition hover:bg-[#162133]"
+                  >
+                    Open File Center
+                  </Link>
+                </div>
+              </div>
+
+              <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
+                <Input
+                  className="border-white/10 bg-[#0c1420] text-white placeholder:text-slate-500"
+                  placeholder="Search client, contact, or email"
+                  value={clientSidebarSearch}
+                  onChange={(event) => setClientSidebarSearch(event.target.value)}
+                />
+                <select
+                  className="h-11 w-full rounded-xl border border-white/10 bg-[#0c1420] px-3 text-sm text-white outline-none focus:border-[#5468ff]/50"
+                  value={selectedEntityId ?? ""}
+                  onChange={(event) => setSelectedEntityId(event.target.value || null)}
+                  disabled={crmLoading || clientSelectRows.length === 0}
+                >
+                  {clientSelectRows.length === 0 ? (
+                    <option value="">
+                      {crmLoading ? "Loading clients..." : "No CRM clients available"}
+                    </option>
+                  ) : (
+                    clientSelectRows.map((entity) => (
+                      <option key={entity.id} value={entity.id}>
+                        {entity.entityName}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-2 rounded-[18px] border border-white/8 bg-[#0c1420] p-2">
+                {tabs.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setTab(item.id)}
                     className={cn(
-                      "inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] uppercase tracking-wide transition-all",
-                      tab === t.id ? "border-[#6366F1]/40 bg-[#6366F1]/10 text-[#6366F1]" : "border-transparent text-muted-foreground hover:border-border/60 hover:bg-muted/60"
+                      "inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition",
+                      item.id === tab
+                        ? "bg-[#5468ff] text-white shadow-[0_12px_28px_-18px_rgba(84,104,255,0.9)]"
+                        : "text-slate-300 hover:bg-[#162133] hover:text-white",
                     )}
                   >
-                    <t.icon className="size-3.5" />
-                    {t.label}
+                    <item.icon className="size-4" />
+                    {item.label}
                   </button>
                 ))}
               </div>
-              <div className="mt-3 grid gap-2 md:grid-cols-4">
-                {[
-                  { label: "Chat messages", value: messages.length },
-                  { label: "Meetings", value: meetings.length },
-                  { label: "Scheduled", value: scheduled.length },
-                  { label: "Reminders", value: reminders.filter((x) => !x.done).length },
-                ].map((kpi) => (
-                  <div key={kpi.label} className="rounded-xl border border-border/60 bg-[#FAFAFF] px-3 py-2 dark:border-white/10 dark:bg-neutral-950/40">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{kpi.label}</p>
-                    <p className="text-xl font-black">{kpi.value}</p>
-                  </div>
-                ))}
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-white/8 bg-[#0c1420] px-4 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-white">
+                    {selectedEntity?.entityName ?? "No client selected"}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-400">
+                    {selectedEntityPrimaryEmail || "Add a client email to unlock inbox context."}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full border border-white/8 bg-[#101926] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-300">
+                    {selectedEntity?.status ?? "No status"}
+                  </span>
+                  <span className="rounded-full border border-white/8 bg-[#101926] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-300">
+                    {selectedClientContacts.length} contact{selectedClientContacts.length === 1 ? "" : "s"}
+                  </span>
+                  <span className="rounded-full border border-white/8 bg-[#101926] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-300">
+                    {notes.length} notes
+                  </span>
+                  <span className="rounded-full border border-white/8 bg-[#101926] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-300">
+                    {meetings.length} meetings
+                  </span>
+                  {!isClientPortalUser ? (
+                    <span className="rounded-full border border-white/8 bg-[#101926] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-300">
+                      {onlineTeamCount} online
+                    </span>
+                  ) : null}
+                </div>
               </div>
+              <p className="mt-3 text-xs text-slate-400">{sectionDescriptions[tab]}</p>
             </div>
 
-            <div className="min-h-0 flex-1 overflow-auto p-4">
-              <AnimatePresence mode="wait">
-                <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }}>
+            <div className="min-h-0 flex-1 p-4">
+              <div
+                className={cn(
+                  "h-full min-h-0",
+                  tab === "chat" ? "overflow-hidden" : "overflow-auto",
+                )}
+              >
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={tab}
+                    className={cn(tab === "chat" && "flex h-full min-h-0 flex-col")}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.2 }}
+                  >
                   {tab === "inbox" && (
-                    <div className="grid min-h-[620px] gap-4 lg:grid-cols-[330px_1fr]">
-                      <div className="rounded-2xl border border-border/60 p-3 dark:border-white/10">
-                        <p className="mb-2 text-[10px] font-semibold uppercase text-muted-foreground">Tenant chat (same API as Chat tab)</p>
-                        <Button variant="outline" size="sm" className="mb-2 h-8 w-full rounded-lg text-xs" onClick={() => void refetchChat()}>
-                          Refresh
-                        </Button>
-                        <Input className="h-11 rounded-lg" placeholder="Search in messages…" />
-                        <div className="mt-3 max-h-[480px] space-y-1 overflow-auto">
-                          {chatLoading ? (
-                            <div className="flex justify-center py-8">
-                              <Loader2 className="size-6 animate-spin text-[#6366F1]" />
+                    <div className="space-y-3">
+                      {!isClientPortalUser ? (
+                        <div className="rounded-2xl border border-white/8 bg-[#101926] p-4">
+                          <p className="text-sm font-semibold">Mailbox & integrations</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Accounting apps:{" "}
+                            {integrationConnections == null ? "…" : `${integrationConnections.length} connected`}. Add more from Marketplace.
+                          </p>
+                          <Link
+                            href="/marketplace"
+                            className="mt-3 inline-flex items-center gap-2 rounded-lg border border-[#6366F1]/40 bg-[#6366F1]/10 px-3 py-2 text-xs font-semibold text-[#6366F1] transition hover:bg-[#6366F1]/15"
+                          >
+                            <Store className="size-3.5" />
+                            Marketplace
+                          </Link>
+                        </div>
+                      ) : null}
+                      {!ENABLE_EMAIL_INTEGRATION_UI && !isClientPortalUser ? (
+                        <Card className="border-dashed border-amber-500/35 bg-amber-50/60 dark:border-amber-500/25 dark:bg-amber-950/25">
+                          <CardHeader className="pb-2">
+                            <CardTitle className="text-sm">Gmail / Outlook inbox</CardTitle>
+                            <CardDescription>
+                              Paused for now. Use Chat, meetings, and scheduling below; email connect returns when OAuth is
+                              ready.
+                            </CardDescription>
+                          </CardHeader>
+                        </Card>
+                      ) : null}
+                      {ENABLE_EMAIL_INTEGRATION_UI && !isClientPortalUser && (hasGmailConn || hasOutlookConn) ? (
+                        <Card
+                          className={cn(
+                            "overflow-hidden border-2 shadow-sm",
+                            mailProvider === "GMAIL"
+                              ? "border-l-[6px] border-l-[#EA4335] border-t-border"
+                              : "border-l-[6px] border-l-[#0078D4] border-t-border",
+                          )}
+                        >
+                          <CardHeader className="border-b border-border/60 bg-muted/30 pb-3 dark:border-white/10">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <CardTitle className="text-base">
+                                  {mailProvider === "GMAIL" ? "Gmail" : "Outlook"} — Compose
+                                </CardTitle>
+                                <CardDescription className="text-xs">
+                                  Sends from your connected{" "}
+                                  {mailProvider === "GMAIL" ? "Google" : "Microsoft"} mailbox. “To” follows the
+                                  selected client ({clientLabel || "—"}).
+                                </CardDescription>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span className="text-[10px] font-medium uppercase text-muted-foreground">From</span>
+                                <select
+                                  className={cn(
+                                    "h-9 rounded-lg border bg-background px-2 text-xs font-medium dark:bg-neutral-900",
+                                    mailProvider === "GMAIL"
+                                      ? "border-[#EA4335]/40"
+                                      : "border-[#0078D4]/40",
+                                  )}
+                                  value={mailProvider}
+                                  onChange={(e) => setMailProvider(e.target.value as "GMAIL" | "OUTLOOK")}
+                                >
+                                  {hasGmailConn ? <option value="GMAIL">Gmail</option> : null}
+                                  {hasOutlookConn ? (
+                                    <option value="OUTLOOK">Outlook / Microsoft 365</option>
+                                  ) : null}
+                                </select>
+                              </div>
                             </div>
-                          ) : [...messages].reverse().map((m) => {
-                            const from = m.user?.fullName || m.user?.email || "Member";
-                            const preview = m.body.slice(0, 120);
-                            const at = new Date(m.createdAt).toLocaleString();
-                            return (
-                              <button
-                                key={m.id}
+                          </CardHeader>
+                          <CardContent className="space-y-3">
+                            <div className="grid gap-3 sm:grid-cols-2">
+                              <label className="space-y-1.5 text-xs">
+                                <span className="font-medium text-muted-foreground">To</span>
+                                <Input
+                                  className="h-10 text-sm"
+                                  value={composeTo}
+                                  onChange={(e) => setComposeTo(e.target.value)}
+                                  placeholder="client@example.com"
+                                />
+                              </label>
+                              <label className="space-y-1.5 text-xs">
+                                <span className="font-medium text-muted-foreground">Subject</span>
+                                <Input
+                                  className="h-10 text-sm"
+                                  value={composeSubject}
+                                  onChange={(e) => setComposeSubject(e.target.value)}
+                                  placeholder="Subject"
+                                />
+                              </label>
+                            </div>
+                            <label className="block space-y-1.5 text-xs">
+                              <span className="font-medium text-muted-foreground">Message</span>
+                              <textarea
+                                className={cn(
+                                  "min-h-[160px] w-full resize-y rounded-lg border bg-background px-3 py-2.5 text-sm leading-relaxed shadow-inner dark:bg-neutral-950",
+                                  mailProvider === "GMAIL"
+                                    ? "border-[#DADCE0] focus-visible:ring-[#1A73E8]/30"
+                                    : "border-[#0078D4]/25 focus-visible:ring-[#0078D4]/30",
+                                )}
+                                value={composeBody}
+                                onChange={(e) => setComposeBody(e.target.value)}
+                                placeholder="Write your message…"
+                              />
+                            </label>
+                            {sendEmail.isError ? (
+                              <p className="text-xs text-destructive">{apiErrorMessage(sendEmail.error)}</p>
+                            ) : null}
+                            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/50 pt-3">
+                              <Button
                                 type="button"
                                 className={cn(
-                                  "w-full rounded-lg border px-2.5 py-2 text-left transition",
-                                  m.id === selectedMsgId ? "border-[#6366F1]/40 bg-[#6366F1]/10" : "border-border/60 hover:bg-muted/40"
+                                  "h-10 min-w-[100px] font-semibold text-white shadow-sm",
+                                  mailProvider === "GMAIL"
+                                    ? "bg-[#1A73E8] hover:bg-[#1558B0]"
+                                    : "bg-[#0078D4] hover:bg-[#106EBE]",
                                 )}
-                                onClick={() => setSelectedMsgId(m.id)}
+                                disabled={
+                                  sendEmail.isPending ||
+                                  !composeTo.trim() ||
+                                  !composeSubject.trim() ||
+                                  !composeBody.trim()
+                                }
+                                onClick={() =>
+                                  void sendEmail.mutateAsync({
+                                    provider: mailProvider,
+                                    to: composeTo.trim(),
+                                    subject: composeSubject.trim(),
+                                    bodyText: composeBody.trim(),
+                                  })
+                                }
                               >
-                                <p className="text-xs font-semibold">{from}</p>
-                                <p className="text-sm font-semibold line-clamp-2">{m.body.slice(0, 80)}</p>
-                                <p className="text-[11px] text-muted-foreground">{preview}</p>
-                                <p className="text-[10px] text-muted-foreground">{at}</p>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                      <div className="rounded-2xl border border-border/60 p-4 dark:border-white/10">
-                        {selectedMsg ? (
-                          <>
-                            <p className="text-lg font-bold tracking-tight">Message</p>
-                            <p className="mt-1 text-sm text-muted-foreground">
-                              From: {selectedMsg.user?.fullName || selectedMsg.user?.email || "Member"} ·{" "}
-                              {new Date(selectedMsg.createdAt).toLocaleString()}
-                            </p>
-                            <div className="mt-4 rounded-xl border border-border/60 bg-muted/15 p-4">
-                              <p className="text-sm whitespace-pre-wrap">{selectedMsg.body}</p>
+                                {sendEmail.isPending ? (
+                                  <Loader2 className="size-4 animate-spin" />
+                                ) : (
+                                  <>
+                                    <Send className="mr-2 size-4" /> Send
+                                  </>
+                                )}
+                              </Button>
                             </div>
-                          </>
-                        ) : (
-                          <p className="text-sm text-muted-foreground">No messages yet. Post a message in the Chat tab.</p>
-                        )}
-                      </div>
+                          </CardContent>
+                        </Card>
+                      ) : null}
+                      {inboxEnabled ? (
+                        <div className="grid min-h-[min(100vh-22rem,900px)] gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+                          <div
+                            className={cn(
+                              "rounded-2xl border p-3 dark:border-white/10",
+                              mailProvider === "GMAIL"
+                                ? "border-[#DADCE0] bg-[#F8F9FA] dark:bg-neutral-950/80"
+                                : "border-[#0078D4]/25 bg-[#F5F9FC] dark:bg-neutral-950/80",
+                            )}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div>
+                                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                                  {mailProvider === "GMAIL" ? "Gmail" : "Outlook"} threads
+                                </p>
+                                <p className="mt-1 text-sm font-semibold text-foreground">
+                                  {clientLabel || "Selected client"}
+                                </p>
+                              </div>
+                              <span className="rounded-full border border-white/8 bg-[#111c2a] px-3 py-1 text-[11px] font-medium text-slate-300">
+                                {mailboxThreads.length} thread{mailboxThreads.length === 1 ? "" : "s"}
+                              </span>
+                            </div>
+                            {clientMailboxEmails.length === 0 ? (
+                              <p className="mt-3 rounded-lg border border-amber-200/80 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-100">
+                                Add an email on this CRM client to load inbox threads here.
+                              </p>
+                            ) : null}
+                            <div className="mt-3 flex gap-2">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-9 rounded-lg text-xs"
+                                disabled={inboxQuery.isFetching}
+                                onClick={() => void inboxQuery.refetch()}
+                              >
+                                {inboxQuery.isFetching ? (
+                                  <Loader2 className="size-3.5 animate-spin" />
+                                ) : (
+                                  "Refresh"
+                                )}
+                              </Button>
+                              <Input
+                                className="h-9 text-xs"
+                                placeholder="Search subject or sender"
+                                value={mailboxSearch}
+                                onChange={(e) => setMailboxSearch(e.target.value)}
+                              />
+                            </div>
+                            <div className="mt-3 max-h-[560px] space-y-2 overflow-auto">
+                              {inboxQuery.isLoading ? (
+                                <div className="flex justify-center py-8">
+                                  <Loader2 className="size-6 animate-spin text-[#6366F1]" />
+                                </div>
+                              ) : inboxQuery.isError ? (
+                                <p className="text-xs text-destructive">
+                                  {apiErrorMessage(inboxQuery.error)}
+                                </p>
+                              ) : mailboxThreads.length === 0 ? (
+                                <p className="rounded-xl border border-dashed border-border/60 px-3 py-6 text-sm text-muted-foreground dark:border-white/10">
+                                  No email threads found for this client yet.
+                                </p>
+                              ) : (
+                                mailboxThreads.map((thread) => {
+                                  const active = thread.key === selectedMailboxThread?.key;
+                                  const latestMessage = thread.messages[0];
+                                  return (
+                                    <button
+                                      key={thread.key}
+                                      type="button"
+                                      onClick={() => {
+                                        setMailboxSelectedThreadKey(thread.key);
+                                        setMailboxSelectedId(thread.messages[0]?.id ?? null);
+                                      }}
+                                      className={cn(
+                                        "w-full rounded-2xl border px-3 py-3 text-left transition",
+                                        active
+                                          ? "border-[#6366F1]/35 bg-[#6366F1]/10"
+                                          : "border-white/8 bg-[#111c2a] hover:bg-[#162133]",
+                                      )}
+                                    >
+                                      <div className="flex items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                          <p className="truncate text-sm font-semibold text-foreground">
+                                            {thread.subject}
+                                          </p>
+                                          <p className="mt-1 truncate text-[11px] text-muted-foreground">
+                                            {thread.from}
+                                          </p>
+                                        </div>
+                                        {thread.unreadCount > 0 ? (
+                                          <span className="rounded-full bg-[#6366F1] px-2 py-0.5 text-[10px] font-semibold text-white">
+                                            {thread.unreadCount}
+                                          </span>
+                                        ) : null}
+                                      </div>
+                                      <p className="mt-2 line-clamp-2 text-[11px] text-muted-foreground">
+                                        {latestMessage?.snippet || "Open thread"}
+                                      </p>
+                                      <p className="mt-2 text-[10px] text-muted-foreground">
+                                        {new Date(thread.latestAt).toLocaleString()}
+                                      </p>
+                                    </button>
+                                  );
+                                })
+                              )}
+                            </div>
+                            {inboxQuery.hasNextPage ? (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="mt-3 h-8 w-full text-xs"
+                                disabled={inboxQuery.isFetchingNextPage}
+                                onClick={() => void inboxQuery.fetchNextPage()}
+                              >
+                                {inboxQuery.isFetchingNextPage ? (
+                                  <Loader2 className="size-3.5 animate-spin" />
+                                ) : (
+                                  "Load more"
+                                )}
+                              </Button>
+                            ) : null}
+                          </div>
+                          <div
+                            className={cn(
+                              "rounded-2xl border p-4 dark:border-white/10",
+                              mailProvider === "GMAIL"
+                                ? "border-[#DADCE0] bg-white dark:bg-neutral-900"
+                                : "border-[#0078D4]/20 bg-white dark:bg-neutral-900",
+                            )}
+                          >
+                            {!selectedMailboxThread ? (
+                              <p className="text-sm text-muted-foreground">
+                                Select a thread to read messages for this client.
+                              </p>
+                            ) : (
+                              <div className="grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
+                                <div className="rounded-2xl border border-border/60 bg-muted/15 p-3 dark:border-white/10">
+                                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                                    Thread messages
+                                  </p>
+                                  <div className="mt-3 space-y-2">
+                                    {selectedMailboxThread.messages.map((message) => (
+                                      <button
+                                        key={message.id}
+                                        type="button"
+                                        onClick={() => setMailboxSelectedId(message.id)}
+                                        className={cn(
+                                          "w-full rounded-xl border px-3 py-2 text-left transition",
+                                          mailboxSelectedId === message.id
+                                            ? "border-[#6366F1]/35 bg-[#6366F1]/10"
+                                            : "border-border/60 bg-background hover:bg-muted/40 dark:border-white/10 dark:bg-neutral-950/70",
+                                        )}
+                                      >
+                                        <p className="truncate text-xs font-semibold text-foreground">
+                                          {message.from}
+                                        </p>
+                                        <p className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">
+                                          {message.snippet}
+                                        </p>
+                                        <p className="mt-2 text-[10px] text-muted-foreground">
+                                          {new Date(message.receivedAt).toLocaleString()}
+                                        </p>
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                                <div>
+                                  {mailboxSelectedId && mailboxDetailQuery.isLoading ? (
+                                    <div className="flex justify-center py-12">
+                                      <Loader2 className="size-8 animate-spin text-[#6366F1]" />
+                                    </div>
+                                  ) : mailboxSelectedId && mailboxDetailQuery.isError ? (
+                                    <p className="text-sm text-destructive">
+                                      {apiErrorMessage(mailboxDetailQuery.error)}
+                                    </p>
+                                  ) : mailboxDetailQuery.data ? (
+                                    <>
+                                      <p className="text-lg font-bold tracking-tight">
+                                        {mailboxDetailQuery.data.subject}
+                                      </p>
+                                      <p className="mt-1 text-xs text-muted-foreground">
+                                        From: {mailboxDetailQuery.data.from}
+                                      </p>
+                                      <p className="text-xs text-muted-foreground">
+                                        To: {mailboxDetailQuery.data.to.join(", ") || "-"}
+                                      </p>
+                                      <p className="text-xs text-muted-foreground">
+                                        {new Date(mailboxDetailQuery.data.receivedAt).toLocaleString()}
+                                      </p>
+                                      <div className="mt-4 min-h-[120px] rounded-xl border border-border/60 bg-muted/10 p-3">
+                                        {mailboxDetailQuery.data.bodyHtml ? (
+                                          <iframe
+                                            title="Email body"
+                                            className="block min-h-[320px] w-full rounded-md border-0 bg-white"
+                                            sandbox=""
+                                            srcDoc={mailboxDetailQuery.data.bodyHtml}
+                                          />
+                                        ) : (
+                                          <pre className="whitespace-pre-wrap text-sm">
+                                            {mailboxDetailQuery.data.bodyText ?? "-"}
+                                          </pre>
+                                        )}
+                                      </div>
+                                    </>
+                                  ) : (
+                                    <p className="text-sm text-muted-foreground">
+                                      Select a message in this thread to read the full body.
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ) : null}
+                      {ENABLE_EMAIL_INTEGRATION_UI && !isClientPortalUser && !hasGmailConn && !hasOutlookConn ? (
+                        <Card className="border-dashed">
+                          <CardHeader>
+                            <CardTitle className="text-base">Connect a mailbox</CardTitle>
+                            <CardDescription>
+                              QuickBooks / MYOB / Xero in Marketplace are for accounting. For email here, connect{" "}
+                              <strong>Gmail</strong> or <strong>Outlook</strong> — then this tab shows your real inbox
+                              and compose.
+                            </CardDescription>
+                          </CardHeader>
+                          <CardContent>
+                            <Link
+                              href="/marketplace"
+                              className="inline-flex h-9 items-center justify-center rounded-lg bg-[#6366F1] px-4 text-sm font-medium text-white shadow-sm transition hover:bg-[#5558E3]"
+                            >
+                              Open Marketplace
+                            </Link>
+                          </CardContent>
+                        </Card>
+                      ) : null}
                     </div>
                   )}
 
                   {tab === "chat" && (
-                    <div className="flex min-h-[620px] flex-col rounded-2xl border border-border/60 p-4 dark:border-white/10">
-                      <div className="mb-3 flex items-center justify-between">
-                        <p className="text-lg font-semibold">Tenant chat</p>
-                        <p className="text-xs text-muted-foreground">GET/POST /api/chat/messages</p>
-                      </div>
-                      <div className="flex-1 space-y-2 overflow-y-auto rounded-xl border border-border/60 p-3 dark:border-white/10">
-                        {chatLoading ? (
-                          <div className="flex justify-center py-12">
-                            <Loader2 className="size-8 animate-spin text-[#6366F1]" />
-                          </div>
-                        ) : messages.length === 0 ? (
-                          <p className="text-sm text-muted-foreground">No messages yet. Send one below.</p>
-                        ) : (
-                          messages.map((m) => (
-                            <div key={m.id} className="rounded-lg border border-border/50 bg-muted/20 px-3 py-2 text-sm">
-                              <p className="text-[10px] font-semibold text-muted-foreground">
-                                {m.user?.fullName || m.user?.email || "Member"} · {new Date(m.createdAt).toLocaleString()}
-                              </p>
-                              <p className="mt-1 whitespace-pre-wrap">{m.body}</p>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                      <div className="mt-3 flex gap-2">
-                        <Input
-                          placeholder="Type message…"
-                          value={chatDraft}
-                          onChange={(e) => setChatDraft(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" && !e.shiftKey) {
-                              e.preventDefault();
-                              if (chatDraft.trim()) {
-                                postChat.mutate(chatDraft);
-                                setChatDraft("");
-                              }
-                            }
-                          }}
-                        />
-                        <Button
-                          className="h-9 shrink-0 rounded-lg bg-[#6366F1] text-white"
-                          disabled={!chatDraft.trim() || postChat.isPending}
-                          onClick={() => {
-                            if (!chatDraft.trim()) return;
-                            postChat.mutate(chatDraft);
-                            setChatDraft("");
-                          }}
-                        >
-                          {postChat.isPending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
-                        </Button>
-                      </div>
+                    <div className="flex h-full min-h-0">
+                      <TeamChatPanel
+                        messages={messages}
+                        currentUserId={userId}
+                        isClientPortalUser={isClientPortalUser}
+                        workspaceLabel={selectedEntity?.entityName?.trim() || companyName?.trim() || displayName || undefined}
+                        roomKey={activeChatRoomKey}
+                        displayName={displayName}
+                        callContextEntityId={selectedEntityId}
+                        isInitialLoading={chatInitialOnly}
+                        isRefetching={Boolean(chatRefetching && messages.length > 0)}
+                        isSending={postChat.isPending}
+                        sendError={postChat.isError ? apiErrorMessage(postChat.error) : null}
+                        onSend={async (text) => {
+                          await postChat.mutateAsync(text);
+                        }}
+                        scheduleFromChatEnabled={!isClientPortalUser && Boolean(selectedEntityId)}
+                        scheduleClientLabel={selectedEntity?.entityName?.trim() || clientLabel}
+                        scheduleFromChatBusy={createTimelineItem.isPending}
+                        onScheduleFromChat={async (atLocal, body) => {
+                          await queueScheduledSend(
+                            selectedEntity?.entityName?.trim() || clientLabel || "Client",
+                            atLocal,
+                            body,
+                            { channel: "message" },
+                          );
+                        }}
+                      />
                     </div>
                   )}
 
+                  {tab === "calls" && (
+                    <CallHistoryPanel
+                      entityId={selectedEntityId}
+                      entityLabel={selectedEntity?.entityName?.trim() || clientLabel}
+                    />
+                  )}
+
                   {tab === "filecenter" && (
-                    <div className="space-y-4 rounded-2xl border border-border/60 p-4 dark:border-white/10">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/8 bg-[#101926] px-4 py-4">
                         <div>
-                          <p className="text-2xl font-black tracking-tight text-[#201650] dark:text-indigo-200">
-                            File Center
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            Live folders from the API. Open full page for focus.
+                          <p className="text-xl font-semibold tracking-tight text-white">Client files</p>
+                          <p className="mt-1 text-xs text-slate-400">
+                            {selectedEntity
+                              ? `Client: ${selectedEntity.entityName}`
+                              : "Select a CRM client from the workspace bar for context."}
                           </p>
                         </div>
                         <Link
                           href="/file-center"
-                          className="inline-flex h-9 items-center justify-center rounded-md border border-border/60 bg-background px-3 text-xs font-medium text-foreground shadow-sm hover:bg-muted"
+                          className="inline-flex h-9 items-center justify-center rounded-xl border border-white/10 bg-[#0c1420] px-3 text-xs font-medium text-slate-200 transition hover:bg-[#162133]"
                         >
                           Open full page
                         </Link>
                       </div>
-                      <FileCenterView />
+                      <CommunicationClientFilesView
+                        entityId={selectedEntityId}
+                        entityLabel={selectedEntity?.entityName?.trim() || clientLabel}
+                      />
                     </div>
                   )}
 
                   {tab === "notes" && (
-                    <div className="space-y-3">
-                      <div className="flex flex-wrap gap-2">
-                        <Input className="max-w-2xl" placeholder="Search notes..." />
-                        <Button variant="outline" size="sm">All Types</Button>
-                        <Button variant="outline" size="sm">Important</Button>
-                        <Button size="sm" className="bg-[#6366F1] text-white" onClick={addNote}>+ New Note</Button>
-                        <Button
-                          size="sm"
-                          variant={recording ? "default" : "outline"}
-                          className={cn(recording && "bg-red-600 text-white")}
-                          onClick={startStopRecording}
-                        >
-                          <Mic className="size-4" />
-                          {recording ? "Stop Voice" : "Voice Note"}
-                        </Button>
+                    <div className="space-y-4">
+                      <div className="flex flex-col gap-1">
+                        <p className="text-lg font-semibold tracking-tight">Notes</p>
+                        <p className="text-xs text-muted-foreground">
+                          {selectedEntityId
+                            ? `Saved to CRM timeline for ${clientLabel} (visible in client detail too).`
+                            : "Select a CRM client to attach notes."}
+                        </p>
                       </div>
-                      <div className="grid gap-2 md:grid-cols-[1fr_2fr]">
-                        <Input placeholder="Note title" value={noteTitle} onChange={(e) => setNoteTitle(e.target.value)} />
-                        <Input placeholder="Note detail" value={noteBody} onChange={(e) => setNoteBody(e.target.value)} />
-                      </div>
-                      <div className="grid gap-3 md:grid-cols-3">
-                        {notes.map((n) => (
-                          <article key={n.id} className="rounded-2xl border border-border/60 p-4">
-                            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] uppercase">{n.tag}</span>
-                            <p className="mt-2 text-2xl font-semibold">{n.title}</p>
-                            <p className="text-sm text-muted-foreground">{n.body}</p>
-                            <p className="mt-3 text-xs text-muted-foreground">{n.date}</p>
-                          </article>
-                        ))}
-                      </div>
-                      {voiceNotes.length > 0 && (
-                        <div className="rounded-2xl border border-border/60 p-3">
-                          <p className="mb-2 text-sm font-semibold">Voice Notes</p>
-                          <div className="space-y-2">
-                            {voiceNotes.map((v) => (
-                              <div key={v.id} className="rounded-lg border border-border/60 p-2">
-                                <p className="mb-1 text-xs text-muted-foreground">Duration: {v.duration}s</p>
-                                <audio controls src={v.url} className="w-full" />
-                              </div>
-                            ))}
+                      <Card>
+                        <CardHeader className="pb-2">
+                          <CardTitle className="text-sm">New note</CardTitle>
+                          <CardDescription>Add a title and details, then save.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-3">
+                          <div className="flex flex-wrap gap-2">
+                            <Input
+                              className="max-w-md flex-1"
+                              placeholder="Search notes"
+                              value={noteSearch}
+                              onChange={(e) => setNoteSearch(e.target.value)}
+                            />
+                            <Button
+                              size="sm"
+                              variant={recording ? "default" : "outline"}
+                              className={cn(recording && "bg-red-600 text-white hover:bg-red-700")}
+                              onClick={startStopRecording}
+                            >
+                              <Mic className="size-4" />
+                              {recording ? "Stop" : "Voice"}
+                            </Button>
                           </div>
+                          <div className="grid gap-3 md:grid-cols-2">
+                            <Input
+                              placeholder="Title"
+                              value={noteTitle}
+                              onChange={(e) => setNoteTitle(e.target.value)}
+                            />
+                            <Input
+                              placeholder="Short summary (optional)"
+                              value={noteBody}
+                              onChange={(e) => setNoteBody(e.target.value)}
+                            />
+                          </div>
+                          <Button
+                            size="sm"
+                            className="bg-[#6366F1] text-white hover:bg-[#5558E3]"
+                            disabled={
+                              !noteTitle.trim() ||
+                              !selectedEntityId ||
+                              createTimelineItem.isPending ||
+                              timelineLoading
+                            }
+                            onClick={addNote}
+                          >
+                            {createTimelineItem.isPending ? (
+                              <Loader2 className="size-4 animate-spin" />
+                            ) : (
+                              "Save note"
+                            )}
+                          </Button>
+                        </CardContent>
+                      </Card>
+                      {!selectedEntityId ? (
+                        <p className="text-sm text-muted-foreground">Pick a client from the workspace bar first.</p>
+                      ) : visibleNotes.length === 0 ? (
+                        <Card className="border-dashed">
+                          <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                            No notes yet for this client.
+                          </CardContent>
+                        </Card>
+                      ) : (
+                        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                          {visibleNotes.map((n) => (
+                            <Card key={n.id} className="shadow-sm">
+                              <CardHeader className="pb-1">
+                                <div className="flex items-start justify-between gap-2">
+                                  <CardTitle className="text-base leading-snug">{n.title}</CardTitle>
+                                  <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium uppercase text-muted-foreground">
+                                    {n.tag}
+                                  </span>
+                                </div>
+                                <CardDescription className="text-[11px]">{n.date}</CardDescription>
+                              </CardHeader>
+                              <CardContent className="pt-0">
+                                <p className="text-sm leading-relaxed text-muted-foreground">{n.body}</p>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="mt-2 h-7 text-xs text-destructive hover:text-destructive"
+                                  onClick={() =>
+                                    setPendingDelete({
+                                      kind: "note",
+                                      id: n.id,
+                                      summary: n.title,
+                                    })
+                                  }
+                                >
+                                  Delete
+                                </Button>
+                              </CardContent>
+                            </Card>
+                          ))}
                         </div>
                       )}
-                    </div>
-                  )}
-
-                  {tab === "meetings" && (
-                    <div className="rounded-2xl border border-border/60 p-4">
-                      <div className="mb-3 flex items-center justify-between">
-                        <p className="text-lg font-semibold">Activity Calendar</p>
-                        <Input className="max-w-xs" placeholder="Search meetings..." />
-                      </div>
-                      <div className="mb-3 grid gap-2 md:grid-cols-[1fr_220px_auto]">
-                        <Input placeholder="Meeting title" value={meetingTitle} onChange={(e) => setMeetingTitle(e.target.value)} />
-                        <Input type="datetime-local" value={meetingAt} onChange={(e) => setMeetingAt(e.target.value)} />
-                        <Button className="bg-[#6366F1] text-white hover:bg-[#5558E3]" onClick={addMeeting}>Add Meeting</Button>
-                      </div>
-                      <div className="rounded-xl border border-border/60 bg-muted/10 p-2">
-                        <DayPicker
-                          mode="single"
-                          selected={selectedDate}
-                          onSelect={setSelectedDate}
-                          classNames={{
-                            months: "flex justify-center",
-                            month: "w-full",
-                            caption: "flex items-center justify-between px-2 py-2",
-                            caption_label: "text-sm font-semibold",
-                            nav: "flex items-center gap-1",
-                            table: "w-full border-collapse",
-                            head_row: "grid grid-cols-7",
-                            head_cell: "text-center text-[11px] font-semibold text-muted-foreground py-2",
-                            row: "grid grid-cols-7",
-                            cell: "h-12 border border-border/40 text-center text-xs",
-                            day: "size-full hover:bg-[#6366F1]/10",
-                            day_selected: "bg-[#6366F1] text-white hover:bg-[#6366F1]",
-                            day_today: "font-bold text-[#6366F1]",
-                          }}
-                        />
-                      </div>
-                      <div className="mt-3 space-y-2">
-                        {meetings.length === 0 ? (
-                          <p className="text-sm text-muted-foreground">No meetings added yet.</p>
-                        ) : (
-                          meetings.map((m) => (
-                            <div key={m.id} className="flex items-center justify-between rounded-lg border border-border/60 p-2">
-                              <div>
-                                <p className="text-sm font-semibold">{m.title}</p>
-                                <p className="text-xs text-muted-foreground">{m.at}</p>
-                              </div>
-                              <button className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-destructive" onClick={() => setMeetings((p) => p.filter((x) => x.id !== m.id))}>
-                                <Trash2 className="size-4" />
-                              </button>
-                            </div>
-                          ))
-                        )}
-                      </div>
+                      {voiceNotes.length > 0 ? (
+                        <Card>
+                          <CardHeader className="pb-2">
+                            <CardTitle className="text-sm">Voice clips (this session)</CardTitle>
+                            <CardDescription>Not persisted after refresh.</CardDescription>
+                          </CardHeader>
+                          <CardContent className="space-y-3">
+                            {voiceNotes.map((v, index) => (
+                              <VoiceNoteClip
+                                key={v.id}
+                                url={v.url}
+                                duration={v.duration}
+                                title={`Voice clip ${index + 1}`}
+                              />
+                            ))}
+                          </CardContent>
+                        </Card>
+                      ) : null}
                     </div>
                   )}
 
                   {tab === "schedule" && (
-                    <div className="space-y-3">
-                      <div className="rounded-2xl border border-border/60 p-4">
-                        <p className="mb-2 text-sm font-semibold">Schedule Message</p>
-                        <div className="grid gap-2 md:grid-cols-3">
-                          <Input placeholder="Recipient" value={scheduleTo} onChange={(e) => setScheduleTo(e.target.value)} />
-                          <Input type="datetime-local" value={scheduleAt} onChange={(e) => setScheduleAt(e.target.value)} />
-                          <Button className="bg-[#6366F1] text-white hover:bg-[#5558E3]" onClick={addSchedule}>Save Schedule</Button>
-                        </div>
-                        <textarea className="mt-2 min-h-[100px] w-full rounded-lg border border-border/60 bg-background px-3 py-2 text-sm" placeholder="Message body..." value={scheduleBody} onChange={(e) => setScheduleBody(e.target.value)} />
-                      </div>
-                      <div className="rounded-2xl border border-border/60 p-4">
-                        <p className="mb-2 text-sm font-semibold">Scheduled Queue</p>
-                        {scheduled.length === 0 ? (
-                          <p className="text-sm text-muted-foreground">No scheduled items.</p>
-                        ) : (
-                          <div className="space-y-2">
-                            {scheduled.map((s) => (
-                              <div key={s.id} className="flex items-start justify-between rounded-lg border border-border/60 p-2">
-                                <div>
-                                  <p className="text-sm font-semibold">{s.to}</p>
-                                  <p className="text-xs text-muted-foreground">{s.at}</p>
-                                  <p className="text-xs">{s.body}</p>
-                                </div>
-                                <button className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-destructive" onClick={() => setScheduled((p) => p.filter((x) => x.id !== s.id))}>
-                                  <Trash2 className="size-4" />
+                    <div className="space-y-5">
+                      <div className="rounded-3xl border border-white/8 bg-[#101926] p-4 shadow-sm">
+                        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+                          <div>
+                            <p className="text-lg font-semibold tracking-tight text-foreground">Unified scheduler</p>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                              One workspace for meetings, queued messages, scheduled emails, and client alarms.
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {scheduleModes.map((mode) => {
+                              const active = scheduleMode === mode.id;
+                              return (
+                                <button
+                                  key={mode.id}
+                                  type="button"
+                                  onClick={() => setScheduleMode(mode.id)}
+                                  className={cn(
+                                    "inline-flex items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-semibold transition",
+                                    active
+                                      ? "border-[#6366F1]/30 bg-[#6366F1]/12 text-[#6366F1]"
+                                      : "border-border/70 bg-background text-muted-foreground hover:border-[#6366F1]/20 hover:bg-[#6366F1]/5 hover:text-foreground dark:border-white/10 dark:bg-neutral-950",
+                                  )}
+                                >
+                                  <mode.icon className="size-3.5" />
+                                  {mode.label}
                                 </button>
-                              </div>
-                            ))}
+                              );
+                            })}
                           </div>
-                        )}
+                        </div>
+                        <p className="mt-3 text-xs text-muted-foreground">
+                          {scheduleModes.find((mode) => mode.id === scheduleMode)?.description}
+                        </p>
                       </div>
-                    </div>
-                  )}
 
-                  {tab === "reminders" && (
-                    <div className="space-y-3">
-                      <div className="rounded-2xl border border-border/60 p-4">
-                        <p className="mb-2 text-sm font-semibold">Create Reminder</p>
-                        <div className="grid gap-2 md:grid-cols-3">
-                          <Input placeholder="Reminder title" value={remTitle} onChange={(e) => setRemTitle(e.target.value)} />
-                          <Input type="datetime-local" value={remAt} onChange={(e) => setRemAt(e.target.value)} />
-                          <Button className="bg-[#6366F1] text-white hover:bg-[#5558E3]" onClick={addReminder}>Add Reminder</Button>
+                      <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
+                        <div className="space-y-4">
+                          <div className="rounded-3xl border border-white/8 bg-[#101926] p-4 shadow-sm">
+                            <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">
+                              Scheduling for
+                            </p>
+                            <p className="mt-2 text-lg font-semibold text-foreground">
+                              {selectedEntityId && clientLabel ? clientLabel : "Select a client"}
+                            </p>
+                            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                              {selectedEntityId
+                                ? "The selected CRM client controls the recipient context, notes, files, meetings, and alarms."
+                                : "Choose a client from the middle column first so this scheduler knows where to save activity."}
+                            </p>
+                            <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                              {[
+                                { label: "Meetings", value: meetings.length },
+                                { label: "Queued", value: scheduled.length },
+                                { label: "Alarms", value: reminders.filter((item) => !item.done).length },
+                              ].map((item) => (
+                                <div
+                                  key={item.label}
+                                  className="rounded-2xl border border-white/8 bg-[#111c2a] px-2 py-3"
+                                >
+                                  <p className="text-lg font-semibold text-foreground">{item.value}</p>
+                                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                                    {item.label}
+                                  </p>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+
+                          {scheduleMode === "meeting" ? (
+                            <CommAgendaCalendar
+                              selected={selectedDate}
+                              onSelect={setSelectedDate}
+                              month={meetingsCalendarMonth}
+                              onMonthChange={handleMeetingsMonthChange}
+                              markedDays={meetingMarkedDays}
+                            />
+                          ) : scheduleMode === "alarm" ? (
+                            <CommAgendaCalendar
+                              selected={reminderDayFilter}
+                              onSelect={setReminderDayFilter}
+                              month={reminderCalendarMonth}
+                              onMonthChange={handleReminderMonthChange}
+                              markedDays={reminderMarkedDays}
+                            />
+                          ) : (
+                            <CommAgendaCalendar
+                              selected={scheduleDayFilter}
+                              onSelect={setScheduleDayFilter}
+                              month={scheduleCalendarMonth}
+                              onMonthChange={handleScheduleMonthChange}
+                              markedDays={scheduleMarkedDays}
+                            />
+                          )}
+                        </div>
+
+                        <div className="space-y-4">
+                          {scheduleMode === "meeting" ? (
+                            <>
+                              <Card className="rounded-3xl border-border/70 shadow-sm dark:border-white/10">
+                                <CardHeader className="pb-2">
+                                  <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+                                    <div>
+                                      <CardTitle className="text-sm">Meeting details</CardTitle>
+                                      <CardDescription>
+                                        Save a meeting and client preferences into the CRM timeline.
+                                      </CardDescription>
+                                    </div>
+                                    <Input
+                                      className="h-10 max-w-full lg:max-w-xs"
+                                      placeholder="Search title or note"
+                                      value={meetingSearch}
+                                      onChange={(e) => setMeetingSearch(e.target.value)}
+                                    />
+                                  </div>
+                                </CardHeader>
+                                <CardContent className="space-y-4">
+                                  <div className="grid gap-3 lg:grid-cols-2">
+                                    <label className="block space-y-1.5 text-xs">
+                                      <span className="font-medium text-muted-foreground">Title</span>
+                                      <Input
+                                        placeholder="e.g. Quarterly review with client"
+                                        value={meetingTitle}
+                                        onChange={(e) => setMeetingTitle(e.target.value)}
+                                      />
+                                    </label>
+                                    <label className="block space-y-1.5 text-xs">
+                                      <span className="font-medium text-muted-foreground">Starts</span>
+                                      <Input
+                                        type="datetime-local"
+                                        value={meetingAt}
+                                        onChange={(e) => setMeetingAt(e.target.value)}
+                                      />
+                                    </label>
+                                  </div>
+                                  <MeetingClientPrefsFields
+                                    value={meetingPrefs}
+                                    onChange={setMeetingPrefs}
+                                    disabled={createTimelineItem.isPending || timelineLoading}
+                                  />
+                                  <Button
+                                    className="rounded-2xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
+                                    disabled={
+                                      !selectedEntityId ||
+                                      !meetingTitle.trim() ||
+                                      !meetingAt ||
+                                      createTimelineItem.isPending ||
+                                      timelineLoading
+                                    }
+                                    onClick={addMeeting}
+                                  >
+                                    {createTimelineItem.isPending ? (
+                                      <Loader2 className="size-4 animate-spin" />
+                                    ) : (
+                                      "Save meeting"
+                                    )}
+                                  </Button>
+                                </CardContent>
+                              </Card>
+
+                              <Card className="rounded-3xl border-border/70 shadow-sm dark:border-white/10">
+                                <CardHeader className="border-b border-border/60 pb-3 dark:border-white/10">
+                                  <CardTitle className="text-base">
+                                    {selectedDate ? format(selectedDate, "EEEE, MMM d, yyyy") : "Pick a day"}
+                                  </CardTitle>
+                                  <CardDescription>
+                                    {meetings.length === 0
+                                      ? "No meetings yet for this client."
+                                      : `${visibleMeetings.length} shown for this day · ${meetings.length} total`}
+                                  </CardDescription>
+                                </CardHeader>
+                                <CardContent className="max-h-[min(62vh,560px)] space-y-2 overflow-auto pt-4">
+                                  {meetings.length === 0 ? (
+                                    <p className="text-sm text-muted-foreground">No meetings added yet.</p>
+                                  ) : visibleMeetings.length === 0 ? (
+                                    <p className="text-sm text-muted-foreground">
+                                      {meetingSearch.trim()
+                                        ? "No meetings match this search for the selected day."
+                                        : "No meetings on this day. Pick a highlighted date to review the agenda."}
+                                    </p>
+                                  ) : (
+                                    visibleMeetings.map((meeting) => (
+                                      <div
+                                        key={meeting.id}
+                                        className="flex items-start justify-between gap-3 rounded-2xl border border-white/8 bg-[#111c2a] px-4 py-3"
+                                      >
+                                        <div className="min-w-0">
+                                          <p className="font-medium leading-snug text-foreground">{meeting.title}</p>
+                                          <p className="mt-1 text-xs text-muted-foreground">
+                                            {formatCommListDateTime(meeting.at)}
+                                          </p>
+                                          <div className="mt-3 flex flex-wrap gap-1.5">
+                                            <span className="inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
+                                              {MEETING_TIME_CHIP[meeting.prefs.timePreference]}
+                                            </span>
+                                            <span className="inline-flex rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                              {meeting.prefs.durationMinutes} min
+                                            </span>
+                                            <span className="inline-flex rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                              {MEETING_FORMAT_CHIP[meeting.prefs.format]}
+                                            </span>
+                                          </div>
+                                          {meeting.prefs.clientNote.trim() ? (
+                                            <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                                              <span className="font-medium text-foreground">Client note: </span>
+                                              {meeting.prefs.clientNote}
+                                            </p>
+                                          ) : null}
+                                        </div>
+                                        <div className="flex shrink-0 items-center gap-1">
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            className="text-muted-foreground hover:bg-muted hover:text-foreground"
+                                            onClick={() =>
+                                              setEditingMeeting({
+                                                id: meeting.id,
+                                                title: meeting.title,
+                                                at: isoToDatetimeLocalValue(meeting.at),
+                                                prefs: { ...meeting.prefs },
+                                              })
+                                            }
+                                            aria-label="Edit meeting"
+                                          >
+                                            <Pencil className="size-4" />
+                                          </Button>
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            className="text-destructive hover:bg-destructive/10"
+                                            onClick={() =>
+                                              setPendingDelete({
+                                                kind: "meeting",
+                                                id: meeting.id,
+                                                summary: meeting.title,
+                                              })
+                                            }
+                                            aria-label="Delete meeting"
+                                          >
+                                            <Trash2 className="size-4" />
+                                          </Button>
+                                        </div>
+                                      </div>
+                                    ))
+                                  )}
+                                </CardContent>
+                              </Card>
+                            </>
+                          ) : null}
+
+                          {scheduleMode === "message" || scheduleMode === "email" ? (
+                            <>
+                              <Card className="rounded-3xl border-border/70 shadow-sm dark:border-white/10">
+                                <CardHeader className="pb-2">
+                                  <CardTitle className="text-sm">
+                                    {scheduleMode === "email" ? "Queue email" : "Queue message"}
+                                  </CardTitle>
+                                  <CardDescription>
+                                    {scheduleMode === "email"
+                                      ? "Recipient, subject, send time, and body stay together in the queue."
+                                      : "This queues a scheduled message against the selected client."}
+                                  </CardDescription>
+                                </CardHeader>
+                                <CardContent className="space-y-3">
+                                  <div className="grid gap-3 lg:grid-cols-2">
+                                    <label className="space-y-1.5 text-xs lg:col-span-2">
+                                      <span className="font-medium text-muted-foreground">Recipient</span>
+                                      <ScheduleRecipientCombobox
+                                        options={scheduleEmailOptions}
+                                        value={scheduleTo}
+                                        onChange={setScheduleTo}
+                                        disabled={!selectedEntityId}
+                                      />
+                                    </label>
+                                    <label className="space-y-1.5 text-xs">
+                                      <span className="font-medium text-muted-foreground">Send at</span>
+                                      <Input
+                                        type="datetime-local"
+                                        value={scheduleAt}
+                                        onChange={(e) => setScheduleAt(e.target.value)}
+                                      />
+                                    </label>
+                                    {scheduleMode === "email" ? (
+                                      <label className="space-y-1.5 text-xs">
+                                        <span className="font-medium text-muted-foreground">Subject</span>
+                                        <Input
+                                          value={scheduleSubject}
+                                          onChange={(e) => setScheduleSubject(e.target.value)}
+                                          placeholder="Subject line"
+                                        />
+                                      </label>
+                                    ) : null}
+                                  </div>
+                                  <label className="block space-y-1.5 text-xs">
+                                    <span className="font-medium text-muted-foreground">
+                                      {scheduleMode === "email" ? "Email body" : "Message body"}
+                                    </span>
+                                    <textarea
+                                      className="min-h-[132px] w-full resize-y rounded-2xl border border-border/60 bg-background px-3 py-2.5 text-sm dark:border-white/10 dark:bg-neutral-950"
+                                      placeholder={
+                                        scheduleMode === "email"
+                                          ? "Write the email you want to send later…"
+                                          : "Write the scheduled message…"
+                                      }
+                                      value={scheduleBody}
+                                      onChange={(e) => setScheduleBody(e.target.value)}
+                                    />
+                                  </label>
+                                  <Button
+                                    className="rounded-2xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
+                                    disabled={
+                                      !selectedEntityId ||
+                                      createTimelineItem.isPending ||
+                                      timelineLoading ||
+                                      !scheduleTo.trim() ||
+                                      !scheduleAt ||
+                                      !scheduleBody.trim() ||
+                                      (scheduleMode === "email" && !scheduleSubject.trim())
+                                    }
+                                    onClick={addSchedule}
+                                  >
+                                    {createTimelineItem.isPending ? (
+                                      <Loader2 className="size-4 animate-spin" />
+                                    ) : scheduleMode === "email" ? (
+                                      "Queue email"
+                                    ) : (
+                                      "Queue message"
+                                    )}
+                                  </Button>
+                                </CardContent>
+                              </Card>
+
+                              <Card className="rounded-3xl border-border/70 shadow-sm dark:border-white/10">
+                                <CardHeader className="border-b border-border/60 pb-3 dark:border-white/10">
+                                  <CardTitle className="text-base">
+                                    {scheduleDayFilter
+                                      ? `${scheduleMode === "email" ? "Email queue" : "Message queue"} · ${format(scheduleDayFilter, "EEE, MMM d")}`
+                                      : scheduleMode === "email"
+                                        ? "Email queue"
+                                        : "Message queue"}
+                                  </CardTitle>
+                                  <CardDescription>
+                                    {scheduleMode === "email"
+                                      ? `${scheduledEmailsForDay.length} email(s) on this day · ${scheduled.filter((item) => item.channel === "email").length} total`
+                                      : `${scheduledMessagesForDay.length} message(s) on this day · ${scheduled.filter((item) => item.channel === "message").length} total`}
+                                  </CardDescription>
+                                </CardHeader>
+                                <CardContent className="space-y-2 pt-4">
+                                  {(scheduleMode === "email" ? scheduledEmailsForDay : scheduledMessagesForDay).length === 0 ? (
+                                    <p className="text-sm text-muted-foreground">
+                                      Nothing queued for this day in the current channel.
+                                    </p>
+                                  ) : (
+                                    (scheduleMode === "email" ? scheduledEmailsForDay : scheduledMessagesForDay).map((item) => (
+                                      <div
+                                        key={item.id}
+                                        className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-muted/15 p-4 sm:flex-row sm:items-start sm:justify-between dark:border-white/10"
+                                      >
+                                        <div className="min-w-0">
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            <p className="font-medium leading-snug text-foreground">{item.to}</p>
+                                            <span className="rounded-full bg-[#6366F1]/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#6366F1]">
+                                              {item.channel}
+                                            </span>
+                                            <span
+                                              className={cn(
+                                                "inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                                                item.dispatchStatus === "sent" &&
+                                                  "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+                                                item.dispatchStatus === "failed" &&
+                                                  "bg-destructive/15 text-destructive",
+                                                item.dispatchStatus !== "sent" &&
+                                                  item.dispatchStatus !== "failed" &&
+                                                  "bg-muted text-muted-foreground",
+                                              )}
+                                            >
+                                              {item.dispatchStatus === "sent"
+                                                ? "Sent"
+                                                : item.dispatchStatus === "failed"
+                                                  ? "Failed"
+                                                  : "Pending"}
+                                            </span>
+                                          </div>
+                                          <p className="mt-1 text-xs text-muted-foreground">
+                                            {formatCommListDateTime(item.at)}
+                                          </p>
+                                          {item.channel === "email" && item.emailSubject ? (
+                                            <p className="mt-2 text-sm font-medium text-foreground">
+                                              Subject: {item.emailSubject}
+                                            </p>
+                                          ) : null}
+                                          <p className="mt-2 text-sm leading-relaxed text-foreground">{item.body}</p>
+                                        </div>
+                                        <div className="flex shrink-0 items-center gap-1 self-end sm:self-start">
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            className="text-muted-foreground hover:bg-muted hover:text-foreground"
+                                            onClick={() =>
+                                              setEditingSchedule({
+                                                id: item.id,
+                                                to: item.to,
+                                                at: isoToDatetimeLocalValue(item.at),
+                                                channel: item.channel,
+                                                emailSubject: item.emailSubject,
+                                                body: item.body,
+                                              })
+                                            }
+                                            aria-label="Edit queued item"
+                                          >
+                                            <Pencil className="size-4" />
+                                          </Button>
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            className="text-destructive hover:bg-destructive/10"
+                                            onClick={() =>
+                                              setPendingDelete({
+                                                kind: "schedule",
+                                                id: item.id,
+                                                summary: `${item.to} · ${formatCommListDateTime(item.at)}`,
+                                              })
+                                            }
+                                            aria-label="Delete queued item"
+                                          >
+                                            <Trash2 className="size-4" />
+                                          </Button>
+                                        </div>
+                                      </div>
+                                    ))
+                                  )}
+                                </CardContent>
+                              </Card>
+                            </>
+                          ) : null}
+
+                          {scheduleMode === "alarm" ? (
+                            <>
+                              <Card className="rounded-3xl border-border/70 shadow-sm dark:border-white/10">
+                                <CardHeader className="pb-2">
+                                  <CardTitle className="text-sm">Client alarm</CardTitle>
+                                  <CardDescription>
+                                    Follow-up reminders stay tied to the current CRM client.
+                                  </CardDescription>
+                                </CardHeader>
+                                <CardContent className="grid gap-3 lg:grid-cols-[1fr_1fr_auto] lg:items-end">
+                                  <label className="space-y-1.5 text-xs">
+                                    <span className="text-muted-foreground">Title</span>
+                                    <Input
+                                      placeholder="Follow up with client"
+                                      value={remTitle}
+                                      onChange={(e) => setRemTitle(e.target.value)}
+                                    />
+                                  </label>
+                                  <label className="space-y-1.5 text-xs">
+                                    <span className="text-muted-foreground">When</span>
+                                    <Input
+                                      type="datetime-local"
+                                      value={remAt}
+                                      onChange={(e) => setRemAt(e.target.value)}
+                                    />
+                                  </label>
+                                  <Button
+                                    className="h-10 rounded-2xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
+                                    disabled={
+                                      !selectedEntityId ||
+                                      !remTitle.trim() ||
+                                      !remAt ||
+                                      createTimelineItem.isPending ||
+                                      timelineLoading
+                                    }
+                                    onClick={addReminder}
+                                  >
+                                    {createTimelineItem.isPending ? (
+                                      <Loader2 className="size-4 animate-spin" />
+                                    ) : (
+                                      "Add alarm"
+                                    )}
+                                  </Button>
+                                </CardContent>
+                              </Card>
+
+                              <Card className="rounded-3xl border-border/70 shadow-sm dark:border-white/10">
+                                <CardHeader className="border-b border-border/60 pb-3 dark:border-white/10">
+                                  <CardTitle className="text-base">
+                                    {reminderDayFilter
+                                      ? `Alarm list · ${format(reminderDayFilter, "EEE, MMM d")}`
+                                      : "Alarm list"}
+                                  </CardTitle>
+                                  <CardDescription>
+                                    {reminders.length === 0
+                                      ? "No alarms yet."
+                                      : `${sortedRemindersForDay.length} on this day · ${reminders.length} total`}
+                                  </CardDescription>
+                                </CardHeader>
+                                <CardContent className="space-y-2 pt-4">
+                                  {reminders.length === 0 ? (
+                                    <p className="py-6 text-center text-sm text-muted-foreground">
+                                      No alarms for this client.
+                                    </p>
+                                  ) : sortedRemindersForDay.length === 0 ? (
+                                    <p className="py-6 text-center text-sm text-muted-foreground">
+                                      No alarms on this day.
+                                    </p>
+                                  ) : (
+                                    sortedRemindersForDay.map((reminder) => (
+                                      <div
+                                        key={reminder.id}
+                                        className={cn(
+                                          "flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-muted/15 px-4 py-3 transition-opacity dark:border-white/10",
+                                          reminder.done && "opacity-60",
+                                        )}
+                                      >
+                                        <div className="min-w-0">
+                                          <p
+                                            className={cn(
+                                              "font-medium leading-snug text-foreground",
+                                              reminder.done && "line-through text-muted-foreground",
+                                            )}
+                                          >
+                                            {reminder.title}
+                                          </p>
+                                          <p className="text-xs text-muted-foreground">
+                                            {formatCommListDateTime(reminder.at)}
+                                          </p>
+                                        </div>
+                                        <div className="flex shrink-0 items-center gap-1">
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            className="text-emerald-600 hover:bg-emerald-500/10 hover:text-emerald-700"
+                                            onClick={() =>
+                                              updateTimelineItem.mutate({
+                                                id: reminder.id,
+                                                payload: { status: reminder.done ? "OPEN" : "COMPLETED" },
+                                              })
+                                            }
+                                            aria-label={reminder.done ? "Mark incomplete" : "Mark done"}
+                                          >
+                                            <CheckCircle2 className="size-4" />
+                                          </Button>
+                                          <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            className="text-destructive hover:bg-destructive/10"
+                                            onClick={() =>
+                                              setPendingDelete({
+                                                kind: "reminder",
+                                                id: reminder.id,
+                                                summary: reminder.title,
+                                              })
+                                            }
+                                            aria-label="Delete alarm"
+                                          >
+                                            <Trash2 className="size-4" />
+                                          </Button>
+                                        </div>
+                                      </div>
+                                    ))
+                                  )}
+                                </CardContent>
+                              </Card>
+                            </>
+                          ) : null}
                         </div>
                       </div>
-                      <div className="rounded-2xl border border-border/60 p-4">
-                        <p className="mb-2 text-sm font-semibold">Reminder List</p>
-                        {reminders.length === 0 ? (
-                          <p className="text-sm text-muted-foreground">No reminders.</p>
-                        ) : (
-                          <div className="space-y-2">
-                            {reminders.map((r) => (
-                              <div key={r.id} className="flex items-center justify-between rounded-lg border border-border/60 p-2">
-                                <div>
-                                  <p className={cn("text-sm font-semibold", r.done && "line-through text-muted-foreground")}>{r.title}</p>
-                                  <p className="text-xs text-muted-foreground">{r.at}</p>
-                                </div>
-                                <div className="flex items-center gap-1">
-                                  <button className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-emerald-600" onClick={() => setReminders((p) => p.map((x) => (x.id === r.id ? { ...x, done: !x.done } : x)))}>
-                                    <CheckCircle2 className="size-4" />
-                                  </button>
-                                  <button className="rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-destructive" onClick={() => setReminders((p) => p.filter((x) => x.id !== r.id))}>
-                                    <Trash2 className="size-4" />
-                                  </button>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
                     </div>
                   )}
-                </motion.div>
-              </AnimatePresence>
+                  </motion.div>
+                </AnimatePresence>
+              </div>
             </div>
           </section>
         </div>
       </div>
-    </div>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null);
+        }}
+        title={
+          pendingDelete?.kind === "note"
+            ? "Delete this note?"
+            : pendingDelete?.kind === "meeting"
+              ? "Delete this meeting?"
+              : pendingDelete?.kind === "schedule"
+                ? "Remove this scheduled send?"
+                : "Delete this reminder?"
+        }
+        description={
+          pendingDelete ? (
+            <div className="space-y-2 text-sm text-muted-foreground">
+              {pendingDelete.summary ? (
+                <p className="rounded-lg border border-border/50 bg-muted/40 px-3 py-2 text-foreground dark:border-white/10">
+                  {pendingDelete.summary}
+                </p>
+              ) : null}
+              <p>This will be removed from the CRM timeline for this client. This action cannot be undone.</p>
+            </div>
+          ) : null
+        }
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deleteTimelineItem.isPending}
+        onConfirm={async () => {
+          if (!pendingDelete) return;
+          await deleteTimelineItem.mutateAsync(pendingDelete.id);
+        }}
+      />
+
+      <CommAlarmBanner
+        banner={alarmBanner}
+        onDismiss={dismissAlarm}
+        onStopThis={stopThisEvent}
+        onStopAll={stopAllAlarms}
+        onRequestNotifications={requestNotificationPermission}
+      />
+
+      {editingMeeting ? (
+        <div
+          className="fixed inset-0 z-[350] flex items-center justify-center overflow-y-auto p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-meeting-title"
+        >
+          <button
+            type="button"
+            className="absolute inset-0 bg-black/55 backdrop-blur-sm"
+            aria-label="Close"
+            onClick={() => setEditingMeeting(null)}
+          />
+          <div className="relative z-10 my-8 w-full max-w-lg rounded-2xl border border-border/60 bg-card p-6 shadow-2xl dark:border-white/10 dark:bg-neutral-900">
+            <h2 id="edit-meeting-title" className="text-lg font-semibold">
+              Edit meeting
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Update time and client preferences — changes sync to CRM timeline.
+            </p>
+            <div className="mt-4 space-y-4">
+              <label className="block space-y-1.5 text-xs">
+                <span className="font-medium text-muted-foreground">Title</span>
+                <Input
+                  value={editingMeeting.title}
+                  onChange={(e) => setEditingMeeting((p) => (p ? { ...p, title: e.target.value } : p))}
+                />
+              </label>
+              <label className="block space-y-1.5 text-xs">
+                <span className="font-medium text-muted-foreground">Starts</span>
+                <Input
+                  type="datetime-local"
+                  value={editingMeeting.at}
+                  onChange={(e) => setEditingMeeting((p) => (p ? { ...p, at: e.target.value } : p))}
+                />
+              </label>
+              <MeetingClientPrefsFields
+                value={editingMeeting.prefs}
+                onChange={(next) =>
+                  setEditingMeeting((p) => (p ? { ...p, prefs: next } : p))
+                }
+                disabled={updateTimelineItem.isPending}
+              />
+            </div>
+            <div className="mt-6 flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setEditingMeeting(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                className="bg-[#6366F1] text-white hover:bg-[#5558E3]"
+                disabled={!editingMeeting.title.trim() || !editingMeeting.at || updateTimelineItem.isPending}
+                onClick={saveMeetingEdit}
+              >
+                {updateTimelineItem.isPending ? <Loader2 className="size-4 animate-spin" /> : "Save"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {editingSchedule ? (
+        <div
+          className="fixed inset-0 z-[350] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-schedule-title"
+        >
+          <button
+            type="button"
+            className="absolute inset-0 bg-black/55 backdrop-blur-sm"
+            aria-label="Close"
+            onClick={() => setEditingSchedule(null)}
+          />
+          <div className="relative z-10 w-full max-w-lg rounded-2xl border border-border/60 bg-card p-6 shadow-2xl dark:border-white/10 dark:bg-neutral-900">
+            <h2 id="edit-schedule-title" className="text-lg font-semibold">
+              Edit queued {editingSchedule.channel === "email" ? "email" : "message"}
+            </h2>
+            <div className="mt-4 space-y-3">
+              <label className="block space-y-1.5 text-xs">
+                <span className="font-medium text-muted-foreground">Recipient</span>
+                <Input
+                  value={editingSchedule.to}
+                  onChange={(e) => setEditingSchedule((p) => (p ? { ...p, to: e.target.value } : p))}
+                />
+              </label>
+              <label className="block space-y-1.5 text-xs">
+                <span className="font-medium text-muted-foreground">Send at</span>
+                <Input
+                  type="datetime-local"
+                  value={editingSchedule.at}
+                  onChange={(e) => setEditingSchedule((p) => (p ? { ...p, at: e.target.value } : p))}
+                />
+              </label>
+              {editingSchedule.channel === "email" ? (
+                <label className="block space-y-1.5 text-xs">
+                  <span className="font-medium text-muted-foreground">Subject</span>
+                  <Input
+                    value={editingSchedule.emailSubject}
+                    onChange={(e) =>
+                      setEditingSchedule((p) => (p ? { ...p, emailSubject: e.target.value } : p))
+                    }
+                  />
+                </label>
+              ) : null}
+              <label className="block space-y-1.5 text-xs">
+                <span className="font-medium text-muted-foreground">
+                  {editingSchedule.channel === "email" ? "Email body" : "Message"}
+                </span>
+                <textarea
+                  className="min-h-[100px] w-full rounded-lg border border-border/60 bg-background px-3 py-2 text-sm"
+                  value={editingSchedule.body}
+                  onChange={(e) => setEditingSchedule((p) => (p ? { ...p, body: e.target.value } : p))}
+                />
+              </label>
+            </div>
+            <div className="mt-6 flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setEditingSchedule(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                className="bg-[#6366F1] text-white hover:bg-[#5558E3]"
+                disabled={
+                  !editingSchedule.to.trim() ||
+                  !editingSchedule.at ||
+                  (editingSchedule.channel === "email" && !editingSchedule.emailSubject.trim()) ||
+                  !editingSchedule.body.trim() ||
+                  updateTimelineItem.isPending
+                }
+                onClick={saveScheduleEdit}
+              >
+                {updateTimelineItem.isPending ? <Loader2 className="size-4 animate-spin" /> : "Save"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }
-

@@ -23,7 +23,15 @@ function TasksPageContent() {
   const qFromUrl = searchParams.get("q")?.trim() || undefined;
 
   return (
-    <PortalAppShell displayName={displayName} companyName={companyName}>
+    <PortalAppShell
+      displayName={displayName}
+      companyName={companyName}
+      aiContext={{
+        pageKey: "tasks",
+        pageTitle: "Tasks",
+        selectionLabel: worksheetFromUrl ?? qFromUrl,
+      }}
+    >
       <TaskManagementView initialWorksheetFilter={worksheetFromUrl} initialSearchQuery={qFromUrl} />
     </PortalAppShell>
   );

@@ -6,7 +6,11 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import type { PortalTask } from "@/components/tasks/task-types";
+import type {
+  PortalTask,
+  TaskPriority,
+  TaskStatus,
+} from "@/components/tasks/task-types";
 import type { TaskModalTabId } from "@/components/tasks/task-modal-types";
 import {
   CheckSquare,
@@ -37,6 +41,7 @@ import {
 import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
 import { qk } from "@/lib/query-keys";
+import { canReceiveTaskAssignment } from "@/lib/task-assignees";
 import { formatBytes } from "@/lib/format-bytes";
 import {
   useAddTaskCommentMutation,
@@ -412,22 +417,10 @@ export function TaskDetailModal({
         const status = (e as ApiError)?.status;
         const msg = apiErrorMessage(e);
         if (status === 403 || /portal|not available/i.test(msg)) {
-          localTimerOnly.current = true;
-          trackingStartedAt.current = Date.now();
-          setTrackingActive(true);
-          setTimerTick((n) => n + 1);
-          try {
-            window.localStorage.setItem(
-              PORTAL_ACTIVE_TASK_TIMER_KEY,
-              JSON.stringify({
-                taskId: task.id,
-                taskTitle: mergedTaskTitle,
-                startedAtMs: trackingStartedAt.current,
-              }),
-            );
-          } catch {
-            // ignore storage issues
-          }
+          localTimerOnly.current = false;
+          setTimerAlert(
+            "You do not have permission to track time on this task.",
+          );
           return;
         }
         setTimerAlert(msg);
@@ -435,13 +428,8 @@ export function TaskDetailModal({
       return;
     }
     try {
-      if (!localTimerOnly.current) {
-        await stopTimerMut.mutateAsync(task.id);
-      } else {
-        stopAndLogLocal();
-      }
+      await stopTimerMut.mutateAsync(task.id);
     } catch (e) {
-      stopAndLogLocal();
       setTimerAlert(apiErrorMessage(e));
     }
   }, [
@@ -797,6 +785,35 @@ export function TaskDetailModal({
   );
 }
 
+/** When GET /tasks/:id fails or is slow, still allow edits from list/card fields. */
+function buildFallbackDetailFromPortalTask(task: PortalTask): TaskDetailApi {
+  const statusMap: Record<TaskStatus, TaskDetailApi["status"]> = {
+    completed: "COMPLETED",
+    in_progress: "IN_PROGRESS",
+    review: "REVIEW",
+    pending: "TODO",
+    overdue: "IN_PROGRESS",
+  };
+  const priorityMap: Record<TaskPriority, TaskDetailApi["priority"]> = {
+    critical: "URGENT",
+    high: "HIGH",
+    medium: "MEDIUM",
+    low: "LOW",
+    none: "MEDIUM",
+  };
+  return {
+    id: task.id,
+    title: task.title,
+    description: task.description ?? null,
+    status: statusMap[task.status] ?? "TODO",
+    priority: priorityMap[task.priority] ?? "MEDIUM",
+    assignees: [],
+    comments: [],
+    attachments: [],
+    timeEntries: [],
+  };
+}
+
 function TaskMetaSidebar({
   task,
   hoursTotal,
@@ -819,6 +836,12 @@ function TaskMetaSidebar({
   const qc = useQueryClient();
   const canEdit = role === "USER";
   const isClient = role === "CLIENT";
+
+  const fallbackDetail = React.useMemo(
+    () => buildFallbackDetailFromPortalTask(task),
+    [task],
+  );
+  const effectiveDetail = detail ?? fallbackDetail;
 
   const toDateInputValue = (iso?: string | null): string => {
     if (!iso) return "";
@@ -844,31 +867,31 @@ function TaskMetaSidebar({
 
   const baseline = React.useMemo(() => {
     return {
-      status: detail?.status ?? "",
-      priority: detail?.priority ?? "",
-      dueDate: toDateInputValue(detail?.dueDate ?? null),
-      startDate: toDateInputValue(detail?.startDate ?? null),
-      endDate: toDateInputValue(detail?.endDate ?? null),
-      assigneeIds: (detail?.assignees ?? []).map((a) => a.userId),
-      description: (detail?.description ?? "").trim(),
+      status: effectiveDetail?.status ?? "",
+      priority: effectiveDetail?.priority ?? "",
+      dueDate: toDateInputValue(effectiveDetail?.dueDate ?? null),
+      startDate: toDateInputValue(effectiveDetail?.startDate ?? null),
+      endDate: toDateInputValue(effectiveDetail?.endDate ?? null),
+      assigneeIds: (effectiveDetail?.assignees ?? []).map((a) => a.userId),
+      description: (effectiveDetail?.description ?? "").trim(),
     };
-  }, [detail]);
+  }, [effectiveDetail]);
 
   const [deleteOpen, setDeleteOpen] = React.useState(false);
 
   React.useEffect(() => {
-    if (!detail) return;
-    setDraftStatus(detail.status);
-    setDraftPriority(detail.priority);
-    setDraftDueDate(toDateInputValue(detail.dueDate ?? null));
-    setDraftStartDate(toDateInputValue(detail.startDate ?? null));
-    setDraftEndDate(toDateInputValue(detail.endDate ?? null));
-    setDraftAssigneeIds((detail.assignees ?? []).map((a) => a.userId));
-    setDraftDescription(detail.description ?? "");
-  }, [detail]);
+    const src = detail ?? fallbackDetail;
+    if (!src) return;
+    setDraftStatus(src.status);
+    setDraftPriority(src.priority);
+    setDraftDueDate(toDateInputValue(src.dueDate ?? null));
+    setDraftStartDate(toDateInputValue(src.startDate ?? null));
+    setDraftEndDate(toDateInputValue(src.endDate ?? null));
+    setDraftAssigneeIds((src.assignees ?? []).map((a) => a.userId));
+    setDraftDescription(src.description ?? "");
+  }, [detail, fallbackDetail]);
 
   const isDirty = (() => {
-    if (!detail) return false;
     if (isClient) return draftStatus !== baseline.status;
     const descDirty = draftDescription.trim() !== baseline.description;
     return (
@@ -929,7 +952,7 @@ function TaskMetaSidebar({
 
   return (
     <>
-      <aside className="relative w-full shrink-0 border-t border-border/60 bg-muted/20 p-4 dark:border-white/10 dark:bg-neutral-900/80 md:w-[280px] md:border-l md:border-t-0">
+      <aside className="relative flex max-h-[min(92vh,900px)] w-full shrink-0 flex-col overflow-y-auto border-t border-border/60 bg-muted/20 p-4 dark:border-white/10 dark:bg-neutral-900/80 md:w-[280px] md:border-l md:border-t-0">
         <button
           type="button"
           onClick={onClose}
@@ -967,7 +990,6 @@ function TaskMetaSidebar({
             <dd className="mt-0.5 font-mono text-[#6366F1]">{task.code}</dd>
           </div>
         </dl>
-
         {canEdit ? (
           <div className="mt-5">
             <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -1003,7 +1025,7 @@ function TaskMetaSidebar({
                 </p>
               ) : (
                 <div className="max-h-[140px] space-y-1 overflow-y-auto pr-1">
-                  {teamMembers.map((m) => {
+                  {teamMembers.filter(canReceiveTaskAssignment).map((m) => {
                     const checked = draftAssigneeIds.includes(m.id);
                     const label = m.fullName?.trim() || m.email;
                     return (
@@ -1165,8 +1187,8 @@ function TaskMetaSidebar({
           ) : null}
           <Button
             type="button"
-            className="w-full rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
-            disabled={!detail || !isDirty || updateTaskMut.isPending}
+            className="w-full rounded-xl bg-[#6366F1] py-2.5 text-sm font-semibold text-white shadow-md shadow-[#6366F1]/25 hover:bg-[#5558E3]"
+            disabled={detailLoading || !isDirty || updateTaskMut.isPending}
             onClick={() => updateTaskMut.mutate()}
           >
             {updateTaskMut.isPending ? "Saving…" : "Save changes"}
@@ -1643,15 +1665,6 @@ function AttachmentsTab({
 }
 
 function TimeEntriesTab({ entries }: { entries: TimeEntryRow[] }) {
-  const [draftMinutes, setDraftMinutes] = React.useState<
-    Record<string, string>
-  >({});
-  const [rows, setRows] = React.useState<TimeEntryRow[]>(entries);
-
-  React.useEffect(() => {
-    setRows(entries);
-  }, [entries]);
-
   return (
     <div>
       <h3 className="text-base font-semibold dark:text-white">Time entries</h3>
@@ -1679,7 +1692,7 @@ function TimeEntriesTab({ entries }: { entries: TimeEntryRow[] }) {
                 </td>
               </tr>
             ) : (
-              rows.map((row) => (
+              entries.map((row) => (
                 <tr
                   key={row.id}
                   className="border-b border-border/40 transition-colors hover:bg-muted/30 dark:border-white/5"
@@ -1692,45 +1705,9 @@ function TimeEntriesTab({ entries }: { entries: TimeEntryRow[] }) {
                     {row.end}
                   </td>
                   <td className="px-3 py-2">
-                    <div className="flex items-center gap-2">
-                      <span className="tabular-nums">
-                        {formatDurationShort(row.durationSec)}
-                      </span>
-                      <input
-                        type="number"
-                        min={1}
-                        className="h-7 w-16 rounded-md border border-border/70 bg-background px-1.5 text-[11px] outline-none dark:border-white/10"
-                        placeholder="min"
-                        value={draftMinutes[row.id] ?? ""}
-                        onChange={(e) =>
-                          setDraftMinutes((p) => ({
-                            ...p,
-                            [row.id]: e.target.value,
-                          }))
-                        }
-                      />
-                      <Button
-                        type="button"
-                        size="xs"
-                        variant="outline"
-                        className="h-7 px-2 text-[10px]"
-                        onClick={() => {
-                          const m = Number(draftMinutes[row.id]);
-                          if (!Number.isFinite(m) || m <= 0) return;
-                          const sec = Math.round(m * 60);
-                          setRows((prev) =>
-                            prev.map((x) =>
-                              x.id === row.id
-                                ? { ...x, durationSec: sec, status: "Edited" }
-                                : x,
-                            ),
-                          );
-                          setDraftMinutes((p) => ({ ...p, [row.id]: "" }));
-                        }}
-                      >
-                        Edit
-                      </Button>
-                    </div>
+                    <span className="tabular-nums">
+                      {formatDurationShort(row.durationSec)}
+                    </span>
                   </td>
                   <td className="px-3 py-2">{row.billable}</td>
                   <td className="px-3 py-2">{row.amount}</td>

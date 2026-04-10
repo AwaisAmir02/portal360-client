@@ -587,8 +587,8 @@ export function EntityManager(props: Props) {
         <div
           className={`fixed bottom-4 right-4 z-[250] rounded-xl border px-4 py-3 text-sm shadow-lg ${
             toast.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-              : "border-red-200 bg-red-50 text-red-700"
+              ? "crm-toast-success"
+              : "crm-toast-error"
           }`}
         >
           {toast.text}

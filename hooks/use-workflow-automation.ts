@@ -76,6 +76,9 @@ export type UpdateWorkflowPayload = Partial<CreateWorkflowPayload>;
 export type RunPromptPayload = {
   prompt: string;
   dryRun?: boolean;
+  /** Binds "this sheet" / create_task to this worksheet */
+  worksheetId?: string;
+  worksheetName?: string;
 };
 
 export type GenerateDraftPayload = {

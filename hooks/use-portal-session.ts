@@ -44,6 +44,8 @@ export function usePortalSession() {
   return useQuery({
     queryKey: portalSessionQueryKey,
     queryFn: fetchPortalSession,
+    /** Avoid SSR: `getAccessToken()` is undefined on the server → 401 and cached error → sign-in loop after login. */
+    enabled: typeof window !== "undefined",
     staleTime: 60_000,
     gcTime: 300_000,
     retry: 1,
@@ -54,6 +56,13 @@ export function derivePortalLabels(data: PortalSessionPayload | undefined) {
   const user = (data?.userRes?.data ?? {}) as Record<string, unknown>;
   const org = (data?.clientRes?.data ?? {}) as Record<string, unknown>;
   const sub = org.subscription as { plan?: { code?: string } } | undefined;
+  const subscriptionStatus =
+    typeof (org.subscription as { status?: string } | undefined)?.status ===
+    "string"
+      ? ((org.subscription as { status?: string }).status ?? "")
+          .trim()
+          .toUpperCase()
+      : undefined;
   const planLabel =
     typeof sub?.plan?.code === "string" ? sub.plan.code : undefined;
 
@@ -80,19 +89,47 @@ export function derivePortalLabels(data: PortalSessionPayload | undefined) {
 
   const userId = typeof user.id === "string" ? user.id : undefined;
 
+  const companyLogo =
+    typeof org.logo === "string" && org.logo.trim()
+      ? org.logo.trim()
+      : undefined;
+
+  const workspaceOwnerId =
+    typeof org.ownerId === "string" ? org.ownerId : undefined;
+
+  const isWorkspaceOwner = Boolean(
+    userId && workspaceOwnerId && userId === workspaceOwnerId,
+  );
+
+  const isClientPortalUser = memberKind === "CLIENT_PORTAL";
+
+  /** Matches backend: PATCH /api/client and POST /api/client/logo/upload (USER + tenant owner). */
+  const canManageWorkspaceBranding =
+    role === "USER" && !isClientPortalUser && isWorkspaceOwner;
+
   return {
     displayName: name,
     companyName,
+    companyLogo,
+    workspaceOwnerId,
+    isWorkspaceOwner,
+    canManageWorkspaceBranding,
     planLabel,
     role,
     email: emailOut,
     memberKind,
     userId,
+    subscriptionStatus,
     /** External client login (portal access) — not internal staff. */
-    isClientPortalUser: memberKind === "CLIENT_PORTAL",
+    isClientPortalUser,
   };
 }
 
 export function hasActivePlan(data: PortalSessionPayload | undefined): boolean {
-  return Boolean(derivePortalLabels(data).planLabel);
+  const labels = derivePortalLabels(data);
+  const hasPlan = Boolean(labels.planLabel);
+  const status = labels.subscriptionStatus;
+  const validStatus =
+    status === "ACTIVE" || status === "TRIALING" || status === "PAST_DUE";
+  return hasPlan && validStatus;
 }

@@ -24,6 +24,21 @@ export type ChatMessageRow = {
   };
 };
 
+export type ChatAttachmentInput = {
+  fileName: string;
+  fileUrl: string;
+  mimeType?: string | null;
+  sizeBytes?: number | null;
+};
+
+export type PostChatMessageInput =
+  | string
+  | {
+      body: string;
+      messageType?: "text" | "file" | "voice";
+      attachments?: ChatAttachmentInput[];
+    };
+
 type ChatListResponse = {
   roomKey: string;
   messages: ChatMessageRow[];
@@ -51,10 +66,19 @@ export function useChatMessagesQuery(roomKey = "general") {
 export function usePostChatMessageMutation(roomKey = "general") {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (body: string) => {
-      const raw = await apiPost<ApiSuccessEnvelope<ChatMessageRow>, { body: string; roomKey?: string }>(
+    mutationFn: async (input: PostChatMessageInput) => {
+      const payload =
+        typeof input === "string"
+          ? { body: input.trim(), roomKey }
+          : {
+              body: input.body.trim(),
+              roomKey,
+              messageType: input.messageType ?? "text",
+              attachments: input.attachments,
+            };
+      const raw = await apiPost<ApiSuccessEnvelope<ChatMessageRow>, typeof payload>(
         "/api/chat/messages",
-        { body: body.trim(), roomKey },
+        payload,
       );
       return unwrapApiData(raw);
     },

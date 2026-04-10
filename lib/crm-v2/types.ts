@@ -10,6 +10,8 @@ export type CrmEntityV2 = {
   acn?: string | null;
   email?: string | null;
   phone?: string | null;
+  /** Set when the entity was created from a synced Xero contact (Xero ContactID). */
+  xeroContactId?: string | null;
 };
 
 /** Contact row returned on CRM entity list/detail from API. */

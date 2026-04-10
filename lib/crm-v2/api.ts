@@ -16,6 +16,16 @@ export async function createEntityWizard(payload: AddClientWizardPayload) {
   return unwrapApiData(res);
 }
 
+export async function createEntityFromXeroSyncedContact(body: { syncedRecordId: string }) {
+  const res = await apiPost("/api/crm-v2/entities/from-xero-synced-contact", body);
+  return unwrapApiData<{
+    entityId: string;
+    entityName: string;
+    xeroContactId: string;
+    alreadyLinked: boolean;
+  }>(res);
+}
+
 export async function fetchEntities(q?: string, listOpts?: { pageSize?: number }) {
   const params = new URLSearchParams();
   if (q) params.set("q", q);
@@ -52,6 +62,14 @@ export async function updateEntityContact(
 export async function syncPortalLoginFromContact(contactId: string) {
   const res = await apiPost(`/api/crm-v2/contacts/${contactId}/sync-portal-login`, {});
   return unwrapApiData<{ synced: boolean }>(res);
+}
+
+export async function sendPortalInvite(email: string) {
+  const res = await apiPost("/api/team/invite", {
+    email,
+    memberKind: "CLIENT_PORTAL",
+  });
+  return unwrapApiData<{ invited: boolean; email: string; expiresAt: string }>(res);
 }
 
 export async function updateEntity(entityId: string, payload: CrmEntityUpdatePayload) {

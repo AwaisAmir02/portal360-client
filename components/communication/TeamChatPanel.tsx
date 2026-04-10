@@ -6,62 +6,113 @@ import { useTheme } from "next-themes";
 import { Theme as EmojiTheme } from "emoji-picker-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { ChatMessageRow } from "@/hooks/use-chat-messages";
+import type { ChatMessageRow, PostChatMessageInput } from "@/hooks/use-chat-messages";
 import { useChatFeedUplink, useChatTypingState } from "@/hooks/use-chat-socket";
-import { useCallUi, type CallPeer } from "@/contexts/call-ui-context";
-import { TeamMemberCallPicker } from "@/components/calls/TeamMemberCallPicker";
 import { FilePickerModal } from "@/components/communication/FilePickerModal";
 import {
+  useCreatePersonalFolderMutation,
+  useUploadPersonalFileMutation,
+  useUserPersonalWorkspaceQuery,
+} from "@/hooks/use-user-personal-workspace";
+import {
+  ArrowDown,
   Loader2,
   MessageSquare,
   Mic,
   Paperclip,
-  Phone,
   Send,
   Smile,
   Square,
   Clock,
   X,
-  Video,
   WifiOff,
 } from "lucide-react";
 
 const EmojiPicker = dynamic(
   () => import("emoji-picker-react").then((mod) => mod.default),
-  { ssr: false, loading: () => <p className="p-2 text-xs text-muted-foreground">Loading…</p> },
+  {
+    ssr: false,
+    loading: () => (
+      <p className="p-2 text-xs text-muted-foreground">Loading…</p>
+    ),
+  },
 );
 
 type TeamChatPanelProps = {
   messages: ChatMessageRow[];
   currentUserId?: string;
-  /** Hide team call UI for client portal accounts. */
-  isClientPortalUser?: boolean;
   /** Company / workspace name under the channel title (Teams-style). */
   workspaceLabel?: string;
   /** Room key for typing and realtime (default workspace). */
   roomKey?: string;
   /** Shown in typing indicator. */
   displayName?: string;
-  callContextEntityId?: string | null;
   /** True only on first load (no cached data). */
   isInitialLoading: boolean;
   /** Background refetch (e.g. after focus) — subtle indicator only. */
   isRefetching?: boolean;
   isSending: boolean;
   sendError?: string | null;
-  onSend: (text: string) => void | Promise<unknown>;
+  onSend: (input: PostChatMessageInput) => void | Promise<unknown>;
   /** When set with a CRM client selected, composer can queue a scheduled send (same as Schedule tab). */
   scheduleFromChatEnabled?: boolean;
   scheduleClientLabel?: string;
   scheduleFromChatBusy?: boolean;
-  onScheduleFromChat?: (atLocal: string, body: string) => void | Promise<unknown>;
+  onScheduleFromChat?: (
+    atLocal: string,
+    body: string,
+  ) => void | Promise<unknown>;
 };
+
+const CHAT_RICH_PREFIX = "chat_rich:v1:";
+const CHAT_UPLOAD_FOLDER = "Chat Uploads";
+
+type ParsedRichMessage = {
+  body: string;
+  messageType: "text" | "file" | "voice";
+  attachments: Array<{
+    fileName: string;
+    fileUrl: string;
+    mimeType?: string | null;
+    sizeBytes?: number | null;
+  }>;
+};
+
+function parseRichMessage(body: string): ParsedRichMessage | null {
+  if (!body.startsWith(CHAT_RICH_PREFIX)) return null;
+  const raw = body.slice(CHAT_RICH_PREFIX.length);
+  try {
+    const parsed = JSON.parse(raw) as ParsedRichMessage;
+    if (!parsed || typeof parsed !== "object") return null;
+    const messageType =
+      parsed.messageType === "file" || parsed.messageType === "voice" ? parsed.messageType : "text";
+    return {
+      body: typeof parsed.body === "string" ? parsed.body : "",
+      messageType,
+      attachments: Array.isArray(parsed.attachments)
+        ? parsed.attachments.filter((a) => Boolean(a?.fileName && a?.fileUrl)).slice(0, 5)
+        : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+function formatBytes(value?: number | null): string {
+  if (!value || value <= 0) return "";
+  if (value < 1024) return `${value} B`;
+  if (value < 1024 * 1024) return `${Math.round(value / 1024)} KB`;
+  return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 function ChatSkeleton() {
   return (
     <div className="space-y-4 px-2 py-4">
       {[1, 2, 3].map((i) => (
-        <div key={i} className={cn("flex", i % 2 === 0 ? "justify-end" : "justify-start")}>
+        <div
+          key={i}
+          className={cn("flex", i % 2 === 0 ? "justify-end" : "justify-start")}
+        >
           <div className="h-14 max-w-[72%] animate-pulse rounded-2xl bg-muted/80" />
         </div>
       ))}
@@ -72,11 +123,9 @@ function ChatSkeleton() {
 export function TeamChatPanel({
   messages,
   currentUserId,
-  isClientPortalUser = false,
   workspaceLabel,
   roomKey = "general",
   displayName = "You",
-  callContextEntityId,
   isInitialLoading,
   isRefetching,
   isSending,
@@ -88,8 +137,6 @@ export function TeamChatPanel({
   onScheduleFromChat,
 }: TeamChatPanelProps) {
   const { resolvedTheme } = useTheme();
-  const callUi = useCallUi();
-  const [callPeer, setCallPeer] = React.useState<CallPeer | null>(null);
   const [draft, setDraft] = React.useState("");
   const bottomRef = React.useRef<HTMLDivElement>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
@@ -102,6 +149,22 @@ export function TeamChatPanel({
   const [scheduleOpen, setScheduleOpen] = React.useState(false);
   const [chatScheduleAt, setChatScheduleAt] = React.useState("");
   const [filePickerOpen, setFilePickerOpen] = React.useState(false);
+  const localFileInputRef = React.useRef<HTMLInputElement>(null);
+  const scrollRef = React.useRef<HTMLDivElement>(null);
+  const [density, setDensity] = React.useState<"comfortable" | "compact">(
+    "comfortable",
+  );
+  const [showJumpToLatest, setShowJumpToLatest] = React.useState(false);
+  const [unreadCount, setUnreadCount] = React.useState(0);
+  const [unreadStartIdx, setUnreadStartIdx] = React.useState<number | null>(
+    null,
+  );
+  const prevMessageCountRef = React.useRef(0);
+  const { data: personalWorkspace } = useUserPersonalWorkspaceQuery();
+  const createFolder = useCreatePersonalFolderMutation();
+  const uploadPersonalFile = useUploadPersonalFileMutation();
+  const composerBusy =
+    isSending || uploadPersonalFile.isPending || createFolder.isPending;
 
   React.useEffect(() => {
     if (!scheduleFromChatEnabled) setScheduleOpen(false);
@@ -116,9 +179,16 @@ export function TeamChatPanel({
     draft,
   });
 
-  React.useEffect(() => {
+  const isNearBottom = React.useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return true;
+    const distanceToBottom = el.scrollHeight - (el.scrollTop + el.clientHeight);
+    return distanceToBottom < 56;
+  }, []);
+
+  const scrollToLatest = React.useCallback(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages.length]);
+  }, []);
 
   React.useEffect(() => {
     function onDoc(e: MouseEvent) {
@@ -162,15 +232,50 @@ export function TeamChatPanel({
       }
       return;
     }
-    if (!text || isSending) return;
+    if (!text || composerBusy) return;
     try {
-      await onSend(text);
+      await onSend({ body: text, messageType: "text" });
       setDraft("");
       textareaRef.current?.focus();
     } catch {
       /* parent / mutation surfaces error */
     }
   };
+
+  const ensureChatUploadFolderId = React.useCallback(async () => {
+    const existing = (personalWorkspace?.folders ?? []).find(
+      (folder) =>
+        !folder.parentId &&
+        folder.name.trim().toLowerCase() === CHAT_UPLOAD_FOLDER.toLowerCase(),
+    );
+    if (existing) return existing.id;
+    const created = await createFolder.mutateAsync({
+      name: CHAT_UPLOAD_FOLDER,
+      parentId: null,
+    });
+    return created.id;
+  }, [createFolder, personalWorkspace?.folders]);
+
+  const uploadAndSendAttachment = React.useCallback(
+    async (file: File, type: "file" | "voice") => {
+      const folderId = await ensureChatUploadFolderId();
+      const uploaded = await uploadPersonalFile.mutateAsync({ folderId, file });
+      await onSend({
+        body: type === "voice" ? "Voice note" : uploaded.fileName,
+        messageType: type,
+        attachments: [
+          {
+            fileName: uploaded.fileName,
+            fileUrl: uploaded.fileUrl,
+            mimeType: uploaded.mimeType,
+            sizeBytes: uploaded.sizeBytes,
+          },
+        ],
+      });
+      textareaRef.current?.focus();
+    },
+    [ensureChatUploadFolderId, onSend, uploadPersonalFile],
+  );
 
   const startStopVoice = async () => {
     if (recording && mediaRecorderRef.current) {
@@ -181,13 +286,29 @@ export function TeamChatPanel({
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const rec = new MediaRecorder(stream);
+      const chunks: BlobPart[] = [];
       mediaRecorderRef.current = rec;
       startedAtRef.current = Date.now();
+      rec.ondataavailable = (event) => {
+        if (event.data.size > 0) chunks.push(event.data);
+      };
       rec.onstop = () => {
         const sec = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
         stream.getTracks().forEach((t) => t.stop());
-        void onSend(`Voice note recorded (${sec}s). Audio sync into chat is coming soon.`);
-        setDraft("");
+        const blob = new Blob(chunks, {
+          type: rec.mimeType || "audio/webm",
+        });
+        const ext = blob.type.includes("ogg")
+          ? "ogg"
+          : blob.type.includes("mp4")
+            ? "m4a"
+            : "webm";
+        const file = new File([blob], `voice-note-${Date.now()}.${ext}`, {
+          type: blob.type || "audio/webm",
+        });
+        void uploadAndSendAttachment(file, "voice").catch(() => {
+          void onSend({ body: `Voice note recorded (${sec}s). Upload failed.` });
+        });
       };
       rec.start();
       setRecording(true);
@@ -197,9 +318,58 @@ export function TeamChatPanel({
   };
 
   const ordered = React.useMemo(
-    () => [...messages].sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()),
+    () =>
+      [...messages].sort(
+        (a, b) =>
+          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+      ),
     [messages],
   );
+  const formatDayLabel = React.useCallback((iso: string) => {
+    const d = new Date(iso);
+    const now = new Date();
+    const yesterday = new Date();
+    yesterday.setDate(now.getDate() - 1);
+    const isSameDay = (a: Date, b: Date) =>
+      a.getFullYear() === b.getFullYear() &&
+      a.getMonth() === b.getMonth() &&
+      a.getDate() === b.getDate();
+    if (isSameDay(d, now)) return "Today";
+    if (isSameDay(d, yesterday)) return "Yesterday";
+    return d.toLocaleDateString(undefined, {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    });
+  }, []);
+
+  const handleScroll = React.useCallback(() => {
+    const nearBottom = isNearBottom();
+    setShowJumpToLatest(!nearBottom);
+    if (nearBottom) {
+      setUnreadCount(0);
+      setUnreadStartIdx(null);
+    }
+  }, [isNearBottom]);
+
+  React.useEffect(() => {
+    const prev = prevMessageCountRef.current;
+    const next = ordered.length;
+    if (next <= prev) {
+      prevMessageCountRef.current = next;
+      return;
+    }
+    if (isNearBottom()) {
+      scrollToLatest();
+      setUnreadCount(0);
+      setUnreadStartIdx(null);
+    } else {
+      if (unreadStartIdx === null) setUnreadStartIdx(prev);
+      setUnreadCount((count) => count + (next - prev));
+      setShowJumpToLatest(true);
+    }
+    prevMessageCountRef.current = next;
+  }, [ordered.length, isNearBottom, scrollToLatest, unreadStartIdx]);
   const scheduleTargetLabel = scheduleClientLabel.trim() || "Selected client";
 
   const ws = workspaceLabel?.trim();
@@ -218,7 +388,10 @@ export function TeamChatPanel({
     }
     if (chatFeed === "connecting" || isRefetching) {
       return (
-        <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground" title="Syncing">
+        <span
+          className="inline-flex items-center gap-1 text-[10px] text-muted-foreground"
+          title="Syncing"
+        >
           <Loader2 className="size-3.5 animate-spin" aria-hidden />
         </span>
       );
@@ -234,165 +407,273 @@ export function TeamChatPanel({
 
   return (
     <>
-      <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-[24px] border border-white/8 bg-[#0d1522] shadow-[0_32px_90px_-54px_rgba(15,23,42,0.9)]">
-        <div className="flex shrink-0 flex-col gap-4 border-b border-white/8 bg-[linear-gradient(180deg,#111c2a_0%,#101926_100%)] px-4 py-4 sm:px-5">
+      <div className="flex h-full min-h-0 w-full max-w-none flex-1 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
+        <div className="flex shrink-0 flex-col gap-4 border-b border-border/60 bg-muted/20 px-4 py-4 sm:px-5">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex min-w-0 items-start gap-3">
-              <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl border border-white/8 bg-[#182538] text-[#8ea1ff]">
+              <div className="flex size-11 shrink-0 items-center justify-center rounded-2xl border border-border/60 bg-background text-primary">
                 <MessageSquare className="size-5" />
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-lg font-semibold tracking-tight text-white">Internal Client Chat</h2>
-                  <span className="rounded-full border border-white/10 bg-[#0c1420] px-2.5 py-1 text-[11px] font-medium text-slate-300">
+                  <h2 className="text-lg font-semibold tracking-tight text-foreground">
+                    Internal Client Chat
+                  </h2>
+                  <span className="rounded-full border border-border/60 bg-background px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
                     {scheduleTargetLabel}
                   </span>
                 </div>
-                <p className="mt-1 text-xs text-slate-400">
+                <p className="mt-1 text-xs text-muted-foreground">
                   Team-only discussion linked to this client workspace
                   {ws && ws !== scheduleTargetLabel ? ` in ${ws}` : ""}.
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center gap-2 rounded-full border border-white/10 bg-[#0c1420] px-3 py-1.5">
+            <div className="flex items-center gap-2">
+              <div className="inline-flex items-center rounded-lg border border-border/60 bg-background p-0.5">
+                <button
+                  type="button"
+                  className={cn(
+                    "rounded-md px-2 py-1 text-[10px] font-medium",
+                    density === "comfortable"
+                      ? "bg-primary/10 text-primary"
+                      : "text-muted-foreground",
+                  )}
+                  onClick={() => setDensity("comfortable")}
+                >
+                  Comfortable
+                </button>
+                <button
+                  type="button"
+                  className={cn(
+                    "rounded-md px-2 py-1 text-[10px] font-medium",
+                    density === "compact"
+                      ? "bg-primary/10 text-primary"
+                      : "text-muted-foreground",
+                  )}
+                  onClick={() => setDensity("compact")}
+                >
+                  Compact
+                </button>
+              </div>
+              <div className="flex items-center gap-2 rounded-full border border-border/60 bg-background px-3 py-1.5">
                 {connectionDot}
-                <span className="text-[11px] font-medium text-slate-300">
-                  {chatFeed === "disconnected" ? "Reconnecting" : isRefetching ? "Syncing" : "Live"}
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  {chatFeed === "disconnected"
+                    ? "Reconnecting"
+                    : isRefetching
+                      ? "Syncing"
+                      : "Live"}
                 </span>
               </div>
-              {callUi ? (
-                <>
-                  <div className="min-w-0 flex-1 sm:max-w-[220px] sm:flex-initial">
-                    <TeamMemberCallPicker
-                      currentUserId={currentUserId}
-                      enabled={!isClientPortalUser}
-                      selected={callPeer}
-                      onSelect={setCallPeer}
-                      compact
-                    />
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      className="size-9 rounded-xl border-white/10 bg-[#0c1420] text-slate-300 hover:bg-[#162133] hover:text-white"
-                      title="Voice call"
-                      disabled={isClientPortalUser || !callPeer || !callContextEntityId}
-                      onClick={() =>
-                        callPeer &&
-                        callUi.startCall("audio", callPeer, {
-                          entityId: callContextEntityId,
-                        })
-                      }
-                    >
-                      <Phone className="size-4" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="icon"
-                      className="size-9 rounded-xl border-white/10 bg-[#0c1420] text-slate-300 hover:bg-[#162133] hover:text-white"
-                      title="Video call"
-                      disabled={isClientPortalUser || !callPeer || !callContextEntityId}
-                      onClick={() =>
-                        callPeer &&
-                        callUi.startCall("video", callPeer, {
-                          entityId: callContextEntityId,
-                        })
-                      }
-                    >
-                      <Video className="size-4" />
-                    </Button>
-                  </div>
-                </>
-              ) : null}
             </div>
           </div>
-
         </div>
 
-        <div className="relative min-h-0 flex-1 overflow-hidden bg-[radial-gradient(circle_at_top,rgba(84,104,255,0.1),transparent_26%),#0b111b]">
-          <div className="h-full overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-5">
+        <div className="relative min-h-0 flex-1 overflow-hidden bg-background">
+          <div
+            ref={scrollRef}
+            onScroll={handleScroll}
+            className="h-full overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-5"
+          >
             {isInitialLoading ? (
               <ChatSkeleton />
             ) : ordered.length === 0 ? (
               <div className="flex h-full min-h-[320px] flex-col items-center justify-center gap-3 py-20 text-center">
-                <div className="rounded-3xl border border-white/8 bg-[#111c2a] p-4">
-                  <MessageSquare className="size-8 text-slate-400" />
+                <div className="rounded-3xl border border-border/60 bg-muted/30 p-4">
+                  <MessageSquare className="size-8 text-muted-foreground" />
                 </div>
-                <p className="text-sm font-medium text-white">No messages yet</p>
-                <p className="max-w-sm text-xs leading-relaxed text-slate-400">
-                  Start an internal update, handoff, or follow-up note for this client.
+                <p className="text-sm font-medium text-foreground dark:text-white">
+                  No messages yet
+                </p>
+                <p className="max-w-sm text-xs leading-relaxed text-muted-foreground dark:text-slate-400">
+                  Start an internal update, handoff, or follow-up note for this
+                  client.
                 </p>
               </div>
             ) : (
-              <div className="flex flex-col gap-4">
-                {ordered.map((m) => {
-                  const mine = Boolean(currentUserId && m.userId === currentUserId);
-                  const label = m.user?.fullName?.trim() || m.user?.email?.split("@")[0] || "Member";
+                <div
+                  className={cn(
+                    "mx-auto flex w-full max-w-5xl flex-col",
+                    density === "compact" ? "gap-1.5" : "gap-3",
+                  )}
+                >
+                {ordered.map((m, idx) => {
+                  const mine = Boolean(
+                    currentUserId && m.userId === currentUserId,
+                  );
+                  const prev = idx > 0 ? ordered[idx - 1] : null;
+                  const prevMine = Boolean(prev && currentUserId && prev.userId === currentUserId);
+                  const sameSenderAsPrev = Boolean(prev && prevMine === mine);
+                  const sameDayAsPrev = Boolean(
+                    prev &&
+                      new Date(prev.createdAt).toDateString() ===
+                        new Date(m.createdAt).toDateString(),
+                  );
+                  const showDayDivider = !sameDayAsPrev;
+                  const showAvatar = !mine && !sameSenderAsPrev;
+                  const label =
+                    m.user?.fullName?.trim() ||
+                    m.user?.email?.split("@")[0] ||
+                    "Member";
                   const senderName = mine ? "You" : label;
-                  const time = new Date(m.createdAt).toLocaleTimeString(undefined, {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  });
+                  const time = new Date(m.createdAt).toLocaleTimeString(
+                    undefined,
+                    {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    },
+                  );
+                  const rich = parseRichMessage(m.body);
                   return (
-                    <div
-                      key={m.id}
-                      className={cn("flex w-full items-end gap-3", mine ? "justify-end" : "justify-start")}
-                    >
-                      {!mine ? (
-                        <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl border border-white/8 bg-[#111c2a] text-xs font-bold text-slate-200">
-                          {senderName.charAt(0).toUpperCase()}
+                    <React.Fragment key={m.id}>
+                      {showDayDivider ? (
+                        <div className="sticky top-2 z-10 my-2 flex items-center gap-3">
+                          <div className="h-px flex-1 bg-border/60" />
+                          <span className="rounded-full border border-border/60 bg-background px-3 py-1 text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground">
+                            {formatDayLabel(m.createdAt)}
+                          </span>
+                          <div className="h-px flex-1 bg-border/60" />
+                        </div>
+                      ) : null}
+                      {unreadStartIdx === idx ? (
+                        <div className="my-2 flex items-center gap-3">
+                          <div className="h-px flex-1 bg-primary/30" />
+                          <span className="rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-primary">
+                            New messages
+                          </span>
+                          <div className="h-px flex-1 bg-primary/30" />
                         </div>
                       ) : null}
                       <div
                         className={cn(
-                          "max-w-[min(88%,44rem)] rounded-[22px] px-4 py-3 text-sm shadow-sm",
-                          mine
-                            ? "rounded-br-md bg-[#5468ff] text-white shadow-[0_12px_32px_-20px_rgba(84,104,255,0.85)]"
-                            : "rounded-bl-md border border-white/8 bg-[#111c2a] text-slate-100",
+                          "flex w-full items-end gap-3",
+                          mine ? "justify-end" : "justify-start",
+                          sameSenderAsPrev
+                            ? density === "compact"
+                              ? "mt-0"
+                              : "mt-0.5"
+                            : density === "compact"
+                              ? "mt-1"
+                              : "mt-1.5",
                         )}
                       >
-                        <div className="mb-1.5 flex items-center justify-between gap-3">
-                          <p
-                            className={cn(
-                              "text-[11px] font-semibold uppercase tracking-[0.14em]",
-                              mine ? "text-white/75" : "text-[#8ea1ff]",
+                        {!mine ? (
+                          showAvatar ? (
+                            <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl border border-border/60 bg-muted/30 text-xs font-bold text-foreground">
+                              {senderName.charAt(0).toUpperCase()}
+                            </div>
+                          ) : (
+                            <div className={cn("shrink-0", density === "compact" ? "size-8" : "size-10")} />
+                          )
+                        ) : null}
+                        <div
+                          className={cn(
+                            "w-auto max-w-[78%] rounded-2xl text-sm shadow-sm",
+                            density === "compact" ? "px-3 py-2" : "px-4 py-3",
+                            mine
+                              ? "rounded-br-md bg-primary text-primary-foreground shadow-[0_12px_32px_-20px_rgba(99,102,241,0.65)]"
+                              : "rounded-bl-md border border-border/60 bg-muted/30 text-foreground",
+                          )}
+                        >
+                          <div className="mb-1.5 flex items-center justify-between gap-3">
+                            {!sameSenderAsPrev || mine ? (
+                              <p
+                                className={cn(
+                                  "text-[11px] font-semibold uppercase tracking-[0.14em]",
+                                  mine ? "text-white/75" : "text-primary",
+                                )}
+                              >
+                                {senderName}
+                              </p>
+                            ) : (
+                              <span />
                             )}
-                          >
-                            {senderName}
-                          </p>
-                          <p
-                            className={cn(
-                              "text-[10px] tabular-nums",
-                              mine ? "text-white/70" : "text-slate-500",
-                            )}
-                          >
-                            {time}
-                          </p>
+                            <p
+                              className={cn(
+                                "text-[10px] tabular-nums",
+                                mine ? "text-white/70" : "text-muted-foreground",
+                              )}
+                            >
+                              {time}
+                            </p>
+                          </div>
+                          {rich ? (
+                            <div className="space-y-2">
+                              {rich.body ? (
+                                <p className="whitespace-pre-wrap break-words leading-relaxed">{rich.body}</p>
+                              ) : null}
+                              {rich.attachments.map((attachment) => (
+                                <a
+                                  key={`${m.id}:${attachment.fileUrl}`}
+                                  href={attachment.fileUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className={cn(
+                                    "block rounded-xl border px-3 py-2 text-xs transition",
+                                    mine
+                                      ? "border-white/30 bg-white/10 hover:bg-white/15"
+                                      : "border-border/60 bg-background/80 hover:bg-background",
+                                  )}
+                                >
+                                  <p className="truncate font-semibold">
+                                    {rich.messageType === "voice" ? "Voice note" : attachment.fileName}
+                                  </p>
+                                  <p className={cn("truncate", mine ? "text-white/80" : "text-muted-foreground")}>
+                                    {attachment.mimeType || "File"}{" "}
+                                    {attachment.sizeBytes ? `· ${formatBytes(attachment.sizeBytes)}` : ""}
+                                  </p>
+                                </a>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="whitespace-pre-wrap break-words leading-relaxed">
+                              {m.body}
+                            </p>
+                          )}
                         </div>
-                        <p className="whitespace-pre-wrap break-words leading-relaxed">{m.body}</p>
+                        {mine ? (
+                          <div className={cn("flex shrink-0 items-center justify-center rounded-2xl border border-primary/35 bg-primary/20 text-xs font-bold text-foreground", density === "compact" ? "size-8" : "size-10")}>
+                            {ownInitial}
+                          </div>
+                        ) : null}
                       </div>
-                      {mine ? (
-                        <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl border border-[#5468ff]/35 bg-[#1d2e57] text-xs font-bold text-white">
-                          {ownInitial}
-                        </div>
-                      ) : null}
-                    </div>
+                    </React.Fragment>
                   );
                 })}
                 <div ref={bottomRef} className="h-px shrink-0" aria-hidden />
               </div>
             )}
           </div>
+          {showJumpToLatest ? (
+            <div className="pointer-events-none absolute bottom-4 right-4 z-20">
+              <Button
+                type="button"
+                size="sm"
+                className="pointer-events-auto h-9 rounded-full bg-primary px-3 text-primary-foreground shadow-lg hover:bg-primary/90"
+                onClick={() => {
+                  scrollToLatest();
+                  setUnreadCount(0);
+                  setUnreadStartIdx(null);
+                  setShowJumpToLatest(false);
+                }}
+              >
+                <ArrowDown className="mr-1.5 size-4" />
+                Latest
+                {unreadCount > 0 ? (
+                  <span className="ml-2 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold">
+                    {unreadCount}
+                  </span>
+                ) : null}
+              </Button>
+            </div>
+          ) : null}
         </div>
 
-        <div className="shrink-0 border-t border-white/8 bg-[#101926] px-3 py-3 sm:px-4">
+        <div className="shrink-0 border-t border-border/60 bg-card/80 px-3 py-3 sm:px-4">
           {typingText ? (
-            <p className="mb-2 flex items-center gap-2 text-[11px] text-slate-400">
+            <p className="mb-2 flex items-center gap-2 text-[11px] text-muted-foreground">
               <span className="inline-flex gap-0.5">
                 <span className="size-1 animate-bounce rounded-full bg-[#6366F1] [animation-delay:-0.2s]" />
                 <span className="size-1 animate-bounce rounded-full bg-[#6366F1] [animation-delay:-0.1s]" />
@@ -402,7 +683,9 @@ export function TeamChatPanel({
             </p>
           ) : null}
           {sendError ? (
-            <p className="mb-2 text-center text-xs text-red-400">{sendError}</p>
+            <p className="mb-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              {sendError}
+            </p>
           ) : null}
           {recording ? (
             <div className="mb-3 flex items-center justify-between gap-3 rounded-2xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-300">
@@ -424,11 +707,15 @@ export function TeamChatPanel({
           ) : null}
           <div className="relative" ref={emojiWrapRef}>
             {emojiOpen ? (
-              <div className="absolute bottom-full right-0 z-50 mb-2 overflow-hidden rounded-xl border border-white/10 bg-[#0f1722] shadow-xl">
+              <div className="absolute bottom-full right-0 z-50 mb-2 overflow-hidden rounded-xl border border-border/60 bg-popover shadow-xl dark:border-white/10 dark:bg-[#0f1722]">
                 <EmojiPicker
                   width={320}
                   height={380}
-                  theme={resolvedTheme === "dark" ? EmojiTheme.DARK : EmojiTheme.LIGHT}
+                  theme={
+                    resolvedTheme === "dark"
+                      ? EmojiTheme.DARK
+                      : EmojiTheme.LIGHT
+                  }
                   onEmojiClick={(emojiData) => {
                     setDraft((d) => d + (emojiData.emoji ?? ""));
                     textareaRef.current?.focus();
@@ -439,17 +726,20 @@ export function TeamChatPanel({
               </div>
             ) : null}
             {scheduleOpen && scheduleFromChatEnabled ? (
-              <div className="absolute bottom-full left-0 right-0 z-40 mb-3 rounded-3xl border border-white/10 bg-[#0f1722] p-4 shadow-xl">
+              <div className="absolute bottom-full left-0 right-0 z-40 mb-3 rounded-3xl border border-border/60 bg-popover p-4 shadow-xl">
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-semibold text-white">Schedule send</p>
-                    <p className="text-[11px] text-slate-400">
-                      Queue this message for the selected client without leaving chat.
+                    <p className="text-sm font-semibold text-foreground">
+                      Schedule send
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Queue this message for the selected client without leaving
+                      chat.
                     </p>
                   </div>
                   <button
                     type="button"
-                    className="rounded-lg p-1.5 text-slate-500 hover:bg-white/5 hover:text-white"
+                    className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
                     onClick={() => setScheduleOpen(false)}
                     title="Close schedule"
                   >
@@ -457,31 +747,45 @@ export function TeamChatPanel({
                   </button>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_220px]">
-                  <div className="rounded-2xl border border-white/8 bg-[#111c2a] px-3 py-2.5">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+                  <div className="rounded-2xl border border-border/60 bg-muted/30 px-3 py-2.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
                       Client
                     </p>
-                    <p className="mt-1 truncate text-sm font-semibold text-white">{scheduleTargetLabel}</p>
+                    <p className="mt-1 truncate text-sm font-semibold text-foreground">
+                      {scheduleTargetLabel}
+                    </p>
                   </div>
                   <input
                     type="datetime-local"
-                    className="h-10 rounded-xl border border-white/10 bg-[#111c2a] px-3 text-sm text-slate-100"
+                    className="h-10 rounded-xl border border-border/60 bg-background px-3 text-sm text-foreground"
                     value={chatScheduleAt}
                     onChange={(e) => setChatScheduleAt(e.target.value)}
                   />
                 </div>
               </div>
             ) : null}
-            <div className="rounded-[24px] border border-white/8 bg-[#0c1420] p-2.5">
+            <div className="rounded-[24px] border border-border/60 bg-muted/20 p-2.5">
               <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
                 <div className="flex shrink-0 items-center gap-1">
+                  <input
+                    ref={localFileInputRef}
+                    type="file"
+                    className="hidden"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (!file) return;
+                      void uploadAndSendAttachment(file, "file");
+                      event.currentTarget.value = "";
+                    }}
+                  />
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="size-9 rounded-xl text-slate-400 hover:bg-white/5 hover:text-white"
-                    title="Attach from File Center"
-                    onClick={() => setFilePickerOpen(true)}
+                    className="size-9 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
+                    title="Import and send file"
+                    onClick={() => localFileInputRef.current?.click()}
+                    disabled={uploadPersonalFile.isPending}
                   >
                     <Paperclip className="size-4" />
                   </Button>
@@ -489,21 +793,36 @@ export function TeamChatPanel({
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className={cn(
-                      "size-9 rounded-xl text-slate-400 hover:bg-white/5 hover:text-white",
-                      recording && "bg-red-500/15 text-red-400",
-                    )}
-                    title={recording ? "Stop recording" : "Record a voice note"}
-                    onClick={() => void startStopVoice()}
+                    className="size-9 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
+                    title="Insert file from File Center"
+                    onClick={() => setFilePickerOpen(true)}
+                    disabled={uploadPersonalFile.isPending}
                   >
-                    {recording ? <Square className="size-3 fill-current" /> : <Mic className="size-4" />}
+                    <Paperclip className="size-4 rotate-45" />
                   </Button>
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
                     className={cn(
-                      "size-9 rounded-xl text-slate-400 hover:bg-white/5 hover:text-white",
+                      "size-9 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground",
+                      recording && "bg-red-500/15 text-red-400",
+                    )}
+                    title={recording ? "Stop recording" : "Record a voice note"}
+                    onClick={() => void startStopVoice()}
+                  >
+                    {recording ? (
+                      <Square className="size-3 fill-current" />
+                    ) : (
+                      <Mic className="size-4" />
+                    )}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className={cn(
+                      "size-9 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground",
                       scheduleOpen && "bg-[#6366F1]/15 text-[#8ea1ff]",
                     )}
                     title="Schedule message"
@@ -517,7 +836,7 @@ export function TeamChatPanel({
                     variant="ghost"
                     size="icon"
                     className={cn(
-                      "size-9 rounded-xl text-slate-400 hover:bg-white/5 hover:text-white",
+                      "size-9 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground",
                       emojiOpen && "bg-[#6366F1]/15 text-[#8ea1ff]",
                     )}
                     title="Emoji"
@@ -532,10 +851,14 @@ export function TeamChatPanel({
                       <textarea
                         ref={textareaRef}
                         rows={2}
-                        placeholder={scheduleOpen ? "Type the message you want to queue..." : "Write an update for the team..."}
+                        placeholder={
+                          scheduleOpen
+                            ? "Type the message you want to queue..."
+                            : "Write an update for the team..."
+                        }
                         value={draft}
                         onChange={(e) => setDraft(e.target.value)}
-                        className="max-h-36 min-h-[56px] w-full resize-none rounded-2xl border border-white/10 bg-[#111c2a] px-3 py-3 text-sm text-slate-100 shadow-sm outline-none placeholder:text-slate-500 focus-visible:border-[#6366F1]/50 focus-visible:ring-2 focus-visible:ring-[#6366F1]/20"
+                        className="max-h-36 min-h-[56px] w-full resize-none rounded-2xl border border-border/60 bg-background px-3 py-3 text-sm text-foreground shadow-sm outline-none placeholder:text-muted-foreground focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20"
                         onKeyDown={(e) => {
                           if (e.key === "Enter" && !e.shiftKey) {
                             e.preventDefault();
@@ -547,45 +870,73 @@ export function TeamChatPanel({
                     <Button
                       type="button"
                       className={cn(
-                        "h-11 shrink-0 rounded-2xl bg-[#5468ff] px-4 text-white shadow-[0_16px_32px_-20px_rgba(84,104,255,0.95)] hover:bg-[#4257fb]",
-                        (scheduleOpen ? scheduleFromChatBusy : isSending) && "opacity-90",
+                        "h-11 shrink-0 rounded-2xl bg-primary px-4 text-primary-foreground shadow-[0_16px_32px_-20px_rgba(99,102,241,0.75)] hover:bg-primary/90",
+                        (scheduleOpen ? scheduleFromChatBusy : composerBusy) &&
+                          "opacity-90",
                       )}
                       disabled={
                         scheduleOpen
-                          ? !draft.trim() || scheduleFromChatBusy || !chatScheduleAt
-                          : !draft.trim() || isSending
+                          ? !draft.trim() ||
+                            scheduleFromChatBusy ||
+                            !chatScheduleAt
+                          : !draft.trim() || composerBusy
                       }
                       onClick={() => void submit()}
                       title={scheduleOpen ? "Queue send" : "Send"}
-                      aria-busy={scheduleOpen ? scheduleFromChatBusy : isSending}
+                      aria-busy={
+                        scheduleOpen ? scheduleFromChatBusy : composerBusy
+                      }
                     >
                       <span className="relative inline-flex items-center justify-center gap-1.5">
                         {scheduleOpen ? (
                           <>
                             <Clock className="size-5" aria-hidden />
-                            <span className="hidden text-sm font-semibold sm:inline">Queue</span>
+                            <span className="hidden text-sm font-semibold sm:inline">
+                              Queue
+                            </span>
                           </>
                         ) : (
                           <>
-                            <Send className={cn("size-5", isSending && "opacity-40")} aria-hidden />
-                            {isSending ? (
-                              <Loader2 className="absolute size-4 animate-spin text-white/90" aria-hidden />
+                            <Send
+                              className={cn(
+                                "size-5",
+                                composerBusy && "opacity-40",
+                              )}
+                              aria-hidden
+                            />
+                            {composerBusy ? (
+                              <Loader2
+                                className="absolute size-4 animate-spin text-white/90"
+                                aria-hidden
+                              />
                             ) : null}
                           </>
                         )}
                         {scheduleOpen && scheduleFromChatBusy ? (
-                          <Loader2 className="size-4 animate-spin text-white/90" aria-hidden />
+                          <Loader2
+                            className="size-4 animate-spin text-white/90"
+                            aria-hidden
+                          />
                         ) : null}
                       </span>
                     </Button>
                   </div>
-                  <p className="mt-2 text-[10px] text-slate-500">
+                  <p className="mt-2 text-[10px] text-muted-foreground dark:text-slate-500">
                     {scheduleOpen ? (
-                      <>Pick a time, then this message will be queued for the selected client.</>
+                      <>
+                        Pick a time, then this message will be queued for the
+                        selected client.
+                      </>
                     ) : (
                       <>
-                        <kbd className="rounded border border-white/10 bg-white/5 px-1">Enter</kbd> send ·{" "}
-                        <kbd className="rounded border border-white/10 bg-white/5 px-1">Shift+Enter</kbd> newline
+                        <kbd className="rounded border border-border/60 bg-muted/40 px-1 dark:border-white/10 dark:bg-white/5">
+                          Enter
+                        </kbd>{" "}
+                        send ·{" "}
+                        <kbd className="rounded border border-border/60 bg-muted/40 px-1 dark:border-white/10 dark:bg-white/5">
+                          Shift+Enter
+                        </kbd>{" "}
+                        newline
                       </>
                     )}
                   </p>
@@ -599,7 +950,18 @@ export function TeamChatPanel({
         open={filePickerOpen}
         onOpenChange={setFilePickerOpen}
         onSelect={(file) => {
-          setDraft((d) => `${d}${d.trim().length ? "\n" : ""}${file.fileUrl}`);
+          void onSend({
+            body: file.fileName,
+            messageType: "file",
+            attachments: [
+              {
+                fileName: file.fileName,
+                fileUrl: file.fileUrl,
+                mimeType: file.mimeType,
+                sizeBytes: file.sizeBytes,
+              },
+            ],
+          });
           setFilePickerOpen(false);
           textareaRef.current?.focus();
         }}

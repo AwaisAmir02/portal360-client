@@ -1225,7 +1225,7 @@ export function UserFileCenterView() {
                       <p className="mt-1 text-sm text-neutral-500">
                         Drag & drop here, or choose files — multiple supported
                         (max ~{Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))}MB
-                        each). Encrypted and stored in Azure.
+                        each). Encrypted and stored in your workspace cloud storage.
                       </p>
                     </div>
                     <Button

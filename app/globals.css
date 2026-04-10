@@ -228,6 +228,26 @@
 }
 
 @layer components {
+  .crm-surface {
+    @apply rounded-2xl border border-border/60 bg-card/85 shadow-sm dark:border-white/10;
+  }
+
+  .crm-soft-surface {
+    @apply rounded-xl border border-border/60 bg-muted/35 dark:border-white/10 dark:bg-white/[0.03];
+  }
+
+  .crm-pill {
+    @apply inline-flex items-center rounded-full border border-border/60 bg-muted/40 px-2 py-0.5 text-[10px] text-muted-foreground;
+  }
+
+  .crm-toast-success {
+    @apply border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300;
+  }
+
+  .crm-toast-error {
+    @apply border-destructive/30 bg-destructive/10 text-destructive;
+  }
+
   .portal-table-wrap {
     @apply overflow-hidden rounded-2xl border border-border/70 bg-card/95 shadow-sm dark:border-white/10;
   }

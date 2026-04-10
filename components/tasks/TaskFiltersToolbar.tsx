@@ -187,17 +187,15 @@ export function TaskFiltersToolbar(props: Props) {
             </SelectField>
           </label>
           <label className="flex flex-col gap-1 text-[13px]">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Type & scope</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">View</span>
             <SelectField
               className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
               value={scope}
               onChange={(e) => onScope(e.target.value)}
             >
-              <option value="all">All types</option>
-              <option value="feature">Feature</option>
-              <option value="bug">Bug</option>
-              <option value="chore">Chore</option>
+              <option value="all">All tasks</option>
             </SelectField>
+            <span className="text-[10px] text-muted-foreground">Use Assigned to filter for My tasks.</span>
           </label>
         </div>
       ) : null}

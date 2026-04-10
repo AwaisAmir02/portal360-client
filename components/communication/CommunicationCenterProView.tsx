@@ -28,8 +28,12 @@ import {
   Trash2,
   Loader2,
   Pencil,
+  Maximize2,
+  Minimize2,
+  PanelLeft,
 } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { CallHistoryPanel } from "@/components/calls/CallHistoryPanel";
 import { TeamChatPanel } from "@/components/communication/TeamChatPanel";
 import { CommunicationClientFilesView } from "@/components/file-center/CommunicationClientFilesView";
@@ -71,6 +75,7 @@ import { CommAlarmBanner } from "@/components/communication/CommAlarmBanner";
 import { ScheduleRecipientCombobox } from "@/components/communication/ScheduleRecipientCombobox";
 import { MeetingClientPrefsFields } from "@/components/communication/MeetingClientPrefsFields";
 import { VoiceNoteClip } from "@/components/communication/VoiceNoteClip";
+import { CommClientContextPanel } from "@/components/communication/CommClientContextPanel";
 import { ConfirmDialog } from "@/components/common/AppDialog";
 
 /** Gmail / Outlook mailbox UI — toggled via env to allow gradual rollout. */
@@ -95,7 +100,13 @@ function buildMailboxThreadKey(message: InboxMessageSummary) {
   return `${message.from.trim().toLowerCase()}::${message.subject.trim().toLowerCase()}`;
 }
 
+function buildDirectMessageRoomKey(a: string, b: string) {
+  return ["dm", ...[a, b].sort()].join(":");
+}
+
 export function CommunicationCenterProView() {
+  const searchParams = useSearchParams();
+  const isFullMode = searchParams?.get("full") === "1";
   const { data: session } = usePortalSession();
   const { displayName, companyName, isClientPortalUser, userId } = React.useMemo(
     () => derivePortalLabels(session),
@@ -116,6 +127,7 @@ export function CommunicationCenterProView() {
   const [mailboxSelectedId, setMailboxSelectedId] = React.useState<string | null>(null);
   const [mailboxSelectedThreadKey, setMailboxSelectedThreadKey] = React.useState<string | null>(null);
   const [mailboxSearch, setMailboxSearch] = React.useState("");
+  const [mailboxReadFilter, setMailboxReadFilter] = React.useState<"all" | "unread" | "read">("all");
   const inboxEnabled =
     ENABLE_EMAIL_INTEGRATION_UI &&
     !isClientPortalUser &&
@@ -124,6 +136,7 @@ export function CommunicationCenterProView() {
   const inboxQuery = useEmailInboxInfiniteQuery({
     provider: mailProvider,
     enabled: inboxEnabled,
+    refetchIntervalMs: 20_000,
   });
   const mailboxRows = React.useMemo(
     () => inboxQuery.data?.pages.flatMap((p) => p.messages) ?? [],
@@ -138,13 +151,38 @@ export function CommunicationCenterProView() {
     setMailboxSelectedId(null);
   }, [mailProvider]);
   const [composeTo, setComposeTo] = React.useState("");
+  const [composeCc, setComposeCc] = React.useState("");
+  const [composeBcc, setComposeBcc] = React.useState("");
   const [composeSubject, setComposeSubject] = React.useState("");
   const [composeBody, setComposeBody] = React.useState("");
+  const [composeIsHtml, setComposeIsHtml] = React.useState(false);
+  const [convertingEmailToTask, setConvertingEmailToTask] = React.useState(false);
+  const [fullClientSidebarOpen, setFullClientSidebarOpen] = React.useState(true);
 
   React.useEffect(() => {
     if (hasGmailConn && !hasOutlookConn) setMailProvider("GMAIL");
     else if (hasOutlookConn && !hasGmailConn) setMailProvider("OUTLOOK");
   }, [hasGmailConn, hasOutlookConn]);
+  React.useEffect(() => {
+    if (!isFullMode) setFullClientSidebarOpen(true);
+  }, [isFullMode]);
+  React.useEffect(() => {
+    if (!sendEmail.isSuccess) return;
+    setComposeSubject("");
+    setComposeBody("");
+  }, [sendEmail.isSuccess]);
+  const activeMailConnection = React.useMemo(
+    () => integrationConnections?.find((c) => c.provider === mailProvider),
+    [integrationConnections, mailProvider],
+  );
+  const mailboxNeedsReconnect = React.useMemo(() => {
+    if (!activeMailConnection) return false;
+    if (activeMailConnection.status && activeMailConnection.status !== "CONNECTED") return true;
+    const expiresAt = activeMailConnection.tokenExpiresAt
+      ? new Date(activeMailConnection.tokenExpiresAt).getTime()
+      : 0;
+    return expiresAt > 0 && expiresAt < Date.now();
+  }, [activeMailConnection]);
 
   const crmRows = React.useMemo(
     () => (crmList?.rows ?? []) as CrmEntityV2ListRow[],
@@ -152,6 +190,8 @@ export function CommunicationCenterProView() {
   );
   const [clientSidebarSearch, setClientSidebarSearch] = React.useState("");
   const [selectedEntityId, setSelectedEntityId] = React.useState<string | null>(null);
+  const [commAudienceMode, setCommAudienceMode] = React.useState<"client" | "team">("client");
+  const [selectedTeamMemberId, setSelectedTeamMemberId] = React.useState<string | null>(null);
   const { data: timelineRaw, isLoading: timelineLoading } = useCrmV2Timeline(selectedEntityId ?? undefined);
   const { createTimelineItem, updateTimelineItem, deleteTimelineItem } = useCrmV2Mutations();
   const timeline = React.useMemo(() => timelineRaw ?? [], [timelineRaw]);
@@ -174,6 +214,26 @@ export function CommunicationCenterProView() {
     });
   }, [crmRows, clientSidebarSearch]);
 
+  const sortedEntities = React.useMemo(() => {
+    const q = clientSidebarSearch.trim().toLowerCase();
+    return [...filteredEntities].sort((a, b) => {
+      if (a.id === selectedEntityId) return -1;
+      if (b.id === selectedEntityId) return 1;
+
+      const aActive = (a.status ?? "").toUpperCase() === "ACTIVE";
+      const bActive = (b.status ?? "").toUpperCase() === "ACTIVE";
+      if (aActive !== bActive) return aActive ? -1 : 1;
+
+      if (q) {
+        const aStarts = a.entityName.toLowerCase().startsWith(q);
+        const bStarts = b.entityName.toLowerCase().startsWith(q);
+        if (aStarts !== bStarts) return aStarts ? -1 : 1;
+      }
+
+      return a.entityName.localeCompare(b.entityName);
+    });
+  }, [filteredEntities, clientSidebarSearch, selectedEntityId]);
+
   React.useEffect(() => {
     if (!crmRows.length) {
       setSelectedEntityId(null);
@@ -186,6 +246,10 @@ export function CommunicationCenterProView() {
   }, [crmRows]);
 
   const selectedEntity = selectedEntityId ? crmRows.find((r) => r.id === selectedEntityId) : undefined;
+  const userEmail = React.useMemo(() => {
+    const data = (session?.userRes?.data ?? {}) as Record<string, unknown>;
+    return typeof data.email === "string" ? data.email : null;
+  }, [session]);
   const clientLabel =
     selectedEntity?.entityName?.trim() ||
     companyName?.trim() ||
@@ -210,9 +274,19 @@ export function CommunicationCenterProView() {
     return collectEntityEmails(selectedEntity);
   }, [selectedEntity]);
 
+  const selectedTeamMember = React.useMemo(
+    () => teamMembers.find((m) => m.id === selectedTeamMemberId) ?? null,
+    [teamMembers, selectedTeamMemberId],
+  );
+
   const activeChatRoomKey = React.useMemo(
-    () => (selectedEntityId ? `crm-entity:${selectedEntityId}` : "general"),
-    [selectedEntityId],
+    () =>
+      commAudienceMode === "team" && selectedTeamMemberId && userId
+        ? buildDirectMessageRoomKey(userId, selectedTeamMemberId)
+        : selectedEntityId
+          ? `crm-entity:${selectedEntityId}`
+          : "general",
+    [commAudienceMode, selectedTeamMemberId, selectedEntityId, userId],
   );
 
   const filteredMailboxRows = React.useMemo(() => {
@@ -227,11 +301,14 @@ export function CommunicationCenterProView() {
       );
     }
     if (clientMailboxEmails.length === 0) return [];
-    return rows.filter((m) => {
+    rows = rows.filter((m) => {
       const blob = `${m.from} ${m.snippet} ${m.subject}`.toLowerCase();
       return clientMailboxEmails.some((em) => blob.includes(em));
     });
-  }, [mailboxRows, mailboxSearch, clientMailboxEmails]);
+    if (mailboxReadFilter === "unread") return rows.filter((m) => m.isRead === false);
+    if (mailboxReadFilter === "read") return rows.filter((m) => m.isRead !== false);
+    return rows;
+  }, [mailboxRows, mailboxSearch, clientMailboxEmails, mailboxReadFilter]);
 
   const mailboxThreads = React.useMemo(() => {
     const groups = new Map<
@@ -275,10 +352,10 @@ export function CommunicationCenterProView() {
             new Date(b.receivedAt).getTime() - new Date(a.receivedAt).getTime(),
         ),
       }))
-      .sort(
-        (a, b) =>
-          new Date(b.latestAt).getTime() - new Date(a.latestAt).getTime(),
-      );
+      .sort((a, b) => {
+        if (a.unreadCount !== b.unreadCount) return b.unreadCount - a.unreadCount;
+        return new Date(b.latestAt).getTime() - new Date(a.latestAt).getTime();
+      });
   }, [filteredMailboxRows]);
 
   React.useEffect(() => {
@@ -439,20 +516,36 @@ export function CommunicationCenterProView() {
   const startedAtRef = React.useRef<number>(0);
 
   React.useEffect(() => {
-    const q = new URLSearchParams(window.location.search).get("tab");
     const allowed: CommTab[] = ["inbox", "chat", "calls", "filecenter", "notes", "schedule"];
-    if (q === "meetings") {
-      setScheduleMode("meeting");
-      setTab("schedule");
-      return;
-    }
-    if (q === "reminders") {
-      setScheduleMode("alarm");
-      setTab("schedule");
-      return;
-    }
-    if (q && allowed.includes(q as CommTab)) setTab(q as CommTab);
+    const applyFromUrl = () => {
+      const sp = new URLSearchParams(window.location.search);
+      const q = sp.get("tab");
+      const entityId = sp.get("entityId");
+      if (q === "meetings") {
+        setScheduleMode("meeting");
+        setTab("schedule");
+      } else if (q === "reminders") {
+        setScheduleMode("alarm");
+        setTab("schedule");
+      } else if (q && allowed.includes(q as CommTab)) {
+        setTab(q as CommTab);
+      }
+      if (entityId?.trim()) {
+        setSelectedEntityId(entityId.trim());
+      }
+    };
+    applyFromUrl();
+    window.addEventListener("popstate", applyFromUrl);
+    return () => window.removeEventListener("popstate", applyFromUrl);
   }, []);
+
+  React.useEffect(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", tab);
+    if (selectedEntityId) url.searchParams.set("entityId", selectedEntityId);
+    else url.searchParams.delete("entityId");
+    window.history.replaceState(window.history.state, "", url.toString());
+  }, [tab, selectedEntityId]);
 
   const startStopRecording = async () => {
     if (recording && mediaRecorderRef.current) {
@@ -576,6 +669,34 @@ export function CommunicationCenterProView() {
     setRemTitle("");
     setRemAt("");
   };
+
+  const convertEmailToTask = React.useCallback(async () => {
+    if (!selectedEntityId || !mailboxDetailQuery.data || convertingEmailToTask) return;
+    const mail = mailboxDetailQuery.data;
+    const body = (mail.bodyText ?? "").trim() || (mail.bodyHtml ?? "").trim() || mail.subject;
+    try {
+      setConvertingEmailToTask(true);
+      await createTimelineItem.mutateAsync({
+        entityId: selectedEntityId,
+        type: "TASK",
+        title: `Email follow-up: ${mail.subject || "Untitled email"}`,
+        notes: body,
+        content: body,
+        dueDate: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        happenedAt: new Date().toISOString(),
+        status: "OPEN",
+        metadata: {
+          ...COMM_META.reminder,
+          source: "email",
+          emailProvider: mail.provider,
+          emailMessageId: mail.id,
+          emailFrom: mail.from,
+        },
+      });
+    } finally {
+      setConvertingEmailToTask(false);
+    }
+  }, [selectedEntityId, mailboxDetailQuery.data, convertingEmailToTask, createTimelineItem]);
 
   const visibleNotes = React.useMemo(() => {
     const q = noteSearch.trim().toLowerCase();
@@ -766,11 +887,11 @@ export function CommunicationCenterProView() {
 
   const activeTabMeta = tabs.find((item) => item.id === tab) ?? tabs[0]!;
   const clientSelectRows = React.useMemo(() => {
-    if (!selectedEntity) return filteredEntities;
-    return filteredEntities.some((row) => row.id === selectedEntity.id)
-      ? filteredEntities
-      : [selectedEntity, ...filteredEntities];
-  }, [filteredEntities, selectedEntity]);
+    if (!selectedEntity) return sortedEntities;
+    return sortedEntities.some((row) => row.id === selectedEntity.id)
+      ? sortedEntities
+      : [selectedEntity, ...sortedEntities];
+  }, [sortedEntities, selectedEntity]);
   const selectedEntityPrimaryEmail = selectedEntity
     ? resolveEntityPrimaryEmail(selectedEntity) ?? selectedEntity.email ?? ""
     : "";
@@ -778,7 +899,10 @@ export function CommunicationCenterProView() {
     () => teamMembers.filter((member) => member.isActive),
     [teamMembers],
   );
-  const onlineTeamCount = activeTeamMembers.filter((member) => member.presenceStatus === "online").length;
+  const onlineTeamCount = activeTeamMembers.filter(
+    (member) =>
+      member.presenceStatus === "online" || member.presenceStatus === "on_call",
+  ).length;
   const selectedClientContacts = selectedEntity?.contacts ?? [];
   const sectionDescriptions: Record<CommTab, string> = {
     inbox: "Email threads for the selected client only.",
@@ -819,86 +943,161 @@ export function CommunicationCenterProView() {
       description: "Set follow-up reminders for the current client.",
     },
   ];
+  const pageBootLoading = crmLoading && crmRows.length === 0;
 
   return (
     <>
-      <div className="flex min-h-0 flex-1 bg-[#0b0f14]">
-        <div className="flex min-h-0 flex-1 p-4">
-          <section className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[24px] border border-white/8 bg-[#0f1722] shadow-[0_30px_90px_-55px_rgba(15,23,42,0.95)]">
-            <div className="shrink-0 border-b border-white/8 bg-[#111c2a] px-4 py-4 sm:px-5">
+      <div className="flex min-h-0 flex-1 bg-background">
+        <div className="flex min-h-0 flex-1 p-3 sm:p-4">
+          <div
+            className={cn(
+              "grid min-h-0 w-full grid-cols-1 gap-4",
+              isFullMode
+                ? fullClientSidebarOpen
+                  ? "xl:grid-cols-[340px_minmax(0,1fr)]"
+                  : "grid-cols-1"
+                : "lg:grid-cols-[320px_minmax(0,1fr)]",
+            )}
+          >
+            {!isFullMode || fullClientSidebarOpen ? (
+              <CommClientContextPanel
+                displayName={displayName}
+                userEmail={userEmail}
+                isClientPortalUser={isClientPortalUser}
+                integrationCount={integrationConnections?.length ?? null}
+                crmLoading={crmLoading}
+                entities={clientSelectRows}
+                teamMembers={activeTeamMembers}
+                selectedEntityId={selectedEntityId}
+                onSelectEntity={(id) => {
+                  setSelectedEntityId(id);
+                  setCommAudienceMode("client");
+                }}
+                search={clientSidebarSearch}
+                onSearchChange={setClientSidebarSearch}
+                selectedTeamMemberId={selectedTeamMemberId}
+                onSelectTeamMember={(id) => {
+                  setSelectedTeamMemberId(id);
+                  setCommAudienceMode("team");
+                  if (tab !== "chat") {
+                    setTab("chat");
+                  }
+                }}
+                onModeChange={setCommAudienceMode}
+              />
+            ) : null}
+          <section className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
+            {pageBootLoading ? (
+              <div className="space-y-4 p-5">
+                <div className="h-10 animate-pulse rounded-xl bg-muted/40" />
+                <div className="h-16 animate-pulse rounded-xl bg-muted/30" />
+                <div className="h-[420px] animate-pulse rounded-2xl bg-muted/30" />
+              </div>
+            ) : null}
+            {!pageBootLoading ? (
+              <>
+            <div className="shrink-0 border-b border-border/60 bg-muted/20 px-4 py-4 sm:px-5">
               <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                 <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#8ea1ff]">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-primary/80">
                     Client-centric communication
                   </p>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <h1 className="text-2xl font-semibold tracking-tight text-white">Communication</h1>
-                    <span className="inline-flex items-center gap-2 rounded-full border border-[#5468ff]/30 bg-[#5468ff]/12 px-3 py-1 text-xs font-semibold text-[#a9b7ff]">
+                    <h1 className="text-2xl font-semibold tracking-tight text-foreground">Communication</h1>
+                    <span className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
                       Client
-                      <span className="max-w-[16rem] truncate text-white">
+                      <span className="max-w-[16rem] truncate text-foreground">
                         {clientLabel || "Select a client"}
                       </span>
                     </span>
-                    <span className="inline-flex items-center rounded-full border border-white/10 bg-[#0c1420] px-3 py-1 text-xs font-medium text-slate-300">
+                    <span className="inline-flex items-center rounded-full border border-border/60 bg-background px-3 py-1 text-xs font-medium text-muted-foreground">
                       {activeTabMeta.label}
                     </span>
                   </div>
-                  <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-400">
+                  <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">
                     Select a client once, then handle chat, inbox, files, notes, calls, and schedule in one connected workspace.
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+                  {isFullMode ? (
+                    <>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="border-border/70 bg-background text-foreground hover:bg-muted"
+                        onClick={() => setFullClientSidebarOpen((v) => !v)}
+                      >
+                        <PanelLeft className="size-3.5" />
+                        {fullClientSidebarOpen ? "Hide clients" : "Show clients"}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="border-primary/30 bg-primary/5 text-foreground hover:bg-primary/10"
+                        onClick={() => {
+                          const url = new URL(window.location.href);
+                          url.searchParams.delete("full");
+                          window.location.assign(url.toString());
+                        }}
+                      >
+                        <Minimize2 className="size-3.5 text-primary" />
+                        Normal view
+                      </Button>
+                    </>
+                  ) : null}
+                  {!isFullMode ? (
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="border-[#5468ff]/30 bg-[#5468ff]/12 text-white hover:bg-[#5468ff]/18"
+                    className="border-primary/30 bg-primary/5 text-foreground hover:bg-primary/10"
+                    onClick={() => {
+                      const url = new URL(window.location.href);
+                      url.searchParams.set("full", "1");
+                      url.searchParams.set("tab", tab);
+                      if (selectedEntityId) url.searchParams.set("entityId", selectedEntityId);
+                      window.open(url.toString(), "_blank", "noopener,noreferrer");
+                    }}
+                  >
+                    <Maximize2 className="size-3.5 text-primary" />
+                    Full size
+                  </Button>
+                  ) : null}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="border-primary/30 bg-primary/10 text-foreground hover:bg-primary/15"
                     onClick={() => {
                       setScheduleMode("meeting");
                       setTab("schedule");
                     }}
                   >
-                    <CalendarDays className="size-3.5 text-[#8ea1ff]" />
+                    <CalendarDays className="size-3.5 text-primary" />
                     Create meeting
                   </Button>
                   <Link
                     href="/file-center"
-                    className="inline-flex h-9 items-center justify-center rounded-xl border border-white/10 bg-[#0c1420] px-3 text-xs font-medium text-slate-200 transition hover:bg-[#162133]"
+                    className="inline-flex h-9 items-center justify-center rounded-xl border border-border/60 bg-background px-3 text-xs font-medium text-foreground transition hover:bg-muted"
                   >
                     Open File Center
                   </Link>
                 </div>
               </div>
 
-              <div className="mt-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
-                <Input
-                  className="border-white/10 bg-[#0c1420] text-white placeholder:text-slate-500"
-                  placeholder="Search client, contact, or email"
-                  value={clientSidebarSearch}
-                  onChange={(event) => setClientSidebarSearch(event.target.value)}
-                />
-                <select
-                  className="h-11 w-full rounded-xl border border-white/10 bg-[#0c1420] px-3 text-sm text-white outline-none focus:border-[#5468ff]/50"
-                  value={selectedEntityId ?? ""}
-                  onChange={(event) => setSelectedEntityId(event.target.value || null)}
-                  disabled={crmLoading || clientSelectRows.length === 0}
-                >
-                  {clientSelectRows.length === 0 ? (
-                    <option value="">
-                      {crmLoading ? "Loading clients..." : "No CRM clients available"}
-                    </option>
-                  ) : (
-                    clientSelectRows.map((entity) => (
-                      <option key={entity.id} value={entity.id}>
-                        {entity.entityName}
-                      </option>
-                    ))
-                  )}
-                </select>
+              <div className="mt-4 flex items-center justify-between rounded-[16px] border border-border/60 bg-background px-3 py-2">
+                <p className="text-xs text-muted-foreground">
+                  Clients are sorted by selection, active status, then name.
+                </p>
+                <span className="rounded-full border border-border/60 bg-muted/40 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  {clientSelectRows.length} client{clientSelectRows.length === 1 ? "" : "s"}
+                </span>
               </div>
 
-              <div className="mt-4 flex flex-wrap gap-2 rounded-[18px] border border-white/8 bg-[#0c1420] p-2">
+              <div className="mt-4 flex flex-wrap gap-2 rounded-[18px] border border-border/60 bg-background p-2">
                 {tabs.map((item) => (
                   <button
                     key={item.id}
@@ -907,8 +1106,8 @@ export function CommunicationCenterProView() {
                     className={cn(
                       "inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition",
                       item.id === tab
-                        ? "bg-[#5468ff] text-white shadow-[0_12px_28px_-18px_rgba(84,104,255,0.9)]"
-                        : "text-slate-300 hover:bg-[#162133] hover:text-white",
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
                     )}
                   >
                     <item.icon className="size-4" />
@@ -916,36 +1115,36 @@ export function CommunicationCenterProView() {
                   </button>
                 ))}
               </div>
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-white/8 bg-[#0c1420] px-4 py-3">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-border/60 bg-background px-4 py-3">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-white">
+                  <p className="text-sm font-semibold text-foreground">
                     {selectedEntity?.entityName ?? "No client selected"}
                   </p>
-                  <p className="mt-1 text-xs text-slate-400">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     {selectedEntityPrimaryEmail || "Add a client email to unlock inbox context."}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full border border-white/8 bg-[#101926] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-300">
+                  <span className="rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                     {selectedEntity?.status ?? "No status"}
                   </span>
-                  <span className="rounded-full border border-white/8 bg-[#101926] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-300">
+                  <span className="rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                     {selectedClientContacts.length} contact{selectedClientContacts.length === 1 ? "" : "s"}
                   </span>
-                  <span className="rounded-full border border-white/8 bg-[#101926] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-300">
+                  <span className="rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                     {notes.length} notes
                   </span>
-                  <span className="rounded-full border border-white/8 bg-[#101926] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-300">
+                  <span className="rounded-full border border-border/60 bg-muted/30 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground dark:border-white/10 dark:bg-[#101926] dark:text-slate-300">
                     {meetings.length} meetings
                   </span>
                   {!isClientPortalUser ? (
-                    <span className="rounded-full border border-white/8 bg-[#101926] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-300">
+                    <span className="rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                       {onlineTeamCount} online
                     </span>
                   ) : null}
                 </div>
               </div>
-              <p className="mt-3 text-xs text-slate-400">{sectionDescriptions[tab]}</p>
+              <p className="mt-3 text-xs text-muted-foreground">{sectionDescriptions[tab]}</p>
             </div>
 
             <div className="min-h-0 flex-1 p-4">
@@ -965,9 +1164,9 @@ export function CommunicationCenterProView() {
                     transition={{ duration: 0.2 }}
                   >
                   {tab === "inbox" && (
-                    <div className="space-y-3">
+                    <div className="space-y-4">
                       {!isClientPortalUser ? (
-                        <div className="rounded-2xl border border-white/8 bg-[#101926] p-4">
+                        <div className="rounded-2xl border border-border/60 bg-card p-4">
                           <p className="text-sm font-semibold">Mailbox & integrations</p>
                           <p className="mt-1 text-xs text-muted-foreground">
                             Accounting apps:{" "}
@@ -994,15 +1193,8 @@ export function CommunicationCenterProView() {
                         </Card>
                       ) : null}
                       {ENABLE_EMAIL_INTEGRATION_UI && !isClientPortalUser && (hasGmailConn || hasOutlookConn) ? (
-                        <Card
-                          className={cn(
-                            "overflow-hidden border-2 shadow-sm",
-                            mailProvider === "GMAIL"
-                              ? "border-l-[6px] border-l-[#EA4335] border-t-border"
-                              : "border-l-[6px] border-l-[#0078D4] border-t-border",
-                          )}
-                        >
-                          <CardHeader className="border-b border-border/60 bg-muted/30 pb-3 dark:border-white/10">
+                        <Card className="overflow-hidden border shadow-sm">
+                          <CardHeader className="border-b border-border/60 bg-muted/20 pb-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div>
                                 <CardTitle className="text-base">
@@ -1018,7 +1210,7 @@ export function CommunicationCenterProView() {
                                 <span className="text-[10px] font-medium uppercase text-muted-foreground">From</span>
                                 <select
                                   className={cn(
-                                    "h-9 rounded-lg border bg-background px-2 text-xs font-medium dark:bg-neutral-900",
+                                    "h-9 rounded-lg border bg-background px-2 text-xs font-medium",
                                     mailProvider === "GMAIL"
                                       ? "border-[#EA4335]/40"
                                       : "border-[#0078D4]/40",
@@ -1035,6 +1227,12 @@ export function CommunicationCenterProView() {
                             </div>
                           </CardHeader>
                           <CardContent className="space-y-3">
+                            {mailboxNeedsReconnect ? (
+                              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-100">
+                                Your {mailProvider === "GMAIL" ? "Gmail" : "Outlook"} connection needs reconnection.
+                                Open Marketplace to reconnect and restore syncing.
+                              </p>
+                            ) : null}
                             <div className="grid gap-3 sm:grid-cols-2">
                               <label className="space-y-1.5 text-xs">
                                 <span className="font-medium text-muted-foreground">To</span>
@@ -1043,6 +1241,24 @@ export function CommunicationCenterProView() {
                                   value={composeTo}
                                   onChange={(e) => setComposeTo(e.target.value)}
                                   placeholder="client@example.com"
+                                />
+                              </label>
+                              <label className="space-y-1.5 text-xs">
+                                <span className="font-medium text-muted-foreground">CC</span>
+                                <Input
+                                  className="h-10 text-sm"
+                                  value={composeCc}
+                                  onChange={(e) => setComposeCc(e.target.value)}
+                                  placeholder="team@example.com"
+                                />
+                              </label>
+                              <label className="space-y-1.5 text-xs">
+                                <span className="font-medium text-muted-foreground">BCC</span>
+                                <Input
+                                  className="h-10 text-sm"
+                                  value={composeBcc}
+                                  onChange={(e) => setComposeBcc(e.target.value)}
+                                  placeholder="audit@example.com"
                                 />
                               </label>
                               <label className="space-y-1.5 text-xs">
@@ -1057,6 +1273,29 @@ export function CommunicationCenterProView() {
                             </div>
                             <label className="block space-y-1.5 text-xs">
                               <span className="font-medium text-muted-foreground">Message</span>
+                              <div className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-muted/20 px-2 py-1.5 text-[11px]">
+                                <span className="text-muted-foreground">Editor mode</span>
+                                <div className="flex items-center gap-1">
+                                  <Button
+                                    type="button"
+                                    variant={composeIsHtml ? "outline" : "secondary"}
+                                    size="sm"
+                                    className="h-7 text-[11px]"
+                                    onClick={() => setComposeIsHtml(false)}
+                                  >
+                                    Plain text
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant={composeIsHtml ? "secondary" : "outline"}
+                                    size="sm"
+                                    className="h-7 text-[11px]"
+                                    onClick={() => setComposeIsHtml(true)}
+                                  >
+                                    Rich text
+                                  </Button>
+                                </div>
+                              </div>
                               <textarea
                                 className={cn(
                                   "min-h-[160px] w-full resize-y rounded-lg border bg-background px-3 py-2.5 text-sm leading-relaxed shadow-inner dark:bg-neutral-950",
@@ -1091,8 +1330,11 @@ export function CommunicationCenterProView() {
                                   void sendEmail.mutateAsync({
                                     provider: mailProvider,
                                     to: composeTo.trim(),
+                                    cc: composeCc.trim() || undefined,
+                                    bcc: composeBcc.trim() || undefined,
                                     subject: composeSubject.trim(),
-                                    bodyText: composeBody.trim(),
+                                    bodyText: composeIsHtml ? undefined : composeBody.trim(),
+                                    bodyHtml: composeIsHtml ? composeBody.trim() : undefined,
                                   })
                                 }
                               >
@@ -1109,14 +1351,9 @@ export function CommunicationCenterProView() {
                         </Card>
                       ) : null}
                       {inboxEnabled ? (
-                        <div className="grid min-h-[min(100vh-22rem,900px)] gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+                        <div className="grid min-h-[min(100vh-22rem,900px)] gap-4 xl:grid-cols-[340px_minmax(0,1fr)] 2xl:grid-cols-[380px_minmax(0,1fr)]">
                           <div
-                            className={cn(
-                              "rounded-2xl border p-3 dark:border-white/10",
-                              mailProvider === "GMAIL"
-                                ? "border-[#DADCE0] bg-[#F8F9FA] dark:bg-neutral-950/80"
-                                : "border-[#0078D4]/25 bg-[#F5F9FC] dark:bg-neutral-950/80",
-                            )}
+                            className="rounded-2xl border border-border/60 bg-card p-3"
                           >
                             <div className="flex items-start justify-between gap-3">
                               <div>
@@ -1127,7 +1364,7 @@ export function CommunicationCenterProView() {
                                   {clientLabel || "Selected client"}
                                 </p>
                               </div>
-                              <span className="rounded-full border border-white/8 bg-[#111c2a] px-3 py-1 text-[11px] font-medium text-slate-300">
+                              <span className="rounded-full border border-border/60 bg-muted/40 px-3 py-1 text-[11px] font-medium text-muted-foreground">
                                 {mailboxThreads.length} thread{mailboxThreads.length === 1 ? "" : "s"}
                               </span>
                             </div>
@@ -1156,15 +1393,31 @@ export function CommunicationCenterProView() {
                                 value={mailboxSearch}
                                 onChange={(e) => setMailboxSearch(e.target.value)}
                               />
+                              <select
+                                className="h-9 rounded-lg border bg-background px-2 text-xs"
+                                value={mailboxReadFilter}
+                                onChange={(e) =>
+                                  setMailboxReadFilter(e.target.value as "all" | "unread" | "read")
+                                }
+                              >
+                                <option value="all">All</option>
+                                <option value="unread">Unread</option>
+                                <option value="read">Read</option>
+                              </select>
                             </div>
                             <div className="mt-3 max-h-[560px] space-y-2 overflow-auto">
                               {inboxQuery.isLoading ? (
-                                <div className="flex justify-center py-8">
-                                  <Loader2 className="size-6 animate-spin text-[#6366F1]" />
+                                <div className="space-y-2 py-2">
+                                  {[1, 2, 3, 4].map((item) => (
+                                    <div
+                                      key={item}
+                                      className="h-20 animate-pulse rounded-xl border border-border/60 bg-muted/30"
+                                    />
+                                  ))}
                                 </div>
                               ) : inboxQuery.isError ? (
                                 <p className="text-xs text-destructive">
-                                  {apiErrorMessage(inboxQuery.error)}
+                                  We could not load your inbox right now. {apiErrorMessage(inboxQuery.error)}
                                 </p>
                               ) : mailboxThreads.length === 0 ? (
                                 <p className="rounded-xl border border-dashed border-border/60 px-3 py-6 text-sm text-muted-foreground dark:border-white/10">
@@ -1185,8 +1438,8 @@ export function CommunicationCenterProView() {
                                       className={cn(
                                         "w-full rounded-2xl border px-3 py-3 text-left transition",
                                         active
-                                          ? "border-[#6366F1]/35 bg-[#6366F1]/10"
-                                          : "border-white/8 bg-[#111c2a] hover:bg-[#162133]",
+                                          ? "border-primary/40 bg-primary/10"
+                                          : "border-border/60 bg-background hover:bg-muted",
                                       )}
                                     >
                                       <div className="flex items-start justify-between gap-3">
@@ -1232,20 +1485,15 @@ export function CommunicationCenterProView() {
                             ) : null}
                           </div>
                           <div
-                            className={cn(
-                              "rounded-2xl border p-4 dark:border-white/10",
-                              mailProvider === "GMAIL"
-                                ? "border-[#DADCE0] bg-white dark:bg-neutral-900"
-                                : "border-[#0078D4]/20 bg-white dark:bg-neutral-900",
-                            )}
+                            className="rounded-2xl border border-border/60 bg-card p-4"
                           >
                             {!selectedMailboxThread ? (
                               <p className="text-sm text-muted-foreground">
                                 Select a thread to read messages for this client.
                               </p>
                             ) : (
-                              <div className="grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
-                                <div className="rounded-2xl border border-border/60 bg-muted/15 p-3 dark:border-white/10">
+                              <div className="grid gap-4 2xl:grid-cols-[300px_minmax(0,1fr)]">
+                                <div className="rounded-2xl border border-border/60 bg-muted/15 p-3">
                                   <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                                     Thread messages
                                   </p>
@@ -1258,8 +1506,8 @@ export function CommunicationCenterProView() {
                                         className={cn(
                                           "w-full rounded-xl border px-3 py-2 text-left transition",
                                           mailboxSelectedId === message.id
-                                            ? "border-[#6366F1]/35 bg-[#6366F1]/10"
-                                            : "border-border/60 bg-background hover:bg-muted/40 dark:border-white/10 dark:bg-neutral-950/70",
+                                            ? "border-primary/40 bg-primary/10"
+                                            : "border-border/60 bg-background hover:bg-muted/40",
                                         )}
                                       >
                                         <p className="truncate text-xs font-semibold text-foreground">
@@ -1286,6 +1534,22 @@ export function CommunicationCenterProView() {
                                     </p>
                                   ) : mailboxDetailQuery.data ? (
                                     <>
+                                      <div className="mb-3 flex justify-end">
+                                        <Button
+                                          type="button"
+                                          variant="outline"
+                                          size="sm"
+                                          className="h-8 text-xs"
+                                          disabled={convertingEmailToTask || createTimelineItem.isPending}
+                                          onClick={() => void convertEmailToTask()}
+                                        >
+                                          {convertingEmailToTask ? (
+                                            <Loader2 className="size-3.5 animate-spin" />
+                                          ) : (
+                                            "Convert to task"
+                                          )}
+                                        </Button>
+                                      </div>
                                       <p className="text-lg font-bold tracking-tight">
                                         {mailboxDetailQuery.data.subject}
                                       </p>
@@ -1325,7 +1589,7 @@ export function CommunicationCenterProView() {
                         </div>
                       ) : null}
                       {ENABLE_EMAIL_INTEGRATION_UI && !isClientPortalUser && !hasGmailConn && !hasOutlookConn ? (
-                        <Card className="border-dashed">
+                        <Card className="border-dashed border-border/70 bg-muted/10">
                           <CardHeader>
                             <CardTitle className="text-base">Connect a mailbox</CardTitle>
                             <CardDescription>
@@ -1337,7 +1601,7 @@ export function CommunicationCenterProView() {
                           <CardContent>
                             <Link
                               href="/marketplace"
-                              className="inline-flex h-9 items-center justify-center rounded-lg bg-[#6366F1] px-4 text-sm font-medium text-white shadow-sm transition hover:bg-[#5558E3]"
+                              className="inline-flex h-9 items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground shadow-sm transition hover:bg-primary/90"
                             >
                               Open Marketplace
                             </Link>
@@ -1348,24 +1612,38 @@ export function CommunicationCenterProView() {
                   )}
 
                   {tab === "chat" && (
-                    <div className="flex h-full min-h-0">
+                    <div className="flex h-full min-h-0 w-full">
                       <TeamChatPanel
                         messages={messages}
                         currentUserId={userId}
-                        isClientPortalUser={isClientPortalUser}
-                        workspaceLabel={selectedEntity?.entityName?.trim() || companyName?.trim() || displayName || undefined}
+                        workspaceLabel={
+                          commAudienceMode === "team"
+                            ? selectedTeamMember?.fullName?.trim() ||
+                              `${selectedTeamMember?.firstName ?? ""} ${selectedTeamMember?.lastName ?? ""}`.trim() ||
+                              selectedTeamMember?.email ||
+                              "Team chat"
+                            : selectedEntity?.entityName?.trim() || companyName?.trim() || displayName || undefined
+                        }
                         roomKey={activeChatRoomKey}
                         displayName={displayName}
-                        callContextEntityId={selectedEntityId}
                         isInitialLoading={chatInitialOnly}
                         isRefetching={Boolean(chatRefetching && messages.length > 0)}
                         isSending={postChat.isPending}
                         sendError={postChat.isError ? apiErrorMessage(postChat.error) : null}
-                        onSend={async (text) => {
-                          await postChat.mutateAsync(text);
+                        onSend={async (input) => {
+                          await postChat.mutateAsync(input);
                         }}
-                        scheduleFromChatEnabled={!isClientPortalUser && Boolean(selectedEntityId)}
-                        scheduleClientLabel={selectedEntity?.entityName?.trim() || clientLabel}
+                        scheduleFromChatEnabled={
+                          !isClientPortalUser && commAudienceMode === "client" && Boolean(selectedEntityId)
+                        }
+                        scheduleClientLabel={
+                          commAudienceMode === "team"
+                            ? selectedTeamMember?.fullName?.trim() ||
+                              `${selectedTeamMember?.firstName ?? ""} ${selectedTeamMember?.lastName ?? ""}`.trim() ||
+                              selectedTeamMember?.email ||
+                              "Team member"
+                            : selectedEntity?.entityName?.trim() || clientLabel
+                        }
                         scheduleFromChatBusy={createTimelineItem.isPending}
                         onScheduleFromChat={async (atLocal, body) => {
                           await queueScheduledSend(
@@ -1388,10 +1666,10 @@ export function CommunicationCenterProView() {
 
                   {tab === "filecenter" && (
                     <div className="space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/8 bg-[#101926] px-4 py-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/60 bg-background px-4 py-4">
                         <div>
-                          <p className="text-xl font-semibold tracking-tight text-white">Client files</p>
-                          <p className="mt-1 text-xs text-slate-400">
+                          <p className="text-xl font-semibold tracking-tight text-foreground">Client files</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
                             {selectedEntity
                               ? `Client: ${selectedEntity.entityName}`
                               : "Select a CRM client from the workspace bar for context."}
@@ -1399,7 +1677,7 @@ export function CommunicationCenterProView() {
                         </div>
                         <Link
                           href="/file-center"
-                          className="inline-flex h-9 items-center justify-center rounded-xl border border-white/10 bg-[#0c1420] px-3 text-xs font-medium text-slate-200 transition hover:bg-[#162133]"
+                          className="inline-flex h-9 items-center justify-center rounded-xl border border-border/60 bg-background px-3 text-xs font-medium text-foreground transition hover:bg-muted"
                         >
                           Open full page
                         </Link>
@@ -1458,7 +1736,7 @@ export function CommunicationCenterProView() {
                           </div>
                           <Button
                             size="sm"
-                            className="bg-[#6366F1] text-white hover:bg-[#5558E3]"
+                            className="bg-primary text-primary-foreground hover:bg-primary/90"
                             disabled={
                               !noteTitle.trim() ||
                               !selectedEntityId ||
@@ -1540,7 +1818,7 @@ export function CommunicationCenterProView() {
 
                   {tab === "schedule" && (
                     <div className="space-y-5">
-                      <div className="rounded-3xl border border-white/8 bg-[#101926] p-4 shadow-sm">
+                      <div className="rounded-3xl border border-border/60 bg-card p-4 shadow-sm">
                         <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
                           <div>
                             <p className="text-lg font-semibold tracking-tight text-foreground">Unified scheduler</p>
@@ -1559,8 +1837,8 @@ export function CommunicationCenterProView() {
                                   className={cn(
                                     "inline-flex items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-semibold transition",
                                     active
-                                      ? "border-[#6366F1]/30 bg-[#6366F1]/12 text-[#6366F1]"
-                                      : "border-border/70 bg-background text-muted-foreground hover:border-[#6366F1]/20 hover:bg-[#6366F1]/5 hover:text-foreground dark:border-white/10 dark:bg-neutral-950",
+                                      ? "border-primary/30 bg-primary/12 text-primary"
+                                      : "border-border/70 bg-background text-muted-foreground hover:border-primary/20 hover:bg-primary/5 hover:text-foreground",
                                   )}
                                 >
                                   <mode.icon className="size-3.5" />
@@ -1577,7 +1855,7 @@ export function CommunicationCenterProView() {
 
                       <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
                         <div className="space-y-4">
-                          <div className="rounded-3xl border border-white/8 bg-[#101926] p-4 shadow-sm">
+                          <div className="rounded-3xl border border-border/60 bg-card p-4 shadow-sm dark:border-white/10 dark:bg-[#101926]">
                             <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-muted-foreground">
                               Scheduling for
                             </p>
@@ -1597,7 +1875,7 @@ export function CommunicationCenterProView() {
                               ].map((item) => (
                                 <div
                                   key={item.label}
-                                  className="rounded-2xl border border-white/8 bg-[#111c2a] px-2 py-3"
+                                  className="rounded-2xl border border-border/60 bg-muted/20 px-2 py-3 dark:border-white/10 dark:bg-[#111c2a]"
                                 >
                                   <p className="text-lg font-semibold text-foreground">{item.value}</p>
                                   <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
@@ -1723,7 +2001,7 @@ export function CommunicationCenterProView() {
                                     visibleMeetings.map((meeting) => (
                                       <div
                                         key={meeting.id}
-                                        className="flex items-start justify-between gap-3 rounded-2xl border border-white/8 bg-[#111c2a] px-4 py-3"
+                                        className="flex items-start justify-between gap-3 rounded-2xl border border-border/60 bg-muted/20 px-4 py-3 dark:border-white/10 dark:bg-[#111c2a]"
                                       >
                                         <div className="min-w-0">
                                           <p className="font-medium leading-snug text-foreground">{meeting.title}</p>
@@ -2117,7 +2395,10 @@ export function CommunicationCenterProView() {
                 </AnimatePresence>
               </div>
             </div>
+              </>
+            ) : null}
           </section>
+          </div>
         </div>
       </div>
 

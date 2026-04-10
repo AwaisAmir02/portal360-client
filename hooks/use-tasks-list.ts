@@ -18,6 +18,8 @@ export type ApiTaskRow = {
   priority: ApiTaskPriority;
   dueDate?: string | null;
   worksheetId: string;
+  /** Primary assignee id when set */
+  assignedTo?: string | null;
   worksheet?: { id: string; name: string };
   createdAt: string;
   updatedAt: string;
@@ -34,15 +36,28 @@ export type ApiTaskRow = {
   clientApproval?: boolean | null;
 };
 
-async function fetchTasks() {
-  const raw = await apiGet<ApiSuccessEnvelope<ApiTaskRow[]>>("/api/tasks");
+export type TasksListFilters = {
+  /** Server-side filter: tasks assigned to this user (staff "My tasks") */
+  assignedToUserId?: string;
+};
+
+async function fetchTasks(filters?: TasksListFilters) {
+  const sp = new URLSearchParams();
+  if (filters?.assignedToUserId?.trim()) {
+    sp.set("assignedToUserId", filters.assignedToUserId.trim());
+  }
+  const qs = sp.toString();
+  const raw = await apiGet<ApiSuccessEnvelope<ApiTaskRow[]>>(
+    `/api/tasks${qs ? `?${qs}` : ""}`,
+  );
   return unwrapApiData(raw);
 }
 
-export function useTasksListQuery() {
+export function useTasksListQuery(filters?: TasksListFilters) {
+  const key = filters?.assignedToUserId?.trim() ?? "__all__";
   return useQuery({
-    queryKey: qk.tasks(),
-    queryFn: fetchTasks,
+    queryKey: [...qk.tasks(), key],
+    queryFn: () => fetchTasks(filters),
   });
 }
 

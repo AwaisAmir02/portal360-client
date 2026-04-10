@@ -40,6 +40,7 @@ export type SyncedRecordSummary = {
 export type SyncedDataItemRow = {
   id: string;
   externalId: string;
+  payload?: unknown;
   summary: SyncedRecordSummary;
   detail?: {
     kind?: string;
@@ -50,6 +51,30 @@ export type SyncedDataItemRow = {
       contactStatus?: string;
       isCustomer?: boolean;
       isSupplier?: boolean;
+    };
+    xeroInvoice?: {
+      invoiceId?: string;
+      invoiceNumber?: string;
+      status?: string;
+      type?: string;
+      total?: number;
+      amountDue?: number;
+      subTotal?: number;
+      totalTax?: number;
+      currencyCode?: string;
+      date?: string;
+      dueDate?: string;
+      reference?: string;
+      contact?: { contactId?: string; name?: string; email?: string };
+    };
+    xeroAccount?: {
+      accountId?: string;
+      code?: string;
+      name?: string;
+      type?: string;
+      status?: string;
+      accountClass?: string;
+      bankAccountNumber?: string;
     };
   };
 };
@@ -68,11 +93,14 @@ async function fetchConnections() {
   return unwrapApiData(raw);
 }
 
-async function fetchSyncedDataPage(params: {
+export async function fetchSyncedDataPage(params: {
   provider: "XERO" | "MYOB" | "QUICKBOOKS";
   resourceType: string;
   page?: number;
   pageSize?: number;
+  q?: string;
+  sortBy?: "updatedAt" | "label" | "status" | "amount";
+  sortDir?: "asc" | "desc";
 }) {
   const sp = new URLSearchParams({
     provider: params.provider,
@@ -80,6 +108,9 @@ async function fetchSyncedDataPage(params: {
     page: String(params.page ?? 1),
     pageSize: String(params.pageSize ?? 50),
   });
+  if (params.q?.trim()) sp.set("q", params.q.trim());
+  if (params.sortBy) sp.set("sortBy", params.sortBy);
+  if (params.sortDir) sp.set("sortDir", params.sortDir);
   const raw = await apiGet<ApiSuccessEnvelope<SyncedDataPage>>(
     `/api/integrations/synced-data?${sp.toString()}`,
   );
@@ -94,6 +125,35 @@ export function useIntegrationsQuery(options?: { enabled?: boolean }) {
   });
 }
 
+export type XeroConnectionStatus = {
+  connected: boolean;
+  connectionHealth: "not_connected" | "degraded" | "warning" | "healthy";
+  reconnectRequired: boolean;
+  tokenFreshnessWindowMinutes: number | null;
+  tenant: { id?: string | null; name?: string | null } | null;
+  readiness: { accounting: boolean; practiceManager: boolean };
+  lastSyncAt?: string | null;
+  lastSyncError?: string | null;
+};
+
+export function useXeroConnectionStatusQuery(
+  enabled = true,
+  options?: { refetchIntervalMs?: number },
+) {
+  return useQuery({
+    queryKey: ["integrations", "xero", "status"],
+    queryFn: async () => {
+      const raw = await apiGet<ApiSuccessEnvelope<XeroConnectionStatus>>(
+        "/api/integrations/xero/status",
+      );
+      return unwrapApiData(raw);
+    },
+    enabled,
+    refetchInterval: enabled ? (options?.refetchIntervalMs ?? false) : false,
+    refetchOnWindowFocus: true,
+  });
+}
+
 export function useXeroContactsSyncedQuery(enabled: boolean) {
   return useQuery({
     queryKey: qk.integrationsSynced("XERO", "Contacts", 1),
@@ -105,6 +165,59 @@ export function useXeroContactsSyncedQuery(enabled: boolean) {
         pageSize: 50,
       }),
     enabled,
+  });
+}
+
+export function useXeroSyncedRecordsQuery(options: {
+  resourceType:
+    | "Contacts"
+    | "Invoices"
+    | "Accounts"
+    | "Payments"
+    | "Items"
+    | "PM_Jobs"
+    | "PM_Clients"
+    | "PM_Staff"
+    | "PM_Tasks"
+    | "PM_Time";
+  page: number;
+  pageSize?: number;
+  enabled?: boolean;
+  refetchIntervalMs?: number;
+  q?: string;
+  sortBy?: "updatedAt" | "label" | "status" | "amount";
+  sortDir?: "asc" | "desc";
+}) {
+  const {
+    resourceType,
+    page,
+    pageSize = 50,
+    enabled = true,
+    refetchIntervalMs,
+    q,
+    sortBy,
+    sortDir,
+  } = options;
+  return useQuery({
+    queryKey: [
+      ...qk.integrationsSynced("XERO", resourceType, page),
+      q ?? "",
+      sortBy ?? "",
+      sortDir ?? "",
+    ],
+    queryFn: () =>
+      fetchSyncedDataPage({
+        provider: "XERO",
+        resourceType,
+        page,
+        pageSize,
+        q,
+        sortBy,
+        sortDir,
+      }),
+    enabled,
+    refetchInterval: enabled ? (refetchIntervalMs ?? false) : false,
+    refetchOnWindowFocus: true,
   });
 }
 
@@ -128,11 +241,19 @@ export function useDisconnectIntegrationMutation() {
   });
 }
 
+export type EnqueueSyncResult = {
+  queued: boolean;
+  ranInline?: boolean;
+  provider: string;
+  jobType: string;
+  jobId?: string;
+};
+
 export function useEnqueueSyncMutation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (provider: AccountingProvider) => {
-      const raw = await apiPost<ApiSuccessEnvelope<unknown>, { jobType?: string }>(
+      const raw = await apiPost<ApiSuccessEnvelope<EnqueueSyncResult>, { jobType?: string }>(
         `/api/integrations/${provider}/sync`,
         { jobType: "full" },
       );
@@ -141,6 +262,31 @@ export function useEnqueueSyncMutation() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: qk.integrations });
       void qc.invalidateQueries({ queryKey: ["integrations", "synced"] });
+      void qc.invalidateQueries({ queryKey: ["integrations", "xero", "status"] });
+    },
+  });
+}
+
+export function useCreateXeroInvoiceMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: {
+      contactId: string;
+      amount: number;
+      description: string;
+      dueDate?: string;
+      reference?: string;
+    }) => {
+      const raw = await apiPost<
+        ApiSuccessEnvelope<{ created: boolean; invoiceId?: string; invoiceNumber?: string }>,
+        typeof body
+      >("/api/integrations/xero/invoices", body);
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["integrations", "synced"] });
+      void qc.invalidateQueries({ queryKey: ["integrations", "xero", "status"] });
+      void qc.invalidateQueries({ queryKey: qk.integrations });
     },
   });
 }
@@ -162,6 +308,8 @@ export function useSendIntegrationEmailMutation() {
     mutationFn: async (body: {
       provider: "GMAIL" | "OUTLOOK";
       to: string;
+      cc?: string;
+      bcc?: string;
       subject: string;
       bodyText?: string;
       bodyHtml?: string;
@@ -212,8 +360,9 @@ export function useEmailInboxInfiniteQuery(options: {
   provider: MailProvider;
   limit?: number;
   enabled?: boolean;
+  refetchIntervalMs?: number;
 }) {
-  const { provider, limit = 20, enabled = true } = options;
+  const { provider, limit = 20, enabled = true, refetchIntervalMs = 20_000 } = options;
   return useInfiniteQuery({
     queryKey: qk.emailInbox(provider),
     initialPageParam: undefined as string | undefined,
@@ -228,6 +377,8 @@ export function useEmailInboxInfiniteQuery(options: {
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: enabled && Boolean(provider),
+    refetchInterval: enabled ? refetchIntervalMs : false,
+    refetchOnWindowFocus: true,
   });
 }
 

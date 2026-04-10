@@ -172,7 +172,7 @@ export function AiAssistantPanel({
                     configured ? "text-emerald-300" : "text-amber-300",
                   )}
                 >
-                  {configured ? "Azure OpenAI ready" : "Config required"}
+                  {configured ? "Portal AI ready" : "Config required"}
                 </p>
               </CardContent>
             </Card>
@@ -182,9 +182,8 @@ export function AiAssistantPanel({
         {!configured ? (
           <div className="border-b border-white/10 px-4 py-4">
             <div className="rounded-2xl border border-amber-500/20 bg-amber-500/10 p-4 text-sm text-amber-100">
-              Set <code className="font-mono text-[12px]">AZURE_OPENAI_ENDPOINT</code>,{" "}
-              <code className="font-mono text-[12px]">AZURE_OPENAI_API_KEY</code>, and{" "}
-              <code className="font-mono text-[12px]">AZURE_OPENAI_DEPLOYMENT</code> in backend env.
+              Ask your workspace admin to configure the AI provider on the backend (endpoint, API key, and
+              deployment name). Until then, some AI features stay unavailable.
             </div>
           </div>
         ) : null}

@@ -125,7 +125,12 @@ export function EntityDetailWorkspace() {
       hasPortalAccess?: boolean;
     }>;
   };
-  const { createTimelineItem, updateEntityContact, syncPortalLoginFromContact } = useCrmV2Mutations();
+  const {
+    createTimelineItem,
+    updateEntityContact,
+    syncPortalLoginFromContact,
+    sendPortalInvite,
+  } = useCrmV2Mutations();
   const [activityTitle, setActivityTitle] = useState("");
   const [activityType, setActivityType] = useState<"TASK" | "MEETING" | "NOTE" | "EMAIL_LOG">("NOTE");
   const [timelineFilter, setTimelineFilter] = useState<"ALL" | "TASK" | "MEETING" | "NOTE" | "EMAIL_LOG">("ALL");
@@ -138,6 +143,8 @@ export function EntityDetailWorkspace() {
   } | null>(null);
   const [portalPass, setPortalPass] = useState("");
   const [portalPass2, setPortalPass2] = useState("");
+  const [portalEnableAccess, setPortalEnableAccess] = useState(true);
+  const [portalSendInvite, setPortalSendInvite] = useState(false);
 
   useEffect(() => {
     if (!selectedEntityId && entities.length > 0) {
@@ -833,6 +840,14 @@ export function EntityDetailWorkspace() {
               <p className="text-[11px] text-muted-foreground">
                 Client portal sign-in uses the <strong>contact email</strong> and the portal password you set — not the company entity email alone.
               </p>
+              <div className="rounded-xl border border-border/60 bg-background/70 p-3 text-xs text-muted-foreground dark:border-white/10 dark:bg-white/[0.03]">
+                <p className="font-semibold text-foreground">Client portal access includes</p>
+                <ul className="mt-1 space-y-1">
+                  <li>- View only their own worksheets</li>
+                  <li>- Create tasks for their own workspace</li>
+                  <li>- Update their profile details in portal settings</li>
+                </ul>
+              </div>
               {(entity.contacts ?? []).slice(0, 6).map((c) => (
                 <div key={c.id} className="rounded-lg border bg-white p-2 text-sm">
                   <p className="font-medium">{c.firstName} {c.lastName || ""}</p>
@@ -857,6 +872,8 @@ export function EntityDetailWorkspace() {
                         onClick={() => {
                           setPortalPass("");
                           setPortalPass2("");
+                          setPortalEnableAccess(true);
+                          setPortalSendInvite(!c.hasPortalAccess);
                           setPortalModal({
                             contactId: c.id,
                             email: c.email!.trim(),
@@ -866,6 +883,38 @@ export function EntityDetailWorkspace() {
                       >
                         <KeyRound className="size-3" />
                         {c.hasPortalAccess ? "Reset password" : "Set portal password"}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 text-[11px] text-muted-foreground"
+                        disabled={updateEntityContact.isPending}
+                        onClick={() => {
+                          void (async () => {
+                            try {
+                              await updateEntityContact.mutateAsync({
+                                contactId: c.id,
+                                payload: {
+                                  hasPortalAccess: !c.hasPortalAccess,
+                                  portalPassword: !c.hasPortalAccess ? undefined : "",
+                                },
+                              });
+                              setToast({
+                                type: "success",
+                                text: !c.hasPortalAccess
+                                  ? "Portal access enabled."
+                                  : "Portal access disabled.",
+                              });
+                              setTimeout(() => setToast(null), 2500);
+                            } catch (e) {
+                              setToast({ type: "error", text: apiErrorMessage(e) });
+                              setTimeout(() => setToast(null), 5000);
+                            }
+                          })();
+                        }}
+                      >
+                        {!c.hasPortalAccess ? "Enable access" : "Disable access"}
                       </Button>
                       {c.hasPortalAccess ? (
                         <Button
@@ -982,6 +1031,22 @@ export function EntityDetailWorkspace() {
             <p className="mt-1 text-xs text-muted-foreground">
               Email for login: <span className="font-medium text-foreground">{portalModal.email}</span>
             </p>
+            <div className="mt-3 rounded-xl border border-border/60 bg-background/70 p-3 text-xs text-muted-foreground dark:border-white/10 dark:bg-white/[0.03]">
+              <p className="font-semibold text-foreground">Portal permissions for this contact</p>
+              <ul className="mt-1 space-y-1">
+                <li>- Can open own worksheets and files shared with them</li>
+                <li>- Can create tasks in their own workspace context</li>
+                <li>- Can manage personal profile details</li>
+              </ul>
+            </div>
+            <label className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={portalEnableAccess}
+                onChange={(e) => setPortalEnableAccess(e.target.checked)}
+              />
+              Portal access enabled
+            </label>
             <label className="mt-3 block text-xs text-muted-foreground">
               New password
               <Input
@@ -990,6 +1055,7 @@ export function EntityDetailWorkspace() {
                 className="mt-1"
                 value={portalPass}
                 onChange={(e) => setPortalPass(e.target.value)}
+                disabled={!portalEnableAccess}
               />
             </label>
             <label className="mt-2 block text-xs text-muted-foreground">
@@ -1000,7 +1066,17 @@ export function EntityDetailWorkspace() {
                 className="mt-1"
                 value={portalPass2}
                 onChange={(e) => setPortalPass2(e.target.value)}
+                disabled={!portalEnableAccess}
               />
+            </label>
+            <label className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={portalSendInvite}
+                onChange={(e) => setPortalSendInvite(e.target.checked)}
+                disabled={!portalEnableAccess}
+              />
+              Send portal invite email
             </label>
             <div className="mt-4 flex justify-end gap-2">
               <Button
@@ -1010,6 +1086,8 @@ export function EntityDetailWorkspace() {
                   setPortalModal(null);
                   setPortalPass("");
                   setPortalPass2("");
+                  setPortalEnableAccess(true);
+                  setPortalSendInvite(false);
                 }}
               >
                 Cancel
@@ -1017,14 +1095,14 @@ export function EntityDetailWorkspace() {
               <Button
                 type="button"
                 className="bg-indigo-600 text-white hover:bg-indigo-700"
-                disabled={updateEntityContact.isPending}
+                disabled={updateEntityContact.isPending || sendPortalInvite.isPending}
                 onClick={() => {
-                  if (portalPass.length < 6) {
+                  if (portalEnableAccess && portalPass.length < 6) {
                     setToast({ type: "error", text: "Password must be at least 6 characters." });
                     setTimeout(() => setToast(null), 3000);
                     return;
                   }
-                  if (portalPass !== portalPass2) {
+                  if (portalEnableAccess && portalPass !== portalPass2) {
                     setToast({ type: "error", text: "Passwords do not match." });
                     setTimeout(() => setToast(null), 3000);
                     return;
@@ -1034,16 +1112,25 @@ export function EntityDetailWorkspace() {
                       await updateEntityContact.mutateAsync({
                         contactId: portalModal.contactId,
                         payload: {
-                          hasPortalAccess: true,
-                          portalPassword: portalPass,
+                          hasPortalAccess: portalEnableAccess,
+                          portalPassword: portalEnableAccess ? portalPass : "",
                         },
                       });
+                      if (portalEnableAccess && portalSendInvite) {
+                        await sendPortalInvite.mutateAsync(portalModal.email);
+                      }
                       setPortalModal(null);
                       setPortalPass("");
                       setPortalPass2("");
+                      setPortalEnableAccess(true);
+                      setPortalSendInvite(false);
                       setToast({
                         type: "success",
-                        text: "Portal password saved. Client can sign in with this contact email.",
+                        text: portalEnableAccess
+                          ? portalSendInvite
+                            ? "Portal access saved and invite sent."
+                            : "Portal access/password saved."
+                          : "Portal access disabled.",
                       });
                       setTimeout(() => setToast(null), 4000);
                     } catch (e) {
@@ -1053,7 +1140,7 @@ export function EntityDetailWorkspace() {
                   })();
                 }}
               >
-                {updateEntityContact.isPending ? (
+                {updateEntityContact.isPending || sendPortalInvite.isPending ? (
                   <Loader2 className="size-4 animate-spin" />
                 ) : (
                   "Save"

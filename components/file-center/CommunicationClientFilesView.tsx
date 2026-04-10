@@ -4,12 +4,17 @@ import * as React from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
 import {
+  useAddCommunicationFolderMemberMutation,
+  useCommunicationFolderDetailQuery,
   useCommunicationFolderFilesQuery,
   useCommunicationFoldersQuery,
   useCreateFolderMutation,
+  useRemoveCommunicationFolderMemberMutation,
   useUploadCommunicationFileMutation,
 } from "@/hooks/use-communication-folders";
+import { useTeamMembersQuery } from "@/hooks/use-team-members";
 import {
   derivePortalLabels,
   usePortalSession,
@@ -21,6 +26,7 @@ import {
   ExternalLink,
   FileText,
   FolderOpen,
+  Lock,
   Loader2,
   Plus,
   Search,
@@ -56,7 +62,21 @@ export function CommunicationClientFilesView({
     null,
   );
   const [shareMessage, setShareMessage] = React.useState<string | null>(null);
+  const [accessOpen, setAccessOpen] = React.useState(false);
+  const [clientSearch, setClientSearch] = React.useState("");
+  const [selectedClientUserId, setSelectedClientUserId] = React.useState("");
+  const [folderInviteRole, setFolderInviteRole] = React.useState<"viewer" | "editor">(
+    "viewer",
+  );
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const folderDetailQuery = useCommunicationFolderDetailQuery(
+    accessOpen ? selectedFolderId : null,
+  );
+  const addMemberMut = useAddCommunicationFolderMemberMutation();
+  const removeMemberMut = useRemoveCommunicationFolderMemberMutation();
+  const { data: teamMembers = [] } = useTeamMembersQuery({
+    enabled: accessOpen,
+  });
 
   const filteredFolders = React.useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -102,6 +122,26 @@ export function CommunicationClientFilesView({
     return () => window.clearTimeout(timer);
   }, [shareMessage]);
 
+  const clientPortalMembers = React.useMemo(() => {
+    const term = clientSearch.trim().toLowerCase();
+    const base = teamMembers.filter(
+      (m) => m.memberKind === "CLIENT_PORTAL" && m.isActive,
+    );
+    if (!term) return base;
+    return base.filter((m) => {
+      const label = (
+        m.fullName?.trim() ||
+        [m.firstName, m.lastName].filter(Boolean).join(" ").trim() ||
+        m.email
+      ).toLowerCase();
+      return label.includes(term);
+    });
+  }, [teamMembers, clientSearch]);
+
+  const folderMemberIds = new Set(
+    (folderDetailQuery.data?.members ?? []).map((m) => m.userId),
+  );
+
   const onCreateFolder = async () => {
     const name = newFolderName.trim();
     if (!name || !entityId) return;
@@ -129,7 +169,11 @@ export function CommunicationClientFilesView({
 
   const onShare = async (fileUrl: string) => {
     try {
-      await navigator.clipboard.writeText(fileUrl);
+      const shareUrl =
+        typeof window !== "undefined" && fileUrl.startsWith("/")
+          ? new URL(fileUrl, window.location.origin).toString()
+          : fileUrl;
+      await navigator.clipboard.writeText(shareUrl);
       setShareMessage("Link copied");
     } catch {
       setShareMessage("Copy failed");
@@ -138,9 +182,9 @@ export function CommunicationClientFilesView({
 
   if (!entityId) {
     return (
-      <div className="rounded-3xl border border-dashed border-white/8 bg-[#101926] px-6 py-14 text-center">
-        <p className="text-lg font-semibold text-white">Select a client</p>
-        <p className="mt-2 text-sm text-slate-400">
+      <div className="rounded-3xl border border-dashed border-border/60 bg-card/90 px-6 py-14 text-center shadow-sm dark:border-white/10 dark:bg-neutral-950/60">
+        <p className="text-lg font-semibold text-foreground">Select a client</p>
+        <p className="mt-2 text-sm text-muted-foreground">
           Files stay attached to one CRM client. Pick a client above to load the
           right folders and recent files.
         </p>
@@ -164,17 +208,17 @@ export function CommunicationClientFilesView({
 
   return (
     <div className="space-y-4">
-      <div className="rounded-3xl border border-white/8 bg-[#101926] p-5 shadow-sm">
+      <div className="rounded-3xl border border-border/60 bg-card/95 p-5 shadow-sm dark:border-white/10 dark:bg-neutral-950/70">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/8 bg-[#0c1420] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">
+            <div className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-muted/35 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground dark:border-white/10 dark:bg-white/[0.05]">
               <Sparkles className="size-3.5 text-[#8ea1ff]" />
               Client file workspace
             </div>
-            <p className="mt-3 text-xl font-semibold tracking-tight text-white">
+            <p className="mt-3 text-xl font-semibold tracking-tight text-foreground">
               {entityLabel || "Selected client"}
             </p>
-            <p className="mt-1 max-w-2xl text-sm text-slate-400">
+            <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
               Shared folders and recent files for this client only. Uploads,
               opens, and share links stay inside the selected communication
               context.
@@ -185,7 +229,7 @@ export function CommunicationClientFilesView({
               type="button"
               variant="outline"
               size="sm"
-              className="rounded-xl border-white/10 bg-[#0c1420] text-slate-200 hover:bg-[#162133]"
+              className="rounded-xl border-border/60 bg-background/80 text-foreground hover:bg-muted/70 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.08]"
               onClick={() => void refetch()}
             >
               Refresh
@@ -196,7 +240,7 @@ export function CommunicationClientFilesView({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className="rounded-xl border-white/10 bg-[#0c1420] text-slate-200 hover:bg-[#162133]"
+                  className="rounded-xl border-border/60 bg-background/80 text-foreground hover:bg-muted/70 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.08]"
                   disabled={!selectedFolderId || uploadFile.isPending}
                   onClick={() => fileInputRef.current?.click()}
                 >
@@ -228,42 +272,42 @@ export function CommunicationClientFilesView({
         </div>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <div className="rounded-2xl border border-white/8 bg-[#0c1420] px-4 py-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+          <div className="rounded-2xl border border-border/60 bg-background/70 px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
               Folders
             </p>
-            <p className="mt-2 text-2xl font-semibold text-white">
+            <p className="mt-2 text-2xl font-semibold text-foreground">
               {folders.length}
             </p>
           </div>
-          <div className="rounded-2xl border border-white/8 bg-[#0c1420] px-4 py-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+          <div className="rounded-2xl border border-border/60 bg-background/70 px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
               Recent files
             </p>
-            <p className="mt-2 text-2xl font-semibold text-white">
+            <p className="mt-2 text-2xl font-semibold text-foreground">
               {recentFiles.length}
             </p>
           </div>
-          <div className="rounded-2xl border border-white/8 bg-[#0c1420] px-4 py-3">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">
+          <div className="rounded-2xl border border-border/60 bg-background/70 px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
               Active folder
             </p>
-            <p className="mt-2 truncate text-sm font-semibold text-white">
+            <p className="mt-2 truncate text-sm font-semibold text-foreground">
               {selectedFolder?.name ?? "Choose a folder"}
             </p>
           </div>
         </div>
 
         {showCreate ? (
-          <div className="mt-4 grid gap-3 rounded-2xl border border-white/8 bg-[#0c1420] p-4 lg:grid-cols-[1.2fr_1fr_auto]">
+          <div className="mt-4 grid gap-3 rounded-2xl border border-border/60 bg-background/70 p-4 dark:border-white/10 dark:bg-white/[0.04] lg:grid-cols-[1.2fr_1fr_auto]">
             <Input
-              className="border-white/10 bg-[#111c2a] text-white placeholder:text-slate-500"
+              className="border-border/60 bg-background text-foreground placeholder:text-muted-foreground dark:border-white/10 dark:bg-neutral-900"
               placeholder="Folder name"
               value={newFolderName}
               onChange={(event) => setNewFolderName(event.target.value)}
             />
             <Input
-              className="border-white/10 bg-[#111c2a] text-white placeholder:text-slate-500"
+              className="border-border/60 bg-background text-foreground placeholder:text-muted-foreground dark:border-white/10 dark:bg-neutral-900"
               placeholder="Description (optional)"
               value={newFolderDescription}
               onChange={(event) => setNewFolderDescription(event.target.value)}
@@ -285,11 +329,11 @@ export function CommunicationClientFilesView({
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
-        <div className="rounded-3xl border border-white/8 bg-[#101926] p-4 shadow-sm">
+        <div className="rounded-3xl border border-border/60 bg-card/95 p-4 shadow-sm dark:border-white/10 dark:bg-neutral-950/70">
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              className="border-white/10 bg-[#111c2a] pl-9 text-white placeholder:text-slate-500"
+              className="border-border/60 bg-background pl-9 text-foreground placeholder:text-muted-foreground dark:border-white/10 dark:bg-neutral-900"
               placeholder="Search folders"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
@@ -297,7 +341,7 @@ export function CommunicationClientFilesView({
           </div>
           <div className="mt-4 space-y-2">
             {filteredFolders.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-white/8 px-4 py-10 text-center text-sm text-slate-400">
+              <div className="rounded-2xl border border-dashed border-border/60 px-4 py-10 text-center text-sm text-muted-foreground dark:border-white/10">
                 {folders.length === 0
                   ? "No folders for this client yet."
                   : "No folders match this search."}
@@ -310,9 +354,9 @@ export function CommunicationClientFilesView({
                   onClick={() => setSelectedFolderId(folder.id)}
                   className={cn(
                     "w-full rounded-2xl border px-4 py-3 text-left transition",
-                      folder.id === selectedFolderId
+                    folder.id === selectedFolderId
                       ? "border-[#5468ff]/35 bg-[#5468ff]/10"
-                      : "border-white/8 bg-[#0c1420] hover:border-[#5468ff]/20 hover:bg-[#5468ff]/8",
+                      : "border-border/60 bg-background/70 hover:border-[#5468ff]/20 hover:bg-[#5468ff]/8 dark:border-white/10 dark:bg-white/[0.04]",
                   )}
                 >
                   <div className="flex items-start gap-3">
@@ -320,13 +364,13 @@ export function CommunicationClientFilesView({
                       <FolderOpen className="size-5" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold text-white">
+                      <span className="block truncate text-sm font-semibold text-foreground">
                         {folder.name}
                       </span>
-                      <span className="mt-1 block line-clamp-2 text-xs text-slate-400">
+                      <span className="mt-1 block line-clamp-2 text-xs text-muted-foreground">
                         {folder.description?.trim() || "Shared client files"}
                       </span>
-                      <span className="mt-2 block text-[10px] font-medium uppercase tracking-[0.16em] text-slate-500">
+                      <span className="mt-2 block text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
                         {folder._count?.files ?? 0} file
                         {(folder._count?.files ?? 0) === 1 ? "" : "s"}
                       </span>
@@ -338,30 +382,42 @@ export function CommunicationClientFilesView({
           </div>
         </div>
 
-        <div className="rounded-3xl border border-white/8 bg-[#101926] p-4 shadow-sm">
-          <div className="flex flex-col gap-3 border-b border-white/8 pb-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="rounded-3xl border border-border/60 bg-card/95 p-4 shadow-sm dark:border-white/10 dark:bg-neutral-950/70">
+          <div className="flex flex-col gap-3 border-b border-border/60 pb-4 dark:border-white/10 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <p className="text-lg font-semibold tracking-tight text-white">
+              <p className="text-lg font-semibold tracking-tight text-foreground">
                 {selectedFolder?.name ?? "Recent files"}
               </p>
-              <p className="mt-1 text-sm text-slate-400">
+              <p className="mt-1 text-sm text-muted-foreground">
                 {selectedFolder?.description?.trim() ||
                   "Open or share files from the selected client folder."}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {shareMessage ? (
-                <span className="rounded-full border border-white/8 bg-[#0c1420] px-3 py-1 text-[11px] font-medium text-slate-300">
+                <span className="rounded-full border border-border/60 bg-background/80 px-3 py-1 text-[11px] font-medium text-foreground dark:border-white/10 dark:bg-white/[0.04]">
                   {shareMessage}
                 </span>
               ) : null}
               <Link
                 href="/file-center"
-                className="inline-flex h-9 items-center justify-center rounded-xl border border-white/10 bg-[#0c1420] px-3 text-xs font-medium text-slate-200 transition hover:bg-[#162133]"
+                className="inline-flex h-9 items-center justify-center rounded-xl border border-border/60 bg-background/80 px-3 text-xs font-medium text-foreground transition hover:bg-muted/70 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.08]"
               >
                 Open full File Center
                 <ExternalLink className="ml-1 size-3.5" />
               </Link>
+              {canManage && selectedFolderId ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="rounded-xl border-border/60 bg-background text-foreground hover:bg-muted/70 dark:border-white/10 dark:bg-neutral-900 dark:hover:bg-white/[0.08]"
+                  onClick={() => setAccessOpen(true)}
+                >
+                  <Lock className="size-3.5" />
+                  Manage access
+                </Button>
+              ) : null}
             </div>
           </div>
 
@@ -371,19 +427,19 @@ export function CommunicationClientFilesView({
                 <Loader2 className="size-7 animate-spin text-[#6366F1]" />
               </div>
             ) : filesError ? (
-              <p className="text-sm text-red-400">
+              <p className="text-sm text-destructive">
                 {apiErrorMessage(filesQueryError)}
               </p>
             ) : !selectedFolder ? (
-              <div className="rounded-2xl border border-dashed border-white/8 px-4 py-12 text-center text-sm text-slate-400">
+              <div className="rounded-2xl border border-dashed border-border/60 px-4 py-12 text-center text-sm text-muted-foreground dark:border-white/10">
                 Select a folder to view recent files.
               </div>
             ) : recentFiles.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-white/8 px-4 py-12 text-center">
-                <p className="text-sm font-medium text-white">
+              <div className="rounded-2xl border border-dashed border-border/60 px-4 py-12 text-center dark:border-white/10">
+                <p className="text-sm font-medium text-foreground">
                   No files in this folder yet
                 </p>
-                <p className="mt-2 text-sm text-slate-400">
+                <p className="mt-2 text-sm text-muted-foreground">
                   Upload the latest documents for {entityLabel || "this client"}.
                 </p>
               </div>
@@ -392,17 +448,17 @@ export function CommunicationClientFilesView({
                 {recentFiles.map((file) => (
                   <div
                     key={file.id}
-                    className="flex flex-col gap-3 rounded-2xl border border-white/8 bg-[#0c1420] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-background/75 px-4 py-3 dark:border-white/10 dark:bg-white/[0.04] sm:flex-row sm:items-center sm:justify-between"
                   >
                     <div className="flex min-w-0 items-start gap-3">
                       <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[#5468ff]/12 text-[#8ea1ff]">
                         <FileText className="size-5" />
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-white">
+                        <p className="truncate text-sm font-semibold text-foreground">
                           {file.fileName}
                         </p>
-                        <p className="mt-1 text-xs text-slate-400">
+                        <p className="mt-1 text-xs text-muted-foreground">
                           {formatBytes(file.sizeBytes ?? 0)} ·{" "}
                           {new Date(file.updatedAt).toLocaleString()}
                         </p>
@@ -413,7 +469,7 @@ export function CommunicationClientFilesView({
                         href={file.fileUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex h-8 items-center justify-center rounded-xl border border-white/10 bg-[#111c2a] px-3 text-xs font-medium text-slate-200 transition hover:bg-[#162133]"
+                        className="inline-flex h-8 items-center justify-center rounded-xl border border-border/60 bg-background px-3 text-xs font-medium text-foreground transition hover:bg-muted/70 dark:border-white/10 dark:bg-neutral-900 dark:hover:bg-white/[0.08]"
                       >
                         Open
                       </a>
@@ -421,7 +477,7 @@ export function CommunicationClientFilesView({
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="rounded-xl border-white/10 bg-[#111c2a] text-slate-200 hover:bg-[#162133]"
+                        className="rounded-xl border-border/60 bg-background text-foreground hover:bg-muted/70 dark:border-white/10 dark:bg-neutral-900 dark:hover:bg-white/[0.08]"
                         onClick={() => void onShare(file.fileUrl)}
                       >
                         <Share2 className="size-3.5" />
@@ -435,6 +491,165 @@ export function CommunicationClientFilesView({
           </div>
         </div>
       </div>
+      {accessOpen ? (
+        <div className="fixed inset-0 z-[220] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-3xl border border-border/60 bg-card p-5 shadow-2xl dark:border-white/10 dark:bg-neutral-950">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-semibold text-foreground">Client file access</h3>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Choose which client-portal users can open files in this folder.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="rounded-xl"
+                onClick={() => setAccessOpen(false)}
+              >
+                Close
+              </Button>
+            </div>
+
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <div className="rounded-2xl border border-border/60 bg-background/70 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+                <p className="text-xs font-semibold uppercase tracking-[0.15em] text-muted-foreground">
+                  All clients
+                </p>
+                <label className="mt-2 block text-xs text-muted-foreground">
+                  Access level for new invites
+                  <SelectField
+                    className="mt-1 h-10 text-sm"
+                    value={folderInviteRole}
+                    onChange={(e) =>
+                      setFolderInviteRole(e.target.value as "viewer" | "editor")
+                    }
+                  >
+                    <option value="viewer">Viewer — open & download</option>
+                    <option value="editor">Editor — manage folder files</option>
+                  </SelectField>
+                </label>
+                <Input
+                  className="mt-2"
+                  placeholder="Search clients"
+                  value={clientSearch}
+                  onChange={(e) => setClientSearch(e.target.value)}
+                />
+                <div className="mt-2 max-h-64 space-y-1 overflow-y-auto">
+                  {clientPortalMembers.map((m) => {
+                    const label =
+                      m.fullName?.trim() ||
+                      [m.firstName, m.lastName].filter(Boolean).join(" ").trim() ||
+                      m.email;
+                    const alreadyAdded = folderMemberIds.has(m.id);
+                    return (
+                      <div
+                        key={m.id}
+                        className="flex items-center justify-between rounded-xl border border-border/50 px-3 py-2 text-sm dark:border-white/10"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-foreground">{label}</p>
+                          <p className="truncate text-xs text-muted-foreground">{m.email}</p>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={alreadyAdded ? "secondary" : "outline"}
+                          className="rounded-lg"
+                          disabled={
+                            alreadyAdded ||
+                            addMemberMut.isPending ||
+                            !selectedFolderId
+                          }
+                          onClick={() => {
+                            if (!selectedFolderId) return;
+                            setSelectedClientUserId(m.id);
+                            void addMemberMut.mutateAsync({
+                              folderId: selectedFolderId,
+                              userId: m.id,
+                              role: folderInviteRole,
+                            });
+                          }}
+                        >
+                          {addMemberMut.isPending && selectedClientUserId === m.id
+                            ? "Adding…"
+                            : alreadyAdded
+                              ? "Added"
+                              : "Add"}
+                        </Button>
+                      </div>
+                    );
+                  })}
+                  {clientPortalMembers.length === 0 ? (
+                    <p className="px-1 py-2 text-xs text-muted-foreground">
+                      No client-portal users found.
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-border/60 bg-background/70 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+                <p className="text-xs font-semibold uppercase tracking-[0.15em] text-muted-foreground">
+                  Folder access
+                </p>
+                <div className="mt-2 max-h-72 space-y-1 overflow-y-auto">
+                  {folderDetailQuery.isLoading ? (
+                    <p className="text-xs text-muted-foreground">Loading access list…</p>
+                  ) : (folderDetailQuery.data?.members ?? []).length === 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      No explicit access members yet.
+                    </p>
+                  ) : (
+                    folderDetailQuery.data!.members.map((member) => {
+                      const label =
+                        member.user.fullName?.trim() ||
+                        [member.user.firstName, member.user.lastName]
+                          .filter(Boolean)
+                          .join(" ")
+                          .trim() ||
+                        member.user.email;
+                      return (
+                        <div
+                          key={member.userId}
+                          className="flex items-center justify-between rounded-xl border border-border/50 px-3 py-2 text-sm dark:border-white/10"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-foreground">{label}</p>
+                            <p className="truncate text-xs text-muted-foreground">
+                              {member.user.email}
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="rounded-lg text-destructive"
+                            disabled={removeMemberMut.isPending || !selectedFolderId}
+                            onClick={() => {
+                              if (!selectedFolderId) return;
+                              setSelectedClientUserId(member.userId);
+                              void removeMemberMut.mutateAsync({
+                                folderId: selectedFolderId,
+                                userId: member.userId,
+                              });
+                            }}
+                          >
+                            {removeMemberMut.isPending &&
+                            selectedClientUserId === member.userId
+                              ? "Removing…"
+                              : "Remove"}
+                          </Button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

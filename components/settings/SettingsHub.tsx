@@ -631,7 +631,7 @@ function ProfilePlaceholderPanel() {
         <CardHeader className="space-y-1 pb-4">
           <CardTitle className="text-base">Your account</CardTitle>
           <p className="text-xs text-muted-foreground">{profileQuery.data?.email}</p>
-          {saveMsg ? <p className="text-sm text-emerald-700">{saveMsg}</p> : null}
+          {saveMsg ? <p className="text-sm text-emerald-700 dark:text-emerald-300">{saveMsg}</p> : null}
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="rounded-3xl border border-border/60 bg-muted/20 p-4 dark:border-white/10 dark:bg-white/[0.03]">
@@ -818,8 +818,18 @@ function IntegrationsPanel() {
   return (
     <section className="space-y-4 rounded-2xl border border-border/60 bg-card p-6 shadow-sm dark:border-white/10">
       <h2 className="text-lg font-semibold">Integrations</h2>
-      <p className="text-sm text-muted-foreground">Connect third-party apps like Xero and email services to streamline your workflow.</p>
-      <div className="mt-4 -mx-4 sm:mx-0">
+      <p className="text-sm text-muted-foreground">
+        Use Marketplace for full integration management, health checks, and sync operations.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Link
+          href="/marketplace"
+          className="inline-flex h-10 items-center justify-center rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white hover:bg-[#5558E3]"
+        >
+          Open Marketplace
+        </Link>
+      </div>
+      <div className="mt-4 -mx-4 sm:mx-0 rounded-2xl border border-border/60">
         <IntegrationsMarketplace />
       </div>
     </section>
@@ -846,17 +856,34 @@ function NotificationsPanel({ isClientPortalUser }: { isClientPortalUser: boolea
 
 function CrmPanel() {
   return (
-    <section className="space-y-3 rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
-      <h2 className="text-lg font-semibold text-foreground dark:text-white">CRM</h2>
+    <section className="space-y-4 rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
+      <h2 className="text-lg font-semibold text-foreground dark:text-white">CRM settings</h2>
       <p className="text-sm text-muted-foreground">
-        Custom fields, saved filters, and masked fields are configured inside CRM. Open the hub and use the settings
-        tab there for pipeline-specific options.
+        Manage client visibility, portal access behavior, and workspace defaults from the CRM hub.
       </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-2xl border border-border/60 bg-background/70 p-4 dark:border-white/10 dark:bg-white/[0.03]">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+            Portal access policy
+          </p>
+          <p className="mt-2 text-sm text-foreground">
+            Clients get access to their own worksheets, can create tasks, and can update personal profile details.
+          </p>
+        </div>
+        <div className="rounded-2xl border border-border/60 bg-background/70 p-4 dark:border-white/10 dark:bg-white/[0.03]">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+            File center sharing
+          </p>
+          <p className="mt-2 text-sm text-foreground">
+            Folder-level access can be granted to client portal users from the client File workspace.
+          </p>
+        </div>
+      </div>
       <Link
         href="/crm-v2"
         className="inline-flex h-10 items-center justify-center rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white hover:bg-[#5558E3]"
       >
-        Open CRM
+        Open CRM & portal settings
       </Link>
     </section>
   );

@@ -5,8 +5,10 @@ import type { FormEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { apiErrorMessage, apiPost, storePortalTokens } from "@/lib/api-client";
+import { portalSessionQueryKey } from "@/hooks/use-portal-session";
 import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
 import { Button } from "@/components/ui/button";
@@ -63,8 +65,42 @@ function isTwoFactorRequired(v: unknown): v is LoginTwoFactorPayload {
   );
 }
 
+function getGoogleStatusMessage(v: unknown): string | null {
+  if (
+    typeof v === "object" &&
+    v !== null &&
+    "message" in v &&
+    typeof (v as { message?: unknown }).message === "string"
+  ) {
+    return (v as { message: string }).message;
+  }
+  return null;
+}
+
+function getSignInErrorMessage(err: unknown): string {
+  const message = apiErrorMessage(err);
+  const status =
+    typeof err === "object" &&
+    err !== null &&
+    "status" in err &&
+    typeof (err as { status?: unknown }).status === "number"
+      ? (err as { status: number }).status
+      : undefined;
+
+  if (/temporarily unavailable/i.test(message)) {
+    return message;
+  }
+
+  if (status === 500 || status === 503 || /internal server error/i.test(message)) {
+    return "Login is temporarily unavailable. Please try again in a moment.";
+  }
+
+  return message;
+}
+
 export function SignInClient() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const planFromQuery = searchParams.get("plan");
   const nextPath = searchParams.get("next");
@@ -80,7 +116,11 @@ export function SignInClient() {
   const [totpCode, setTotpCode] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
+  const googleAuthEnabled =
+    process.env.NEXT_PUBLIC_ENABLE_GOOGLE_AUTH !== "false" &&
+    process.env.NEXT_PUBLIC_ENABLE_GOOGLE_AUTH !== "0";
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+  const googleLoginAvailable = googleAuthEnabled && Boolean(googleClientId);
 
   const afterAuthRedirect = useCallback(() => {
     const fromNext = safeInternalPath(nextPath);
@@ -102,8 +142,19 @@ export function SignInClient() {
     storePortalTokens(accessToken, refreshToken);
   }, []);
 
+  /** Drop stale session query (e.g. prior 401) so dashboard does not reuse an error state. */
+  const afterTokensStored = useCallback(() => {
+    queryClient.removeQueries({ queryKey: portalSessionQueryKey });
+  }, [queryClient]);
+
+  /** Refs keep Google script effect deps length stable (avoids React "dependency array changed size" with Fast Refresh). */
+  const persistTokenRef = useRef(persistToken);
+  persistTokenRef.current = persistToken;
+  const afterTokensStoredRef = useRef(afterTokensStored);
+  afterTokensStoredRef.current = afterTokensStored;
+
   useEffect(() => {
-    if (!googleClientId || !googleBtnRef.current) return;
+    if (!googleLoginAvailable || !googleBtnRef.current) return;
 
     let cancelled = false;
     const el = googleBtnRef.current;
@@ -126,15 +177,27 @@ export function SignInClient() {
             );
             const data = unwrapApiData(raw);
             if (isLoginSuccess(data)) {
-              persistToken(data.accessToken, data.refreshToken);
+              persistTokenRef.current(data.accessToken, data.refreshToken);
+              afterTokensStoredRef.current();
               redirectRef.current();
+              return;
+            }
+            const statusMessage = getGoogleStatusMessage(data);
+            if (statusMessage) {
+              setError(
+                /temporarily disabled/i.test(statusMessage)
+                  ? "Google login will be available soon"
+                  : statusMessage,
+              );
               return;
             }
             setError("Google sign-in did not return a session.");
           } catch (err: unknown) {
             const msg = apiErrorMessage(err);
             setError(
-              /not configured/i.test(msg)
+              /temporarily disabled/i.test(msg)
+                ? "Google login will be available soon"
+                : /not configured/i.test(msg)
                 ? "Google Sign-In is not configured on the server (set GOOGLE_CLIENT_ID)."
                 : msg,
             );
@@ -156,7 +219,7 @@ export function SignInClient() {
       cancelled = true;
       script.remove();
     };
-  }, [googleClientId, persistToken]);
+  }, [googleClientId, googleLoginAvailable]);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -186,13 +249,14 @@ export function SignInClient() {
 
       if (isLoginSuccess(data)) {
         persistToken(data.accessToken, data.refreshToken);
+        afterTokensStored();
         afterAuthRedirect();
         return;
       }
 
       setError("Unexpected login response. If you use two-factor auth, contact support.");
     } catch (err: unknown) {
-      setError(apiErrorMessage(err));
+      setError(getSignInErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -217,6 +281,7 @@ export function SignInClient() {
       const data = unwrapApiData(raw);
       if (isLoginSuccess(data)) {
         persistToken(data.accessToken, data.refreshToken);
+        afterTokensStored();
         setTwoFactorToken(null);
         setTotpCode("");
         afterAuthRedirect();
@@ -224,7 +289,7 @@ export function SignInClient() {
       }
       setError("Two-factor sign-in did not return a session.");
     } catch (err: unknown) {
-      setError(apiErrorMessage(err));
+      setError(getSignInErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -345,7 +410,7 @@ export function SignInClient() {
                 Continue with Microsoft
               </Button>
 
-              {googleClientId ? (
+              {googleLoginAvailable ? (
                 <div className="relative min-h-12 w-full overflow-hidden rounded-xl">
                   <div
                     className="pointer-events-none relative z-0 flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-border/70 bg-background/80 px-4 shadow-sm dark:border-white/10"
@@ -375,6 +440,24 @@ export function SignInClient() {
                       <span>Signing in…</span>
                     </div>
                   ) : null}
+                </div>
+              ) : !googleAuthEnabled ? (
+                <div className="rounded-xl border border-border/70 bg-muted/35 px-4 py-3.5 dark:border-white/10 dark:bg-white/[0.04]">
+                  <div className="flex items-center gap-3 opacity-65">
+                    <Image
+                      src={BRAND.google}
+                      alt=""
+                      width={24}
+                      height={24}
+                      className="size-6 shrink-0"
+                    />
+                    <span className="text-sm font-medium text-foreground">
+                      Continue with Google
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Google login will be available soon.
+                  </p>
                 </div>
               ) : null}
             </div>

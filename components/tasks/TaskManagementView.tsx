@@ -17,7 +17,11 @@ import { TaskDetailModal } from "@/components/tasks/TaskDetailModal";
 import { TaskStatusDistribution } from "@/components/tasks/TaskStatusDistribution";
 import { SegmentedTaskPeriodChart } from "@/components/tasks/TaskPeriodChart";
 import type { DashboardPeriod } from "@/lib/dashboard-chart-data";
-import { useTasksListQuery, useUpdateTaskMutation } from "@/hooks/use-tasks-list";
+import {
+  useTasksListQuery,
+  useUpdateTaskMutation,
+  type ApiTaskRow,
+} from "@/hooks/use-tasks-list";
 import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
 import { useCreateWorksheetMutation } from "@/hooks/use-create-worksheet";
 import { useCreateTaskMutation } from "@/hooks/use-create-task";
@@ -28,6 +32,7 @@ import { useTeamMembersQuery, type TeamMemberRow } from "@/hooks/use-team-member
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 import { useCrmV2Entities } from "@/hooks/crm-v2/use-crm-v2";
 import { mapApiTaskToPortal } from "@/lib/map-api-task";
+import { canReceiveTaskAssignment } from "@/lib/task-assignees";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
@@ -80,11 +85,16 @@ export function TaskManagementView({
   initialSearchQuery,
 }: TaskManagementViewProps = {}) {
   const { data: session, isPending: sessionPending } = usePortalSession();
-  const { role } = React.useMemo(() => derivePortalLabels(session), [session]);
+  const { role, userId } = React.useMemo(() => derivePortalLabels(session), [session]);
   /** CLIENT users cannot create; everyone else sees forms — API enforces USER-only for POST. */
   const showCreateForms = role !== "CLIENT";
 
-  const { data: apiTasks, isLoading, isError, refetch } = useTasksListQuery();
+  const [assigned, setAssigned] = React.useState("all");
+  const tasksListFilters = React.useMemo(() => {
+    if (assigned === "me" && userId) return { assignedToUserId: userId };
+    return undefined;
+  }, [assigned, userId]);
+  const { data: apiTasks, isLoading, isError, refetch } = useTasksListQuery(tasksListFilters);
   const { data: worksheets = [], isLoading: wsLoading } = useWorksheetsListQuery();
   const { data: crmEntitiesData } = useCrmV2Entities();
   const createWs = useCreateWorksheetMutation();
@@ -116,7 +126,6 @@ export function TaskManagementView({
   const [workspace, setWorkspace] = React.useState("all");
   const [status, setStatus] = React.useState("all");
   const [priority, setPriority] = React.useState("all");
-  const [assigned, setAssigned] = React.useState("all");
   const [scope, setScope] = React.useState("all");
   const [period, setPeriod] = React.useState<DashboardPeriod>("Weekly");
   const crmEntities = (crmEntitiesData?.rows ?? []) as Array<{ entityName?: string }>;
@@ -135,10 +144,20 @@ export function TaskManagementView({
     [crmEntities, worksheets],
   );
 
-  const portalTasks = React.useMemo(() => {
+  const apiTasksForView = React.useMemo((): ApiTaskRow[] => {
     if (!apiTasks?.length) return [];
-    return apiTasks.map(mapApiTaskToPortal);
-  }, [apiTasks]);
+    if (assigned !== "unassigned") return apiTasks;
+    return apiTasks.filter((t) => {
+      const hasJoin = Boolean(t.assignees && t.assignees.length > 0);
+      const primary = t.assignedTo?.trim();
+      return !primary && !hasJoin;
+    });
+  }, [apiTasks, assigned]);
+
+  const portalTasks = React.useMemo(() => {
+    if (!apiTasksForView.length) return [];
+    return apiTasksForView.map(mapApiTaskToPortal);
+  }, [apiTasksForView]);
 
   const worksheetOptions = React.useMemo(() => {
     const byName = new Map<string, string>();
@@ -466,18 +485,18 @@ export function TaskManagementView({
               <p className="text-xs font-medium text-foreground">Assign to (optional)</p>
               {teamLoading ? (
                 <p className="text-xs text-muted-foreground">Loading team…</p>
-              ) : teamMembers.filter((m) => m.isActive).length === 0 ? (
+              ) : teamMembers.filter((m) => m.isActive && canReceiveTaskAssignment(m)).length === 0 ? (
                 <p className="text-xs text-muted-foreground">
-                  No team members yet — invite people from{" "}
+                  No assignable staff yet — add internal staff from{" "}
                   <a className="font-medium text-[#6366F1] underline" href="/team">
                     Team
                   </a>
-                  .
+                  . Client portal logins cannot be assigned tasks.
                 </p>
               ) : (
                 <div className="max-h-44 space-y-2 overflow-y-auto rounded-lg border border-border/60 bg-muted/10 p-2">
                   {teamMembers
-                    .filter((m) => m.isActive)
+                    .filter((m) => m.isActive && canReceiveTaskAssignment(m))
                     .map((m) => {
                       const checked = newTaskAssigneeIds.includes(m.id);
                       return (

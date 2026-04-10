@@ -85,6 +85,8 @@ export function useNotificationInbox() {
     },
     enabled: !!hasUserSession,
     staleTime: 20_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
   });
 
   const unread = inbox?.unread ?? 0;

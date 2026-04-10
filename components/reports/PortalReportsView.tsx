@@ -7,7 +7,8 @@ import { useReportSnapshotQuery } from "@/hooks/use-report-snapshot";
 import { useCrmLeadsQuery } from "@/hooks/use-crm-leads";
 import { useCrmContactsQuery } from "@/hooks/use-crm-contacts";
 import { useTasksListQuery } from "@/hooks/use-tasks-list";
-import { FileJson, Loader2, Share2, Table } from "lucide-react";
+import { useCrmV2Entities } from "@/hooks/crm-v2/use-crm-v2";
+import { Loader2, Share2, Table } from "lucide-react";
 import { cn } from "@/lib/utils";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -25,22 +26,42 @@ function flattenForCsv(prefix: string, value: unknown, rows: string[][]): void {
     return;
   }
   if (Array.isArray(value)) {
-    rows.push([prefix, JSON.stringify(value)]);
+    if (value.length === 0) {
+      rows.push([prefix, "—"]);
+      return;
+    }
+    value.forEach((item, i) => {
+      flattenForCsv(`${prefix}[${i}]`, item, rows);
+    });
     return;
   }
   rows.push([prefix, String(value)]);
 }
 
-function snapshotToCsv(snapshot: {
-  generatedAt: string;
-  client: { name?: string } | null;
-  overview: Record<string, unknown>;
-}) {
+function snapshotToCsv(
+  snapshot: {
+    generatedAt: string;
+    client: { name?: string } | null;
+    overview: Record<string, unknown>;
+  },
+  extras: {
+    crmEntityRows: Array<{ id: string; name: string; status: string; type: string }>;
+    leadCount: number;
+    contactCount: number;
+    taskCount: number;
+  },
+) {
   const rows: string[][] = [["Field", "Value"]];
-  rows.push(["generatedAt", snapshot.generatedAt]);
-  if (snapshot.client?.name) rows.push(["client.name", snapshot.client.name]);
+  rows.push(["report.generatedAt", snapshot.generatedAt]);
+  if (snapshot.client?.name) rows.push(["workspace.clientName", snapshot.client.name]);
+  rows.push(["rollup.crmLeadsTotal", String(extras.leadCount)]);
+  rows.push(["rollup.crmContactsTotal", String(extras.contactCount)]);
+  rows.push(["rollup.tasksTotal", String(extras.taskCount)]);
+  for (const e of extras.crmEntityRows) {
+    rows.push([`crm.entity.${e.id}`, `${e.name} · ${e.type} · ${e.status}`]);
+  }
   flattenForCsv("overview", snapshot.overview, rows);
-  return rows.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(",")).join("\n");
+  return rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
 }
 
 export function PortalReportsView() {
@@ -50,21 +71,25 @@ export function PortalReportsView() {
   const { data: crmLeads = [] } = useCrmLeadsQuery();
   const { data: crmContacts = [] } = useCrmContactsQuery();
   const { data: tasksList = [] } = useTasksListQuery();
-
-  const downloadJson = () => {
-    if (!data) return;
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `portal360-report-${data.generatedAt.slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const { data: crmEntitiesData } = useCrmV2Entities();
+  const crmEntityRows = React.useMemo(() => {
+    const rows = crmEntitiesData?.rows ?? [];
+    return rows.map((e) => ({
+      id: e.id,
+      name: e.entityName,
+      status: e.status,
+      type: e.entityType,
+    }));
+  }, [crmEntitiesData?.rows]);
 
   const downloadCsv = () => {
     if (!data) return;
-    const csv = snapshotToCsv(data);
+    const csv = snapshotToCsv(data, {
+      crmEntityRows,
+      leadCount: crmLeads.length,
+      contactCount: crmContacts.length,
+      taskCount: tasksList.length,
+    });
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -159,6 +184,18 @@ export function PortalReportsView() {
       alternateRowStyles: { fillColor: [247, 248, 252] },
     });
 
+    const y4 = (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? y3 + 40;
+    doc.setFontSize(12);
+    doc.text("CRM clients (entities)", 14, y4 + 10);
+    autoTable(doc, {
+      startY: y4 + 14,
+      head: [["Client name", "Type", "Status"]],
+      body: crmEntityRows.map((e) => [e.name, String(e.type), String(e.status)]),
+      styles: { fontSize: 9, cellPadding: 2.2 },
+      headStyles: { fillColor: [99, 102, 241] },
+      alternateRowStyles: { fillColor: [247, 248, 252] },
+    });
+
     doc.save(`portal360-report-${data.generatedAt.slice(0, 10)}.pdf`);
   };
 
@@ -203,8 +240,8 @@ export function PortalReportsView() {
         <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#6366F1]">Reporting</p>
         <h1 className="mt-1 text-3xl font-black tracking-tight">Workspace reports</h1>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-          Full snapshot from <code className="rounded bg-muted px-1 text-xs">GET /api/reports/snapshot</code> — same
-          metrics as the dashboard (tasks, CRM, files, trends). Export JSON or CSV for auditors or BI tools.
+          Workspace-wide metrics (same engine as the dashboard), CRM clients, leads, contacts, and tasks — export as
+          PDF or CSV for clients or auditors.
         </p>
       </div>
 
@@ -230,9 +267,6 @@ export function PortalReportsView() {
         </Button>
         <Button size="sm" variant="outline" className="gap-1" onClick={shareReport} disabled={!data}>
           <Share2 className="size-3.5" /> Share
-        </Button>
-        <Button size="sm" className="gap-1 bg-[#6366F1] text-white" onClick={downloadJson} disabled={!data}>
-          <FileJson className="size-3.5" /> JSON
         </Button>
         <Button size="sm" className="gap-1 bg-[#111827] text-white dark:bg-white dark:text-black" onClick={downloadPdf} disabled={!data}>
           PDF
@@ -288,7 +322,30 @@ export function PortalReportsView() {
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card className="border-border/60">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">CRM clients (entities)</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1 text-sm">
+            {crmEntityRows.length === 0 ? (
+              <p className="text-muted-foreground">No CRM entities yet.</p>
+            ) : (
+              crmEntityRows.map((e) => (
+                <div
+                  key={e.id}
+                  className="flex items-center justify-between rounded-md bg-muted/30 px-2 py-1"
+                >
+                  <span className="min-w-0 truncate font-medium">{e.name}</span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {e.type} · {e.status}
+                  </span>
+                </div>
+              ))
+            )}
+          </CardContent>
+        </Card>
+
         <Card className="border-border/60">
           <CardHeader className="pb-2">
             <CardTitle className="text-base">Lead stage distribution</CardTitle>
@@ -341,9 +398,9 @@ export function PortalReportsView() {
       {data ? (
         <Card className="border-border/60">
           <CardHeader>
-            <CardTitle className="text-sm font-medium">Snapshot summary</CardTitle>
+            <CardTitle className="text-sm font-medium">Workspace metrics</CardTitle>
             <p className="text-xs text-muted-foreground">
-              Generated {new Date(data.generatedAt).toLocaleString()} · {data.client?.name ?? "Client"}
+              Generated {new Date(data.generatedAt).toLocaleString()} · {data.client?.name ?? "Workspace"}
             </p>
           </CardHeader>
           <CardContent>
@@ -356,15 +413,15 @@ export function PortalReportsView() {
                 return (
                   <div key={sectionKey} className="rounded-xl border border-border/60 bg-muted/20 p-3">
                     <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                      {sectionKey}
+                      {sectionKey.replace(/_/g, " ")}
                     </p>
                     {sectionObj ? (
                       <div className="mt-2 space-y-1">
                         {Object.entries(sectionObj)
-                          .slice(0, 8)
+                          .slice(0, 12)
                           .map(([k, v]) => (
                             <div key={k} className="flex items-center justify-between gap-2 text-xs">
-                              <span className="text-muted-foreground">{k}</span>
+                              <span className="text-muted-foreground">{k.replace(/_/g, " ")}</span>
                               <span className="font-semibold text-foreground">
                                 {typeof v === "number" || typeof v === "string" ? String(v) : "—"}
                               </span>
@@ -372,7 +429,7 @@ export function PortalReportsView() {
                           ))}
                       </div>
                     ) : (
-                      <p className="mt-2 text-xs text-muted-foreground">No structured metrics</p>
+                      <p className="mt-2 text-xs text-muted-foreground">No metrics in this section</p>
                     )}
                   </div>
                 );

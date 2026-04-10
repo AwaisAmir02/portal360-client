@@ -3,14 +3,17 @@
 import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 import { AiAssistantPanel } from "@/components/ai/AiAssistantPanel";
-import { apiErrorMessage, apiPost, clearPortalTokens } from "@/lib/api-client";
+import { apiErrorMessage, apiPatch, apiPost, apiPostForm, clearPortalTokens } from "@/lib/api-client";
+import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
+import { unwrapApiData } from "@/lib/api-envelope";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   BarChart3,
   Bell,
@@ -19,10 +22,12 @@ import {
   ChevronLeft,
   FolderOpen,
   Store,
+  Building2,
   HelpCircle,
   LayoutDashboard,
   LayoutGrid,
   ListTodo,
+  Loader2,
   LogOut,
   MessageSquare,
   Plus,
@@ -41,10 +46,11 @@ import { useCreateWorksheetMutation } from "@/hooks/use-create-worksheet";
 import { useChatSocketConnection } from "@/hooks/use-chat-socket";
 import { requestNotificationPermission, useNotificationInbox } from "@/hooks/use-notifications-socket";
 import { GlobalTopLoader } from "@/components/common/GlobalTopLoader";
+import { PostLoginWelcomeOverlay } from "@/components/portal/PostLoginWelcomeOverlay";
 import { CallOverlay } from "@/components/calls/CallOverlay";
 import { CallUiProvider } from "@/contexts/call-ui-context";
 import { useCallsSession } from "@/hooks/use-calls-session";
-import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
+import { derivePortalLabels, portalSessionQueryKey, usePortalSession } from "@/hooks/use-portal-session";
 import { PORTAL_ACTIVE_TASK_TIMER_KEY } from "@/lib/active-task-timer";
 import { WorkspaceUsageChip } from "@/components/portal/WorkspaceUsageChip";
 import type { AiAssistantPageContext } from "@/hooks/use-ai-assistant";
@@ -102,6 +108,7 @@ function inferAiPageKey(pathname?: string | null): string {
   if (pathname.startsWith("/reports")) return "reports";
   if (pathname.startsWith("/settings")) return "settings";
   if (pathname.startsWith("/automation")) return "automation";
+  if (pathname.startsWith("/marketplace")) return "marketplace";
   return "workspace";
 }
 
@@ -121,6 +128,8 @@ function titleForAiPage(pageKey: string): string {
       return "Settings";
     case "automation":
       return "Automation Studio";
+    case "marketplace":
+      return "Marketplace";
     default:
       return "Workspace";
   }
@@ -128,12 +137,18 @@ function titleForAiPage(pageKey: string): string {
 
 export function PortalAppShell({ children, displayName, companyName, headerExtra, aiContext }: PortalAppShellProps) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { data: portalSessionData } = usePortalSession();
-  const { isClientPortalUser, userId: portalUserId } = React.useMemo(
-    () => derivePortalLabels(portalSessionData),
-    [portalSessionData],
-  );
+  const sessionReady = Boolean(portalSessionData?.userRes?.data);
+  const {
+    isClientPortalUser,
+    userId: portalUserId,
+    companyName: sessionCompanyName,
+    companyLogo: sessionCompanyLogo,
+    canManageWorkspaceBranding,
+  } = React.useMemo(() => derivePortalLabels(portalSessionData), [portalSessionData]);
   const profileImage = React.useMemo(() => {
     const user = (portalSessionData?.userRes?.data ?? {}) as Record<string, unknown>;
     return typeof user.profileImage === "string" && user.profileImage.trim()
@@ -153,6 +168,10 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
   const [createWsSidebarOpen, setCreateWsSidebarOpen] = React.useState(false);
   const [newSidebarClient, setNewSidebarClient] = React.useState("");
   const [newSidebarWorkspace, setNewSidebarWorkspace] = React.useState("");
+  const [workspaceNameDraft, setWorkspaceNameDraft] = React.useState("");
+  const [workspaceBrandingBusy, setWorkspaceBrandingBusy] = React.useState(false);
+  const [workspaceBrandingErr, setWorkspaceBrandingErr] = React.useState<string | null>(null);
+  const logoFileRef = React.useRef<HTMLInputElement | null>(null);
   const [expandedClients, setExpandedClients] = React.useState<string[]>([]);
   const [activeTimer, setActiveTimer] = React.useState<{
     taskId: string;
@@ -278,6 +297,11 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
     [groupedWorksheets],
   );
 
+  const workspaceDisplayName = React.useMemo(
+    () => (sessionCompanyName ?? companyName ?? "").trim() || "Your workspace",
+    [sessionCompanyName, companyName],
+  );
+
   React.useEffect(() => {
     function onDoc(e: MouseEvent) {
       const t = e.target as Node;
@@ -313,6 +337,52 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
       router.push("/sign-in");
     }
   }, [router]);
+
+  React.useEffect(() => {
+    if (!createWsSidebarOpen) return;
+    const n = (sessionCompanyName ?? companyName ?? "").trim();
+    setWorkspaceNameDraft(n);
+    setWorkspaceBrandingErr(null);
+  }, [createWsSidebarOpen, sessionCompanyName, companyName]);
+
+  const persistWorkspaceName = React.useCallback(async () => {
+    if (!canManageWorkspaceBranding) return;
+    const n = workspaceNameDraft.trim();
+    if (!n) return;
+    setWorkspaceBrandingBusy(true);
+    setWorkspaceBrandingErr(null);
+    try {
+      const raw = await apiPatch<ApiSuccessEnvelope<unknown>, { companyName: string }>("/api/client", {
+        companyName: n,
+      });
+      unwrapApiData(raw);
+      await queryClient.invalidateQueries({ queryKey: portalSessionQueryKey });
+    } catch (e) {
+      setWorkspaceBrandingErr(apiErrorMessage(e));
+    } finally {
+      setWorkspaceBrandingBusy(false);
+    }
+  }, [canManageWorkspaceBranding, workspaceNameDraft, queryClient]);
+
+  const onWorkspaceLogoFile = React.useCallback(
+    async (file: File | undefined) => {
+      if (!canManageWorkspaceBranding || !file) return;
+      setWorkspaceBrandingBusy(true);
+      setWorkspaceBrandingErr(null);
+      try {
+        const fd = new FormData();
+        fd.append("file", file);
+        const raw = await apiPostForm<ApiSuccessEnvelope<unknown>>("/api/client/logo/upload", fd);
+        unwrapApiData(raw);
+        await queryClient.invalidateQueries({ queryKey: portalSessionQueryKey });
+      } catch (e) {
+        setWorkspaceBrandingErr(apiErrorMessage(e));
+      } finally {
+        setWorkspaceBrandingBusy(false);
+      }
+    },
+    [canManageWorkspaceBranding, queryClient],
+  );
 
   React.useEffect(() => {
     if (!worksheetsFetched || typeof window === "undefined") return;
@@ -456,12 +526,17 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
           !a.href.startsWith("/crm"),
       )
     : quickActionsFull;
+  const communicationFullMode =
+    pathname?.startsWith("/communicationcenter") &&
+    searchParams?.get("full") === "1";
 
   return (
     <CallUiProvider value={{ startCall: calls.startCall }}>
     <div className="min-h-screen bg-gradient-to-br from-background via-muted/35 to-muted/60 text-foreground dark:from-black dark:via-neutral-950 dark:to-neutral-900">
       <GlobalTopLoader />
+      <PostLoginWelcomeOverlay visible={sessionReady && pathname === "/dashboard"} />
       <div className="flex min-h-screen">
+        {!communicationFullMode ? (
         <aside
           className={cn(
             "hidden shrink-0 flex-col border-r border-border/60 bg-card/95 shadow-sm backdrop-blur-md transition-[width] duration-300 dark:border-white/10 dark:bg-neutral-900/95 md:flex",
@@ -501,6 +576,54 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
 
           <nav className="flex flex-col gap-1 p-3">
             {primaryNav.map((item) => {
+              if (item.href === "/marketplace" && !isClientPortalUser) {
+                const path = pathname || "";
+                const marketHomeActive = path === "/marketplace";
+                const xeroHubActive = path === "/marketplace/xero";
+                const contactsActive = path.includes("/marketplace/xero/contacts");
+                const invoicesActive = path.includes("/marketplace/xero/billing");
+                const subLinkClass = (on: boolean) =>
+                  cn(
+                    "rounded-lg px-2 py-1.5 text-xs font-medium transition-colors",
+                    on
+                      ? "bg-[#6366F1]/10 text-[#6366F1]"
+                      : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                  );
+                return (
+                  <div key="marketplace" className="flex flex-col gap-0.5">
+                    <Link
+                      href="/marketplace"
+                      title={sidebarCollapsed ? "Marketplace" : undefined}
+                      className={cn(
+                        "relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]/30",
+                        sidebarCollapsed && "justify-center px-2",
+                        marketHomeActive
+                          ? "bg-[#6366F1]/10 text-[#6366F1] before:absolute before:left-0 before:top-1/2 before:h-7 before:w-[3px] before:-translate-y-1/2 before:rounded-full before:bg-[#6366F1] dark:bg-[#6366F1]/15"
+                          : "text-muted-foreground hover:bg-muted/70 hover:text-foreground dark:hover:bg-white/5",
+                      )}
+                    >
+                      <item.icon className="size-4 shrink-0" strokeWidth={marketHomeActive ? 2.25 : 1.75} />
+                      {!sidebarCollapsed ? "Marketplace" : null}
+                    </Link>
+                    {!sidebarCollapsed ? (
+                      <div className="ml-2 flex flex-col gap-0.5 border-l border-border/50 pl-2.5">
+                        <span className="px-2 pb-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+                          Xero
+                        </span>
+                        <Link href="/marketplace/xero" className={subLinkClass(xeroHubActive && !contactsActive && !invoicesActive)}>
+                          Overview
+                        </Link>
+                        <Link href="/marketplace/xero/contacts" className={subLinkClass(contactsActive)}>
+                          Contacts
+                        </Link>
+                        <Link href="/marketplace/xero/billing" className={subLinkClass(invoicesActive)}>
+                          Invoices
+                        </Link>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              }
               const active = item.match(pathname || "");
               const inner = (
                 <>
@@ -729,8 +852,10 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
             </div>
           </div>
         </aside>
+        ) : null}
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          {!communicationFullMode ? (
           <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border/60 bg-background/90 px-3 shadow-sm shadow-black/[0.04] backdrop-blur-xl dark:border-white/10 dark:bg-neutral-950/92 dark:shadow-black/25 sm:gap-4 sm:px-4">
             <div className="hidden items-center gap-2 sm:flex">
               <LogoMark />
@@ -1073,6 +1198,7 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
               <ThemeToggle className="!size-10 !rounded-xl !shadow-none" />
             </div>
           </header>
+          ) : null}
 
           <main
             className={cn(
@@ -1083,7 +1209,12 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
             )}
           >
             {pathname?.startsWith("/communicationcenter") ? (
-              <div className="mx-auto flex h-full w-full max-w-[1400px] min-w-0 flex-1">
+              <div
+                className={cn(
+                  "flex h-full w-full min-w-0 flex-1",
+                  communicationFullMode ? "max-w-none" : "mx-auto max-w-[1400px]",
+                )}
+              >
                 {children}
               </div>
             ) : (
@@ -1101,7 +1232,7 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
             open={createWsSidebarOpen}
             onClose={() => setCreateWsSidebarOpen(false)}
             title="Create worksheet"
-            subtitle="Select client, then add worksheet name"
+            subtitle="Review your workspace, then pick a client label and worksheet name"
             maxWidth="max-w-xl"
             footer={
               <div className="flex items-center justify-end gap-2">
@@ -1139,6 +1270,112 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
             }
           >
             <div className="space-y-3">
+              <div className="rounded-2xl border border-border/60 bg-muted/30 p-4 dark:border-white/10 dark:bg-white/[0.03]">
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
+                  Workspace branding
+                </p>
+                <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start">
+                  <div className="flex shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-border/60 bg-background shadow-sm dark:border-white/10">
+                    {sessionCompanyLogo ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- tenant URLs may be arbitrary hosts
+                      <img
+                        src={sessionCompanyLogo}
+                        alt=""
+                        className="size-16 object-contain p-1"
+                      />
+                    ) : (
+                      <span className="flex size-16 items-center justify-center text-muted-foreground">
+                        <Building2 className="size-7" />
+                      </span>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <p className="text-sm font-semibold text-foreground dark:text-white">{workspaceDisplayName}</p>
+                    {canManageWorkspaceBranding ? (
+                      <>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Input
+                            className="max-w-full sm:max-w-xs rounded-xl"
+                            value={workspaceNameDraft}
+                            onChange={(e) => setWorkspaceNameDraft(e.target.value)}
+                            placeholder="Workspace / company name"
+                            disabled={workspaceBrandingBusy}
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            className="rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
+                            disabled={
+                              workspaceBrandingBusy ||
+                              !workspaceNameDraft.trim() ||
+                              workspaceNameDraft.trim() === (sessionCompanyName ?? companyName ?? "").trim()
+                            }
+                            onClick={() => void persistWorkspaceName()}
+                          >
+                            {workspaceBrandingBusy ? (
+                              <Loader2 className="size-4 animate-spin" />
+                            ) : (
+                              "Save name"
+                            )}
+                          </Button>
+                        </div>
+                        <input
+                          ref={logoFileRef}
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const input = e.currentTarget;
+                            const file = input.files?.[0];
+                            void onWorkspaceLogoFile(file).finally(() => {
+                              input.value = "";
+                            });
+                          }}
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="rounded-xl gap-1.5"
+                          disabled={workspaceBrandingBusy}
+                          onClick={() => logoFileRef.current?.click()}
+                        >
+                          {workspaceBrandingBusy ? (
+                            <Loader2 className="size-4 animate-spin" />
+                          ) : (
+                            <Upload className="size-3.5" />
+                          )}
+                          Upload logo
+                        </Button>
+                      </>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        Only the workspace owner can change the organization name and logo.{" "}
+                        <Link
+                          href="/settings?tab=usage"
+                          className="font-medium text-[#6366F1] underline-offset-2 hover:underline"
+                          onClick={() => setCreateWsSidebarOpen(false)}
+                        >
+                          Settings
+                        </Link>{" "}
+                        and{" "}
+                        <Link
+                          href="/file-center"
+                          className="font-medium text-[#6366F1] underline-offset-2 hover:underline"
+                          onClick={() => setCreateWsSidebarOpen(false)}
+                        >
+                          File Center
+                        </Link>{" "}
+                        have more workspace tools for owners.
+                      </p>
+                    )}
+                    {workspaceBrandingErr ? (
+                      <p className="text-xs text-destructive">{workspaceBrandingErr}</p>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+
               <label className="space-y-1.5">
                 <p className="text-sm font-medium">Client (optional)</p>
                 <select

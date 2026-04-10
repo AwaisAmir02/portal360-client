@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { IntegrationsMarketplace } from "@/components/marketplace/IntegrationsMarketplace";
 
 export default function MarketplacePage() {
-  redirect("/settings?tab=integrations");
+  return <IntegrationsMarketplace />;
 }

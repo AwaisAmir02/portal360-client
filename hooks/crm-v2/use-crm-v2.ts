@@ -7,6 +7,7 @@ import {
   deleteEntity,
   createEntityContact,
   updateEntityContact,
+  createEntityFromXeroSyncedContact,
   createEntityWizard,
   createSavedFilter,
   createTimelineItem,
@@ -19,6 +20,7 @@ import {
   fetchTimeline,
   revealProtectedField,
   syncPortalLoginFromContact,
+  sendPortalInvite,
   updateEntity,
   updateTimelineItem,
   upsertProtectedFieldPolicy,
@@ -88,6 +90,10 @@ export function useCrmV2Mutations() {
       mutationFn: createEntityWizard,
       onSuccess: invalidateCore,
     }),
+    createEntityFromXeroSyncedContact: useMutation({
+      mutationFn: createEntityFromXeroSyncedContact,
+      onSuccess: invalidateCore,
+    }),
     createEntityContact: useMutation({
       mutationFn: ({
         entityId,
@@ -110,6 +116,10 @@ export function useCrmV2Mutations() {
     }),
     syncPortalLoginFromContact: useMutation({
       mutationFn: (contactId: string) => syncPortalLoginFromContact(contactId),
+      onSuccess: invalidateCore,
+    }),
+    sendPortalInvite: useMutation({
+      mutationFn: (email: string) => sendPortalInvite(email),
       onSuccess: invalidateCore,
     }),
     updateEntity: useMutation({

@@ -11,7 +11,9 @@ import { useCrmV2Entities } from "@/hooks/crm-v2/use-crm-v2";
 import { useCrmLeadsQuery } from "@/hooks/use-crm-leads";
 import { useCrmV2Mutations } from "@/hooks/crm-v2/use-crm-v2";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
-import { useEffect, useMemo, useState } from "react";
+import { useCrmV2Store } from "@/lib/crm-v2/store";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
@@ -83,6 +85,9 @@ export function CrmV2Hub() {
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [insightsVisible, setInsightsVisible] = useState(true);
   const [insightsClientId, setInsightsClientId] = useState<string>("ALL");
+  const setSelectedEntityId = useCrmV2Store((s) => s.setSelectedEntityId);
+  const searchParams = useSearchParams();
+  const entityIdFromUrl = searchParams.get("entity");
   const { createEntityContact, updateEntityContact } = useCrmV2Mutations();
   const { data: entitiesData, refetch: refetchEntities } = useCrmV2Entities();
   const { data: leads = [] } = useCrmLeadsQuery();
@@ -98,6 +103,12 @@ export function CrmV2Hub() {
       /* ignore */
     }
   }, []);
+
+  useLayoutEffect(() => {
+    if (!entityIdFromUrl?.trim()) return;
+    setSelectedEntityId(entityIdFromUrl.trim());
+    setTab("detail");
+  }, [entityIdFromUrl, setSelectedEntityId]);
 
   useEffect(() => {
     try {
@@ -474,7 +485,7 @@ export function CrmV2Hub() {
       </div>
 
       {tab === "clients" ? (
-        <div className="space-y-4 rounded-2xl border border-border/60 bg-card/50 p-4 shadow-sm dark:border-white/10 dark:bg-neutral-950/80">
+        <div className="crm-surface space-y-4 p-4">
           {isStaff ? (
             <div className="flex justify-end">
               <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700" onClick={() => setOpenAddEntityModal(true)}>
@@ -511,7 +522,7 @@ export function CrmV2Hub() {
       {tab === "detail" ? <EntityDetailWorkspace /> : null}
 
       {tab === "contacts" ? (
-        <section className="space-y-4 rounded-2xl border border-border/60 bg-card/50 p-4 shadow-sm dark:border-white/10 dark:bg-neutral-950/80">
+        <section className="crm-surface space-y-4 p-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <h3 className="text-base font-semibold">Contacts</h3>
             <div className="flex items-center gap-2">
@@ -545,7 +556,7 @@ export function CrmV2Hub() {
                 <option value="Accountant">Accountant</option>
                 <option value="Other">Other</option>
               </SelectField>
-              <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1 dark:border-white/10 dark:bg-slate-900">
+              <div className="flex items-center gap-1 rounded-lg border border-border/60 bg-background p-1">
                 <Button
                   size="sm"
                   variant={contactRoleFilter === "Director" ? "default" : "ghost"}
@@ -577,7 +588,7 @@ export function CrmV2Hub() {
                 <option value="NAME_DESC">Name Z-A</option>
                 <option value="ENTITY_ASC">Entity A-Z</option>
               </SelectField>
-              <div className="flex items-center rounded-lg border border-slate-200 dark:border-white/10">
+              <div className="flex items-center rounded-lg border border-border/60">
                 <Button
                   size="sm"
                   variant={contactViewMode === "GROUPED" ? "default" : "ghost"}
@@ -614,16 +625,16 @@ export function CrmV2Hub() {
           </div>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             {visibleContacts.slice(0, 8).map((c) => (
-              <div key={c.id} className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-3 dark:border-white/10 dark:bg-slate-900">
+              <div key={c.id} className="crm-soft-surface p-3">
                 <div className="flex items-center gap-2">
                   <div className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-xs font-bold text-white">
                     {`${c.firstName?.[0] ?? ""}${c.lastName?.[0] ?? ""}` || "C"}
                   </div>
                   <div>
                     <p className="text-sm font-semibold">{`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "-"}</p>
-                    <span className="rounded-full border bg-white px-2 py-0.5 text-[10px] text-slate-600">{c.role ?? "Contact"}</span>
+                    <span className="crm-pill">{c.role ?? "Contact"}</span>
                     {(c as { isPrimaryContact?: boolean }).isPrimaryContact ? (
-                      <span className="ml-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-700">
+                      <span className="ml-1 inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300">
                         Primary
                       </span>
                     ) : null}
@@ -640,7 +651,7 @@ export function CrmV2Hub() {
             ))}
           </div>
           {contactViewMode === "GROUPED" ? (
-          <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/60 p-3 dark:border-white/10 dark:bg-slate-900">
+          <div className="crm-soft-surface space-y-2 p-3">
             <div className="flex items-center justify-between">
               <h4 className="text-sm font-semibold">Entity-wise Contacts</h4>
               <span className="text-xs text-muted-foreground">
@@ -653,7 +664,7 @@ export function CrmV2Hub() {
               contactsByEntity.map(([entityName, entityContacts]) => (
                 <details
                   key={entityName}
-                  className="group overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-white/10 dark:bg-slate-950"
+                  className="group overflow-hidden rounded-lg border border-border/60 bg-background"
                 >
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2">
                     <div className="flex items-center gap-2">
@@ -666,14 +677,14 @@ export function CrmV2Hub() {
                     </div>
                     <span className="text-xs text-muted-foreground group-open:rotate-180 transition">⌄</span>
                   </summary>
-                  <div className="border-t border-slate-200/80 p-2 dark:border-white/10">
+                  <div className="border-t border-border/60 p-2">
                     <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
                       {entityContacts.map((c) => (
                         <div
                           key={c.id}
-                          className="rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs dark:border-white/10 dark:bg-slate-900"
+                          className="rounded-lg border border-border/60 bg-muted/40 p-2 text-xs"
                         >
-                          <p className="font-medium text-slate-800 dark:text-slate-100">
+                          <p className="font-medium text-foreground">
                             {`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "-"}
                           </p>
                           <p className="text-muted-foreground">{c.role ?? "-"}</p>
@@ -927,7 +938,7 @@ export function CrmV2Hub() {
       ) : null}
 
       {tab === "settings" && isStaff ? (
-        <div className="rounded-2xl border border-border/60 bg-card/50 p-4 shadow-sm dark:border-white/10 dark:bg-neutral-950/80">
+        <div className="crm-surface p-4">
           <CrmSettingsPanel />
         </div>
       ) : null}
@@ -939,7 +950,7 @@ export function CrmV2Hub() {
         maxWidth="max-w-md"
       >
         {viewContact ? (
-          <div className="space-y-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-white/10">
+          <div className="crm-soft-surface space-y-2 p-3 text-sm">
             <p><span className="text-muted-foreground">Name:</span> {`${viewContact.firstName ?? ""} ${viewContact.lastName ?? ""}`.trim() || "-"}</p>
             <p><span className="text-muted-foreground">Email:</span> {viewContact.email ?? "-"}</p>
             <p><span className="text-muted-foreground">Phone:</span> {viewContact.phone ?? "-"}</p>
@@ -1007,7 +1018,7 @@ export function CrmV2Hub() {
       >
         <div className="grid gap-4 md:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Entity *</label>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Entity *</label>
             <SelectField className="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" value={contactEntityId} onChange={(e) => setContactEntityId(e.target.value)}>
             <option value="">Select Entity</option>
             {entities.map((e) => (
@@ -1018,7 +1029,7 @@ export function CrmV2Hub() {
           </SelectField>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Role</label>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Role</label>
             <SelectField className="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" value={contactRole} onChange={(e) => setContactRole(e.target.value)}>
             <option value="Director">Director</option>
             <option value="Shareholder">Shareholder</option>
@@ -1028,27 +1039,27 @@ export function CrmV2Hub() {
           </SelectField>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">First Name *</label>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">First Name *</label>
             <div className="relative">
-              <UserRoundPlus className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <UserRoundPlus className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input className="pl-9 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" placeholder="First name *" value={contactFirstName} onChange={(e) => setContactFirstName(e.target.value)} />
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Last Name</label>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Last Name</label>
             <Input className="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" placeholder="Last name" value={contactLastName} onChange={(e) => setContactLastName(e.target.value)} />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Email</label>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Email</label>
             <div className="relative">
-              <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input className="pl-9 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" placeholder="Email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} />
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Phone</label>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Phone</label>
             <div className="relative">
-              <Phone className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+              <Phone className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input className="pl-9 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" placeholder="Phone" value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
             </div>
           </div>
@@ -1094,8 +1105,8 @@ export function CrmV2Hub() {
         <div
           className={`fixed bottom-4 right-4 z-[250] rounded-xl border px-4 py-3 text-sm shadow-lg ${
             toast.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-              : "border-red-200 bg-red-50 text-red-700"
+              ? "crm-toast-success"
+              : "crm-toast-error"
           }`}
         >
           {toast.text}

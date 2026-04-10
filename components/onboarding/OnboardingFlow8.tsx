@@ -12,9 +12,10 @@ import {
   Users,
 } from "lucide-react";
 
-import { apiGet, apiPost, storePortalTokens } from "@/lib/api-client";
+import { apiErrorMessage, apiGet, apiPost, storePortalTokens } from "@/lib/api-client";
+import { portalSessionQueryKey } from "@/hooks/use-portal-session";
 import { normalizeAddons, normalizePlans, type Addon, type Plan } from "@/lib/plans";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PricingCard } from "@/components/pricing/PricingCard";
 import { AddonsPicker } from "@/components/pricing/AddonsPicker";
 import { Button } from "@/components/ui/button";
@@ -42,9 +43,11 @@ const COUNTRY_OPTIONS = [
 ] as const;
 
 export function OnboardingFlow8() {
+  const queryClient = useQueryClient();
   const router = useRouter();
   const searchParams = useSearchParams();
   const planFromQuery = searchParams.get("plan");
+  const inviteTokenFromUrl = searchParams.get("invite");
 
   const [step, setStep] = useState<Step>(1);
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
@@ -90,6 +93,7 @@ export function OnboardingFlow8() {
   const [otpSending, setOtpSending] = useState(false);
   const [otpVerifying, setOtpVerifying] = useState(false);
   const [otpCode, setOtpCode] = useState("");
+  const [otpErr, setOtpErr] = useState<string | null>(null);
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [password, setPassword] = useState("");
@@ -226,7 +230,17 @@ export function OnboardingFlow8() {
     return pricePerUser * Math.max(0, teamSize);
   }, [pricePerUser, teamSize]);
 
-  const step1CanContinue = otpVerified && firstName.trim().length >= 1 && lastName.trim().length >= 1 && password.trim().length >= 8 && termsAccepted && privacyAccepted;
+  const requireSignupOtp =
+    typeof process !== "undefined" &&
+    process.env.NEXT_PUBLIC_REQUIRE_SIGNUP_EMAIL_VERIFICATION === "true";
+
+  const step1CanContinue =
+    firstName.trim().length >= 1 &&
+    lastName.trim().length >= 1 &&
+    password.trim().length >= 8 &&
+    termsAccepted &&
+    privacyAccepted &&
+    (!requireSignupOtp || otpVerified || Boolean(inviteTokenFromUrl?.trim()));
   const step2CanContinue = companyName.trim().length >= 2 && fullAddress.trim().length >= 3 && city.trim().length >= 2 && stateProvince.trim().length >= 1 && postcode.trim().length >= 2;
   const step3CanContinue = practiceName.trim().length >= 2;
   const step4CanContinue = Boolean(industry);
@@ -342,35 +356,65 @@ export function OnboardingFlow8() {
     </div>
   );
 
-  const onSendOtp = () => {
+  const onSendOtp = async () => {
     if (otpSending) return;
+    const addr = email.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr)) {
+      setOtpErr("Enter a valid email address.");
+      return;
+    }
+    setOtpErr(null);
     setOtpSending(true);
     setOtpSent(false);
     setOtpVerified(false);
     setOtpCode("");
-    window.setTimeout(() => {
+    try {
+      await apiPost<unknown, { email: string }>("/api/auth/signup/send-otp", {
+        email: addr,
+      });
       setOtpSent(true);
+    } catch (e) {
+      setOtpErr(apiErrorMessage(e));
+      setOtpSent(false);
+    } finally {
       setOtpSending(false);
-    }, 700);
+    }
   };
 
-  const onVerifyOtp = () => {
+  const onVerifyOtp = async () => {
     if (otpVerifying) return;
     const trimmed = otpCode.trim();
-    if (trimmed.length < 4) return;
+    if (trimmed.length !== 6) {
+      setOtpErr("Enter the 6-digit code from your email.");
+      return;
+    }
+    setOtpErr(null);
     setOtpVerifying(true);
-    window.setTimeout(() => {
+    try {
+      await apiPost<unknown, { email: string; code: string }>(
+        "/api/auth/signup/verify-otp",
+        { email: email.trim(), code: trimmed },
+      );
       setOtpVerified(true);
+    } catch (e) {
+      setOtpErr(apiErrorMessage(e));
+      setOtpVerified(false);
+    } finally {
       setOtpVerifying(false);
-    }, 600);
+    }
   };
 
   const onFinish = async () => {
     if (completed) return;
-    if (!selectedPlanId) return;
+    const inviteTok = inviteTokenFromUrl?.trim();
+    if (!inviteTok && !selectedPlanId) return;
     const company = companyName.trim();
-    if (!email.trim() || password.length < 8 || company.length < 2) {
-      setSubmitError("Complete account and company steps (email, password, company) before finishing.");
+    if (!email.trim() || password.length < 8) {
+      setSubmitError("Enter a valid email and password (min 8 characters) before finishing.");
+      return;
+    }
+    if (!inviteTok && company.length < 2) {
+      setSubmitError("Complete company details before finishing, or open your invite link from email.");
       return;
     }
     setSubmitting(true);
@@ -383,8 +427,9 @@ export function OnboardingFlow8() {
       }>("/api/auth/register", {
         email: email.trim(),
         password,
-        clientName: company,
-        planId: selectedPlanId,
+        ...(inviteTok
+          ? { inviteToken: inviteTok }
+          : { clientName: company, planId: selectedPlanId }),
       });
       const accessToken =
         reg?.data?.accessToken ?? (reg as { accessToken?: string })?.accessToken;
@@ -392,9 +437,10 @@ export function OnboardingFlow8() {
         reg?.data?.refreshToken ?? (reg as { refreshToken?: string })?.refreshToken;
       if (accessToken && typeof window !== "undefined") {
         storePortalTokens(accessToken, refreshToken);
+        void queryClient.invalidateQueries({ queryKey: portalSessionQueryKey });
       }
 
-      if (selectedAddonIds.length) {
+      if (!inviteTok && selectedAddonIds.length) {
         await Promise.all(
           selectedAddonIds.map((addOnId) =>
             apiPost("/api/billing/add-addon", { addOnId, quantity: 1 }),
@@ -402,11 +448,11 @@ export function OnboardingFlow8() {
         );
       }
 
-      const selected = plans.find((p) => p.id === selectedPlanId);
+      const selected = !inviteTok && selectedPlanId ? plans.find((p) => p.id === selectedPlanId) : null;
       const monthly = selected?.monthlyPrice ?? 0;
       const isPaid = typeof monthly === "number" && monthly > 0;
 
-      if (isPaid && typeof window !== "undefined") {
+      if (!inviteTok && isPaid && typeof window !== "undefined") {
         const origin = window.location.origin;
         try {
           const checkout = await apiPost<{
@@ -480,7 +526,7 @@ export function OnboardingFlow8() {
                         Create your account
                       </h1>
                       <p className="mt-2 text-sm text-muted-foreground">
-                        Get started with Portal360. Authenticate your email to begin.
+                        Get started with Portal360. Fill account details to begin.
                       </p>
 
                       <div className="mt-6 grid gap-4">
@@ -507,7 +553,7 @@ export function OnboardingFlow8() {
                             ) : (
                               <Mail className="mr-2 size-4" />
                             )}
-                            {otpSending ? "Sending..." : "Send OTP"}
+                            {otpSending ? "Sending..." : "Send verification code"}
                           </Button>
 
                           <Button
@@ -521,7 +567,7 @@ export function OnboardingFlow8() {
                             ) : (
                               <ShieldCheck className="mr-2 size-4" />
                             )}
-                            {otpVerifying ? "Verifying..." : otpVerified ? "Verified" : "Verify OTP"}
+                            {otpVerifying ? "Verifying..." : otpVerified ? "Verified" : "Verify code"}
                           </Button>
                         </div>
 
@@ -544,11 +590,22 @@ export function OnboardingFlow8() {
                           </FormField>
                         ) : null}
 
+                        {otpErr ? (
+                          <p className="text-sm text-destructive" role="alert">
+                            {otpErr}
+                          </p>
+                        ) : null}
                         {otpVerified ? (
                           <div className="flex items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-sm text-primary">
                             <CheckCircle2 className="size-4" />
-                            Email verified successfully
+                            Email verified — you can continue.
                           </div>
+                        ) : null}
+                        {!otpVerified ? (
+                          <p className="text-xs text-muted-foreground">
+                            We send a 6-digit code to your inbox. Set <code className="rounded bg-muted px-1">SENDGRID_API_KEY</code> and{" "}
+                            <code className="rounded bg-muted px-1">REQUIRE_SIGNUP_EMAIL_VERIFICATION=true</code> on the server for production.
+                          </p>
                         ) : null}
 
                         <div className="grid gap-4 sm:grid-cols-2">
@@ -1065,7 +1122,12 @@ export function OnboardingFlow8() {
                         <Button variant="secondary" type="button" onClick={() => setStep(7)} className="w-full sm:w-auto" disabled={submitting}>
                           Back
                         </Button>
-                        <Button type="button" onClick={onFinish} disabled={!selectedPlanId || submitting || completed} className="w-full sm:w-auto">
+                        <Button
+                          type="button"
+                          onClick={onFinish}
+                          disabled={(!inviteTokenFromUrl?.trim() && !selectedPlanId) || submitting || completed}
+                          className="w-full sm:w-auto"
+                        >
                           {submitting ? (
                             <span className="inline-flex items-center gap-2">
                               <Loader2 className="size-4 animate-spin" />

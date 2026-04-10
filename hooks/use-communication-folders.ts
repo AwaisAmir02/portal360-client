@@ -20,6 +20,28 @@ export type CommunicationFolderRow = {
   };
 };
 
+export type CommunicationFolderMemberRow = {
+  folderId: string;
+  userId: string;
+  role: "viewer" | "editor";
+  user: {
+    id: string;
+    email: string;
+    firstName?: string | null;
+    lastName?: string | null;
+    fullName?: string | null;
+  };
+};
+
+export type CommunicationFolderDetailRow = CommunicationFolderRow & {
+  createdById: string;
+  members: CommunicationFolderMemberRow[];
+  _count?: {
+    members?: number;
+    files?: number;
+  };
+};
+
 export type CommunicationFileRow = {
   id: string;
   crmEntityId?: string | null;
@@ -44,6 +66,13 @@ async function fetchFolders(entityId?: string | null) {
 async function fetchFolderFiles(folderId: string) {
   const raw = await apiGet<ApiSuccessEnvelope<CommunicationFileRow[]>>(
     `/api/communication/folders/${encodeURIComponent(folderId)}/files`,
+  );
+  return unwrapApiData(raw);
+}
+
+async function fetchFolderDetail(folderId: string) {
+  const raw = await apiGet<ApiSuccessEnvelope<CommunicationFolderDetailRow>>(
+    `/api/communication/folders/${encodeURIComponent(folderId)}`,
   );
   return unwrapApiData(raw);
 }
@@ -76,6 +105,14 @@ export function useCommunicationFolderFilesQuery(folderId?: string | null) {
   return useQuery({
     queryKey: ["communication", "folder-files", folderId ?? ""],
     queryFn: () => fetchFolderFiles(folderId!),
+    enabled: Boolean(folderId),
+  });
+}
+
+export function useCommunicationFolderDetailQuery(folderId?: string | null) {
+  return useQuery({
+    queryKey: ["communication", "folder-detail", folderId ?? ""],
+    queryFn: () => fetchFolderDetail(folderId!),
     enabled: Boolean(folderId),
   });
 }
@@ -168,6 +205,70 @@ export function useDeleteCommunicationFileMutation() {
         queryKey: ["communication", "folder-files", vars.folderId],
       });
       void qc.invalidateQueries({ queryKey: ["communication", "folders"] });
+    },
+  });
+}
+
+export function useAddCommunicationFolderMemberMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      folderId,
+      userId,
+      role,
+    }: {
+      folderId: string;
+      userId: string;
+      role?: "viewer" | "editor";
+    }) => {
+      const raw = await apiPost<
+        ApiSuccessEnvelope<CommunicationFolderMemberRow>,
+        { userId: string; role?: "viewer" | "editor" }
+      >(`/api/communication/folders/${encodeURIComponent(folderId)}/members`, {
+        userId,
+        role,
+      });
+      return unwrapApiData(raw);
+    },
+    onSuccess: (_row, vars) => {
+      void qc.invalidateQueries({
+        queryKey: ["communication", "folder-detail", vars.folderId],
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.communicationFolders(undefined),
+      });
+      void qc.invalidateQueries({
+        queryKey: ["communication", "folders"],
+      });
+    },
+  });
+}
+
+export function useRemoveCommunicationFolderMemberMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      folderId,
+      userId,
+    }: {
+      folderId: string;
+      userId: string;
+    }) => {
+      const raw = await apiDelete<ApiSuccessEnvelope<{ removed: boolean }>>(
+        `/api/communication/folders/${encodeURIComponent(folderId)}/members/${encodeURIComponent(userId)}`,
+      );
+      return unwrapApiData(raw);
+    },
+    onSuccess: (_row, vars) => {
+      void qc.invalidateQueries({
+        queryKey: ["communication", "folder-detail", vars.folderId],
+      });
+      void qc.invalidateQueries({
+        queryKey: qk.communicationFolders(undefined),
+      });
+      void qc.invalidateQueries({
+        queryKey: ["communication", "folders"],
+      });
     },
   });
 }

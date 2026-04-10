@@ -1,14 +1,9 @@
 "use client";
-
-import { useMemo } from "react";
-
 import { OnboardingGate } from "@/components/auth/OnboardingGate";
-import { PortalAppShell } from "@/components/portal/PortalAppShell";
 import { ApprovalsView } from "@/components/approvals/ApprovalsView";
-import {
-  derivePortalLabels,
-  usePortalSession,
-} from "@/hooks/use-portal-session";
+import { PortalAppShell } from "@/components/portal/PortalAppShell";
+import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
+import { useMemo } from "react";
 
 export default function ApprovalsPage() {
   const { data } = usePortalSession();

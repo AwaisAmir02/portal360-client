@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { FileCenterShareModal } from "@/components/file-center/FileCenterShareModal";
+import { FileCenterCompanyCard } from "@/components/file-center/FileCenterCompanyCard";
 import { FileCenterStatsBar } from "@/components/file-center/FileCenterStatsBar";
 import {
   useBatchDeletePersonalFilesMutation,
@@ -38,6 +39,7 @@ import {
   FolderOpen,
   GripVertical,
   Home,
+  Info,
   Image as ImageIcon,
   Link2,
   Loader2,
@@ -405,7 +407,11 @@ function TagEditor({
   );
 }
 
-export function UserFileCenterView() {
+export function UserFileCenterView({
+  canEditCompany = false,
+}: {
+  canEditCompany?: boolean;
+}) {
   const { data, isLoading, isError, refetch } = useUserPersonalWorkspaceQuery();
   const createFolder = useCreatePersonalFolderMutation();
   const updateFolder = useUpdatePersonalFolderMutation();
@@ -496,6 +502,18 @@ export function UserFileCenterView() {
 
   const selectedFolder = React.useMemo(
     () => (selectedId ? (folders.find((f) => f.id === selectedId) ?? null) : null),
+    [folders, selectedId],
+  );
+  const rootFolders = React.useMemo(
+    () => treeFolders.filter((f) => f.parentId === null),
+    [treeFolders],
+  );
+  const favoriteFolders = React.useMemo(
+    () => folders.filter((f) => f.isFavorite).length,
+    [folders],
+  );
+  const selectedSubfolders = React.useMemo(
+    () => folders.filter((x) => x.parentId === selectedId),
     [folders, selectedId],
   );
 
@@ -712,17 +730,17 @@ export function UserFileCenterView() {
   }
 
   return (
-    <div className="overflow-hidden rounded-[28px] border border-border/70 bg-card/95 shadow-xl shadow-black/10 dark:border-white/10">
-      <div className="grid min-h-[620px] lg:grid-cols-[280px_1fr]">
-        <aside className="flex flex-col border-b border-border/70 bg-muted/25 dark:border-white/10 dark:bg-white/[0.03]">
-          <div className="border-b border-neutral-100 px-4 py-4 dark:border-white/5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-neutral-500">
+    <div className="overflow-hidden rounded-2xl bg-card/95 shadow-lg shadow-black/5 ring-1 ring-black/5 dark:bg-neutral-950/95 dark:ring-white/10">
+      <div className="grid min-h-[calc(100vh-9rem)] lg:grid-cols-[248px_minmax(0,1fr)] xl:grid-cols-[248px_minmax(0,1fr)_264px]">
+        <aside className="flex min-h-0 flex-col bg-muted/20 dark:bg-white/[0.02]">
+          <div className="px-4 py-4">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-500">
               Folders
             </p>
             <div className="relative mt-3 transition-all duration-200">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-neutral-400" />
               <Input
-                className="h-11 rounded-2xl border-neutral-200/80 bg-white pl-10 shadow-sm transition-shadow focus-visible:ring-2 focus-visible:ring-indigo-500/30 dark:border-white/10 dark:bg-neutral-900"
+                className="h-9 rounded-xl border-transparent bg-white pl-9 shadow-sm transition-shadow focus-visible:ring-2 focus-visible:ring-indigo-500/30 dark:bg-neutral-900"
                 placeholder="Search…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -730,7 +748,7 @@ export function UserFileCenterView() {
             </div>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto scroll-smooth px-2 py-3">
+          <div className="min-h-0 flex-1 overflow-y-auto scroll-smooth px-2 pb-3">
             <button
               type="button"
               onClick={() => setSelectedId(null)}
@@ -740,14 +758,14 @@ export function UserFileCenterView() {
                 if (dragFolderId) void onDropOnFolder(null, dragFolderId);
               }}
               className={cn(
-                "group mb-2 flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-all duration-200",
+                "group mb-2 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all duration-150 active:scale-[0.99]",
                 selectedId === null
                   ? "bg-indigo-500/12 text-indigo-900 shadow-sm ring-1 ring-indigo-500/20 dark:text-indigo-100"
                   : "text-neutral-600 hover:bg-white hover:shadow-sm dark:hover:bg-white/5",
               )}
             >
-              <span className="flex size-10 items-center justify-center rounded-xl bg-white shadow-sm dark:bg-neutral-900">
-                <Home className="size-[18px] text-indigo-600" />
+              <span className="flex size-9 items-center justify-center rounded-lg bg-white shadow-sm dark:bg-neutral-900">
+                <Home className="size-4 text-indigo-600" />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold">All folders</span>
@@ -778,11 +796,11 @@ export function UserFileCenterView() {
             </div>
           </div>
 
-          <div className="border-t border-neutral-100 p-4 dark:border-white/5">
+          <div className="mt-auto p-4">
             <button
               type="button"
               onClick={() => setShowComposer((v) => !v)}
-              className="flex w-full items-center justify-between rounded-2xl bg-indigo-600 px-4 py-3 text-left text-sm font-semibold text-white shadow-lg shadow-indigo-600/25 transition-all duration-200 hover:bg-indigo-500 active:scale-[0.99]"
+              className="flex h-10 w-full items-center justify-between rounded-xl bg-indigo-600 px-3 text-left text-sm font-semibold text-white shadow-md shadow-indigo-600/20 transition-all duration-150 hover:bg-indigo-500 active:scale-[0.99]"
             >
               <span className="flex items-center gap-2">
                 <FolderInput className="size-4 opacity-90" />
@@ -801,7 +819,7 @@ export function UserFileCenterView() {
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: "auto" }}
                   exit={{ opacity: 0, height: 0 }}
-                  className="mt-3 space-y-3 overflow-hidden rounded-2xl border border-neutral-200/80 bg-white p-4 dark:border-white/10 dark:bg-neutral-900/90"
+                  className="mt-3 space-y-3 overflow-hidden rounded-xl bg-white p-3 shadow-sm dark:bg-neutral-900/90"
                 >
                   <div>
                     <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-neutral-500">
@@ -814,7 +832,7 @@ export function UserFileCenterView() {
                           type="button"
                           title={c}
                           className={cn(
-                            "size-8 rounded-xl border-2 transition-all duration-150",
+                            "size-7 rounded-lg border-2 transition-all duration-150",
                             theme(c).chip,
                             newColor === c
                               ? cn(
@@ -829,20 +847,20 @@ export function UserFileCenterView() {
                     </div>
                   </div>
                   <Input
-                    className="h-10 rounded-xl"
+                    className="h-9 rounded-lg"
                     placeholder="Tags (optional, comma separated)"
                     value={newTags}
                     onChange={(e) => setNewTags(e.target.value)}
                   />
                   <div className="flex gap-2">
                     <Input
-                      className="h-10 flex-1 rounded-xl"
+                      className="h-9 flex-1 rounded-lg"
                       placeholder="Folder name"
                       value={newFolderName}
                       onChange={(e) => setNewFolderName(e.target.value)}
                     />
                     <Button
-                      className="h-10 shrink-0 rounded-xl bg-indigo-600 px-4 text-white"
+                      className="h-9 shrink-0 rounded-lg bg-indigo-600 px-4 text-white"
                       disabled={!newFolderName.trim() || createFolder.isPending}
                       onClick={() => {
                         void createFolder
@@ -881,12 +899,12 @@ export function UserFileCenterView() {
           </div>
         </aside>
 
-        <section className="flex min-h-0 flex-col bg-background/90 dark:bg-neutral-950/90">
-          <div className="border-b border-neutral-100 px-5 py-3 dark:border-white/5">
+        <section className="flex min-h-0 flex-col bg-background/90 xl:border-l xl:border-r xl:border-black/5 dark:bg-neutral-950/90 xl:dark:border-white/10">
+          <div className="px-4 py-3">
             <div className="flex flex-wrap items-center gap-1 text-xs text-neutral-500">
               <button
                 type="button"
-                className="rounded-lg px-2 py-1 font-medium transition-colors hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-white/5 dark:hover:text-white"
+                className="rounded-md px-2 py-1 font-medium transition-colors hover:bg-neutral-100 hover:text-neutral-900 dark:hover:bg-white/5 dark:hover:text-white"
                 onClick={() => setSelectedId(null)}
               >
                 Workspace
@@ -897,7 +915,7 @@ export function UserFileCenterView() {
                   <button
                     type="button"
                     className={cn(
-                      "rounded-lg px-2 py-1 font-medium transition-colors hover:bg-neutral-100 dark:hover:bg-white/5",
+                      "rounded-md px-2 py-1 font-medium transition-colors hover:bg-neutral-100 dark:hover:bg-white/5",
                       selectedId === b.id && "text-neutral-900 dark:text-white",
                     )}
                     onClick={() => setSelectedId(b.id)}
@@ -909,38 +927,47 @@ export function UserFileCenterView() {
             </div>
           </div>
 
-          <FileCenterStatsBar usage={usage} />
+          <div className="px-4 pb-3">
+            <FileCenterStatsBar usage={usage} />
+          </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto scroll-smooth px-5 py-6">
+          <div className="min-h-0 flex-1 overflow-y-auto scroll-smooth px-4 pb-4">
             {selectedId === null ? (
-              <div>
-                <h2 className="text-xl font-bold tracking-tight text-neutral-900 dark:text-white">
-                  Root
-                </h2>
-                <p className="mt-1 max-w-lg text-sm text-neutral-500">
-                  Open a folder or create one from the library.
-                </p>
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-semibold tracking-tight text-neutral-900 dark:text-white">
+                      All folders
+                    </h2>
+                    <p className="mt-1 text-sm text-neutral-500">
+                      Open a folder or create one from the sidebar.
+                    </p>
+                  </div>
+                  <div className="hidden rounded-full bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-600 dark:bg-white/5 dark:text-neutral-300 sm:block">
+                    {childFolders.length} in root
+                  </div>
+                </div>
                 {childFolders.length === 0 ? (
                   <motion.div
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="mt-10 flex flex-col items-center rounded-3xl border border-dashed border-neutral-200 py-16 dark:border-white/10"
+                    className="flex flex-col items-center rounded-2xl border border-dashed border-neutral-200 py-14 dark:border-white/10"
                   >
-                    <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-indigo-500/10 text-indigo-600">
-                      <FolderOpen className="size-7" />
+                    <div className="mb-4 flex size-12 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600">
+                      <FolderOpen className="size-6" />
                     </div>
                     <p className="font-medium text-neutral-800 dark:text-neutral-200">
                       No folders yet
                     </p>
                     <Button
-                      className="mt-5 rounded-2xl bg-indigo-600 text-white"
+                      className="mt-5 rounded-xl bg-indigo-600 text-white"
                       onClick={() => setShowComposer(true)}
                     >
                       <Plus className="mr-2 size-4" /> New folder
                     </Button>
                   </motion.div>
                 ) : (
-                  <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                     {childFolders.map((f) => (
                       <motion.button
                         key={f.id}
@@ -953,7 +980,7 @@ export function UserFileCenterView() {
                           damping: 28,
                         }}
                         onClick={() => setSelectedId(f.id)}
-                        className="group relative flex flex-col overflow-hidden rounded-2xl border border-neutral-200/80 bg-white text-left shadow-sm transition-shadow duration-200 hover:border-indigo-500/30 hover:shadow-md dark:border-white/10 dark:bg-neutral-900/40"
+                        className="group relative flex min-h-[108px] flex-col overflow-hidden rounded-xl bg-white text-left shadow-sm ring-1 ring-black/5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:ring-indigo-500/20 active:scale-[0.995] dark:bg-neutral-900/40 dark:ring-white/10"
                       >
                         <div
                           className={cn(
@@ -961,14 +988,14 @@ export function UserFileCenterView() {
                             theme(f.colorKey).stripe,
                           )}
                         />
-                        <div className="flex items-start gap-3 p-4 pl-5">
+                        <div className="flex items-start gap-3 p-3 pl-4">
                           <span
                             className={cn(
-                              "flex size-11 shrink-0 items-center justify-center rounded-xl",
+                              "flex size-10 shrink-0 items-center justify-center rounded-lg",
                               theme(f.colorKey).iconBg,
                             )}
                           >
-                            <FolderOpen className="size-5" />
+                              <FolderOpen className="size-4" />
                           </span>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
@@ -999,8 +1026,8 @@ export function UserFileCenterView() {
                 )}
               </div>
             ) : selectedFolder ? (
-              <div className="space-y-8">
-                <div className="relative min-w-0 pl-4">
+              <div className="space-y-4">
+                <div className="relative min-w-0 pl-3">
                   <div
                     className={cn(
                       "absolute left-0 top-0 h-full w-1 rounded-full",
@@ -1010,11 +1037,11 @@ export function UserFileCenterView() {
                   <div className="flex items-start gap-3">
                     <span
                       className={cn(
-                        "flex size-12 shrink-0 items-center justify-center rounded-2xl",
+                        "flex size-10 shrink-0 items-center justify-center rounded-xl",
                         theme(selectedFolder.colorKey).iconBg,
                       )}
                     >
-                      <FolderOpen className="size-6" />
+                      <FolderOpen className="size-5" />
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
@@ -1022,7 +1049,7 @@ export function UserFileCenterView() {
                           {folderNameEditing ? (
                             <Input
                               ref={folderRenameRef}
-                              className="h-11 max-w-xl rounded-xl text-lg font-semibold"
+                              className="h-10 max-w-xl rounded-lg text-base font-semibold"
                               value={folderNameDraft}
                               disabled={updateFolder.isPending}
                               onChange={(e) =>
@@ -1050,11 +1077,11 @@ export function UserFileCenterView() {
                                 setFolderNameDraft(selectedFolder.name);
                               }}
                             >
-                              <span className="text-2xl font-bold tracking-tight text-neutral-900 underline decoration-transparent decoration-2 underline-offset-4 transition-colors group-hover:decoration-neutral-400 dark:text-white dark:group-hover:decoration-neutral-500">
+                              <span className="text-xl font-semibold tracking-tight text-neutral-900 underline decoration-transparent decoration-2 underline-offset-4 transition-colors group-hover:decoration-neutral-400 dark:text-white dark:group-hover:decoration-neutral-500">
                                 {selectedFolder.name}
                               </span>
                               <Pencil
-                                className="mt-1 size-4 shrink-0 text-neutral-400 opacity-60 transition-opacity group-hover:opacity-100"
+                                className="mt-0.5 size-4 shrink-0 text-neutral-400 opacity-60 transition-opacity group-hover:opacity-100"
                                 aria-hidden
                               />
                             </button>
@@ -1076,7 +1103,7 @@ export function UserFileCenterView() {
                             type="button"
                             size="icon"
                             variant="ghost"
-                            className="size-10 rounded-xl text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-white/10"
+                            className="size-9 rounded-lg text-neutral-600 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-white/10"
                             aria-expanded={folderMenuOpen}
                             aria-haspopup="menu"
                             aria-label="Folder actions"
@@ -1087,7 +1114,7 @@ export function UserFileCenterView() {
                           {folderMenuOpen ? (
                             <div
                               role="menu"
-                              className="absolute right-0 top-full z-[200] mt-1 min-w-[13.5rem] overflow-hidden rounded-xl border border-neutral-200 bg-white py-1 shadow-lg dark:border-white/10 dark:bg-neutral-950"
+                              className="absolute right-0 top-full z-[200] mt-1 min-w-[13.5rem] overflow-hidden rounded-xl bg-white py-1 shadow-lg ring-1 ring-black/10 dark:bg-neutral-950 dark:ring-white/10"
                             >
                               <button
                                 type="button"
@@ -1195,99 +1222,87 @@ export function UserFileCenterView() {
                   </div>
                 </div>
 
-                <div
-                  className={cn(
-                    "rounded-3xl border-2 border-dashed px-5 py-8 transition-all duration-200",
-                    dropActive
-                      ? "border-indigo-500 bg-indigo-500/5"
-                      : "border-neutral-200 bg-neutral-50/50 dark:border-white/10 dark:bg-neutral-900/30",
-                  )}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setDropActive(true);
-                  }}
-                  onDragLeave={() => setDropActive(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setDropActive(false);
-                    if (e.dataTransfer.files?.length)
-                      void processFilesForUpload(e.dataTransfer.files);
-                  }}
-                >
-                  <div className="flex flex-col items-center text-center sm:flex-row sm:text-left">
-                    <span className="flex size-14 shrink-0 items-center justify-center rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-                      <Upload className="size-7" />
-                    </span>
-                    <div className="mt-4 min-w-0 flex-1 sm:ml-5 sm:mt-0">
-                      <p className="font-semibold text-neutral-900 dark:text-white">
-                        Upload files
-                      </p>
-                      <p className="mt-1 text-sm text-neutral-500">
-                        Drag & drop here, or choose files — multiple supported
-                        (max ~{Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))}MB
-                        each). Encrypted and stored in your workspace cloud storage.
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      className="mt-4 shrink-0 rounded-2xl bg-indigo-600 px-5 text-white shadow-md transition-all duration-150 hover:bg-indigo-500 active:scale-[0.98] sm:mt-0 sm:ml-4"
-                      disabled={uploadPersonalFile.isPending}
-                      onClick={() => fileInputRef.current?.click()}
-                    >
-                      {uploadPersonalFile.isPending ? (
-                        <Loader2 className="size-4 animate-spin" />
-                      ) : (
-                        "Browse"
-                      )}
-                    </Button>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      multiple
-                      className="hidden"
-                      onChange={(e) => {
-                        if (e.target.files?.length)
-                          void processFilesForUpload(e.target.files);
-                        e.target.value = "";
-                      }}
-                    />
-                  </div>
-                  {uploadQueue.length > 0 ? (
-                    <ul className="mt-4 space-y-1 text-left text-xs">
-                      {uploadQueue.map((u, i) => (
-                        <li
-                          key={i}
-                          className={
-                            u.error ? "text-red-600" : "text-neutral-500"
-                          }
-                        >
-                          {u.name}
-                          {u.error ? ` — ${u.error}` : null}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-
-                  <div className="mt-8 border-t border-neutral-200/80 pt-6 dark:border-white/10">
+                <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(240px,280px)]">
+                  <div
+                    className={cn(
+                      "rounded-xl bg-neutral-50 px-4 py-3 transition-all duration-200 dark:bg-white/[0.03]",
+                      dropActive && "bg-indigo-500/8 ring-1 ring-indigo-500/25",
+                    )}
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setDropActive(true);
+                    }}
+                    onDragLeave={() => setDropActive(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setDropActive(false);
+                      if (e.dataTransfer.files?.length)
+                        void processFilesForUpload(e.dataTransfer.files);
+                    }}
+                  >
                     <div className="flex items-start gap-3">
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-violet-500/10 text-violet-600">
-                        <Link2 className="size-5" />
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                        <Upload className="size-4" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="font-semibold text-neutral-900 dark:text-white">
-                          Add a hosted link
+                        <p className="text-sm font-semibold text-neutral-900 dark:text-white">
+                          Upload files
                         </p>
-                        <p className="mt-1 text-sm text-neutral-500">
-                          Paste a public{" "}
-                          <code className="rounded bg-neutral-100 px-1 text-[11px] dark:bg-white/10">
-                            https://
-                          </code>{" "}
-                          URL (Drive, S3, signed URL, etc.). These files can use
-                          password-protected share links.
+                        <p className="mt-1 text-xs leading-5 text-neutral-500">
+                          Drag files here or browse. Max {Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))}MB each.
                         </p>
-                        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+                      </div>
+                      <Button
+                        type="button"
+                        className="h-9 shrink-0 rounded-lg bg-indigo-600 px-3 text-white hover:bg-indigo-500"
+                        disabled={uploadPersonalFile.isPending}
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        {uploadPersonalFile.isPending ? (
+                          <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                          "Browse"
+                        )}
+                      </Button>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        multiple
+                        className="hidden"
+                        onChange={(e) => {
+                          if (e.target.files?.length)
+                            void processFilesForUpload(e.target.files);
+                          e.target.value = "";
+                        }}
+                      />
+                    </div>
+                    {uploadQueue.length > 0 ? (
+                      <ul className="mt-3 space-y-1 text-left text-xs">
+                        {uploadQueue.map((u, i) => (
+                          <li key={i} className={u.error ? "text-red-600" : "text-neutral-500"}>
+                            {u.name}
+                            {u.error ? ` - ${u.error}` : null}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </div>
+
+                  <div className="rounded-xl bg-neutral-50 px-4 py-3 dark:bg-white/[0.03]">
+                    <div className="flex items-start gap-3">
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-violet-500/10 text-violet-600">
+                        <Link2 className="size-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-neutral-900 dark:text-white">
+                          Add hosted link
+                        </p>
+                        <p className="mt-1 text-xs leading-5 text-neutral-500">
+                          Save Drive, S3, or signed URLs in this folder.
+                        </p>
+                        <div className="mt-3 space-y-2">
                           <Input
-                            className="h-10 min-w-0 flex-1 rounded-xl sm:min-w-[200px]"
+                            className="h-9 rounded-lg"
                             placeholder="https://example.com/file.pdf"
                             value={linkUrl}
                             onChange={(e) => {
@@ -1298,33 +1313,27 @@ export function UserFileCenterView() {
                               if (e.key === "Enter") void addHostedLink();
                             }}
                           />
-                          <Input
-                            className="h-10 min-w-0 flex-1 rounded-xl sm:max-w-[200px]"
-                            placeholder="Display name (optional)"
-                            value={linkLabel}
-                            onChange={(e) => setLinkLabel(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") void addHostedLink();
-                            }}
-                          />
-                          <Button
-                            type="button"
-                            className="h-10 shrink-0 rounded-xl bg-violet-600 text-white hover:bg-violet-500"
-                            disabled={
-                              createLinkedFile.isPending || !linkUrl.trim()
-                            }
-                            onClick={() => void addHostedLink()}
-                          >
-                            {createLinkedFile.isPending ? (
-                              <Loader2 className="size-4 animate-spin" />
-                            ) : (
-                              "Add link"
-                            )}
-                          </Button>
+                          <div className="flex gap-2">
+                            <Input
+                              className="h-9 min-w-0 flex-1 rounded-lg"
+                              placeholder="Display name"
+                              value={linkLabel}
+                              onChange={(e) => setLinkLabel(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") void addHostedLink();
+                              }}
+                            />
+                            <Button
+                              type="button"
+                              className="h-9 shrink-0 rounded-lg bg-violet-600 px-3 text-white hover:bg-violet-500"
+                              disabled={createLinkedFile.isPending || !linkUrl.trim()}
+                              onClick={() => void addHostedLink()}
+                            >
+                              {createLinkedFile.isPending ? <Loader2 className="size-4 animate-spin" /> : "Add"}
+                            </Button>
+                          </div>
                         </div>
-                        {linkErr ? (
-                          <p className="mt-2 text-xs text-red-600">{linkErr}</p>
-                        ) : null}
+                        {linkErr ? <p className="mt-2 text-xs text-red-600">{linkErr}</p> : null}
                       </div>
                     </div>
                   </div>
@@ -1355,12 +1364,12 @@ export function UserFileCenterView() {
                     ) : null}
                   </div>
                   {folderFiles.length === 0 ? (
-                    <p className="rounded-2xl border border-neutral-100 bg-neutral-50/50 py-12 text-center text-sm text-neutral-500 dark:border-white/5 dark:bg-white/[0.02]">
+                    <p className="rounded-xl bg-neutral-50 py-10 text-center text-sm text-neutral-500 dark:bg-white/[0.02]">
                       No files yet. Upload above or add a hosted link.
                     </p>
                   ) : (
-                    <ul className="overflow-hidden rounded-2xl border border-neutral-200/80 bg-white dark:border-white/10 dark:bg-neutral-900/20">
-                      <li className="flex flex-wrap items-center gap-2 border-b border-neutral-100 bg-neutral-50/80 px-4 py-2.5 text-xs font-medium text-neutral-500 dark:border-white/5 dark:bg-white/5 sm:gap-3">
+                    <ul className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-black/5 dark:bg-neutral-900/20 dark:ring-white/10">
+                      <li className="flex flex-wrap items-center gap-2 bg-neutral-50/80 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-neutral-500 dark:bg-white/5 sm:gap-3">
                         <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
                           <input
                             type="checkbox"
@@ -1384,7 +1393,7 @@ export function UserFileCenterView() {
                         <motion.li
                           key={file.id}
                           layout
-                          className="flex flex-wrap items-center gap-2 border-b border-neutral-100 px-4 py-3 transition-colors duration-150 last:border-0 hover:bg-neutral-50/80 dark:border-white/5 dark:hover:bg-white/[0.03] sm:gap-3"
+                          className="flex flex-wrap items-center gap-2 border-t border-neutral-100 px-3 py-2.5 transition-colors duration-150 hover:bg-neutral-50/80 active:bg-neutral-100/80 dark:border-white/5 dark:hover:bg-white/[0.03] sm:gap-3"
                         >
                           <span className="flex min-w-0 flex-1 items-center gap-3">
                             <input
@@ -1393,7 +1402,7 @@ export function UserFileCenterView() {
                               checked={selectedFileIds.has(file.id)}
                               onChange={() => toggleOne(file.id)}
                             />
-                            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-neutral-100 dark:bg-white/5">
+                            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-neutral-100 dark:bg-white/5">
                               <FileTypeIcon
                                 fileName={file.fileName}
                                 mimeType={file.mimeType}
@@ -1418,7 +1427,7 @@ export function UserFileCenterView() {
                               href={file.fileUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-semibold text-indigo-600 transition-colors hover:bg-indigo-500/10 dark:text-indigo-400"
+                              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-600 transition-colors hover:bg-indigo-500/10 dark:text-indigo-400"
                             >
                               <ExternalLink className="size-3.5" /> Open
                             </a>
@@ -1426,7 +1435,7 @@ export function UserFileCenterView() {
                               type="button"
                               size="sm"
                               variant="ghost"
-                              className="h-9 gap-1 rounded-xl px-2 text-xs text-neutral-600 hover:bg-indigo-500/10 hover:text-indigo-700 dark:text-neutral-400 dark:hover:text-indigo-300"
+                              className="h-8 gap-1 rounded-lg px-2 text-xs text-neutral-600 hover:bg-indigo-500/10 hover:text-indigo-700 dark:text-neutral-400 dark:hover:text-indigo-300"
                               onClick={() => setShareFile(file)}
                             >
                               <Share2 className="size-3.5" /> Share
@@ -1435,7 +1444,7 @@ export function UserFileCenterView() {
                               type="button"
                               size="icon"
                               variant="ghost"
-                              className="size-9 rounded-xl text-neutral-400 transition-colors hover:bg-red-500/10 hover:text-red-600"
+                              className="size-8 rounded-lg text-neutral-400 transition-colors hover:bg-red-500/10 hover:text-red-600"
                               onClick={() =>
                                 setDeleteTarget({
                                   kind: "files",
@@ -1461,19 +1470,17 @@ export function UserFileCenterView() {
                   0 ? (
                     <p className="text-sm text-neutral-500">No subfolders.</p>
                   ) : (
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {folders
-                        .filter((x) => x.parentId === selectedId)
-                        .map((sf) => (
+                    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                      {selectedSubfolders.map((sf) => (
                           <button
                             key={sf.id}
                             type="button"
                             onClick={() => setSelectedId(sf.id)}
-                            className="flex items-center gap-3 rounded-2xl border border-neutral-200/80 bg-white px-4 py-3 text-left transition-all duration-150 hover:border-indigo-500/35 hover:shadow-sm dark:border-white/10 dark:bg-neutral-900/40"
+                            className="flex items-center gap-3 rounded-xl bg-white px-3 py-2.5 text-left shadow-sm ring-1 ring-black/5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:ring-indigo-500/20 active:scale-[0.995] dark:bg-neutral-900/40 dark:ring-white/10"
                           >
                             <span
                               className={cn(
-                                "flex size-9 items-center justify-center rounded-lg",
+                                "flex size-8 items-center justify-center rounded-lg",
                                 theme(sf.colorKey).iconBg,
                               )}
                             >
@@ -1493,11 +1500,11 @@ export function UserFileCenterView() {
               <p className="text-sm text-neutral-500">Select a folder.</p>
             )}
 
-            <div className="mt-10 flex justify-end border-t border-neutral-100 pt-6 dark:border-white/5">
+            <div className="mt-6 flex justify-end pt-4">
               <Button
                 variant="ghost"
                 size="sm"
-                className="gap-2 rounded-xl text-neutral-500"
+                className="gap-2 rounded-lg text-neutral-500"
                 onClick={() => void refetch()}
               >
                 <RefreshCw className="size-3.5" /> Sync
@@ -1505,6 +1512,49 @@ export function UserFileCenterView() {
             </div>
           </div>
         </section>
+
+        <aside className="hidden min-h-0 flex-col bg-background/70 xl:flex dark:bg-neutral-950/80">
+          <div className="space-y-3 overflow-y-auto px-4 py-4">
+            <div className="rounded-xl bg-neutral-50 px-4 py-3 dark:bg-white/[0.03]">
+              <div className="flex items-center gap-2">
+                <Info className="size-4 text-neutral-500" />
+                <p className="text-sm font-semibold text-neutral-900 dark:text-white">Workspace</p>
+              </div>
+              <div className="mt-3 grid gap-2">
+                <div className="flex items-center justify-between rounded-lg bg-white px-3 py-2 text-sm shadow-sm dark:bg-neutral-900">
+                  <span className="text-neutral-500">Folders</span>
+                  <span className="font-semibold text-neutral-900 dark:text-white">{folders.length}</span>
+                </div>
+                <div className="flex items-center justify-between rounded-lg bg-white px-3 py-2 text-sm shadow-sm dark:bg-neutral-900">
+                  <span className="text-neutral-500">Files</span>
+                  <span className="font-semibold text-neutral-900 dark:text-white">{files.length}</span>
+                </div>
+                <div className="flex items-center justify-between rounded-lg bg-white px-3 py-2 text-sm shadow-sm dark:bg-neutral-900">
+                  <span className="text-neutral-500">Favorites</span>
+                  <span className="font-semibold text-neutral-900 dark:text-white">{favoriteFolders}</span>
+                </div>
+                <div className="flex items-center justify-between rounded-lg bg-white px-3 py-2 text-sm shadow-sm dark:bg-neutral-900">
+                  <span className="text-neutral-500">Root folders</span>
+                  <span className="font-semibold text-neutral-900 dark:text-white">{rootFolders.length}</span>
+                </div>
+              </div>
+            </div>
+
+            {canEditCompany ? <FileCenterCompanyCard canEdit={canEditCompany} /> : null}
+
+            <div className="rounded-xl bg-neutral-50 px-4 py-3 dark:bg-white/[0.03]">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500">Current view</p>
+              <p className="mt-2 text-sm font-semibold text-neutral-900 dark:text-white">
+                {selectedFolder?.name ?? "All folders"}
+              </p>
+              <p className="mt-1 text-xs leading-5 text-neutral-500">
+                {selectedFolder
+                  ? `${selectedSubfolders.length} subfolders and ${folderFiles.length} files in this folder.`
+                  : `${childFolders.length} folders at the root level.`}
+              </p>
+            </div>
+          </div>
+        </aside>
       </div>
 
       <SecureDeleteModal

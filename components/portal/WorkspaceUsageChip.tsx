@@ -5,8 +5,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { formatBytes } from "@/lib/format-bytes";
 import { useTenantUsageQuery } from "@/hooks/use-tenant-usage";
-import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
-import { Building2, HardDrive, LayoutGrid, ListTodo, Users, UserSquare2, X } from "lucide-react";
+import { HardDrive, LayoutGrid, Users, X } from "lucide-react";
 
 function MeterBar({
   pct,
@@ -32,11 +31,28 @@ function MeterBar({
 /**
  * Platform plan usage: storage + seats + worksheets. Opens detail popover; links to Files & Plans.
  */
-export function WorkspaceUsageChip() {
+export function WorkspaceUsageChip({
+  onUpgradeClick,
+  open: controlledOpen,
+  onOpenChange,
+}: {
+  onUpgradeClick?: () => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
   const { data: u, isPending, isError } = useTenantUsageQuery();
-  const { data: session } = usePortalSession();
-  const { isClientPortalUser } = React.useMemo(() => derivePortalLabels(session), [session]);
-  const [open, setOpen] = React.useState(false);
+  const [internalOpen, setInternalOpen] = React.useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = React.useCallback(
+    (next: boolean) => {
+      if (onOpenChange) {
+        onOpenChange(next);
+        return;
+      }
+      setInternalOpen(next);
+    },
+    [onOpenChange],
+  );
   const ref = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
@@ -56,9 +72,6 @@ export function WorkspaceUsageChip() {
     storage,
     users,
     worksheets,
-    contacts,
-    crmEntities,
-    tasks,
     planName,
     planCode,
     subscriptionStatus,
@@ -74,9 +87,6 @@ export function WorkspaceUsageChip() {
     storagePct ?? 0,
     users.percentUsed ?? 0,
     worksheets.percentUsed ?? 0,
-    contacts.percentUsed ?? 0,
-    crmEntities.percentUsed ?? 0,
-    tasks.percentUsed ?? 0,
   );
   const warn = worstPct >= 80;
 
@@ -84,10 +94,10 @@ export function WorkspaceUsageChip() {
     <div className="relative" ref={ref}>
       <button
         type="button"
-        title="Plan usage — storage, team, CRM, tasks"
-        onClick={() => setOpen((v) => !v)}
+        title="Plan usage — storage, seats, worksheets"
+        onClick={() => setOpen(!open)}
         className={cn(
-          "hidden max-w-[11rem] items-center gap-2 rounded-xl border border-border/60 bg-white/90 px-2.5 py-1.5 text-left shadow-sm transition-colors hover:bg-muted/80 dark:border-white/10 dark:bg-neutral-900/90 sm:inline-flex",
+          "hidden max-w-[12rem] items-center gap-2 rounded-xl border border-border/60 bg-white/90 px-2.5 py-1.5 text-left shadow-sm transition-colors hover:bg-muted/80 dark:border-white/10 dark:bg-neutral-900/90 sm:inline-flex",
           warn && "border-amber-500/40 bg-amber-500/5",
         )}
       >
@@ -109,7 +119,7 @@ export function WorkspaceUsageChip() {
       </button>
 
       {open ? (
-        <div className="absolute right-0 top-full z-[220] mt-1.5 max-h-[min(70vh,32rem)] w-[min(100vw-1.5rem,20rem)] overflow-y-auto rounded-xl border border-border/60 bg-popover p-3 shadow-xl dark:border-white/10 dark:bg-neutral-950 sm:left-0 sm:right-auto">
+        <div className="absolute right-0 top-full z-[220] mt-1.5 max-h-[min(70vh,32rem)] w-[min(100vw-1.5rem,22rem)] overflow-y-auto rounded-xl border border-border/60 bg-popover p-3 shadow-xl dark:border-white/10 dark:bg-neutral-950 sm:left-0 sm:right-auto">
           <div className="mb-3 flex items-start justify-between gap-2">
             <div>
               <p className="text-xs font-semibold text-foreground">Workspace usage</p>
@@ -180,43 +190,6 @@ export function WorkspaceUsageChip() {
               </p>
               <MeterBar pct={worksheets.percentUsed} danger={(worksheets.percentUsed ?? 0) >= 95} />
             </li>
-            <li>
-              <div className="flex items-center gap-2 font-medium text-foreground">
-                <UserSquare2 className="size-3.5 text-sky-500" />
-                CRM contacts
-              </div>
-              <p className="mt-1 tabular-nums text-muted-foreground">
-                {contacts.used}
-                {contacts.limit != null ? ` / ${contacts.limit}` : " · unlimited"}
-                {contacts.percentUsed != null ? ` (${contacts.percentUsed}%)` : null}
-              </p>
-              <MeterBar pct={contacts.percentUsed} danger={(contacts.percentUsed ?? 0) >= 95} />
-            </li>
-            <li>
-              <div className="flex items-center gap-2 font-medium text-foreground">
-                <Building2 className="size-3.5 text-amber-600" />
-                CRM entities
-              </div>
-              <p className="mt-0.5 text-[10px] text-muted-foreground">Leads / records vs plan “clients” cap</p>
-              <p className="mt-1 tabular-nums text-muted-foreground">
-                {crmEntities.used}
-                {crmEntities.limit != null ? ` / ${crmEntities.limit}` : " · unlimited"}
-                {crmEntities.percentUsed != null ? ` (${crmEntities.percentUsed}%)` : null}
-              </p>
-              <MeterBar pct={crmEntities.percentUsed} danger={(crmEntities.percentUsed ?? 0) >= 95} />
-            </li>
-            <li>
-              <div className="flex items-center gap-2 font-medium text-foreground">
-                <ListTodo className="size-3.5 text-rose-500" />
-                Tasks
-              </div>
-              <p className="mt-1 tabular-nums text-muted-foreground">
-                {tasks.used}
-                {tasks.limit != null ? ` / ${tasks.limit}` : " · unlimited"}
-                {tasks.percentUsed != null ? ` (${tasks.percentUsed}%)` : null}
-              </p>
-              <MeterBar pct={tasks.percentUsed} danger={(tasks.percentUsed ?? 0) >= 95} />
-            </li>
           </ul>
 
           <div className="mt-3 flex flex-wrap gap-2 border-t border-border/50 pt-3">
@@ -227,53 +200,24 @@ export function WorkspaceUsageChip() {
             >
               Files
             </Link>
-            {!isClientPortalUser ? (
-              <>
-                <Link
-                  href="/tasks"
-                  className="rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold hover:bg-muted"
-                  onClick={() => setOpen(false)}
-                >
-                  Tasks
-                </Link>
-                <Link
-                  href="/crm-v2"
-                  className="rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold hover:bg-muted"
-                  onClick={() => setOpen(false)}
-                >
-                  CRM
-                </Link>
-                <Link
-                  href="/packages"
-                  className="rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold hover:bg-muted"
-                  onClick={() => setOpen(false)}
-                >
-                  Plans
-                </Link>
-                <Link
-                  href="/team"
-                  className="rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold hover:bg-muted"
-                  onClick={() => setOpen(false)}
-                >
-                  Team
-                </Link>
-                <Link
-                  href="/settings?tab=usage"
-                  className="rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold hover:bg-muted"
-                  onClick={() => setOpen(false)}
-                >
-                  Settings
-                </Link>
-              </>
-            ) : null}
-            {isClientPortalUser ? (
-              <Link
-                href="/settings?tab=usage"
-                className="rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold hover:bg-muted"
-                onClick={() => setOpen(false)}
+            <Link
+              href="/packages"
+              className="rounded-lg border border-border px-2.5 py-1.5 text-[11px] font-semibold hover:bg-muted"
+              onClick={() => setOpen(false)}
+            >
+              Plans
+            </Link>
+            {warn && onUpgradeClick ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onUpgradeClick();
+                }}
+                className="rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-sm transition-transform duration-200 hover:scale-[1.02] animate-pulse"
               >
-                Usage settings
-              </Link>
+                Upgrade now
+              </button>
             ) : null}
           </div>
         </div>

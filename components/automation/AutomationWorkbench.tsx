@@ -6,7 +6,6 @@ import ReactFlow, {
   Controls,
   Handle,
   MarkerType,
-  MiniMap,
   Position,
   ReactFlowProvider,
   addEdge,
@@ -24,24 +23,19 @@ import "reactflow/dist/style.css";
 
 import {
   ArrowRight,
-  Bot,
   Building2,
-  Copy,
   FolderOpen,
   ListTodo,
   Mail,
   MessageSquareText,
   MousePointerClick,
   Play,
-  Plus,
   Sparkles,
-  Trash2,
   Workflow,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { SelectField } from "@/components/ui/select-field";
 import { FlowCanvas } from "@/components/automation/FlowCanvas";
 import { Inspector } from "@/components/automation/Inspector";
 import { Sidebar } from "@/components/automation/Sidebar";
@@ -262,15 +256,23 @@ function stripInternalConfig(config: Record<string, unknown> | undefined) {
   return next;
 }
 
-function getNodePosition(
-  config: Record<string, unknown> | undefined,
-  fallbackIndex: number,
-) {
-  const ui = config && typeof config.__ui === "object" ? (config.__ui as Record<string, unknown>) : null;
-  const position = ui && typeof ui.position === "object" ? (ui.position as Record<string, unknown>) : null;
-  const x = typeof position?.x === "number" ? position.x : 80;
-  const y = typeof position?.y === "number" ? position.y : 96 + fallbackIndex * 160;
-  return { x, y };
+const CANVAS_LAYOUT = {
+  x: 220,
+  startY: 88,
+  gapY: 204,
+} as const;
+
+function layoutNodesVertically(nodes: Node<FlowNodeData>[]) {
+  const trigger = nodes.find((node) => node.data.kind === "trigger");
+  const actions = nodes.filter((node) => node.data.kind !== "trigger");
+  const ordered = trigger ? [trigger, ...actions] : actions;
+  return ordered.map((node, index) => ({
+    ...node,
+    position: {
+      x: CANVAS_LAYOUT.x,
+      y: CANVAS_LAYOUT.startY + index * CANVAS_LAYOUT.gapY,
+    },
+  }));
 }
 
 function buildTriggerNode(
@@ -351,41 +353,42 @@ function workflowToCanvas(workflow: WorkflowAutomation) {
       ? sourceNodes
       : [createFallbackTrigger(workflow.triggerType), ...sourceNodes];
 
-  const nodes = normalizedSourceNodes.map((node, index) => {
-    const position = getNodePosition(node.config, index);
-    if (node.type === "trigger") {
-      const template = getTriggerTemplate(workflow.triggerType);
+  const nodes = layoutNodesVertically(
+    normalizedSourceNodes.map((node) => {
+      if (node.type === "trigger") {
+        const template = getTriggerTemplate(workflow.triggerType);
+        return {
+          id: node.id,
+          type: "automation",
+          position: { x: CANVAS_LAYOUT.x, y: CANVAS_LAYOUT.startY },
+          data: {
+            kind: "trigger",
+            iconKey: template.iconKey,
+            title: node.label,
+            summary: template.summary,
+            triggerType: workflow.triggerType,
+            config: stripInternalConfig(node.config),
+          },
+        } satisfies Node<FlowNodeData>;
+      }
+
+      const template = getActionTemplate(node.actionKey) ?? ACTION_TEMPLATES[0];
       return {
         id: node.id,
         type: "automation",
-        position,
+        position: { x: CANVAS_LAYOUT.x, y: CANVAS_LAYOUT.startY },
         data: {
-          kind: "trigger",
+          kind: "action",
           iconKey: template.iconKey,
           title: node.label,
           summary: template.summary,
-          triggerType: workflow.triggerType,
+          actionKey: node.actionKey ?? template.actionKey,
+          connectorLabel: template.connectorLabel,
           config: stripInternalConfig(node.config),
         },
       } satisfies Node<FlowNodeData>;
-    }
-
-    const template = getActionTemplate(node.actionKey) ?? ACTION_TEMPLATES[0];
-    return {
-      id: node.id,
-      type: "automation",
-      position,
-      data: {
-        kind: "action",
-        iconKey: template.iconKey,
-        title: node.label,
-        summary: template.summary,
-        actionKey: node.actionKey ?? template.actionKey,
-        connectorLabel: template.connectorLabel,
-        config: stripInternalConfig(node.config),
-      },
-    } satisfies Node<FlowNodeData>;
-  });
+    }),
+  );
 
   const edges = workflow.edges?.length ? workflow.edges.map((edge) => ({
     id: edge.id,
@@ -618,29 +621,12 @@ function FlowStage({
         }}
       >
         <Background gap={28} size={1} color="#D8E1FF" />
-        <MiniMap
-          nodeColor={(node) =>
-            node.data.kind === "trigger" ? "#60A5FA" : "#6366F1"
-          }
-          maskColor="rgba(241,245,249,0.7)"
-          className="!rounded-2xl !border !border-slate-200 !bg-white/90"
-        />
-        <Controls className="!rounded-2xl !border !border-slate-200 !bg-white/90 !shadow-none" />
+        <Controls className="!rounded-xl !border !border-slate-200 !bg-white/90 !shadow-none" />
       </ReactFlow>
 
       <div className="pointer-events-none absolute left-5 top-5 rounded-full border border-slate-200 bg-white/90 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500 shadow-sm">
         Drag nodes here
       </div>
-      {nodes.length <= 1 ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="max-w-sm rounded-[26px] border border-dashed border-[#C7D2FE] bg-white/88 px-5 py-4 text-center shadow-sm backdrop-blur">
-            <p className="text-sm font-semibold text-slate-900">Build the flow</p>
-            <p className="mt-1 text-xs text-slate-500">
-              Drag an action from the left panel or connect nodes manually.
-            </p>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -746,7 +732,7 @@ function AutomationWorkbenchContent({
       status: normalizeDraftStatus(active.status),
       sourcePrompt: active.sourcePrompt || undefined,
     });
-    setNodes(canvas.nodes.length ? canvas.nodes : [buildTriggerNode(active.triggerType, { x: 180, y: 120 })]);
+    setNodes(canvas.nodes.length ? canvas.nodes : layoutNodesVertically([buildTriggerNode(active.triggerType, { x: CANVAS_LAYOUT.x, y: CANVAS_LAYOUT.startY })]));
     setEdges(canvas.edges);
     setSelectedNodeId(canvas.nodes[0]?.id ?? "trigger-1");
     setFeedback(null);
@@ -768,21 +754,21 @@ function AutomationWorkbenchContent({
 
   const addNodeAtEnd = React.useCallback((template: ActionTemplate) => {
     setNodes((current) => {
-      const baseY = current.reduce((max, node) => Math.max(max, node.position.y), 60);
       const newNode = buildActionNode(
         template,
-        { x: 180, y: baseY + 168 },
+        { x: CANVAS_LAYOUT.x, y: CANVAS_LAYOUT.startY },
         undefined,
       );
-      const next = [...current, newNode];
-      const sourceId = findDropSourceId(current, newNode.position.y);
+      const next = layoutNodesVertically([...current, newNode]);
+      const appendedNode = next[next.length - 1] ?? newNode;
+      const sourceId = findDropSourceId(next, appendedNode.position.y);
       if (sourceId) {
         setEdges((currentEdges) =>
           addEdge(
             {
-              id: `edge-${sourceId}-${newNode.id}`,
+              id: `edge-${sourceId}-${appendedNode.id}`,
               source: sourceId,
-              target: newNode.id,
+              target: appendedNode.id,
               type: "smoothstep",
               animated: true,
               markerEnd: { type: MarkerType.ArrowClosed },
@@ -793,13 +779,13 @@ function AutomationWorkbenchContent({
           ),
         );
       }
-      setSelectedNodeId(newNode.id);
+      setSelectedNodeId(appendedNode.id);
       return next;
     });
   }, [setEdges, setNodes]);
 
   const handleDropTemplate = React.useCallback(
-    (payload: TemplatePayload, position: { x: number; y: number }) => {
+    (payload: TemplatePayload, _position: { x: number; y: number }) => {
       if (payload.kind === "trigger") {
         setNodes((current) => {
           const nextNodes = current.some((node) => node.data.kind === "trigger")
@@ -807,7 +793,7 @@ function AutomationWorkbenchContent({
                 node.data.kind === "trigger"
                   ? {
                       ...node,
-                      position,
+                      position: { x: CANVAS_LAYOUT.x, y: CANVAS_LAYOUT.startY },
                       data: {
                         ...node.data,
                         title:
@@ -818,41 +804,43 @@ function AutomationWorkbenchContent({
                           getTriggerTemplate(payload.triggerType).iconKey,
                         triggerType: payload.triggerType,
                       },
-                    }
+                      }
                   : node,
               )
-            : [buildTriggerNode(payload.triggerType, position, "trigger-1"), ...current];
+            : [buildTriggerNode(payload.triggerType, { x: CANVAS_LAYOUT.x, y: CANVAS_LAYOUT.startY }, "trigger-1"), ...current];
+          const laidOut = layoutNodesVertically(nextNodes);
           const triggerId =
-            nextNodes.find((node) => node.data.kind === "trigger")?.id ?? "trigger-1";
+            laidOut.find((node) => node.data.kind === "trigger")?.id ?? "trigger-1";
           const cleanedEdges = edges.filter(
             (edge) =>
               edge.source !== triggerId ||
-              nextNodes.some((node) => node.id === edge.target),
+              laidOut.some((node) => node.id === edge.target),
           );
           setEdges(
             cleanedEdges.length
               ? cleanedEdges
-              : buildEdges(nextNodes),
+              : buildEdges(laidOut),
           );
           setSelectedNodeId(triggerId);
           setDraft((prev) => ({ ...prev, triggerType: payload.triggerType }));
-          return nextNodes;
+          return laidOut;
         });
         return;
       }
 
       const template = getActionTemplate(payload.actionKey) ?? ACTION_TEMPLATES[0];
-      const nextNode = buildActionNode(template, position);
+      const nextNode = buildActionNode(template, { x: CANVAS_LAYOUT.x, y: CANVAS_LAYOUT.startY });
       setNodes((current) => {
-        const sourceId = findDropSourceId(current, position.y);
-        const next = [...current, nextNode];
+        const next = layoutNodesVertically([...current, nextNode]);
+        const appendedNode = next[next.length - 1] ?? nextNode;
+        const sourceId = findDropSourceId(next, appendedNode.position.y);
         if (sourceId) {
           setEdges((currentEdges) =>
             addEdge(
               {
-                id: `edge-${sourceId}-${nextNode.id}`,
+                id: `edge-${sourceId}-${appendedNode.id}`,
                 source: sourceId,
-                target: nextNode.id,
+                target: appendedNode.id,
                 type: "smoothstep",
                 animated: true,
                 markerEnd: { type: MarkerType.ArrowClosed },
@@ -863,7 +851,7 @@ function AutomationWorkbenchContent({
             ),
           );
         }
-        setSelectedNodeId(nextNode.id);
+        setSelectedNodeId(appendedNode.id);
         return next;
       });
     },
@@ -1055,7 +1043,7 @@ function AutomationWorkbenchContent({
         triggerType: "MANUAL",
         status: "DRAFT",
       });
-      setNodes([buildTriggerNode("MANUAL", { x: 180, y: 120 })]);
+      setNodes(layoutNodesVertically([buildTriggerNode("MANUAL", { x: CANVAS_LAYOUT.x, y: CANVAS_LAYOUT.startY })]));
       setEdges([]);
       setSelectedNodeId("trigger-1");
       setFeedback("Workflow archived.");
@@ -1072,7 +1060,7 @@ function AutomationWorkbenchContent({
       triggerType: "MANUAL",
       status: "DRAFT",
     });
-    setNodes([buildTriggerNode("MANUAL", { x: 180, y: 120 })]);
+    setNodes(layoutNodesVertically([buildTriggerNode("MANUAL", { x: CANVAS_LAYOUT.x, y: CANVAS_LAYOUT.startY })]));
     setEdges([]);
     setSelectedNodeId("trigger-1");
     setFeedback(null);
@@ -1150,8 +1138,8 @@ function AutomationWorkbenchContent({
   };
 
   return (
-    <div className="automation-page bg-[#F3F6FC] p-3 text-slate-900">
-      <div className="grid gap-3 xl:grid-cols-[280px_minmax(0,1fr)_320px]">
+    <div className="automation-page h-[calc(100vh-8rem)] min-h-[760px] w-full overflow-hidden bg-[#EEF3FB] text-slate-900">
+      <div className="grid h-full min-h-0 w-full gap-2 lg:grid-cols-[240px_minmax(0,1fr)_260px]">
         <Sidebar
           draft={draft}
           groupedActionTemplates={groupedActionTemplates}
@@ -1160,102 +1148,107 @@ function AutomationWorkbenchContent({
           onActionAdd={addNodeAtEnd}
         />
 
-        <main className="min-w-0 space-y-3">
-          <div className="flex items-center gap-2 rounded-[20px] border border-slate-200 bg-white p-3 shadow-[0_10px_24px_rgba(15,23,42,0.05)]">
-            <Input
-              value={draft.name}
-              onChange={(event) =>
-                setDraft((prev) => ({ ...prev, name: event.target.value }))
-              }
-              placeholder="Untitled workflow"
-              className="h-10 min-w-0 flex-1 border-slate-200 bg-slate-50 text-slate-900"
-            />
-            <select
-              value={selectedWorkflowId ?? ""}
-              onChange={(event) =>
-                event.target.value ? setSelectedWorkflowId(event.target.value) : startNewWorkflow()
-              }
-              className="h-10 w-[190px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 outline-none"
-            >
-              <option value="">New workflow</option>
-              {workflows.map((workflow) => (
-                <option key={workflow.id} value={workflow.id}>
-                  {workflow.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={draft.status}
-              onChange={(event) =>
-                setDraft((prev) => ({
-                  ...prev,
-                  status: event.target.value as DraftState["status"],
-                }))
-              }
-              className="h-10 w-[130px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 outline-none"
-            >
-              <option value="DRAFT">Draft</option>
-              <option value="ACTIVE">Active</option>
-              <option value="PAUSED">Paused</option>
-            </select>
-            <div className="hidden items-center gap-2 xl:flex">
-              <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-500">
-                Nodes {orderedNodes.length}
-              </span>
-              <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-500">
-                Edges {edges.length}
-              </span>
-              <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-500">
-                Workflows {stats.workflows}
-              </span>
+        <main className="relative flex min-w-0 min-h-0 w-full flex-col overflow-hidden rounded-[18px] border border-slate-200/80 bg-white/70 shadow-[0_14px_30px_rgba(15,23,42,0.05)] backdrop-blur">
+          <div className="pointer-events-none absolute inset-x-2 top-2 z-20">
+            <div className="flex flex-wrap items-center gap-2 rounded-[14px] border border-slate-200/80 bg-white/92 px-2.5 py-2 shadow-[0_8px_20px_rgba(15,23,42,0.06)] backdrop-blur">
+              <Input
+                value={draft.name}
+                onChange={(event) =>
+                  setDraft((prev) => ({ ...prev, name: event.target.value }))
+                }
+                placeholder="Untitled workflow"
+                className="pointer-events-auto h-9 min-w-0 flex-1 border-slate-200 bg-slate-50 text-sm text-slate-900"
+              />
+              <select
+                value={selectedWorkflowId ?? ""}
+                onChange={(event) =>
+                  event.target.value ? setSelectedWorkflowId(event.target.value) : startNewWorkflow()
+                }
+                className="pointer-events-auto h-9 w-[180px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 outline-none"
+              >
+                <option value="">New workflow</option>
+                {workflows.map((workflow) => (
+                  <option key={workflow.id} value={workflow.id}>
+                    {workflow.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={draft.status}
+                onChange={(event) =>
+                  setDraft((prev) => ({
+                    ...prev,
+                    status: event.target.value as DraftState["status"],
+                  }))
+                }
+                className="pointer-events-auto h-9 w-[122px] rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-900 outline-none"
+              >
+                <option value="DRAFT">Draft</option>
+                <option value="ACTIVE">Active</option>
+                <option value="PAUSED">Paused</option>
+              </select>
+              <div className="hidden items-center gap-2 xl:flex">
+                <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-500">
+                  Nodes {orderedNodes.length}
+                </span>
+                <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-500">
+                  Edges {edges.length}
+                </span>
+                <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-500">
+                  Workflows {stats.workflows}
+                </span>
+              </div>
+              <div className="pointer-events-auto ml-auto flex items-center gap-2">
+                {selectedWorkflow ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-9 rounded-xl border-slate-200 bg-white text-slate-700"
+                    disabled={runSavedWorkflow.isPending}
+                    onClick={() => void handleRunSelectedWorkflow()}
+                  >
+                    <Play className="size-4" />
+                    Run
+                  </Button>
+                ) : null}
+                {selectedWorkflow ? (
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    className="h-9 rounded-xl"
+                    disabled={archiveWorkflow.isPending}
+                    onClick={() => void handleArchiveSelectedWorkflow()}
+                  >
+                    Archive
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  className="h-9 rounded-xl bg-[#4F46E5] text-white hover:bg-[#4338CA]"
+                  disabled={createWorkflow.isPending || updateWorkflow.isPending}
+                  onClick={() => void saveDraft()}
+                >
+                  {draft.workflowId ? "Update" : "Save"}
+                  <ArrowRight className="size-4" />
+                </Button>
+              </div>
             </div>
-            {selectedWorkflow ? (
-              <Button
-                type="button"
-                variant="outline"
-                className="h-10 rounded-xl border-slate-200 bg-white text-slate-700"
-                disabled={runSavedWorkflow.isPending}
-                onClick={() => void handleRunSelectedWorkflow()}
-              >
-                <Play className="size-4" />
-                Run
-              </Button>
-            ) : null}
-            {selectedWorkflow ? (
-              <Button
-                type="button"
-                variant="destructive"
-                className="h-10 rounded-xl"
-                disabled={archiveWorkflow.isPending}
-                onClick={() => void handleArchiveSelectedWorkflow()}
-              >
-                Archive
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              className="h-10 rounded-xl bg-[#4F46E5] text-white hover:bg-[#4338CA]"
-              disabled={createWorkflow.isPending || updateWorkflow.isPending}
-              onClick={() => void saveDraft()}
-            >
-              {draft.workflowId ? "Update" : "Save"}
-              <ArrowRight className="size-4" />
-            </Button>
           </div>
 
-          <FlowCanvas
-            nodes={nodes}
-            edges={edges}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            onConnect={onConnect}
-            onDropTemplate={handleDropTemplate}
-            onSelectNode={(nodeId) => setSelectedNodeId(nodeId)}
-            onDeleteNode={deleteNode}
-          />
-
+          <div className="relative flex min-h-0 flex-1 overflow-hidden">
+            <FlowCanvas
+              nodes={nodes}
+              edges={edges}
+              onNodesChange={onNodesChange}
+              onEdgesChange={onEdgesChange}
+              onConnect={onConnect}
+              onDropTemplate={handleDropTemplate}
+              onSelectNode={(nodeId) => setSelectedNodeId(nodeId)}
+              onDeleteNode={deleteNode}
+            />
+          </div>
           {feedback ? (
-            <div className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-[0_8px_18px_rgba(15,23,42,0.04)]">
+            <div className="pointer-events-none absolute bottom-3 left-3 z-20 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-[0_8px_18px_rgba(15,23,42,0.08)]">
               {feedback}
             </div>
           ) : null}

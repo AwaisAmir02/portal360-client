@@ -19,12 +19,13 @@ function AutomationPageContent() {
     <PortalAppShell
       displayName={displayName}
       companyName={companyName}
+      hideAssistantButton
       aiContext={{
         pageKey: "automation",
         pageTitle: "AI Automation",
       }}
     >
-      <div className="automation-page">
+      <div className="automation-page flex h-full min-h-0 w-full overflow-hidden">
         <AutomationWorkbench />
       </div>
     </PortalAppShell>

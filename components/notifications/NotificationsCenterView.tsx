@@ -31,11 +31,12 @@ export function NotificationsCenterView() {
 
   const items = inbox?.items ?? [];
   const total = items.length;
-  const latestLabel = last?.title?.trim() || items[0]?.title || "No recent notification";
+  const latestLabel =
+    last?.title?.trim() || items[0]?.title || "No recent notification";
 
   return (
     <div className="w-full max-w-[1200px] space-y-5 p-4 md:p-6 lg:p-8">
-      <Card className="overflow-hidden rounded-3xl border border-border/70 bg-gradient-to-br from-white via-[#6366F1]/[0.05] to-[#6366F1]/[0.10] shadow-lg shadow-[#6366F1]/10 dark:border-white/10 dark:from-neutral-950 dark:via-[#6366F1]/10 dark:to-neutral-900">
+      {/* <Card className="overflow-hidden rounded-3xl border border-border/70 bg-gradient-to-br from-white via-[#6366F1]/[0.05] to-[#6366F1]/[0.10] shadow-lg shadow-[#6366F1]/10 dark:border-white/10 dark:from-neutral-950 dark:via-[#6366F1]/10 dark:to-neutral-900">
         <CardContent className="grid gap-4 p-5 sm:p-6 lg:grid-cols-[1fr_auto] lg:items-end">
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[0.28em] text-[#6366F1]">
@@ -60,7 +61,7 @@ export function NotificationsCenterView() {
             </div>
           </div>
         </CardContent>
-      </Card>
+      </Card> */}
 
       <div className="flex flex-wrap items-center gap-2">
         <Button
@@ -79,9 +80,11 @@ export function NotificationsCenterView() {
               : "border-border/60 bg-muted text-muted-foreground dark:border-white/10",
           )}
         >
-          {notificationsEnabled ? "Live notifications on" : "Live notifications off"}
+          {notificationsEnabled
+            ? "Live notifications on"
+            : "Live notifications off"}
         </span>
-        <span className="rounded-full border border-border/60 bg-muted px-3 py-1 text-xs text-muted-foreground dark:border-white/10">
+        {/* <span className="rounded-full border border-border/60 bg-muted px-3 py-1 text-xs text-muted-foreground dark:border-white/10">
           {socketStatus === "connected"
             ? "Connected"
             : socketStatus === "connecting"
@@ -89,7 +92,7 @@ export function NotificationsCenterView() {
               : socketStatus === "error"
                 ? "Connection error"
                 : "Disconnected"}
-        </span>
+        </span> */}
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1fr_300px]">
@@ -114,14 +117,18 @@ export function NotificationsCenterView() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="truncate text-sm font-semibold text-foreground dark:text-white">{item.title}</p>
+                      <p className="truncate text-sm font-semibold text-foreground dark:text-white">
+                        {item.title}
+                      </p>
                       {!item.readAt ? (
                         <span className="rounded-full border border-[#6366F1]/25 bg-[#6366F1]/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#6366F1]">
                           New
                         </span>
                       ) : null}
                     </div>
-                    <p className="mt-1 text-sm text-muted-foreground">{item.body}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {item.body}
+                    </p>
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
                       <span className="rounded-full border border-border/50 px-2 py-0.5 dark:border-white/10">
                         {item.event}
@@ -148,22 +155,30 @@ export function NotificationsCenterView() {
             <CardContent className="space-y-3 pt-0">
               <div className="rounded-2xl border border-border/50 bg-muted/20 px-4 py-3 dark:border-white/10 dark:bg-white/[0.03]">
                 <p className="text-xs text-muted-foreground">Latest</p>
-                <p className="mt-1 font-medium text-foreground dark:text-white">{latestLabel}</p>
+                <p className="mt-1 font-medium text-foreground dark:text-white">
+                  {latestLabel}
+                </p>
               </div>
               <div className="rounded-2xl border border-border/50 bg-muted/20 px-4 py-3 dark:border-white/10 dark:bg-white/[0.03]">
                 <p className="text-xs text-muted-foreground">Unread</p>
-                <p className="mt-1 text-lg font-bold tabular-nums text-[#6366F1]">{unread}</p>
+                <p className="mt-1 text-lg font-bold tabular-nums text-[#6366F1]">
+                  {unread}
+                </p>
               </div>
               <div className="rounded-2xl border border-border/50 bg-muted/20 px-4 py-3 dark:border-white/10 dark:bg-white/[0.03]">
                 <p className="text-xs text-muted-foreground">Total items</p>
-                <p className="mt-1 text-lg font-bold tabular-nums text-foreground dark:text-white">{total}</p>
+                <p className="mt-1 text-lg font-bold tabular-nums text-foreground dark:text-white">
+                  {total}
+                </p>
               </div>
             </CardContent>
           </Card>
 
           <Card className="rounded-3xl border border-border/70 bg-card/95 shadow-sm dark:border-white/10 dark:bg-neutral-900/95">
             <CardHeader className="pb-2">
-              <CardTitle className="text-base font-semibold">Quick links</CardTitle>
+              <CardTitle className="text-base font-semibold">
+                Quick links
+              </CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 pt-0">
               <Link

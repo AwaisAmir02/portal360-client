@@ -27,9 +27,9 @@ export function Sidebar({
   onActionAdd,
 }: SidebarProps) {
   return (
-    <aside className="h-[calc(100vh-8.75rem)] overflow-y-auto rounded-[20px] border border-slate-200 bg-white p-3 shadow-[0_10px_24px_rgba(15,23,42,0.05)]">
-      <div className="mb-4 flex items-center gap-2">
-        <div className="flex size-8 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-500">
+    <aside className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[18px] border border-slate-200/80 bg-white/78 p-2 shadow-[0_14px_30px_rgba(15,23,42,0.05)] backdrop-blur">
+      <div className="flex items-center gap-2 px-1 py-1.5">
+        <div className="flex size-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-500">
           <PanelLeft className="size-4" />
         </div>
         <div>
@@ -40,7 +40,7 @@ export function Sidebar({
         </div>
       </div>
 
-      <div className="space-y-4">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-1 pb-1 pr-1">
         <section className="space-y-2">
           <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">
             Triggers
@@ -63,13 +63,13 @@ export function Sidebar({
                 }}
                 onClick={() => onTriggerSelect(template.triggerType)}
                 className={cn(
-                  "flex w-full items-start gap-3 rounded-2xl border px-3 py-3 text-left transition",
+                  "flex w-full items-start gap-3 rounded-xl border px-3 py-3 text-left transition",
                   draft.triggerType === template.triggerType
                     ? "border-[#6366F1]/40 bg-[#EEF2FF]"
                     : "border-slate-200 bg-slate-50 hover:border-[#A5B4FC] hover:bg-white",
                 )}
               >
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-[#4F46E5]">
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-[#4F46E5]">
                   <Icon className="size-4" />
                 </div>
                 <div className="min-w-0">
@@ -103,9 +103,9 @@ export function Sidebar({
                     );
                   }}
                   onClick={() => onActionAdd(template)}
-                  className="flex w-full items-start gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3 text-left transition hover:border-[#A5B4FC] hover:bg-white"
+                  className="flex w-full items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 py-3 text-left transition hover:border-[#A5B4FC] hover:bg-white"
                 >
-                  <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-900">
+                  <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-900">
                     <Icon className="size-4" />
                   </div>
                   <div className="min-w-0">

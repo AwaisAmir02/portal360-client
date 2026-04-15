@@ -46,6 +46,7 @@ import { useNotificationInbox } from "@/hooks/use-notifications-socket";
 import { isWorksheetLimitError } from "@/lib/limit-errors";
 import { GlobalTopLoader } from "@/components/common/GlobalTopLoader";
 import { PostLoginWelcomeOverlay } from "@/components/portal/PostLoginWelcomeOverlay";
+import { WorkspaceUsageChip } from "@/components/portal/WorkspaceUsageChip";
 import { CallOverlay } from "@/components/calls/CallOverlay";
 import { CallUiProvider } from "@/contexts/call-ui-context";
 import { useCallsSession } from "@/hooks/use-calls-session";
@@ -100,6 +101,7 @@ type PortalAppShellProps = {
   /** Extra controls in the header bar (e.g. upload) */
   headerExtra?: React.ReactNode;
   aiContext?: AiAssistantPageContext;
+  hideAssistantButton?: boolean;
 };
 
 function inferAiPageKey(pathname?: string | null): string {
@@ -141,7 +143,14 @@ function titleForAiPage(pageKey: string): string {
   }
 }
 
-export function PortalAppShell({ children, displayName, companyName, headerExtra, aiContext }: PortalAppShellProps) {
+export function PortalAppShell({
+  children,
+  displayName,
+  companyName,
+  headerExtra,
+  aiContext,
+  hideAssistantButton = false,
+}: PortalAppShellProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -195,6 +204,7 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
   const [headerSearch, setHeaderSearch] = React.useState("");
   const [logoutLoading, setLogoutLoading] = React.useState(false);
   const [assistantOpen, setAssistantOpen] = React.useState(false);
+  const [usageMenuOpen, setUsageMenuOpen] = React.useState(false);
   const profileRef = React.useRef<HTMLDivElement>(null);
   const resolvedAiContext = React.useMemo<AiAssistantPageContext>(() => {
     const pageKey = aiContext?.pageKey ?? inferAiPageKey(pathname);
@@ -231,6 +241,12 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
 
   const [notifPanelOpen, setNotifPanelOpen] = React.useState(false);
   const notifRef = React.useRef<HTMLDivElement>(null);
+  const closeAllDropdowns = React.useCallback(() => {
+    setQuickOpen(false);
+    setProfileMenuOpen(false);
+    setNotifPanelOpen(false);
+    setUsageMenuOpen(false);
+  }, []);
 
   /** Realtime chat (/chat namespace) — independent of notification bell toggle. */
   useChatSocketConnection(true);
@@ -319,6 +335,7 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
     setQuickOpen(false);
     setProfileMenuOpen(false);
     setAssistantOpen(false);
+    setUsageMenuOpen(false);
   }, [pathname]);
 
   const handleLogout = React.useCallback(async () => {
@@ -544,13 +561,14 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
     { label: "Log out", description: "Sign out of Portal 360", href: "__logout__" },
   ];
 
-  const quickActions = isClientPortalUser
+  const quickActions = (isClientPortalUser
     ? quickActionsFull.filter(
         (a) =>
           !["Add Entity", "AI Automation", "Reports", "Plans"].includes(a.label) &&
           !a.href.startsWith("/crm"),
       )
-    : quickActionsFull;
+    : quickActionsFull
+  ).filter((a) => !(hideAssistantButton && a.label === "Send Message"));
   const communicationFullMode =
     pathname?.startsWith("/communicationcenter") &&
     searchParams?.get("full") === "1";
@@ -858,20 +876,22 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
                 </Link>
               </div>
             </div>
-            <button
-              type="button"
-              className={cn(
-                "mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-border/40 bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-[#6366F1]/30 hover:text-foreground dark:border-white/10 dark:bg-white/[0.03]",
-                sidebarCollapsed && "px-0",
-                assistantOpen && "border-[#6366F1]/35 bg-[#6366F1]/10 text-[#6366F1]",
-              )}
-              aria-pressed={assistantOpen}
-              onClick={() => setAssistantOpen((value) => !value)}
-              title="Chat"
-            >
-              <MessageSquare className="size-4 shrink-0" />
-              {!sidebarCollapsed ? "Chat" : null}
-            </button>
+              {!hideAssistantButton ? (
+                <button
+                  type="button"
+                  className={cn(
+                    "mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-border/40 bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-[#6366F1]/30 hover:text-foreground dark:border-white/10 dark:bg-white/[0.03]",
+                    sidebarCollapsed && "px-0",
+                    assistantOpen && "border-[#6366F1]/35 bg-[#6366F1]/10 text-[#6366F1]",
+                  )}
+                  aria-pressed={assistantOpen}
+                  onClick={() => setAssistantOpen((value) => !value)}
+                  title="Chat"
+                >
+                  <MessageSquare className="size-4 shrink-0" />
+                  {!sidebarCollapsed ? "Chat" : null}
+                </button>
+              ) : null}
             <div
               className={cn(
                 "mt-2 flex items-center gap-3 rounded-xl border border-border/60 bg-muted/15 p-3 dark:border-white/10",
@@ -913,45 +933,60 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {!communicationFullMode ? (
           <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border/60 bg-background/90 px-3 shadow-sm shadow-black/[0.04] backdrop-blur-xl dark:border-white/10 dark:bg-neutral-950/92 dark:shadow-black/25 sm:gap-4 sm:px-4">
-            <div className="group relative mx-auto flex min-w-0 w-full max-w-2xl flex-1 items-center rounded-2xl transition-shadow duration-200 focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.18)] dark:focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.28)]">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-[#6366F1]" />
-              <Input
-                value={headerSearch}
-                onChange={(e) => setHeaderSearch(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key !== "Enter") return;
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <form
+                className="group relative mx-auto flex min-w-0 w-full max-w-2xl flex-1 items-center rounded-2xl transition-shadow duration-200 focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.18)] dark:focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.28)]"
+                onSubmit={(e) => {
+                  e.preventDefault();
                   const q = headerSearch.trim();
                   router.push(q ? `/tasks?q=${encodeURIComponent(q)}` : "/tasks");
                 }}
-                className="h-10 rounded-2xl border-border/70 bg-muted/70 pl-10 text-sm shadow-none transition-colors placeholder:text-muted-foreground focus-visible:border-[#6366F1]/40 focus-visible:ring-[3px] focus-visible:ring-[#6366F1]/20 dark:border-white/10 dark:bg-white/5"
-                placeholder="Search tasks, CRM, clients, and files…"
-                title="Search workspace — Enter to open Tasks search"
-                aria-label="Search workspace"
-              />
+              >
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-[#6366F1]" />
+                <Input
+                  value={headerSearch}
+                  onChange={(e) => setHeaderSearch(e.target.value)}
+                  className="h-10 rounded-2xl border-border/70 bg-muted/70 pl-10 text-sm shadow-none transition-colors placeholder:text-muted-foreground focus-visible:border-[#6366F1]/40 focus-visible:ring-[3px] focus-visible:ring-[#6366F1]/20 dark:border-white/10 dark:bg-white/5"
+                  placeholder="Search tasks, CRM, clients, and files…"
+                  title="Search workspace"
+                  aria-label="Search workspace"
+                />
+              </form>
+              <div className="hidden md:block">
+                <WorkspaceUsageChip
+                  open={usageMenuOpen}
+                  onOpenChange={(next) => {
+                    setUsageMenuOpen(next);
+                    if (next) {
+                      closeAllDropdowns();
+                      setUsageMenuOpen(true);
+                    }
+                  }}
+                  onUpgradeClick={() => {
+                    setPlanUpgradeReason(
+                      "One or more usage limits are close or full. Upgrade to continue without interruptions.",
+                    );
+                    setPlanUpgradeOpen(true);
+                  }}
+                />
+              </div>
             </div>
 
             <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2" ref={quickRef}>
               {headerExtra}
-              <button
-                type="button"
-                className="inline-flex size-10 items-center justify-center rounded-xl border border-border/60 bg-card transition-colors hover:bg-muted hover:shadow-sm dark:border-white/10 dark:bg-neutral-900 dark:hover:bg-white/10"
-                title="File Center — upload & shared folders"
-                onClick={() => router.push("/file-center")}
-              >
-                <Upload className="size-4 text-muted-foreground" />
-              </button>
               <div className="flex items-center gap-1.5">
                 <div className="relative" ref={notifRef}>
                   <button
                     type="button"
                     className="relative inline-flex size-10 items-center justify-center rounded-xl border border-border/60 bg-card transition-colors hover:bg-muted hover:shadow-sm dark:border-white/10 dark:bg-neutral-900 dark:hover:bg-white/10"
-                    title={notifStatusTitle}
-                    onClick={() => {
-                      setNotifPanelOpen(!notifPanelOpen);
-                      if (!notifPanelOpen) {
-                        clearNotifUnread();
-                      }
-                    }}
+                  title={notifStatusTitle}
+                  onClick={() => {
+                    closeAllDropdowns();
+                    setNotifPanelOpen(!notifPanelOpen);
+                    if (!notifPanelOpen) {
+                      clearNotifUnread();
+                    }
+                  }}
                   >
                     <Bell className="size-4 text-muted-foreground" />
                     {notificationsEnabled && notifUnread > 0 ? (
@@ -1113,7 +1148,10 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
                   variant="outline"
                   size="sm"
                   className="h-10 gap-1 rounded-xl border-border/70 bg-card dark:bg-neutral-900"
-                  onClick={() => setQuickOpen((v) => !v)}
+                  onClick={() => {
+                    closeAllDropdowns();
+                    setQuickOpen((v) => !v);
+                  }}
                 >
                   Quick Actions
                   <ChevronDown className="size-4 opacity-60" />
@@ -1151,7 +1189,10 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
                     "flex items-center gap-2 rounded-2xl border border-border/60 bg-card px-2 py-1 transition-colors hover:bg-muted dark:border-white/10 dark:bg-neutral-900 dark:hover:bg-white/10",
                     profileMenuOpen && "ring-2 ring-[#6366F1]/30",
                   )}
-                  onClick={() => setProfileMenuOpen((v) => !v)}
+                  onClick={() => {
+                    closeAllDropdowns();
+                    setProfileMenuOpen((v) => !v);
+                  }}
                   aria-expanded={profileMenuOpen}
                   aria-haspopup="menu"
                 >
@@ -1233,6 +1274,8 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
               "relative flex-1",
               pathname?.startsWith("/communicationcenter")
                 ? "flex min-h-0 flex-col overflow-hidden"
+                : pathname?.startsWith("/automation")
+                  ? "flex min-h-0 flex-col overflow-hidden"
                 : "overflow-x-hidden overflow-y-auto pb-12",
             )}
           >
@@ -1240,9 +1283,13 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
               <div
                 className={cn(
                   "flex h-full w-full min-w-0 flex-1",
-                  communicationFullMode && "max-w-none",
-                )}
+                communicationFullMode && "max-w-none",
+              )}
               >
+                {children}
+              </div>
+            ) : pathname?.startsWith("/automation") ? (
+              <div className="flex h-full w-full min-w-0 flex-1 overflow-hidden">
                 {children}
               </div>
             ) : (
@@ -1251,11 +1298,13 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
               </div>
             )}
           </main>
-          <AiAssistantPanel
-            open={assistantOpen}
-            onClose={() => setAssistantOpen(false)}
-            context={resolvedAiContext}
-          />
+          {!hideAssistantButton ? (
+            <AiAssistantPanel
+              open={assistantOpen}
+              onClose={() => setAssistantOpen(false)}
+              context={resolvedAiContext}
+            />
+          ) : null}
           <CrmModalShell
             open={createWsSidebarOpen}
             onClose={() => {

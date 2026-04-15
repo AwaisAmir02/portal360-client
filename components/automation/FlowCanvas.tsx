@@ -4,9 +4,7 @@ import * as React from "react";
 import ReactFlow, {
   Background,
   Controls,
-  MiniMap,
   MarkerType,
-  addEdge,
   type Connection,
   type Edge,
   type OnEdgesChange,
@@ -69,14 +67,15 @@ export function FlowCanvas({
   React.useEffect(() => {
     if (!nodes.length) return;
     const handle = window.requestAnimationFrame(() => {
-      void fitView({ padding: 0.22, duration: 250 });
+      void fitView({ padding: 0.14, duration: 220 });
     });
     return () => window.cancelAnimationFrame(handle);
   }, [fitView, nodes, edges]);
 
   return (
-    <div className="relative h-[calc(100vh-12rem)] min-h-[720px] overflow-hidden rounded-[20px] border border-slate-200 bg-[#F8FAFF] shadow-[0_10px_28px_rgba(15,23,42,0.06)]">
+    <div className="relative h-full min-h-0 w-full overflow-hidden rounded-[16px] border border-slate-200 bg-[#F8FAFF] shadow-[0_12px_28px_rgba(15,23,42,0.06)]">
       <ReactFlow
+        style={{ width: "100%", height: "100%" }}
         nodes={nodes}
         edges={edges}
         nodeTypes={flowNodeTypes}
@@ -91,8 +90,8 @@ export function FlowCanvas({
           deleted.forEach((node) => onDeleteNode(node.id));
         }}
         fitView
-        fitViewOptions={{ padding: 0.22 }}
-        minZoom={0.35}
+        fitViewOptions={{ padding: 0.14 }}
+        minZoom={0.45}
         maxZoom={1.5}
         defaultEdgeOptions={{
           type: "smoothstep",
@@ -102,29 +101,12 @@ export function FlowCanvas({
         }}
       >
         <Background gap={24} size={1} color="#D8E1FF" />
-        <MiniMap
-          nodeColor={(node) =>
-            node.data.kind === "trigger" ? "#60A5FA" : "#6366F1"
-          }
-          maskColor="rgba(241,245,249,0.7)"
-          className="!rounded-2xl !border !border-slate-200 !bg-white/90"
-        />
-        <Controls className="!rounded-2xl !border !border-slate-200 !bg-white/90 !shadow-none" />
+        <Controls className="!rounded-xl !border !border-slate-200 !bg-white/90 !shadow-none" />
       </ReactFlow>
 
       <div className="pointer-events-none absolute left-4 top-4 rounded-full border border-slate-200 bg-white/90 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500 shadow-sm">
         Drag nodes here
       </div>
-      {nodes.length <= 1 ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <div className="max-w-sm rounded-[26px] border border-dashed border-[#C7D2FE] bg-white/88 px-5 py-4 text-center shadow-sm backdrop-blur">
-            <p className="text-sm font-semibold text-slate-900">Build the flow</p>
-            <p className="mt-1 text-xs text-slate-500">
-              Drag an action from the left panel or connect nodes manually.
-            </p>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

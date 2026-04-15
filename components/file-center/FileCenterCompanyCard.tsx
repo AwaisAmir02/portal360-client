@@ -52,43 +52,43 @@ export function FileCenterCompanyCard({ canEdit }: { canEdit: boolean }) {
   };
 
   return (
-    <div className="rounded-[24px] border border-border/70 bg-card/95 p-5 shadow-sm dark:border-white/10">
+    <div className="rounded-2xl bg-background/80 p-4 shadow-sm ring-1 ring-black/5 dark:bg-white/[0.03] dark:ring-white/10">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-indigo-500/10 text-indigo-600">
-            <Building2 className="size-5" />
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600">
+            <Building2 className="size-4" />
           </span>
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Workspace name</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Workspace</p>
             {editing ? (
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 <Input
-                  className="max-w-xs rounded-xl"
+                  className="h-9 max-w-xs rounded-lg"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Company name"
                 />
-                <Button size="sm" className="rounded-xl bg-indigo-600 text-white" disabled={busy || !name.trim()} onClick={() => void save()}>
+                <Button size="sm" className="h-9 rounded-lg bg-indigo-600 px-3 text-white" disabled={busy || !name.trim()} onClick={() => void save()}>
                   {busy ? <Loader2 className="size-4 animate-spin" /> : "Save"}
                 </Button>
-                <Button size="sm" variant="ghost" className="rounded-xl" onClick={() => setEditing(false)}>
+                <Button size="sm" variant="ghost" className="h-9 rounded-lg px-3" onClick={() => setEditing(false)}>
                   Cancel
                 </Button>
               </div>
             ) : (
-              <p className="mt-1 text-lg font-semibold text-foreground dark:text-white">{companyName ?? "—"}</p>
+              <p className="mt-1 text-base font-semibold text-foreground dark:text-white">{companyName ?? "—"}</p>
             )}
             {err ? <p className="mt-2 text-xs text-red-600">{err}</p> : null}
           </div>
         </div>
         {!editing ? (
-          <Button type="button" size="sm" variant="outline" className="rounded-xl gap-1.5" onClick={() => setEditing(true)}>
+          <Button type="button" size="sm" variant="outline" className="h-8 rounded-lg gap-1.5 px-3" onClick={() => setEditing(true)}>
             <Pencil className="size-3.5" /> Edit
           </Button>
         ) : null}
       </div>
-      <p className="mt-3 text-xs text-muted-foreground">
-        Shown in the shell header and Communication Center. Plan & billing are managed elsewhere (same subscription for this workspace).
+      <p className="mt-3 text-xs leading-5 text-muted-foreground">
+        Shown across the shell and Communication Center.
       </p>
     </div>
   );

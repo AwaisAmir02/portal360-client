@@ -3,7 +3,6 @@
 import { Check } from "lucide-react";
 import Link from "next/link";
 import { useTheme } from "next-themes";
-import { useEffect, useState } from "react";
 
 import { BackgroundGradientAnimation } from "@/components/ui/background-gradient-animation";
 import { cn } from "@/lib/utils";
@@ -36,13 +35,7 @@ const darkGradient = {
 
 export function PortalHeroSection() {
   const { resolvedTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const isDark = mounted && resolvedTheme === "dark";
+  const isDark = resolvedTheme === "dark";
   const g = isDark ? darkGradient : lightGradient;
 
   return (

@@ -1,13 +1,14 @@
 "use client";
 
-import { useMemo } from "react";
+import { Suspense, useMemo } from "react";
 
 import { OnboardingGate } from "@/components/auth/OnboardingGate";
-import { AutomationWorkbench } from "@/components/automation/AutomationWorkbench";
+import { PortalPageLoader } from "@/components/common/PortalPageLoader";
 import { PortalAppShell } from "@/components/portal/PortalAppShell";
+import { AutomationWorkbench } from "@/components/automation/AutomationWorkbench";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 
-export default function AutomationPage() {
+function AutomationPageContent() {
   const { data } = usePortalSession();
   const { displayName, companyName } = useMemo(
     () => derivePortalLabels(data),
@@ -15,17 +16,27 @@ export default function AutomationPage() {
   );
 
   return (
-    <OnboardingGate>
-      <PortalAppShell
-        displayName={displayName}
-        companyName={companyName}
-        aiContext={{
-          pageKey: "automation",
-          pageTitle: "Automation Studio",
-        }}
-      >
+    <PortalAppShell
+      displayName={displayName}
+      companyName={companyName}
+      aiContext={{
+        pageKey: "automation",
+        pageTitle: "AI Automation",
+      }}
+    >
+      <div className="automation-page">
         <AutomationWorkbench />
-      </PortalAppShell>
+      </div>
+    </PortalAppShell>
+  );
+}
+
+export default function AutomationPage() {
+  return (
+    <OnboardingGate>
+      <Suspense fallback={<PortalPageLoader label="Loading automation…" />}>
+        <AutomationPageContent />
+      </Suspense>
     </OnboardingGate>
   );
 }

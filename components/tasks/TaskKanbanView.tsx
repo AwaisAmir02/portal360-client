@@ -19,6 +19,7 @@ const COLUMNS: { id: TaskStatus; label: string; hint: string }[] = [
 function buildPatchForColumn(
   task: PortalTask,
   target: TaskStatus,
+  adjustDueDate: boolean,
 ): Partial<{ status: ApiTaskStatus; dueDate: string }> {
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
@@ -33,21 +34,23 @@ function buildPatchForColumn(
     return { status: "COMPLETED" };
   }
   if (target === "overdue") {
-    return { status: "TODO", dueDate: yesterday.toISOString() };
+    return adjustDueDate
+      ? { status: "TODO", dueDate: yesterday.toISOString() }
+      : { status: "TODO" };
   }
   if (target === "pending") {
     const p: { status: ApiTaskStatus; dueDate?: string } = { status: "TODO" };
-    if (wasOverdue) p.dueDate = tomorrow.toISOString();
+    if (wasOverdue && adjustDueDate) p.dueDate = tomorrow.toISOString();
     return p;
   }
   if (target === "in_progress") {
     const p: { status: ApiTaskStatus; dueDate?: string } = { status: "IN_PROGRESS" };
-    if (wasOverdue) p.dueDate = tomorrow.toISOString();
+    if (wasOverdue && adjustDueDate) p.dueDate = tomorrow.toISOString();
     return p;
   }
   if (target === "review") {
     const p: { status: ApiTaskStatus; dueDate?: string } = { status: "REVIEW" };
-    if (wasOverdue) p.dueDate = tomorrow.toISOString();
+    if (wasOverdue && adjustDueDate) p.dueDate = tomorrow.toISOString();
     return p;
   }
   return { status: "TODO" };
@@ -56,12 +59,14 @@ function buildPatchForColumn(
 export function TaskKanbanView({
   tasks,
   canMove,
+  adjustDueDateOnStatusMove = true,
   onOpenTask,
   onDuplicateTask,
   updateTask,
 }: {
   tasks: PortalTask[];
   canMove: boolean;
+  adjustDueDateOnStatusMove?: boolean;
   onOpenTask: (task: PortalTask) => void;
   onDuplicateTask?: (task: PortalTask) => void;
   updateTask: {
@@ -130,7 +135,7 @@ export function TaskKanbanView({
       setDraggingId(null);
       return;
     }
-    const patch = buildPatchForColumn(task, col);
+    const patch = buildPatchForColumn(task, col, adjustDueDateOnStatusMove);
     setMoveError(null);
     void updateTask
       .mutateAsync({ id: task.id, patch })

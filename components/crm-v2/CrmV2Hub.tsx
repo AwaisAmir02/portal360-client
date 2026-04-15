@@ -346,7 +346,7 @@ export function CrmV2Hub() {
   };
 
   return (
-    <div className="mx-auto max-w-[1480px] space-y-6 p-4 md:p-6 lg:p-8">
+    <div className="w-full space-y-6 p-4 md:p-6 lg:p-8">
       <div className="relative overflow-hidden rounded-[28px] border border-border/70 bg-[radial-gradient(circle_at_top_right,rgba(99,102,241,0.16),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.94),rgba(255,255,255,0.84))] p-6 shadow-sm dark:border-white/10 dark:bg-[radial-gradient(circle_at_top_right,rgba(99,102,241,0.22),transparent_28%),linear-gradient(180deg,rgba(10,10,12,0.96),rgba(10,10,12,0.9))]">
         <div className="pointer-events-none absolute -right-20 -top-20 size-64 rounded-full bg-[#6366F1]/12 blur-3xl dark:bg-[#6366F1]/18" />
         <div className="relative flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">

@@ -4,37 +4,37 @@ import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { CheckCircle2, Loader2 } from "lucide-react";
 
-import { apiGet } from "@/lib/api-client";
+import { apiErrorMessage, apiGet } from "@/lib/api-client";
 import type { Plan } from "@/lib/plans";
 import { normalizeAddons, normalizePlans } from "@/lib/plans";
 import { PricingCard } from "@/components/pricing/PricingCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
+import type { Addon } from "@/lib/plans";
 
 export function PricingSection() {
-  const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
+  const [billingCycle, setBillingCycle] =
+    useState<"monthly" | "annual">("monthly");
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, error } = useQuery<Plan[], unknown>({
     queryKey: ["plans", "billing"],
     queryFn: async () => {
-      const payload = await apiGet<any>("/api/billing/plans");
+      const payload = await apiGet<unknown>("/api/billing/plans");
       return normalizePlans(payload);
     },
   });
 
-  const plans = data ?? [];
-
-  const { data: addonsData } = useQuery({
+  const { data: addonsData } = useQuery<Addon[], unknown>({
     queryKey: ["addons", "billing"],
     queryFn: async () => {
-      const payload = await apiGet<any>("/api/billing/addons");
+      const payload = await apiGet<unknown>("/api/billing/addons");
       return normalizeAddons(payload) ?? [];
     },
   });
   const addonCount = addonsData?.length ?? 0;
 
-  const visiblePlans = useMemo(() => plans.slice(0, 4), [plans]);
+  const visiblePlans = useMemo(() => (data ?? []).slice(0, 4), [data]);
 
   const mostPopularId = useMemo(() => {
     if (!visiblePlans.length) return null;
@@ -62,7 +62,7 @@ export function PricingSection() {
       <section className="mx-auto w-full max-w-6xl px-6 py-16 md:px-10">
         <div className="rounded-2xl border border-border/60 bg-card p-6">
           <p className="text-sm font-semibold text-destructive">
-            {(error as any)?.message ?? "Unable to load plans."}
+            {apiErrorMessage(error) || "Unable to load plans."}
           </p>
           <p className="mt-2 text-sm text-muted-foreground">Please refresh and try again.</p>
         </div>
@@ -194,4 +194,3 @@ export function PricingSection() {
     </section>
   );
 }
-

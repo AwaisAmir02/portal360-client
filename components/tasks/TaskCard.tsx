@@ -158,14 +158,17 @@ export function TaskCard({
           <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold uppercase", cd.tone)}>{cd.text}</span>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          {compact && onDuplicate ? (
+          {onDuplicate ? (
             <Button
               type="button"
               variant="outline"
               size="xs"
               draggable={false}
               title="Duplicate task"
-              className="border-border/50 px-2 font-semibold text-muted-foreground hover:bg-muted"
+              className={cn(
+                "border-border/50 px-2 font-semibold text-muted-foreground hover:bg-muted",
+                compact ? "" : "h-7",
+              )}
               onClick={(e) => {
                 e.stopPropagation();
                 onDuplicate(task);

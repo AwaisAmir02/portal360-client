@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { formatBytes } from "@/lib/format-bytes";
 import type { WorkspaceUsage } from "@/hooks/use-user-personal-workspace";
@@ -24,6 +25,7 @@ export function FileCenterStatsBar({ usage }: { usage?: WorkspaceUsage }) {
     percentUsed ?? (hasCap ? Math.min(100, Math.round((usedBytes / limitBytes!) * 100)) : null);
   const remaining =
     hasCap && typeof limitBytes === "number" ? Math.max(0, limitBytes - usedBytes) : null;
+  const storageFull = hasCap && remaining === 0;
 
   const statusPositive =
     subscriptionStatus === "ACTIVE" || subscriptionStatus === "TRIALING";
@@ -51,7 +53,7 @@ export function FileCenterStatsBar({ usage }: { usage?: WorkspaceUsage }) {
             {hasCap && remaining != null ? (
               <p className="mt-1 text-xs text-neutral-600 dark:text-neutral-400">
                 <span className="font-medium text-neutral-800 dark:text-neutral-200">{formatBytes(remaining)}</span>{" "}
-                free remaining
+                remaining
               </p>
             ) : null}
             {limitLabel ? (
@@ -104,6 +106,21 @@ export function FileCenterStatsBar({ usage }: { usage?: WorkspaceUsage }) {
             <p className="text-right text-[11px] text-neutral-500 lg:text-right">
               Usage is tracked; your plan does not set a storage ceiling in this view.
             </p>
+          ) : null}
+
+          {storageFull ? (
+            <div className="w-full rounded-2xl border border-red-500/20 bg-red-500/8 px-3 py-2.5 text-left dark:border-red-400/20 dark:bg-red-500/10 lg:w-80">
+              <p className="text-xs font-semibold text-red-700 dark:text-red-300">Storage is full</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-neutral-600 dark:text-neutral-400">
+                New uploads may fail until you free space or upgrade the plan.
+              </p>
+              <Link
+                href="/packages"
+                className="mt-2 inline-flex h-8 items-center justify-center rounded-lg bg-[#6366F1] px-3 text-[11px] font-semibold text-white hover:bg-[#5558E3]"
+              >
+                Upgrade plan
+              </Link>
+            </div>
           ) : null}
         </div>
       </div>

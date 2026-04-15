@@ -32,11 +32,12 @@ export default function FileCenterPage() {
                 File Center
               </p>
               <h1 className="mt-2 text-3xl font-semibold tracking-tight text-foreground dark:text-white">
-                Secure workspace files
+                Clean file vault for the workspace
               </h1>
               <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-                Personal folders on the left, encrypted files on the right. Shared client documents remain in{" "}
-                <span className="font-medium text-foreground/90">Communication Center</span>.
+                Personal folders sit on the left and file operations on the right. Shared client documents stay in{" "}
+                <span className="font-medium text-foreground/90">Communication Center</span>, so this area remains
+                focused on storage and retrieval only.
               </p>
             </div>
             <FileCenterCompanyCard canEdit={canEditCompany} />

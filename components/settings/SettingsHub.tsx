@@ -2,10 +2,13 @@
 
 import * as React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Blocks, ClipboardList, HardDrive, Loader2, Shield, Trash2, Upload, User, Users } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie } from "recharts";
+import { Palette, Sun, Moon, Eye } from "lucide-react";
+import { useTheme } from "next-themes";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,12 +37,19 @@ import {
   useUpdateTaskTemplateMutation,
 } from "@/hooks/use-task-template-mutations";
 import { derivePortalLabels, portalSessionQueryKey, usePortalSession } from "@/hooks/use-portal-session";
+import {
+  FONT_OPTIONS,
+  getStoredFontPreference,
+  setFontPreference,
+  type AppFontKey,
+} from "@/lib/font-preference";
 
 const TABS = [
   { id: "usage", label: "Usage & plan", icon: HardDrive },
   { id: "profile", label: "Profile", icon: User },
   { id: "security", label: "Security", icon: Shield },
   { id: "notifications", label: "Notifications", icon: Bell },
+  { id: "appearance", label: "Appearance", icon: Palette },
   { id: "integrations", label: "Integrations", icon: Blocks },
   { id: "crm", label: "CRM", icon: Users },
   { id: "tasks", label: "Tasks & checklists", icon: ClipboardList },
@@ -58,7 +68,13 @@ export function SettingsHub() {
   const visibleTabs = React.useMemo(
     () =>
       isClientPortalUser
-        ? TABS.filter((t) => t.id === "usage" || t.id === "profile" || t.id === "notifications")
+        ? TABS.filter(
+            (t) =>
+              t.id === "usage" ||
+              t.id === "profile" ||
+              t.id === "notifications" ||
+              t.id === "appearance",
+          )
         : TABS,
     [isClientPortalUser],
   );
@@ -73,6 +89,7 @@ export function SettingsHub() {
     profile: "Identity, personal details, and account preferences.",
     security: "Password and session controls.",
     notifications: "Alerts, live communication, and workspace prompts.",
+    appearance: "Theme mode, eye comfort, and font preferences.",
     integrations: "Connected products and marketplace access.",
     crm: "CRM defaults, rules, and operational settings.",
     tasks: "Task templates, checklist templates, and delivery standards.",
@@ -85,7 +102,7 @@ export function SettingsHub() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+    <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
       <div className="mb-6 rounded-[28px] border border-border/70 bg-[radial-gradient(circle_at_top_right,rgba(99,102,241,0.15),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.96),rgba(255,255,255,0.88))] p-6 shadow-sm dark:border-white/10 dark:bg-[radial-gradient(circle_at_top_right,rgba(99,102,241,0.22),transparent_28%),linear-gradient(180deg,rgba(10,10,12,0.96),rgba(10,10,12,0.9))]">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
           <div className="max-w-3xl">
@@ -164,6 +181,7 @@ export function SettingsHub() {
           {activeTab === "profile" ? <ProfilePlaceholderPanel /> : null}
           {activeTab === "security" ? <SecurityPlaceholderPanel /> : null}
           {activeTab === "notifications" ? <NotificationsPanel isClientPortalUser={isClientPortalUser} /> : null}
+          {activeTab === "appearance" ? <AppearancePanel /> : null}
           {activeTab === "integrations" && !isClientPortalUser ? <IntegrationsPanel /> : null}
           {activeTab === "crm" && !isClientPortalUser ? <CrmPanel /> : null}
           {activeTab === "tasks" && !isClientPortalUser ? <TasksTemplatesPanel /> : null}
@@ -236,6 +254,9 @@ function UsagePanel() {
     .sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0))
     .slice(0, 3);
   const highestPressure = priorityRows[0] ?? null;
+  const needsUpgrade =
+    rows.some((row) => row.pct != null && row.pct >= 100) ||
+    (u.storage.percentUsed != null && u.storage.percentUsed >= 100);
   const storageRemaining =
     u.storage.limitBytes != null ? Math.max(0, u.storage.limitBytes - u.storage.usedBytes) : null;
   const primaryAction =
@@ -264,6 +285,10 @@ function UsagePanel() {
               ) : null}
             </div>
             <p className="mt-2 text-sm text-muted-foreground">{primaryAction}</p>
+            <p className="mt-2 max-w-2xl text-xs text-muted-foreground">
+              Keep an eye on storage, seats, worksheets, contacts, and tasks from one place. The chart is a summary;
+              the watchlist below is the operational source of truth.
+            </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-3 xl:min-w-[520px]">
             <div className="rounded-3xl border border-white/70 bg-white/85 p-4 shadow-sm dark:border-white/10 dark:bg-white/[0.04]">
@@ -291,7 +316,7 @@ function UsagePanel() {
         </div>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
+        <div className="grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
         <div className="rounded-[24px] border border-border/70 bg-white/85 p-5 shadow-sm dark:border-white/10 dark:bg-white/[0.04]">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Capacity watchlist</p>
@@ -328,6 +353,23 @@ function UsagePanel() {
 
         <div className="rounded-[24px] border border-border/70 bg-white/85 p-5 shadow-sm dark:border-white/10 dark:bg-white/[0.04]">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Action queue</p>
+          {needsUpgrade && !isClientPortalUser ? (
+            <div className="mt-4 rounded-2xl border border-red-500/20 bg-red-500/8 p-4 dark:border-red-400/20 dark:bg-red-500/10">
+              <p className="text-sm font-semibold text-red-700 dark:text-red-300">Limit reached</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                One or more usage meters are full. Upgrade the plan before uploads, seats, or task growth start
+                blocking the team.
+              </p>
+              <div className="mt-3">
+                <Link
+                  href="/packages"
+                  className="inline-flex h-10 items-center justify-center rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white hover:bg-[#5558E3]"
+                >
+                  Upgrade plan
+                </Link>
+              </div>
+            </div>
+          ) : null}
           <div className="mt-4 grid gap-3">
             <div className="rounded-2xl border border-border/60 bg-background/80 p-4 dark:border-white/10 dark:bg-neutral-950/70">
               <p className="font-semibold text-foreground">Storage hygiene</p>
@@ -396,7 +438,7 @@ function UsagePanel() {
           {rows.map((r, i) => {
             const pieData = [
               { name: "Used", value: r.pct ?? 0 },
-              { name: "Free", value: 100 - (r.pct ?? 0) }
+              { name: "Remaining", value: 100 - (r.pct ?? 0) }
             ];
             const status = usageStatus(r.pct ?? null);
             const display = usageDisplay(r.label, r.used, r.limit);
@@ -504,6 +546,16 @@ function ProfilePlaceholderPanel() {
 
   const [saveMsg, setSaveMsg] = React.useState<string | null>(null);
   const [deactivateOpen, setDeactivateOpen] = React.useState(false);
+  const [form, setForm] = React.useState({
+    fullName: "",
+    profileImage: "",
+    phone: "",
+    dateOfBirth: "",
+    companySize: "",
+    designation: "",
+    country: "",
+    timezone: "",
+  });
   const showProfileMessage = React.useCallback((message: string) => {
     setSaveMsg(message);
     window.setTimeout(() => setSaveMsg(null), 2500);
@@ -563,17 +615,6 @@ function ProfilePlaceholderPanel() {
       }
       router.push("/sign-in");
     },
-  });
-
-  const [form, setForm] = React.useState({
-    fullName: "",
-    profileImage: "",
-    phone: "",
-    dateOfBirth: "",
-    companySize: "",
-    designation: "",
-    country: "",
-    timezone: "",
   });
 
   React.useEffect(() => {
@@ -638,9 +679,11 @@ function ProfilePlaceholderPanel() {
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
               <div className="flex size-20 items-center justify-center overflow-hidden rounded-3xl border border-border/60 bg-gradient-to-br from-[#6366F1] to-indigo-600 text-2xl font-bold text-white shadow-sm dark:border-white/10">
                 {profileImageUrl ? (
-                  <img
+                  <Image
                     src={profileImageUrl}
                     alt={`${form.fullName || profileQuery.data?.email || "Profile"} profile`}
+                    width={80}
+                    height={80}
                     className="h-full w-full object-cover"
                   />
                 ) : (
@@ -814,6 +857,145 @@ function SecurityPlaceholderPanel() {
   );
 }
 
+function AppearancePanel() {
+  const { theme, resolvedTheme, setTheme } = useTheme();
+  const currentTheme =
+    theme === "system" ? resolvedTheme ?? "light" : theme ?? resolvedTheme ?? "light";
+  const [font, setFont] = React.useState<AppFontKey>("original");
+
+  React.useEffect(() => {
+    setFont(getStoredFontPreference());
+  }, []);
+
+  const themeCards: Array<{
+    key: "light" | "dark" | "eye";
+    label: string;
+    description: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    {
+      key: "light",
+      label: "Light",
+      description: "Clean, bright workspace for daytime work.",
+      icon: Sun,
+    },
+    {
+      key: "eye",
+      label: "Eye comfort",
+      description: "Warm tones and softer contrast for long sessions.",
+      icon: Eye,
+    },
+    {
+      key: "dark",
+      label: "Dark",
+      description: "Low-light mode for evening or focused work.",
+      icon: Moon,
+    },
+  ];
+
+  return (
+    <section className="space-y-6">
+      <div>
+        <h2 className="text-xl font-bold text-foreground dark:text-white">Appearance</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Choose a color mode and font stack that feels comfortable for the way you work.
+        </p>
+      </div>
+
+      <Card className="rounded-2xl border-border/60 shadow-sm dark:border-white/10">
+        <CardHeader className="space-y-1 pb-4">
+          <CardTitle className="text-base">Color mode</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Eye mode keeps the UI softer without forcing a full dark theme.
+          </p>
+        </CardHeader>
+        <CardContent className="grid gap-3 md:grid-cols-3">
+          {themeCards.map((card) => {
+            const active = currentTheme === card.key;
+            return (
+              <button
+                key={card.key}
+                type="button"
+                onClick={() => setTheme(card.key)}
+                className={cn(
+                  "rounded-2xl border p-4 text-left transition-all duration-200",
+                  active
+                    ? "border-[#6366F1]/40 bg-[#6366F1]/10 shadow-sm"
+                    : "border-border/60 bg-background/70 hover:border-[#6366F1]/25 hover:bg-muted/40 dark:border-white/10",
+                )}
+              >
+                <div className="flex items-start gap-3">
+                  <span
+                    className={cn(
+                      "flex size-10 items-center justify-center rounded-xl",
+                      active ? "bg-[#6366F1] text-white" : "bg-muted text-muted-foreground dark:bg-white/5",
+                    )}
+                  >
+                    <card.icon className="size-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-semibold text-foreground dark:text-white">{card.label}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{card.description}</p>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </CardContent>
+      </Card>
+
+      <Card className="rounded-2xl border-border/60 shadow-sm dark:border-white/10">
+        <CardHeader className="space-y-1 pb-4">
+          <CardTitle className="text-base">Font style</CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Pick a font stack. The original option keeps the previous Portal 360 feel closest.
+          </p>
+        </CardHeader>
+        <CardContent className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          {FONT_OPTIONS.map((option) => {
+            const active = font === option.key;
+            return (
+              <button
+                key={option.key}
+                type="button"
+                onClick={() => {
+                  setFont(option.key);
+                  setFontPreference(option.key);
+                }}
+                className={cn(
+                  "rounded-2xl border p-4 text-left transition-all duration-200",
+                  active
+                    ? "border-[#6366F1]/40 bg-[#6366F1]/10 shadow-sm"
+                    : "border-border/60 bg-background/70 hover:border-[#6366F1]/25 hover:bg-muted/40 dark:border-white/10",
+                )}
+                style={{ fontFamily: option.key === "serif" ? "Georgia, serif" : undefined }}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-foreground dark:text-white">{option.label}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{option.description}</p>
+                  </div>
+                  {active ? (
+                    <span className="rounded-full bg-[#6366F1] px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-white">
+                      Active
+                    </span>
+                  ) : null}
+                </div>
+                <div className="mt-3 rounded-xl border border-border/50 bg-card/70 p-3 text-sm text-foreground dark:border-white/10 dark:bg-white/[0.03] dark:text-white">
+                  <p className="font-medium">{option.preview}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    ABC xyz 123 · quick brown fox
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </CardContent>
+      </Card>
+    </section>
+  );
+}
+
 function IntegrationsPanel() {
   return (
     <section className="space-y-4 rounded-2xl border border-border/60 bg-card p-6 shadow-sm dark:border-white/10">
@@ -841,15 +1023,23 @@ function NotificationsPanel({ isClientPortalUser }: { isClientPortalUser: boolea
     <section className="space-y-3 rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
       <h2 className="text-lg font-semibold text-foreground dark:text-white">Notifications</h2>
       <p className="text-sm text-muted-foreground">
-        Live alerts and inbox live in the Communication center. Allow browser notifications when prompted so you
-        do not miss task assignments and messages.
+        Notifications are handled in their own inbox. Communication Center stays focused on messages, calls, and
+        shared work; browser alerts keep task and system updates visible even when you are elsewhere.
       </p>
-      <Link
-        href="/communicationcenter"
-        className="inline-flex h-10 items-center justify-center rounded-xl border border-border bg-background px-4 text-sm font-semibold hover:bg-muted"
-      >
-        {isClientPortalUser ? "Open communication" : "Open Communication center"}
-      </Link>
+      <div className="flex flex-wrap gap-2">
+        <Link
+          href="/notifications"
+          className="inline-flex h-10 items-center justify-center rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white hover:bg-[#5558E3]"
+        >
+          Open notifications
+        </Link>
+        <Link
+          href="/communicationcenter"
+          className="inline-flex h-10 items-center justify-center rounded-xl border border-border bg-background px-4 text-sm font-semibold hover:bg-muted"
+        >
+          {isClientPortalUser ? "Open communication" : "Open Communication center"}
+        </Link>
+      </div>
     </section>
   );
 }
@@ -900,7 +1090,7 @@ function TasksTemplatesPanel() {
 
   return (
     <section className="space-y-6">
-      <div className="rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
+      <div id="checklist-templates" className="scroll-mt-24 rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
         <h2 className="text-lg font-semibold text-foreground dark:text-white">Checklist templates</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Step 1: checklist lines. Step 2 below: task presets (title + description + optional checklist template).
@@ -946,7 +1136,7 @@ function TasksTemplatesPanel() {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
+      <div id="task-templates" className="scroll-mt-24 rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
         <h3 className="text-sm font-semibold text-foreground dark:text-white">Your templates</h3>
         {isLoading ? (
           <p className="mt-3 text-sm text-muted-foreground">Loading…</p>

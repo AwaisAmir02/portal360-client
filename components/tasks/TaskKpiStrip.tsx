@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import { Card } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { TaskSparkline } from "@/components/tasks/TaskSparkline";
-import { CheckCircle2, CircleAlert, CircleDot, Eye, Flame, ListChecks } from "lucide-react";
+import { CheckCircle2, CircleAlert, CircleDot, Flame, ListChecks } from "lucide-react";
 
 const spark = {
   total: [12, 14, 13, 18, 17, 20, 20],
@@ -28,14 +28,12 @@ type Kpi = {
 export function TaskKpiStrip({
   total,
   inProgress,
-  review,
   completed,
   pending,
   overdue,
 }: {
   total: number;
   inProgress: number;
-  review: number;
   completed: number;
   pending: number;
   overdue: number;
@@ -60,16 +58,6 @@ export function TaskKpiStrip({
       accent: "from-amber-500/15 to-transparent text-amber-600 dark:text-amber-400",
       spark: spark.progress,
       sparkColor: "#f59e0b",
-    },
-    {
-      key: "review",
-      label: "In review",
-      value: review,
-      sub: "Awaiting sign-off",
-      icon: Eye,
-      accent: "from-violet-500/15 to-transparent text-violet-600 dark:text-violet-400",
-      spark: spark.progress,
-      sparkColor: "#8b5cf6",
     },
     {
       key: "done",
@@ -104,17 +92,18 @@ export function TaskKpiStrip({
   ];
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
       {items.map((m, i) => (
         <motion.div
           key={m.key}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: i * 0.05, duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+          className="h-full"
         >
           <Card
             className={cn(
-              "group relative overflow-hidden border-border/60 bg-gradient-to-br p-4 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md dark:border-white/10 dark:bg-neutral-900/90",
+              "group relative h-[164px] overflow-hidden border-border/60 bg-gradient-to-br p-4 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md dark:border-white/10 dark:bg-neutral-900/90",
               m.accent
             )}
           >

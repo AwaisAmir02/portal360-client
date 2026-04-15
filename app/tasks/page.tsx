@@ -21,6 +21,7 @@ function TasksPageContent() {
   const searchParams = useSearchParams();
   const worksheetFromUrl = searchParams.get("worksheet")?.trim() || undefined;
   const qFromUrl = searchParams.get("q")?.trim() || undefined;
+  const sectionFromUrl = searchParams.get("section")?.trim() || undefined;
 
   return (
     <PortalAppShell
@@ -28,11 +29,19 @@ function TasksPageContent() {
       companyName={companyName}
       aiContext={{
         pageKey: "tasks",
-        pageTitle: "Tasks",
+        pageTitle: sectionFromUrl === "automation" ? "Automation Studio" : "Productivity Centre",
         selectionLabel: worksheetFromUrl ?? qFromUrl,
       }}
     >
-      <TaskManagementView initialWorksheetFilter={worksheetFromUrl} initialSearchQuery={qFromUrl} />
+      <TaskManagementView
+        initialWorksheetFilter={worksheetFromUrl}
+        initialSearchQuery={qFromUrl}
+        initialSection={sectionFromUrl}
+        initialPanel={searchParams.get("panel")?.trim() || undefined}
+        initialStatusFilter={searchParams.get("status")?.trim() || undefined}
+        initialAssignedFilter={searchParams.get("assigned")?.trim() || undefined}
+        initialScopeFilter={searchParams.get("scope")?.trim() || undefined}
+      />
     </PortalAppShell>
   );
 }

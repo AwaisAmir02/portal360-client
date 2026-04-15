@@ -9,19 +9,18 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
+import { PlanUpgradeModal } from "@/components/billing/PlanUpgradeModal";
 import { AiAssistantPanel } from "@/components/ai/AiAssistantPanel";
 import { apiErrorMessage, apiPatch, apiPost, apiPostForm, clearPortalTokens } from "@/lib/api-client";
 import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  BarChart3,
   Bell,
-  Check,
+  Bot,
   ChevronDown,
   ChevronLeft,
   FolderOpen,
-  Store,
   Building2,
   HelpCircle,
   LayoutDashboard,
@@ -32,19 +31,19 @@ import {
   MessageSquare,
   Plus,
   Search,
-  Settings,
   Sparkles,
+  Store,
   Timer,
   Upload,
-  User,
-  UserPlus,
+  Settings2,
   Users2,
 } from "lucide-react";
 
 import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
 import { useCreateWorksheetMutation } from "@/hooks/use-create-worksheet";
 import { useChatSocketConnection } from "@/hooks/use-chat-socket";
-import { requestNotificationPermission, useNotificationInbox } from "@/hooks/use-notifications-socket";
+import { useNotificationInbox } from "@/hooks/use-notifications-socket";
+import { isWorksheetLimitError } from "@/lib/limit-errors";
 import { GlobalTopLoader } from "@/components/common/GlobalTopLoader";
 import { PostLoginWelcomeOverlay } from "@/components/portal/PostLoginWelcomeOverlay";
 import { CallOverlay } from "@/components/calls/CallOverlay";
@@ -52,10 +51,7 @@ import { CallUiProvider } from "@/contexts/call-ui-context";
 import { useCallsSession } from "@/hooks/use-calls-session";
 import { derivePortalLabels, portalSessionQueryKey, usePortalSession } from "@/hooks/use-portal-session";
 import { PORTAL_ACTIVE_TASK_TIMER_KEY } from "@/lib/active-task-timer";
-import { WorkspaceUsageChip } from "@/components/portal/WorkspaceUsageChip";
 import type { AiAssistantPageContext } from "@/hooks/use-ai-assistant";
-
-const accent = "bg-[#6366F1] text-white";
 
 /** Bumped so old sidebar order (and any hybrid state) cannot resurrect demo labels. */
 const SIDEBAR_WORKSHEET_ORDER_KEY = "portal360.sidebar.worksheets.v2";
@@ -80,12 +76,19 @@ export function LogoMark({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        "flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#6366F1] text-xs font-bold text-white shadow-md shadow-[#6366F1]/25 ring-2 ring-white/20",
+        "flex h-8 w-[118px] shrink-0 items-center justify-center overflow-hidden",
         className
       )}
       aria-hidden
     >
-      P
+      <Image
+        src="/branding/p360.svg"
+        alt="Portal 360"
+        width={112}
+        height={28}
+        priority
+        className="h-7 w-auto max-w-full object-contain"
+      />
     </div>
   );
 }
@@ -107,6 +110,7 @@ function inferAiPageKey(pathname?: string | null): string {
   if (pathname.startsWith("/file-center")) return "file-center";
   if (pathname.startsWith("/reports")) return "reports";
   if (pathname.startsWith("/settings")) return "settings";
+  if (pathname.startsWith("/notifications")) return "notifications";
   if (pathname.startsWith("/automation")) return "automation";
   if (pathname.startsWith("/marketplace")) return "marketplace";
   return "workspace";
@@ -126,8 +130,10 @@ function titleForAiPage(pageKey: string): string {
       return "Reports";
     case "settings":
       return "Settings";
+    case "notifications":
+      return "Notifications";
     case "automation":
-      return "Automation Studio";
+      return "AI Automation";
     case "marketplace":
       return "Marketplace";
     default:
@@ -171,6 +177,9 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
   const [workspaceNameDraft, setWorkspaceNameDraft] = React.useState("");
   const [workspaceBrandingBusy, setWorkspaceBrandingBusy] = React.useState(false);
   const [workspaceBrandingErr, setWorkspaceBrandingErr] = React.useState<string | null>(null);
+  const [createWsSidebarError, setCreateWsSidebarError] = React.useState<string | null>(null);
+  const [planUpgradeOpen, setPlanUpgradeOpen] = React.useState(false);
+  const [planUpgradeReason, setPlanUpgradeReason] = React.useState<string | null>(null);
   const logoFileRef = React.useRef<HTMLInputElement | null>(null);
   const [expandedClients, setExpandedClients] = React.useState<string[]>([]);
   const [activeTimer, setActiveTimer] = React.useState<{
@@ -218,7 +227,6 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
     setNotificationsEnabled,
     socketStatus,
     socketError,
-    reconnect,
   } = useNotificationInbox();
 
   const [notifPanelOpen, setNotifPanelOpen] = React.useState(false);
@@ -238,12 +246,6 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
           : socketError
             ? socketError
             : "Socket disconnected";
-
-  const [showEnableDesktopAlerts, setShowEnableDesktopAlerts] = React.useState(false);
-  React.useEffect(() => {
-    if (typeof window === "undefined" || !("Notification" in window)) return;
-    setShowEnableDesktopAlerts(Notification.permission !== "granted");
-  }, []);
 
   React.useLayoutEffect(() => {
     if (typeof window === "undefined") return;
@@ -343,6 +345,7 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
     const n = (sessionCompanyName ?? companyName ?? "").trim();
     setWorkspaceNameDraft(n);
     setWorkspaceBrandingErr(null);
+    setCreateWsSidebarError(null);
   }, [createWsSidebarOpen, sessionCompanyName, companyName]);
 
   const persistWorkspaceName = React.useCallback(async () => {
@@ -384,6 +387,36 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
     [canManageWorkspaceBranding, queryClient],
   );
 
+  const handleCreateWorksheetSidebar = React.useCallback(async () => {
+    const ws = newSidebarWorkspace.trim();
+    if (!ws) return;
+    const finalName = newSidebarClient.trim() ? `${newSidebarClient.trim()} / ${ws}` : ws;
+    try {
+      setCreateWsSidebarError(null);
+      await createWorksheet.mutateAsync({ name: finalName });
+      setNewSidebarWorkspace("");
+      setNewSidebarClient("");
+      setCreateWsSidebarOpen(false);
+    } catch (error) {
+      if (isWorksheetLimitError(error)) {
+        createWorksheet.reset();
+        setPlanUpgradeReason(apiErrorMessage(error));
+        setPlanUpgradeOpen(true);
+        setCreateWsSidebarOpen(false);
+        return;
+      }
+      setCreateWsSidebarError(apiErrorMessage(error));
+    }
+  }, [
+    createWorksheet,
+    newSidebarClient,
+    newSidebarWorkspace,
+    setCreateWsSidebarError,
+    setCreateWsSidebarOpen,
+    setPlanUpgradeOpen,
+    setPlanUpgradeReason,
+  ]);
+
   React.useEffect(() => {
     if (!worksheetsFetched || typeof window === "undefined") return;
     if (!worksheetsOk) {
@@ -415,7 +448,7 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
       const valid = new Set(groupedWorksheets.map(([c]) => c));
       const keep = prev.filter((c) => valid.has(c));
       if (keep.length > 0) return keep;
-      return groupedWorksheets[0] ? [groupedWorksheets[0][0]] : [];
+      return groupedWorksheets.map(([client]) => client);
     });
   }, [groupedWorksheets]);
 
@@ -483,22 +516,17 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
 
   const primaryNavFull = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, match: (p: string) => p === "/dashboard" || p === "/" },
-    { href: "/tasks", label: "Tasks", icon: ListTodo, match: (p: string) => p.startsWith("/tasks") },
+    { href: "/tasks", label: "Productivity Centre", icon: ListTodo, match: (p: string) => p.startsWith("/tasks") },
     { href: "/crm-v2", label: "CRM", icon: Users2, match: (p: string) => p.startsWith("/crm-v2") || p.startsWith("/crm") },
-    { href: "/communicationcenter", label: "Communication", icon: MessageSquare, match: (p: string) => p.startsWith("/communicationcenter") },
-    { href: "/file-center", label: "Files", icon: FolderOpen, match: (p: string) => p.startsWith("/file-center") },
-    { href: "/reports", label: "Reports", icon: BarChart3, match: (p: string) => p.startsWith("/reports") },
-    { href: "/team", label: "Team", icon: UserPlus, match: (p: string) => p.startsWith("/team") },
-    { href: "/automation", label: "Automation", icon: Sparkles, match: (p: string) => p.startsWith("/automation") },
-    { href: "/settings", label: "Settings", icon: Settings, match: (p: string) => p.startsWith("/settings") },
-    { href: "/profile", label: "Profile", icon: User, match: (p: string) => p.startsWith("/profile") },
-    { href: "/approvals", label: "Approvals", icon: Check, match: (p: string) => p.startsWith("/approvals") },
+    { href: "/communicationcenter", label: "Communication Centre", icon: MessageSquare, match: (p: string) => p.startsWith("/communicationcenter") },
+    { href: "/file-center", label: "File Centre", icon: FolderOpen, match: (p: string) => p.startsWith("/file-center") },
+    { href: "/automation", label: "AI Automation", icon: Bot, match: (p: string) => p.startsWith("/automation") },
     { href: "/marketplace", label: "Marketplace", icon: Store, match: (p: string) => p.startsWith("/marketplace") },
   ];
 
   const primaryNav = isClientPortalUser
     ? primaryNavFull.filter((item) =>
-        ["/dashboard", "/tasks", "/communicationcenter", "/file-center", "/settings", "/profile"].includes(
+        ["/dashboard", "/tasks", "/communicationcenter", "/file-center"].includes(
           item.href,
         ),
       )
@@ -509,20 +537,17 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
     { label: "Add Task", description: "Create a new task", href: "/tasks" },
     { label: "Add Entity", description: "Create a new client entity", href: "/crm-v2" },
     { label: "Send Message", description: "Open communication center", href: "/communicationcenter?tab=chat" },
-    { label: "Approvals", description: "Open approvals", href: "/approvals" },
+    { label: "AI Automation", description: "Open the automation studio", href: "/automation" },
     { label: "Reports", description: "Export workspace snapshot", href: "/reports" },
-    { label: "Team", description: "Invite users & portal access", href: "/team" },
-    { label: "Automation", description: "AI assistant and workflow builder", href: "/automation" },
     { label: "Plans", description: "Upgrade subscription", href: "/packages" },
     { label: "Settings", description: "Usage, notifications, CRM & task templates", href: "/settings" },
-    { label: "Profile", description: "Edit your account", href: "/profile" },
     { label: "Log out", description: "Sign out of Portal 360", href: "__logout__" },
   ];
 
   const quickActions = isClientPortalUser
     ? quickActionsFull.filter(
         (a) =>
-          !["Add Entity", "Approvals", "Reports", "Team", "Plans", "Automation"].includes(a.label) &&
+          !["Add Entity", "AI Automation", "Reports", "Plans"].includes(a.label) &&
           !a.href.startsWith("/crm"),
       )
     : quickActionsFull;
@@ -546,18 +571,10 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
           <div
             className={cn(
               "flex h-14 items-center gap-3 border-b border-border/60 px-4 dark:border-white/10",
-              sidebarCollapsed && "justify-center px-3",
+              sidebarCollapsed ? "justify-center px-3" : "justify-between",
             )}
           >
-            <LogoMark />
-            {!sidebarCollapsed ? (
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold">Portal 360</p>
-                <p className="truncate text-xs text-muted-foreground">
-                  {companyName?.trim() || "Your workspace"}
-                </p>
-              </div>
-            ) : null}
+            {!sidebarCollapsed ? <LogoMark /> : <LogoMark className="w-8" />}
             <button
               type="button"
               className="inline-flex size-8 items-center justify-center rounded-xl border border-border/60 bg-background/80 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground dark:border-white/10 dark:bg-white/[0.03]"
@@ -692,7 +709,7 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
                   </button>
                 </div>
               </div>
-              <div className="max-h-[34vh] space-y-0.5 overflow-y-auto pr-1 [scrollbar-color:rgba(0,0,0,0.15)_transparent] [scrollbar-width:thin]">
+              <div className="max-h-[24vh] space-y-0.5 overflow-y-auto pr-1 [scrollbar-color:rgba(0,0,0,0.15)_transparent] [scrollbar-width:thin]">
                 {!worksheetsFetched ? (
                   <p className="px-2 py-2 text-sm text-muted-foreground">Loading worksheets…</p>
                 ) : worksheetsErr ? (
@@ -800,25 +817,64 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
             </div>
           )}
 
-          <div className="mt-auto space-y-2 border-t border-border/60 p-3 dark:border-white/10">
-            {!isClientPortalUser && !sidebarCollapsed ? (
-              <div className="rounded-xl border border-border/60 bg-gradient-to-br from-muted/50 to-muted/20 p-3 text-xs shadow-inner dark:border-white/10 dark:from-white/5 dark:to-transparent">
-                <p className="font-semibold text-foreground dark:text-white">Need more seats?</p>
-                <p className="mt-1 text-muted-foreground">Upgrade your Portal 360 plan.</p>
+          <div className="mt-auto border-t border-border/60 p-3 dark:border-white/10">
+            <div className="rounded-xl border border-border/60 bg-muted/20 p-2 dark:border-white/10 dark:bg-white/[0.03]">
+              <p className="px-1 pb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+                Quick links
+              </p>
+              <div className={cn("flex gap-2", sidebarCollapsed ? "justify-center" : "flex-wrap")}>
                 <Link
-                  href="/packages"
+                  href="/settings"
+                  title="Settings"
                   className={cn(
-                    "mt-3 inline-flex h-8 w-full items-center justify-center rounded-lg text-sm font-medium shadow-md transition hover:brightness-105",
-                    accent,
+                    "inline-flex h-9 items-center gap-2 rounded-lg border border-border/40 bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-[#6366F1]/30 hover:text-foreground dark:border-white/10 dark:bg-white/[0.03]",
+                    sidebarCollapsed && "w-9 justify-center px-0",
                   )}
                 >
-                  View plans
+                  <Settings2 className="size-4 shrink-0" />
+                  {!sidebarCollapsed ? "Settings" : null}
+                </Link>
+                <Link
+                  href="/notifications"
+                  title="Notifications"
+                  className={cn(
+                    "inline-flex h-9 items-center gap-2 rounded-lg border border-border/40 bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-[#6366F1]/30 hover:text-foreground dark:border-white/10 dark:bg-white/[0.03]",
+                    sidebarCollapsed && "w-9 justify-center px-0",
+                  )}
+                >
+                  <Bell className="size-4 shrink-0" />
+                  {!sidebarCollapsed ? "Notifications" : null}
+                </Link>
+                <Link
+                  href="/packages"
+                  title="Plans"
+                  className={cn(
+                    "inline-flex h-9 items-center gap-2 rounded-lg border border-border/40 bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-[#6366F1]/30 hover:text-foreground dark:border-white/10 dark:bg-white/[0.03]",
+                    sidebarCollapsed && "w-9 justify-center px-0",
+                  )}
+                >
+                  <Sparkles className="size-4 shrink-0" />
+                  {!sidebarCollapsed ? "Plans" : null}
                 </Link>
               </div>
-            ) : null}
+            </div>
+            <button
+              type="button"
+              className={cn(
+                "mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-border/40 bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-[#6366F1]/30 hover:text-foreground dark:border-white/10 dark:bg-white/[0.03]",
+                sidebarCollapsed && "px-0",
+                assistantOpen && "border-[#6366F1]/35 bg-[#6366F1]/10 text-[#6366F1]",
+              )}
+              aria-pressed={assistantOpen}
+              onClick={() => setAssistantOpen((value) => !value)}
+              title="Chat"
+            >
+              <MessageSquare className="size-4 shrink-0" />
+              {!sidebarCollapsed ? "Chat" : null}
+            </button>
             <div
               className={cn(
-                "flex items-center gap-3 rounded-xl border border-border/60 bg-muted/15 p-3 dark:border-white/10",
+                "mt-2 flex items-center gap-3 rounded-xl border border-border/60 bg-muted/15 p-3 dark:border-white/10",
                 sidebarCollapsed && "justify-center px-2",
               )}
             >
@@ -857,12 +913,6 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {!communicationFullMode ? (
           <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border/60 bg-background/90 px-3 shadow-sm shadow-black/[0.04] backdrop-blur-xl dark:border-white/10 dark:bg-neutral-950/92 dark:shadow-black/25 sm:gap-4 sm:px-4">
-            <div className="hidden items-center gap-2 sm:flex">
-              <LogoMark />
-              <span className="bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text text-sm font-semibold text-transparent dark:from-white dark:to-white/75">
-                Portal 360
-              </span>
-            </div>
             <div className="group relative mx-auto flex min-w-0 w-full max-w-2xl flex-1 items-center rounded-2xl transition-shadow duration-200 focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.18)] dark:focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.28)]">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-[#6366F1]" />
               <Input
@@ -874,9 +924,9 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
                   router.push(q ? `/tasks?q=${encodeURIComponent(q)}` : "/tasks");
                 }}
                 className="h-10 rounded-2xl border-border/70 bg-muted/70 pl-10 text-sm shadow-none transition-colors placeholder:text-muted-foreground focus-visible:border-[#6366F1]/40 focus-visible:ring-[3px] focus-visible:ring-[#6366F1]/20 dark:border-white/10 dark:bg-white/5"
-                placeholder="Search tasks (press Enter)…"
-                title="Search tasks — Enter to open Tasks"
-                aria-label="Search tasks"
+                placeholder="Search tasks, CRM, clients, and files…"
+                title="Search workspace — Enter to open Tasks search"
+                aria-label="Search workspace"
               />
             </div>
 
@@ -891,40 +941,6 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
                 <Upload className="size-4 text-muted-foreground" />
               </button>
               <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={notificationsEnabled}
-                  title={notificationsEnabled ? "Turn off live notifications" : "Turn on live notifications"}
-                  onClick={() => setNotificationsEnabled(!notificationsEnabled)}
-                  className={cn(
-                    "relative inline-flex h-6 w-11 shrink-0 rounded-full border transition-colors",
-                    notificationsEnabled
-                      ? "border-[#6366F1]/50 bg-[#6366F1]"
-                      : "border-border/60 bg-muted dark:border-white/10",
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "pointer-events-none absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform",
-                      notificationsEnabled && "translate-x-5",
-                    )}
-                  />
-                </button>
-                <span
-                  className={cn(
-                    "size-2 shrink-0 rounded-full",
-                    !notificationsEnabled && "bg-muted-foreground/40",
-                    notificationsEnabled && socketStatus === "connected" && "bg-emerald-500",
-                    notificationsEnabled && socketStatus === "connecting" && "animate-pulse bg-amber-400",
-                    notificationsEnabled &&
-                      (socketStatus === "disconnected" || socketStatus === "idle") &&
-                      "bg-muted-foreground/50",
-                    notificationsEnabled && socketStatus === "error" && "bg-destructive",
-                  )}
-                  title={notifStatusTitle}
-                  aria-hidden
-                />
                 <div className="relative" ref={notifRef}>
                   <button
                     type="button"
@@ -950,6 +966,32 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
                       <div className="flex items-center justify-between border-b border-border/60 p-3 dark:border-white/10">
                         <h3 className="font-semibold text-sm">Notifications</h3>
                         <span className="text-xs text-muted-foreground">{inbox?.items?.length || 0} total</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-3 border-b border-border/60 px-3 py-2.5 dark:border-white/10">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-foreground">Live notifications</p>
+                          <p className="truncate text-[11px] text-muted-foreground">{notifStatusTitle}</p>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={notificationsEnabled}
+                          title={notificationsEnabled ? "Turn off live notifications" : "Turn on live notifications"}
+                          onClick={() => setNotificationsEnabled(!notificationsEnabled)}
+                          className={cn(
+                            "relative inline-flex h-6 w-11 shrink-0 rounded-full border transition-colors",
+                            notificationsEnabled
+                              ? "border-[#6366F1]/50 bg-[#6366F1]"
+                              : "border-border/60 bg-muted dark:border-white/10",
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              "pointer-events-none absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform",
+                              notificationsEnabled && "translate-x-5",
+                            )}
+                          />
+                        </button>
                       </div>
                       <div className="flex-1 overflow-y-auto p-1 divide-y divide-border/40 dark:divide-white/5">
                         {inbox?.items?.length ? (
@@ -985,52 +1027,15 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
                           </div>
                         )}
                       </div>
-                      <div className="border-t border-border/60 p-2 text-center dark:border-white/10">
-                        <Link href="/settings" onClick={() => setNotifPanelOpen(false)} className="text-xs font-medium text-[#6366F1] hover:underline">
-                          Notification Settings
+                      <div className="flex items-center justify-end gap-2 border-t border-border/60 p-2 dark:border-white/10">
+                        <Link href="/notifications" onClick={() => setNotifPanelOpen(false)} className="text-[11px] font-medium text-[#6366F1] hover:underline">
+                          Open page
                         </Link>
                       </div>
                     </div>
                   )}
                 </div>
-                {notificationsEnabled && socketStatus === "error" ? (
-                  <button
-                    type="button"
-                    className="text-[11px] font-medium text-[#6366F1] underline-offset-2 hover:underline"
-                    onClick={() => reconnect()}
-                  >
-                    Retry
-                  </button>
-                ) : null}
               </div>
-              {showEnableDesktopAlerts ? (
-                <button
-                  type="button"
-                  className="hidden h-8 shrink-0 items-center rounded-lg border border-border/60 bg-card px-2 text-[11px] font-medium text-muted-foreground hover:bg-muted sm:inline-flex dark:border-white/10 dark:bg-neutral-900"
-                  title="Browser notifications for task assign, update, comments…"
-                  onClick={() => {
-                    void requestNotificationPermission().then((p) => {
-                      if (p === "granted") setShowEnableDesktopAlerts(false);
-                    });
-                  }}
-                >
-                  Enable alerts
-                </button>
-              ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className={cn(
-                  "h-10 gap-1 rounded-xl border-border/70 bg-card dark:bg-neutral-900",
-                  assistantOpen && "border-[#6366F1]/40 bg-[#6366F1]/10 text-[#6366F1]",
-                )}
-                onClick={() => setAssistantOpen((value) => !value)}
-              >
-                <Sparkles className="size-4" />
-                AI
-              </Button>
-              <WorkspaceUsageChip />
               <button
                 type="button"
                 className={cn(
@@ -1165,8 +1170,8 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
                     )}
                   </div>
                   <div className="pr-1 text-left">
-                    <p className="text-xs font-semibold leading-tight">Portal</p>
-                    <p className="text-[10px] text-muted-foreground">Pro</p>
+                    <p className="text-xs font-semibold leading-tight">{displayName || "Portal"}</p>
+                    <p className="text-[10px] text-muted-foreground">{workspaceDisplayName}</p>
                   </div>
                   <ChevronDown className="size-4 opacity-50" />
                 </button>
@@ -1181,6 +1186,29 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
                       onClick={() => setProfileMenuOpen(false)}
                     >
                       Profile
+                    </Link>
+                    <Link
+                      href="/settings"
+                      className="block rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted dark:hover:bg-white/10"
+                      onClick={() => setProfileMenuOpen(false)}
+                    >
+                      Settings
+                    </Link>
+                    {!isClientPortalUser ? (
+                      <Link
+                        href="/packages"
+                        className="block rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted dark:hover:bg-white/10"
+                        onClick={() => setProfileMenuOpen(false)}
+                      >
+                        Plans & Storage
+                      </Link>
+                    ) : null}
+                    <Link
+                      href="/reports"
+                      className="block rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted dark:hover:bg-white/10"
+                      onClick={() => setProfileMenuOpen(false)}
+                    >
+                      Reports
                     </Link>
                     <button
                       type="button"
@@ -1212,13 +1240,13 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
               <div
                 className={cn(
                   "flex h-full w-full min-w-0 flex-1",
-                  communicationFullMode ? "max-w-none" : "mx-auto max-w-[1400px]",
+                  communicationFullMode && "max-w-none",
                 )}
               >
                 {children}
               </div>
             ) : (
-              <div className="mx-auto w-full max-w-[1360px] px-4 py-5 sm:px-6 lg:px-8">
+              <div className="w-full px-4 py-5 sm:px-6 lg:px-8">
                 {children}
               </div>
             )}
@@ -1230,7 +1258,10 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
           />
           <CrmModalShell
             open={createWsSidebarOpen}
-            onClose={() => setCreateWsSidebarOpen(false)}
+            onClose={() => {
+              setCreateWsSidebarOpen(false);
+              setCreateWsSidebarError(null);
+            }}
             title="Create worksheet"
             subtitle="Review your workspace, then pick a client label and worksheet name"
             maxWidth="max-w-xl"
@@ -1249,20 +1280,7 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
                   type="button"
                   className="rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
                   disabled={!newSidebarWorkspace.trim() || createWorksheet.isPending}
-                  onClick={() => {
-                    const ws = newSidebarWorkspace.trim();
-                    if (!ws) return;
-                    const finalName = newSidebarClient.trim()
-                      ? `${newSidebarClient.trim()} / ${ws}`
-                      : ws;
-                    void createWorksheet
-                      .mutateAsync({ name: finalName })
-                      .then(() => {
-                        setNewSidebarWorkspace("");
-                        setCreateWsSidebarOpen(false);
-                      })
-                      .catch(() => undefined);
-                  }}
+                  onClick={() => void handleCreateWorksheetSidebar()}
                 >
                   {createWorksheet.isPending ? "Creating…" : "Create"}
                 </Button>
@@ -1399,7 +1417,9 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
                   onChange={(e) => setNewSidebarWorkspace(e.target.value)}
                 />
               </label>
-              {createWorksheet.isError ? (
+              {createWsSidebarError ? (
+                <p className="text-xs text-destructive">{createWsSidebarError}</p>
+              ) : createWorksheet.isError ? (
                 <p className="text-xs text-destructive">
                   {(createWorksheet.error as Error | undefined)?.message ?? "Could not create worksheet."}
                 </p>
@@ -1409,6 +1429,14 @@ export function PortalAppShell({ children, displayName, companyName, headerExtra
         </div>
       </div>
     </div>
+    <PlanUpgradeModal
+      open={planUpgradeOpen}
+      onClose={() => {
+        setPlanUpgradeOpen(false);
+        setPlanUpgradeReason(null);
+      }}
+      reason={planUpgradeReason}
+    />
     <CallOverlay
       incoming={calls.incoming}
       phase={calls.phase}

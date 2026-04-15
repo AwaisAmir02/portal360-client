@@ -8,6 +8,7 @@ import {
   QueryClientProvider,
 } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
+import { FontPreferenceSync } from "@/components/font-preference-sync";
 
 type ProvidersProps = {
   children: ReactNode;
@@ -37,8 +38,10 @@ export function Providers({ children }: ProvidersProps) {
         enableSystem
         enableColorScheme
         disableTransitionOnChange
+        themes={["light", "dark", "eye"]}
         storageKey="portal360-theme"
       >
+        <FontPreferenceSync />
         <HeroUIProvider>{children}</HeroUIProvider>
       </ThemeProvider>
       {process.env.NODE_ENV === "development" ? (

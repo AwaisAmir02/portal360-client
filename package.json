@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -H 127.0.0.1 -p 3000",
     "build": "next build",
     "start": "node ./node_modules/next/dist/bin/next start -p ${PORT:-3000} -H 0.0.0.0",
     "lint": "eslint"
@@ -38,6 +38,7 @@
     "react-phone-input-2": "^2.15.1",
     "react-select": "^5.10.2",
     "react-select-country-list": "^2.2.3",
+    "reactflow": "^11.11.4",
     "recharts": "^2.15.4",
     "shadcn": "^4.0.8",
     "simple-peer": "^9.11.1",

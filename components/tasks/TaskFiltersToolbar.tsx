@@ -14,6 +14,11 @@ type Props = {
   onQueryChange: (v: string) => void;
   view: TaskViewMode;
   onViewChange: (v: TaskViewMode) => void;
+  activeStandardView?: TaskViewMode | null;
+  extraViewOptions?: Array<{ id: string; label: string }>;
+  activeExtraViewId?: string | null;
+  onExtraViewSelect?: (id: string) => void;
+  showViewToggle?: boolean;
   filtersOpen: boolean;
   onToggleFilters: () => void;
   /** When set, replaces default demo workspace options (uses worksheet `value` from API). */
@@ -36,6 +41,11 @@ export function TaskFiltersToolbar(props: Props) {
     onQueryChange,
     view,
     onViewChange,
+    activeStandardView,
+    extraViewOptions = [],
+    activeExtraViewId = null,
+    onExtraViewSelect,
+    showViewToggle = true,
     filtersOpen,
     onToggleFilters,
     workspaceOptions,
@@ -50,6 +60,7 @@ export function TaskFiltersToolbar(props: Props) {
     scope,
     onScope,
   } = props;
+  const activeView = activeStandardView ?? view;
 
   return (
     <div className="space-y-3 rounded-2xl border border-border/60 bg-white/90 p-4 shadow-sm dark:border-white/10 dark:bg-neutral-900/90">
@@ -82,47 +93,64 @@ export function TaskFiltersToolbar(props: Props) {
             <CalendarRange className="size-4" />
             Due date
           </Button>
-          <div className="inline-flex rounded-xl border border-border/80 bg-muted/40 p-1 dark:border-white/10 dark:bg-white/5">
-            <button
-              type="button"
-              onClick={() => onViewChange("grid")}
-              className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition",
-                view === "grid"
-                  ? "bg-background text-foreground shadow-sm dark:bg-neutral-800"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              <LayoutGrid className="size-3.5" />
-              Grid
-            </button>
-            <button
-              type="button"
-              onClick={() => onViewChange("list")}
-              className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition",
-                view === "list"
-                  ? "bg-background text-foreground shadow-sm dark:bg-neutral-800"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              <List className="size-3.5" />
-              List
-            </button>
-            <button
-              type="button"
-              onClick={() => onViewChange("kanban")}
-              className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition",
-                view === "kanban"
-                  ? "bg-background text-foreground shadow-sm dark:bg-neutral-800"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              <Columns3 className="size-3.5" />
-              Kanban
-            </button>
-          </div>
+          {showViewToggle ? (
+            <div className="inline-flex rounded-xl border border-border/80 bg-muted/40 p-1 dark:border-white/10 dark:bg-white/5">
+              <button
+                type="button"
+                onClick={() => onViewChange("grid")}
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition",
+                  activeView === "grid"
+                    ? "bg-background text-foreground shadow-sm dark:bg-neutral-800"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <LayoutGrid className="size-3.5" />
+                Grid
+              </button>
+              <button
+                type="button"
+                onClick={() => onViewChange("list")}
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition",
+                  activeView === "list"
+                    ? "bg-background text-foreground shadow-sm dark:bg-neutral-800"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <List className="size-3.5" />
+                List
+              </button>
+              <button
+                type="button"
+                onClick={() => onViewChange("kanban")}
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition",
+                  activeView === "kanban"
+                    ? "bg-background text-foreground shadow-sm dark:bg-neutral-800"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <Columns3 className="size-3.5" />
+                Kanban
+              </button>
+              {extraViewOptions.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onExtraViewSelect?.(opt.id)}
+                  className={cn(
+                    "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition",
+                    activeExtraViewId === opt.id
+                      ? "bg-background text-foreground shadow-sm dark:bg-neutral-800"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -194,8 +222,8 @@ export function TaskFiltersToolbar(props: Props) {
               onChange={(e) => onScope(e.target.value)}
             >
               <option value="all">All tasks</option>
+              <option value="due_7d">Due in next 7 days</option>
             </SelectField>
-            <span className="text-[10px] text-muted-foreground">Use Assigned to filter for My tasks.</span>
           </label>
         </div>
       ) : null}

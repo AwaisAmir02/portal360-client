@@ -17,6 +17,8 @@ export type ApiTaskRow = {
   status: ApiTaskStatus;
   priority: ApiTaskPriority;
   dueDate?: string | null;
+  startDate?: string | null;
+  endDate?: string | null;
   worksheetId: string;
   /** Primary assignee id when set */
   assignedTo?: string | null;

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Paperclip, Send, X } from "lucide-react";
+import { Paperclip, Send, Trash2, X } from "lucide-react";
 import { addToast } from "@heroui/react";
 import { cn } from "@/lib/utils";
 import { collectEntityEmails } from "@/lib/crm-v2/entity-email";
@@ -45,7 +45,17 @@ export function ComposeDrawer({
   const [manualTo, setManualTo] = React.useState("");
   const [subject, setSubject] = React.useState("");
   const [body, setBody] = React.useState("");
+  const [attachments, setAttachments] = React.useState<
+    Array<{
+      id: string;
+      name: string;
+      size: number;
+      contentType: string;
+      contentBase64: string;
+    }>
+  >([]);
   const editorRef = React.useRef<HTMLDivElement>(null);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
     if (!accountId && defaultAccount) setAccountId(defaultAccount.id);
@@ -91,6 +101,11 @@ export function ComposeDrawer({
         subject,
         bodyHtml: html ? `<div>${html}</div>` : "<div></div>",
         replyToMessageId,
+        attachmentFiles: attachments.map(({ name, contentType, contentBase64 }) => ({
+          name,
+          contentType,
+          contentBase64,
+        })),
       },
       {
         onSuccess: () => {
@@ -99,6 +114,7 @@ export function ComposeDrawer({
           setSubject("");
           setBody("");
           setManualTo("");
+          setAttachments([]);
           if (editorRef.current) editorRef.current.innerHTML = "";
         },
         onError: () => addToast({ title: "Failed to send", color: "danger" }),
@@ -106,22 +122,62 @@ export function ComposeDrawer({
     );
   }
 
+  function formatFileSize(bytes: number) {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  async function handleAttachFiles(files: FileList | null) {
+    if (!files?.length) return;
+    const next = await Promise.all(
+      Array.from(files).map(
+        (file) =>
+          new Promise<{
+            id: string;
+            name: string;
+            size: number;
+            contentType: string;
+            contentBase64: string;
+          }>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const result = String(reader.result ?? "");
+              resolve({
+                id: `${file.name}-${file.size}-${file.lastModified}`,
+                name: file.name,
+                size: file.size,
+                contentType: file.type || "application/octet-stream",
+                contentBase64: result.includes(",") ? result.split(",")[1] : result,
+              });
+            };
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(file);
+          }),
+      ),
+    );
+    setAttachments((current) => {
+      const seen = new Set(current.map((file) => file.id));
+      return [...current, ...next.filter((file) => !seen.has(file.id))];
+    });
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
+  if (!open) return null;
+
   return (
     <div
-      className={cn(
-        "fixed inset-y-0 right-0 z-[80] w-full max-w-xl translate-x-full border-l border-border bg-background shadow-xl transition-transform duration-200",
-        open && "translate-x-0",
-      )}
-      aria-hidden={!open}
+      className="fixed bottom-4 right-4 z-[80] flex h-[min(620px,calc(100vh-2rem))] w-[min(640px,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-border bg-background shadow-2xl"
+      aria-hidden={false}
     >
       <div className="flex h-full min-h-0 flex-col">
-        <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-4">
+        <div className="flex h-11 shrink-0 items-center justify-between bg-foreground px-4 text-background dark:bg-[#111827] dark:text-white">
           <p className="text-sm font-semibold">
             {replyToMessageId ? "Reply" : "Compose email"}
           </p>
           <button
             type="button"
-            className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+            className="rounded-md p-1.5 text-background/75 hover:bg-background/10 hover:text-background dark:text-white/75 dark:hover:text-white"
             onClick={onClose}
             aria-label="Close composer"
           >
@@ -213,17 +269,59 @@ export function ComposeDrawer({
             contentEditable
             suppressContentEditableWarning
             onInput={(event) => setBody(event.currentTarget.innerHTML)}
-            className="min-h-[320px] px-4 py-4 text-sm leading-6 outline-none empty:before:text-muted-foreground/50 empty:before:content-['Write_your_message...']"
+            className="min-h-[220px] px-4 py-4 text-sm leading-6 outline-none empty:before:text-muted-foreground/50 empty:before:content-['Write_your_message...']"
           />
+
+          {attachments.length > 0 ? (
+            <div className="space-y-2 border-t border-border px-4 py-3">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                Attachments
+              </p>
+              {attachments.map((file) => (
+                <div
+                  key={file.id}
+                  className="flex items-center gap-2 rounded-lg border border-border bg-muted/30 px-2.5 py-2 text-xs"
+                >
+                  <Paperclip className="size-3.5 text-muted-foreground" />
+                  <span className="min-w-0 flex-1 truncate font-medium">
+                    {file.name}
+                  </span>
+                  <span className="shrink-0 text-muted-foreground">
+                    {formatFileSize(file.size)}
+                  </span>
+                  <button
+                    type="button"
+                    className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-destructive"
+                    onClick={() =>
+                      setAttachments((current) =>
+                        current.filter((item) => item.id !== file.id),
+                      )
+                    }
+                    aria-label={`Remove ${file.name}`}
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : null}
         </div>
 
         <div className="sticky bottom-0 flex shrink-0 items-center justify-between gap-3 border-t border-border bg-background px-4 py-3">
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(event) => void handleAttachFiles(event.target.files)}
+          />
           <button
             type="button"
             className="inline-flex h-9 items-center gap-2 rounded-md border border-border px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+            onClick={() => fileInputRef.current?.click()}
           >
             <Paperclip className="size-4" />
-            Attach / File Center
+            Attach files
           </button>
           <button
             type="button"

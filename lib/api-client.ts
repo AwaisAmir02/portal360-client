@@ -44,6 +44,16 @@ function persistTokens(accessToken?: string, refreshToken?: string) {
   }
 }
 
+function removeStoredTokens() {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(ACCESS_TOKEN_KEY);
+    window.localStorage.removeItem(REFRESH_TOKEN_KEY);
+  } catch {
+    // ignore localStorage failures
+  }
+}
+
 /**
  * Base URL for REST calls.
  * - In the browser, always use same-origin (empty string) so `fetch("/api/...")` hits Next and is rewritten to the backend
@@ -93,13 +103,19 @@ async function tryRefreshTokens(): Promise<boolean> {
         },
         body: JSON.stringify({ refreshToken }),
       });
-      if (!res.ok) return false;
+      if (!res.ok) {
+        removeStoredTokens();
+        return false;
+      }
       const payload = (await parseJsonSafe(res)) as {
         data?: { accessToken?: string; refreshToken?: string };
       } | null;
       const nextAccess = payload?.data?.accessToken;
       const nextRefresh = payload?.data?.refreshToken;
-      if (!nextAccess || !nextRefresh) return false;
+      if (!nextAccess || !nextRefresh) {
+        removeStoredTokens();
+        return false;
+      }
       persistTokens(nextAccess, nextRefresh);
       return true;
     } catch {
@@ -290,11 +306,5 @@ export function storePortalTokens(accessToken: string, refreshToken?: string) {
 }
 
 export function clearPortalTokens() {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.removeItem(ACCESS_TOKEN_KEY);
-    window.localStorage.removeItem(REFRESH_TOKEN_KEY);
-  } catch {
-    // ignore localStorage failures
-  }
+  removeStoredTokens();
 }

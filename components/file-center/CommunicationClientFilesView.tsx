@@ -23,8 +23,15 @@ import { apiErrorMessage } from "@/lib/api-client";
 import { formatBytes } from "@/lib/format-bytes";
 import { cn } from "@/lib/utils";
 import {
+  ArrowUpDown,
+  Download,
   ExternalLink,
+  File,
+  FileAudio,
+  FileImage,
+  FileSpreadsheet,
   FileText,
+  FileVideo,
   FolderOpen,
   Lock,
   Loader2,
@@ -34,6 +41,25 @@ import {
   Sparkles,
   Upload,
 } from "lucide-react";
+
+type SortField = "name" | "date" | "size";
+type SortDir = "asc" | "desc";
+
+function getFileIcon(fileName: string, mimeType?: string | null) {
+  const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
+  const mime = mimeType?.toLowerCase() ?? "";
+  if (mime.startsWith("image/") || ["jpg","jpeg","png","gif","svg","webp","avif"].includes(ext))
+    return FileImage;
+  if (mime.startsWith("video/") || ["mp4","mov","avi","mkv","webm"].includes(ext))
+    return FileVideo;
+  if (mime.startsWith("audio/") || ["mp3","wav","ogg","webm","m4a","flac"].includes(ext))
+    return FileAudio;
+  if (["xls","xlsx","csv"].includes(ext) || mime.includes("spreadsheet") || mime.includes("csv"))
+    return FileSpreadsheet;
+  if (["pdf","doc","docx","txt","md","rtf"].includes(ext))
+    return FileText;
+  return File;
+}
 
 export function CommunicationClientFilesView({
   entityId,
@@ -62,6 +88,8 @@ export function CommunicationClientFilesView({
     null,
   );
   const [shareMessage, setShareMessage] = React.useState<string | null>(null);
+  const [sortField, setSortField] = React.useState<SortField>("date");
+  const [sortDir, setSortDir] = React.useState<SortDir>("desc");
   const [accessOpen, setAccessOpen] = React.useState(false);
   const [clientSearch, setClientSearch] = React.useState("");
   const [selectedClientUserId, setSelectedClientUserId] = React.useState("");
@@ -107,14 +135,21 @@ export function CommunicationClientFilesView({
     error: filesQueryError,
   } = useCommunicationFolderFilesQuery(selectedFolderId);
 
-  const recentFiles = React.useMemo(
-    () =>
-      [...files].sort(
-        (a, b) =>
-          new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
-      ),
-    [files],
-  );
+  const recentFiles = React.useMemo(() => {
+    const sorted = [...files].sort((a, b) => {
+      let cmp = 0;
+      if (sortField === "name") cmp = a.fileName.localeCompare(b.fileName);
+      else if (sortField === "size") cmp = (a.sizeBytes ?? 0) - (b.sizeBytes ?? 0);
+      else cmp = new Date(a.updatedAt).getTime() - new Date(b.updatedAt).getTime();
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+    return sorted;
+  }, [files, sortField, sortDir]);
+
+  const toggleSort = (field: SortField) => {
+    if (sortField === field) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
+    else { setSortField(field); setSortDir("desc"); }
+  };
 
   React.useEffect(() => {
     if (!shareMessage) return;
@@ -432,7 +467,7 @@ export function CommunicationClientFilesView({
               </p>
             ) : !selectedFolder ? (
               <div className="rounded-2xl border border-dashed border-border/60 px-4 py-12 text-center text-sm text-muted-foreground dark:border-white/10">
-                Select a folder to view recent files.
+                Select a folder to view files.
               </div>
             ) : recentFiles.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border/60 px-4 py-12 text-center dark:border-white/10">
@@ -444,49 +479,82 @@ export function CommunicationClientFilesView({
                 </p>
               </div>
             ) : (
-              <div className="space-y-2">
-                {recentFiles.map((file) => (
-                  <div
-                    key={file.id}
-                    className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-background/75 px-4 py-3 dark:border-white/10 dark:bg-white/[0.04] sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="flex min-w-0 items-start gap-3">
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[#5468ff]/12 text-[#8ea1ff]">
-                        <FileText className="size-5" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-foreground">
-                          {file.fileName}
-                        </p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {formatBytes(file.sizeBytes ?? 0)} ·{" "}
-                          {new Date(file.updatedAt).toLocaleString()}
-                        </p>
+              <>
+                {/* Sort controls */}
+                <div className="mb-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className="font-medium">Sort:</span>
+                  {(["name", "date", "size"] as SortField[]).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => toggleSort(f)}
+                      className={cn(
+                        "flex items-center gap-1 rounded-lg border px-2 py-1 capitalize transition",
+                        sortField === f
+                          ? "border-[#5468ff]/40 bg-[#5468ff]/10 font-semibold text-[#5468ff]"
+                          : "border-border/50 hover:bg-muted/60",
+                      )}
+                    >
+                      {f}
+                      {sortField === f && <ArrowUpDown className="size-3" />}
+                    </button>
+                  ))}
+                </div>
+                <div className="space-y-2">
+                  {recentFiles.map((file) => {
+                    const FileIcon = getFileIcon(file.fileName, file.mimeType);
+                    return (
+                      <div
+                        key={file.id}
+                        className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-background/75 px-4 py-3 transition hover:border-[#5468ff]/30 hover:bg-[#5468ff]/5 dark:border-white/10 dark:bg-white/[0.04] sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="flex min-w-0 items-start gap-3">
+                          <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[#5468ff]/12 text-[#8ea1ff]">
+                            <FileIcon className="size-5" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-foreground">
+                              {file.fileName}
+                            </p>
+                            <p className="mt-1 text-xs text-muted-foreground">
+                              {formatBytes(file.sizeBytes ?? 0)} · {new Date(file.updatedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <a
+                            href={file.fileUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex h-8 items-center justify-center rounded-xl border border-border/60 bg-background px-3 text-xs font-medium text-foreground transition hover:bg-muted/70 dark:border-white/10 dark:bg-neutral-900 dark:hover:bg-white/[0.08]"
+                          >
+                            <ExternalLink className="mr-1.5 size-3" />
+                            Open
+                          </a>
+                          <a
+                            href={file.fileUrl}
+                            download={file.fileName}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-border/60 bg-background text-muted-foreground transition hover:bg-muted/70 dark:border-white/10 dark:bg-neutral-900 dark:hover:bg-white/[0.08]"
+                            title="Download"
+                          >
+                            <Download className="size-3.5" />
+                          </a>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="rounded-xl border-border/60 bg-background text-foreground hover:bg-muted/70 dark:border-white/10 dark:bg-neutral-900 dark:hover:bg-white/[0.08]"
+                            onClick={() => void onShare(file.fileUrl)}
+                          >
+                            <Share2 className="size-3.5" />
+                            Share
+                          </Button>
+                        </div>
                       </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      <a
-                        href={file.fileUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex h-8 items-center justify-center rounded-xl border border-border/60 bg-background px-3 text-xs font-medium text-foreground transition hover:bg-muted/70 dark:border-white/10 dark:bg-neutral-900 dark:hover:bg-white/[0.08]"
-                      >
-                        Open
-                      </a>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="rounded-xl border-border/60 bg-background text-foreground hover:bg-muted/70 dark:border-white/10 dark:bg-neutral-900 dark:hover:bg-white/[0.08]"
-                        onClick={() => void onShare(file.fileUrl)}
-                      >
-                        <Share2 className="size-3.5" />
-                        Share
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
           </div>
         </div>

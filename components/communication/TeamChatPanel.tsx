@@ -4,11 +4,13 @@ import * as React from "react";
 import dynamic from "next/dynamic";
 import { useTheme } from "next-themes";
 import { Theme as EmojiTheme } from "emoji-picker-react";
+import { addToast } from "@heroui/react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ChatMessageRow, PostChatMessageInput } from "@/hooks/use-chat-messages";
 import { useChatFeedUplink, useChatTypingState } from "@/hooks/use-chat-socket";
 import { FilePickerModal } from "@/components/communication/FilePickerModal";
+import { VoiceNoteClip } from "@/components/communication/VoiceNoteClip";
 import {
   useCreatePersonalFolderMutation,
   useUploadPersonalFileMutation,
@@ -24,6 +26,8 @@ import {
   Smile,
   Square,
   Clock,
+  Download,
+  File as FileIcon,
   X,
   WifiOff,
 } from "lucide-react";
@@ -258,21 +262,30 @@ export function TeamChatPanel({
 
   const uploadAndSendAttachment = React.useCallback(
     async (file: File, type: "file" | "voice") => {
-      const folderId = await ensureChatUploadFolderId();
-      const uploaded = await uploadPersonalFile.mutateAsync({ folderId, file });
-      await onSend({
-        body: type === "voice" ? "Voice note" : uploaded.fileName,
-        messageType: type,
-        attachments: [
-          {
-            fileName: uploaded.fileName,
-            fileUrl: uploaded.fileUrl,
-            mimeType: uploaded.mimeType,
-            sizeBytes: uploaded.sizeBytes,
-          },
-        ],
-      });
-      textareaRef.current?.focus();
+      try {
+        const folderId = await ensureChatUploadFolderId();
+        const uploaded = await uploadPersonalFile.mutateAsync({ folderId, file });
+        await onSend({
+          body: type === "voice" ? "Voice note" : uploaded.fileName,
+          messageType: type,
+          attachments: [
+            {
+              fileName: uploaded.fileName,
+              fileUrl: uploaded.fileUrl,
+              mimeType: uploaded.mimeType,
+              sizeBytes: uploaded.sizeBytes,
+            },
+          ],
+        });
+        textareaRef.current?.focus();
+      } catch {
+        addToast({
+          title: type === "voice" ? "Voice note failed" : "File upload failed",
+          description: "Please try again.",
+          color: "danger",
+        });
+        throw new Error("Attachment upload failed");
+      }
     },
     [ensureChatUploadFolderId, onSend, uploadPersonalFile],
   );
@@ -307,7 +320,11 @@ export function TeamChatPanel({
           type: blob.type || "audio/webm",
         });
         void uploadAndSendAttachment(file, "voice").catch(() => {
-          void onSend({ body: `Voice note recorded (${sec}s). Upload failed.` });
+          addToast({
+            title: "Voice note was recorded but not sent",
+            description: `${sec}s recording could not be uploaded.`,
+            color: "danger",
+          });
         });
       };
       rec.start();
@@ -604,28 +621,55 @@ export function TeamChatPanel({
                               {rich.body ? (
                                 <p className="whitespace-pre-wrap break-words leading-relaxed">{rich.body}</p>
                               ) : null}
-                              {rich.attachments.map((attachment) => (
-                                <a
-                                  key={`${m.id}:${attachment.fileUrl}`}
-                                  href={attachment.fileUrl}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className={cn(
-                                    "block rounded-xl border px-3 py-2 text-xs transition",
-                                    mine
-                                      ? "border-white/30 bg-white/10 hover:bg-white/15"
-                                      : "border-border/60 bg-background/80 hover:bg-background",
-                                  )}
-                                >
-                                  <p className="truncate font-semibold">
-                                    {rich.messageType === "voice" ? "Voice note" : attachment.fileName}
-                                  </p>
-                                  <p className={cn("truncate", mine ? "text-white/80" : "text-muted-foreground")}>
-                                    {attachment.mimeType || "File"}{" "}
-                                    {attachment.sizeBytes ? `· ${formatBytes(attachment.sizeBytes)}` : ""}
-                                  </p>
-                                </a>
-                              ))}
+                              {rich.attachments.map((attachment) =>
+                                rich.messageType === "voice" ? (
+                                  <div
+                                    key={`${m.id}:${attachment.fileUrl}`}
+                                    className={cn(
+                                      "rounded-xl",
+                                      mine && "[&_*]:text-white",
+                                    )}
+                                  >
+                                    <VoiceNoteClip
+                                      url={attachment.fileUrl}
+                                      title="Voice note"
+                                      compact
+                                    />
+                                  </div>
+                                ) : (
+                                  <a
+                                    key={`${m.id}:${attachment.fileUrl}`}
+                                    href={attachment.fileUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className={cn(
+                                      "flex items-center gap-3 rounded-xl border px-3 py-2.5 text-xs transition",
+                                      mine
+                                        ? "border-white/30 bg-white/10 hover:bg-white/15"
+                                        : "border-border/60 bg-background/80 hover:bg-background",
+                                    )}
+                                  >
+                                    <span
+                                      className={cn(
+                                        "flex size-9 shrink-0 items-center justify-center rounded-lg",
+                                        mine ? "bg-white/15 text-white" : "bg-[#6366F1]/10 text-[#6366F1]",
+                                      )}
+                                    >
+                                      <FileIcon className="size-4" />
+                                    </span>
+                                    <span className="min-w-0 flex-1">
+                                      <span className="block truncate font-semibold">
+                                        {attachment.fileName}
+                                      </span>
+                                      <span className={cn("block truncate", mine ? "text-white/80" : "text-muted-foreground")}>
+                                        {attachment.mimeType || "File"}
+                                        {attachment.sizeBytes ? ` · ${formatBytes(attachment.sizeBytes)}` : ""}
+                                      </span>
+                                    </span>
+                                    <Download className={cn("size-4 shrink-0", mine ? "text-white/80" : "text-muted-foreground")} />
+                                  </a>
+                                ),
+                              )}
                             </div>
                           ) : (
                             <p className="whitespace-pre-wrap break-words leading-relaxed">

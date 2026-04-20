@@ -56,9 +56,9 @@ export function useChatMessagesQuery(roomKey = "general") {
     queryKey: ["chat", "messages", roomKey],
     queryFn: () => fetchMessages(roomKey),
     retry: 1,
-    staleTime: 20_000,
+    staleTime: 5_000,
     /** Fallback when socket misses an event — pauses when tab is in background. */
-    refetchInterval: 12_000,
+    refetchInterval: 4_000,
     refetchIntervalInBackground: false,
   });
 }

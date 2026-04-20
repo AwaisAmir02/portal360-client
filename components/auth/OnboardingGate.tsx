@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 import { PortalPageLoader } from "@/components/common/PortalPageLoader";
@@ -11,7 +11,12 @@ import {
 
 export function OnboardingGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const [mounted, setMounted] = useState(false);
   const { data, isPending, isError } = usePortalSession();
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (isPending || !data) return;
@@ -25,6 +30,10 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
       router.replace("/sign-in");
     }
   }, [isError, router]);
+
+  if (!mounted) {
+    return null;
+  }
 
   if (isPending) {
     return <PortalPageLoader label="Verifying your workspace…" />;

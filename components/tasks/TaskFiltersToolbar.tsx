@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { CalendarRange, Columns3, Filter, LayoutGrid, List, Search, SlidersHorizontal } from "lucide-react";
+import { CalendarRange, Columns3, Filter, LayoutGrid, List, Search, SlidersHorizontal, X } from "lucide-react";
 
 export type TaskViewMode = "grid" | "list" | "kanban";
 
@@ -33,6 +33,7 @@ type Props = {
   onAssigned: (v: string) => void;
   scope: string;
   onScope: (v: string) => void;
+  onClearFilters: () => void; // new filtter for clearing all filters at oncee
 };
 
 export function TaskFiltersToolbar(props: Props) {
@@ -59,8 +60,18 @@ export function TaskFiltersToolbar(props: Props) {
     onAssigned,
     scope,
     onScope,
+    onClearFilters,
   } = props;
   const activeView = activeStandardView ?? view;
+
+
+  const hasActiveFilters =
+    workspace !== "all" ||
+    status !== "all" ||
+    priority !== "all" ||
+    assigned !== "all" ||
+    scope !== "all" ||
+    query !== "";
 
   return (
     <div className="space-y-3 rounded-2xl border border-border/60 bg-white/90 p-4 shadow-sm dark:border-white/10 dark:bg-neutral-900/90">
@@ -85,6 +96,8 @@ export function TaskFiltersToolbar(props: Props) {
             <SlidersHorizontal className="size-4" />
             {filtersOpen ? "Hide filters" : "Filters"}
           </Button>
+
+
           <Button type="button" variant="outline" size="sm" className="h-10 gap-1 rounded-xl">
             <CalendarRange className="size-4" />
             Start date
@@ -155,7 +168,7 @@ export function TaskFiltersToolbar(props: Props) {
       </div>
 
       {filtersOpen ? (
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5 items-end">
           <label className="flex flex-col gap-1 text-[13px]">
             <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
               <Filter className="size-3" /> Worksheet
@@ -225,6 +238,21 @@ export function TaskFiltersToolbar(props: Props) {
               <option value="due_7d">Due in next 7 days</option>
             </SelectField>
           </label>
+
+          <div className="lg:col-span-5 flex justify-end">
+            {hasActiveFilters && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-8 w-fit px-1 text-[10px] font-medium dark:border-white/10 dark:bg-neutral-900 uppercase tracking-tight text-destructive hover:bg-destructive/10 hover:text-destructive"
+                onClick={onClearFilters}
+              >
+                <X className="size-3" />
+                Clear Filters
+              </Button>
+            )}
+          </div>
         </div>
       ) : null}
     </div>

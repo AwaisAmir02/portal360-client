@@ -429,18 +429,18 @@ export function TaskManagementView({
     : view;
   const toolbarActiveStandardView: TaskViewMode | null =
     isWorksheetScoped &&
-    (activeWorksheetView === "calendar" ||
-      activeWorksheetView === "team" ||
-      activeWorksheetView === "gantt")
+      (activeWorksheetView === "calendar" ||
+        activeWorksheetView === "team" ||
+        activeWorksheetView === "gantt")
       ? null
       : resolvedTaskView;
   const toolbarExtraViews = isWorksheetScoped
     ? worksheetExtraViews
-        .filter((v): v is "calendar" | "team" => v === "calendar" || v === "team")
-        .map((id) => ({
-          id,
-          label: EXTRA_VIEW_OPTIONS.find((x) => x.id === id)?.label ?? id,
-        }))
+      .filter((v): v is "calendar" | "team" => v === "calendar" || v === "team")
+      .map((id) => ({
+        id,
+        label: EXTRA_VIEW_OPTIONS.find((x) => x.id === id)?.label ?? id,
+      }))
     : [];
   const toolbarActiveExtraViewId =
     activeWorksheetView === "calendar" || activeWorksheetView === "team"
@@ -578,6 +578,17 @@ export function TaskManagementView({
       </motion.div>
     );
   }
+
+  //clean up filters...
+  const handleClearFilters = () => {
+    setQuery("");
+    setWorkspace("all");
+    setStatus("all");
+    setPriority("all");
+    setAssigned("all");
+    setScope("all");
+  };
+
 
   return (
     <motion.div
@@ -1118,6 +1129,7 @@ export function TaskManagementView({
             onAssigned={setAssigned}
             scope={scope}
             onScope={setScope}
+            onClearFilters={handleClearFilters}
           />
 
           <AnimatePresence mode="wait">
@@ -1169,8 +1181,8 @@ export function TaskManagementView({
                     onDuplicate={
                       showCreateForms
                         ? (t) => {
-                            void duplicateTask.mutateAsync(t.id);
-                          }
+                          void duplicateTask.mutateAsync(t.id);
+                        }
                         : undefined
                     }
                   />
@@ -1206,8 +1218,8 @@ export function TaskManagementView({
                   onDuplicateTask={
                     showCreateForms
                       ? (t) => {
-                          void duplicateTask.mutateAsync(t.id);
-                        }
+                        void duplicateTask.mutateAsync(t.id);
+                      }
                       : undefined
                   }
                   updateTask={updateTask}

@@ -545,10 +545,10 @@ export function PortalAppShell({
 
   const primaryNav = isClientPortalUser
     ? primaryNavFull.filter((item) =>
-        ["/dashboard", "/tasks", "/approvals", "/communicationcenter", "/file-center"].includes(
-          item.href,
-        ),
-      )
+      ["/dashboard", "/tasks", "/approvals", "/communicationcenter", "/file-center"].includes(
+        item.href,
+      ),
+    )
     : primaryNavFull;
 
   const quickActionsFull = [
@@ -565,10 +565,10 @@ export function PortalAppShell({
 
   const quickActions = (isClientPortalUser
     ? quickActionsFull.filter(
-        (a) =>
-          !["Add Entity", "AI Automation", "Reports", "Plans"].includes(a.label) &&
-          !a.href.startsWith("/crm"),
-      )
+      (a) =>
+        !["Add Entity", "AI Automation", "Reports", "Plans"].includes(a.label) &&
+        !a.href.startsWith("/crm"),
+    )
     : quickActionsFull
   ).filter((a) => !(hideAssistantButton && a.label === "Send Message"));
   const communicationFullMode =
@@ -577,935 +577,937 @@ export function PortalAppShell({
 
   return (
     <CallUiProvider value={{ startCall: calls.startCall }}>
-    <div className="min-h-screen bg-gradient-to-br from-background via-muted/35 to-muted/60 text-foreground dark:from-black dark:via-neutral-950 dark:to-neutral-900">
-      <GlobalTopLoader />
-      <PostLoginWelcomeOverlay visible={sessionReady && pathname === "/dashboard"} />
-      <div className="flex min-h-screen">
-        {!communicationFullMode ? (
-        <aside
-          className={cn(
-            "hidden shrink-0 flex-col border-r border-border/60 bg-card/95 shadow-sm backdrop-blur-md transition-[width] duration-300 dark:border-white/10 dark:bg-neutral-900/95 md:flex",
-            sidebarCollapsed ? "w-[92px]" : "w-[280px] xl:w-[304px]",
-          )}
-        >
-          <div
-            className={cn(
-              "flex h-14 items-center gap-3 border-b border-border/60 px-4 dark:border-white/10",
-              sidebarCollapsed ? "justify-center px-3" : "justify-between",
-            )}
-          >
-            {!sidebarCollapsed ? <LogoMark /> : <LogoMark className="w-8" />}
-            <button
-              type="button"
-              className="inline-flex size-8 items-center justify-center rounded-xl border border-border/60 bg-background/80 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground dark:border-white/10 dark:bg-white/[0.03]"
-              onClick={() => setSidebarCollapsed((value) => !value)}
-              title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+      <div className="min-h-screen bg-gradient-to-br from-background via-muted/35 to-muted/60 text-foreground dark:from-black dark:via-neutral-950 dark:to-neutral-900">
+        <GlobalTopLoader />
+        <PostLoginWelcomeOverlay visible={sessionReady && pathname === "/dashboard"} />
+        <div className="flex min-h-screen">
+          {!communicationFullMode ? (
+            <aside
+              className={cn(
+                "hidden shrink-0 flex-col border-r border-border/60 bg-card/95 shadow-sm backdrop-blur-md transition-[width] duration-300 dark:border-white/10 dark:bg-neutral-900/95 md:flex",
+                "h-screen sticky top-0 overflow-y-auto", // Fixed height aur scroll enable
+                "scrollbar-none [ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:display-none",
+                sidebarCollapsed ? "w-[92px]" : "w-[280px] xl:w-[304px]",
+              )}
             >
-              <ChevronLeft
+              <div
                 className={cn(
-                  "size-4 transition-transform duration-200",
-                  sidebarCollapsed && "rotate-180",
+                  "flex h-14 items-center gap-3 border-b border-border/60 px-4 dark:border-white/10",
+                  sidebarCollapsed ? "justify-center px-3" : "justify-between",
                 )}
-              />
-            </button>
-          </div>
-
-          <nav className="flex flex-col gap-1 p-3">
-            {primaryNav.map((item) => {
-              if (item.href === "/marketplace" && !isClientPortalUser) {
-                const path = pathname || "";
-                const marketHomeActive = path === "/marketplace";
-                const xeroHubActive = path === "/marketplace/xero";
-                const contactsActive = path.includes("/marketplace/xero/contacts");
-                const invoicesActive = path.includes("/marketplace/xero/billing");
-                const subLinkClass = (on: boolean) =>
-                  cn(
-                    "rounded-lg px-2 py-1.5 text-xs font-medium transition-colors",
-                    on
-                      ? "bg-[#6366F1]/10 text-[#6366F1]"
-                      : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-                  );
-                return (
-                  <div key="marketplace" className="flex flex-col gap-0.5">
-                    <Link
-                      href="/marketplace"
-                      title={sidebarCollapsed ? "Marketplace" : undefined}
-                      className={cn(
-                        "relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]/30",
-                        sidebarCollapsed && "justify-center px-2",
-                        marketHomeActive
-                          ? "bg-[#6366F1]/10 text-[#6366F1] before:absolute before:left-0 before:top-1/2 before:h-7 before:w-[3px] before:-translate-y-1/2 before:rounded-full before:bg-[#6366F1] dark:bg-[#6366F1]/15"
-                          : "text-muted-foreground hover:bg-muted/70 hover:text-foreground dark:hover:bg-white/5",
-                      )}
-                    >
-                      <item.icon className="size-4 shrink-0" strokeWidth={marketHomeActive ? 2.25 : 1.75} />
-                      {!sidebarCollapsed ? "Marketplace" : null}
-                    </Link>
-                    {!sidebarCollapsed ? (
-                      <div className="ml-2 flex flex-col gap-0.5 border-l border-border/50 pl-2.5">
-                        <span className="px-2 pb-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-                          Xero
-                        </span>
-                        <Link href="/marketplace/xero" className={subLinkClass(xeroHubActive && !contactsActive && !invoicesActive)}>
-                          Overview
-                        </Link>
-                        <Link href="/marketplace/xero/contacts" className={subLinkClass(contactsActive)}>
-                          Contacts
-                        </Link>
-                        <Link href="/marketplace/xero/billing" className={subLinkClass(invoicesActive)}>
-                          Invoices
-                        </Link>
-                      </div>
-                    ) : null}
-                  </div>
-                );
-              }
-              const active = item.match(pathname || "");
-              const inner = (
-                <>
-                  <item.icon className="size-4 shrink-0" strokeWidth={active ? 2.25 : 1.75} />
-                  {!sidebarCollapsed ? item.label : null}
-                </>
-              );
-              return item.href === "#" ? (
+              >
+                {!sidebarCollapsed ? <LogoMark /> : <LogoMark className="w-8" />}
                 <button
-                  key={item.label}
                   type="button"
-                  className={cn(
-                    "relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-muted-foreground opacity-60",
-                    sidebarCollapsed && "justify-center px-2",
-                  )}
-                  disabled
-                  title={sidebarCollapsed ? item.label : undefined}
+                  className="inline-flex size-8 items-center justify-center rounded-xl border border-border/60 bg-background/80 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground dark:border-white/10 dark:bg-white/[0.03]"
+                  onClick={() => setSidebarCollapsed((value) => !value)}
+                  title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                  aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
                 >
-                  {inner}
-                </button>
-              ) : (
-                <Link
-                  key={item.label}
-                  href={item.href}
-                  title={sidebarCollapsed ? item.label : undefined}
-                  className={cn(
-                    "relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]/30",
-                    sidebarCollapsed && "justify-center px-2",
-                    active
-                      ? "bg-[#6366F1]/10 text-[#6366F1] before:absolute before:left-0 before:top-1/2 before:h-7 before:w-[3px] before:-translate-y-1/2 before:rounded-full before:bg-[#6366F1] dark:bg-[#6366F1]/15"
-                      : "text-muted-foreground hover:bg-muted/70 hover:text-foreground dark:hover:bg-white/5"
-                  )}
-                >
-                  {inner}
-                </Link>
-              );
-            })}
-          </nav>
-
-          {!sidebarCollapsed ? (
-            <div className="mt-1 border-t border-border/60 px-3 pt-3 dark:border-white/10">
-              <div className="flex items-center justify-between px-1 pb-2">
-                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Worksheets</p>
-                <div className="flex items-center gap-0.5">
-                  {!isClientPortalUser ? (
-                    <Link
-                      href="#"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setCreateWsSidebarOpen(true);
-                      }}
-                      className="hidden items-center justify-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted sm:inline-flex"
-                      title="Create worksheet"
-                    >
-                      <Plus className="size-4" />
-                      Create
-                    </Link>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
-                    title="Search tasks"
-                    onClick={() => router.push("/tasks")}
-                  >
-                    <Search className="size-4" />
-                  </button>
-                </div>
-              </div>
-              <div className="max-h-[24vh] space-y-0.5 overflow-y-auto pr-1 [scrollbar-color:rgba(0,0,0,0.15)_transparent] [scrollbar-width:thin]">
-                {!worksheetsFetched ? (
-                  <p className="px-2 py-2 text-sm text-muted-foreground">Loading worksheets…</p>
-                ) : worksheetsErr ? (
-                  <p className="px-2 py-2 text-sm text-muted-foreground">
-                    Worksheets unavailable. Open Tasks after the API is running.
-                  </p>
-                ) : workspaceList.length === 0 ? (
-                  <p className="px-2 py-2 text-sm text-muted-foreground">
-                    No worksheets yet.
-                    {!isClientPortalUser ? (
-                      <>
-                        {" "}
-                        <button
-                          type="button"
-                          onClick={() => setCreateWsSidebarOpen(true)}
-                          className="font-medium text-[#6366F1] hover:underline"
-                        >
-                          Create one now
-                        </button>
-                        .
-                      </>
-                    ) : (
-                      " Your firm will share worksheets linked to your entity."
+                  <ChevronLeft
+                    className={cn(
+                      "size-4 transition-transform duration-200",
+                      sidebarCollapsed && "rotate-180",
                     )}
-                  </p>
-                ) : (
-                  groupedWorksheets.map(([client, worksheetNames]) => {
-                    const open = expandedClients.includes(client);
+                  />
+                </button>
+              </div>
+
+              <nav className="flex flex-col gap-1 p-3">
+                {primaryNav.map((item) => {
+                  if (item.href === "/marketplace" && !isClientPortalUser) {
+                    const path = pathname || "";
+                    const marketHomeActive = path === "/marketplace";
+                    const xeroHubActive = path === "/marketplace/xero";
+                    const contactsActive = path.includes("/marketplace/xero/contacts");
+                    const invoicesActive = path.includes("/marketplace/xero/billing");
+                    const subLinkClass = (on: boolean) =>
+                      cn(
+                        "rounded-lg px-2 py-1.5 text-xs font-medium transition-colors",
+                        on
+                          ? "bg-[#6366F1]/10 text-[#6366F1]"
+                          : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                      );
                     return (
-                      <div key={client} className="rounded-lg border border-border/60 bg-background/60 dark:border-white/10 dark:bg-white/[0.02]">
-                        <button
-                          type="button"
-                          className="flex w-full items-center justify-between gap-2 px-2 py-2 text-left"
-                          onClick={() =>
-                            setExpandedClients((prev) =>
-                              prev.includes(client)
-                                ? prev.filter((x) => x !== client)
-                                : [...prev, client],
-                            )
-                          }
+                      <div key="marketplace" className="flex flex-col gap-0.5">
+                        <Link
+                          href="/marketplace"
+                          title={sidebarCollapsed ? "Marketplace" : undefined}
+                          className={cn(
+                            "relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]/30",
+                            sidebarCollapsed && "justify-center px-2",
+                            marketHomeActive
+                              ? "bg-[#6366F1]/10 text-[#6366F1] before:absolute before:left-0 before:top-1/2 before:h-7 before:w-[3px] before:-translate-y-1/2 before:rounded-full before:bg-[#6366F1] dark:bg-[#6366F1]/15"
+                              : "text-muted-foreground hover:bg-muted/70 hover:text-foreground dark:hover:bg-white/5",
+                          )}
                         >
-                          <span className="truncate text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                            {client}
-                          </span>
-                          <ChevronDown className={cn("size-4 shrink-0 opacity-50 transition", open && "rotate-180")} />
-                        </button>
-                        {open ? (
-                          <div className="space-y-0.5 border-t border-border/50 px-1 py-1 dark:border-white/10">
-                            {worksheetNames.map((name) => {
-                              const workspaceLabel = name.includes(" / ")
-                                ? name.split(" / ").slice(1).join(" / ")
-                                : name;
-                              const row = worksheetByName.get(name);
-                              return (
-                                <Link
-                                  key={name}
-                                  href={`/tasks?worksheet=${encodeURIComponent(name)}`}
-                                  draggable
-                                  onDragStart={() => setDragWorkspace(name)}
-                                  onDragOver={(e) => e.preventDefault()}
-                                  onDrop={() => {
-                                    if (!dragWorkspace || dragWorkspace === name) return;
-                                    const srcIndex = workspaceList.indexOf(dragWorkspace);
-                                    const dstIndex = workspaceList.indexOf(name);
-                                    if (srcIndex < 0 || dstIndex < 0) return;
-                                    const next = [...workspaceList];
-                                    const [removed] = next.splice(srcIndex, 1);
-                                    next.splice(dstIndex, 0, removed);
-                                    setWorkspaceList(next);
-                                    setDragWorkspace(null);
-                                  }}
-                                  onDragEnd={() => setDragWorkspace(null)}
-                                  className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground"
-                                >
-                                  <span className="min-w-0 flex-1">
-                                    <span className="block truncate">{workspaceLabel}</span>
-                                    {row?.description ? (
-                                      <span className="block truncate text-[10px] text-muted-foreground">
-                                        {row.description}
-                                      </span>
-                                    ) : null}
-                                  </span>
-                                </Link>
-                              );
-                            })}
+                          <item.icon className="size-4 shrink-0" strokeWidth={marketHomeActive ? 2.25 : 1.75} />
+                          {!sidebarCollapsed ? "Marketplace" : null}
+                        </Link>
+                        {!sidebarCollapsed ? (
+                          <div className="ml-2 flex flex-col gap-0.5 border-l border-border/50 pl-2.5">
+                            <span className="px-2 pb-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+                              Xero
+                            </span>
+                            <Link href="/marketplace/xero" className={subLinkClass(xeroHubActive && !contactsActive && !invoicesActive)}>
+                              Overview
+                            </Link>
+                            <Link href="/marketplace/xero/contacts" className={subLinkClass(contactsActive)}>
+                              Contacts
+                            </Link>
+                            <Link href="/marketplace/xero/billing" className={subLinkClass(invoicesActive)}>
+                              Invoices
+                            </Link>
                           </div>
                         ) : null}
                       </div>
                     );
-                  })
-                )}
-              </div>
-              <p className="px-2 pt-2 text-[10px] text-muted-foreground">Client pe click karo, uske worksheets open hongay.</p>
-            </div>
-          ) : (
-            <div className="mt-1 border-t border-border/60 px-2 pt-3 dark:border-white/10">
-              <button
-                type="button"
-                className="flex size-10 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                onClick={() => router.push("/tasks")}
-                title="Open worksheets"
-              >
-                <LayoutGrid className="size-4" />
-              </button>
-            </div>
-          )}
+                  }
+                  const active = item.match(pathname || "");
+                  const inner = (
+                    <>
+                      <item.icon className="size-4 shrink-0" strokeWidth={active ? 2.25 : 1.75} />
+                      {!sidebarCollapsed ? item.label : null}
+                    </>
+                  );
+                  return item.href === "#" ? (
+                    <button
+                      key={item.label}
+                      type="button"
+                      className={cn(
+                        "relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-muted-foreground opacity-60",
+                        sidebarCollapsed && "justify-center px-2",
+                      )}
+                      disabled
+                      title={sidebarCollapsed ? item.label : undefined}
+                    >
+                      {inner}
+                    </button>
+                  ) : (
+                    <Link
+                      key={item.label}
+                      href={item.href}
+                      title={sidebarCollapsed ? item.label : undefined}
+                      className={cn(
+                        "relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]/30",
+                        sidebarCollapsed && "justify-center px-2",
+                        active
+                          ? "bg-[#6366F1]/10 text-[#6366F1] before:absolute before:left-0 before:top-1/2 before:h-7 before:w-[3px] before:-translate-y-1/2 before:rounded-full before:bg-[#6366F1] dark:bg-[#6366F1]/15"
+                          : "text-muted-foreground hover:bg-muted/70 hover:text-foreground dark:hover:bg-white/5"
+                      )}
+                    >
+                      {inner}
+                    </Link>
+                  );
+                })}
+              </nav>
 
-          <div className="mt-auto border-t border-border/60 p-3 dark:border-white/10">
-            <div className="rounded-xl border border-border/60 bg-muted/20 p-2 dark:border-white/10 dark:bg-white/[0.03]">
-              <p className="px-1 pb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-                Quick links
-              </p>
-              <div className={cn("flex gap-2", sidebarCollapsed ? "justify-center" : "flex-wrap")}>
-                <Link
-                  href="/settings"
-                  title="Settings"
-                  className={cn(
-                    "inline-flex h-9 items-center gap-2 rounded-lg border border-border/40 bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-[#6366F1]/30 hover:text-foreground dark:border-white/10 dark:bg-white/[0.03]",
-                    sidebarCollapsed && "w-9 justify-center px-0",
-                  )}
-                >
-                  <Settings2 className="size-4 shrink-0" />
-                  {!sidebarCollapsed ? "Settings" : null}
-                </Link>
-                <Link
-                  href="/notifications"
-                  title="Notifications"
-                  className={cn(
-                    "inline-flex h-9 items-center gap-2 rounded-lg border border-border/40 bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-[#6366F1]/30 hover:text-foreground dark:border-white/10 dark:bg-white/[0.03]",
-                    sidebarCollapsed && "w-9 justify-center px-0",
-                  )}
-                >
-                  <Bell className="size-4 shrink-0" />
-                  {!sidebarCollapsed ? "Notifications" : null}
-                </Link>
-                <Link
-                  href="/packages"
-                  title="Plans"
-                  className={cn(
-                    "inline-flex h-9 items-center gap-2 rounded-lg border border-border/40 bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-[#6366F1]/30 hover:text-foreground dark:border-white/10 dark:bg-white/[0.03]",
-                    sidebarCollapsed && "w-9 justify-center px-0",
-                  )}
-                >
-                  <Sparkles className="size-4 shrink-0" />
-                  {!sidebarCollapsed ? "Plans" : null}
-                </Link>
-              </div>
-            </div>
-              {!hideAssistantButton ? (
-                <button
-                  type="button"
-                  className={cn(
-                    "mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-border/40 bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-[#6366F1]/30 hover:text-foreground dark:border-white/10 dark:bg-white/[0.03]",
-                    sidebarCollapsed && "px-0",
-                    assistantOpen && "border-[#6366F1]/35 bg-[#6366F1]/10 text-[#6366F1]",
-                  )}
-                  aria-pressed={assistantOpen}
-                  onClick={() => setAssistantOpen((value) => !value)}
-                  title="Chat"
-                >
-                  <MessageSquare className="size-4 shrink-0" />
-                  {!sidebarCollapsed ? "Chat" : null}
-                </button>
-              ) : null}
-            <div
-              className={cn(
-                "mt-2 flex items-center gap-3 rounded-xl border border-border/60 bg-muted/15 p-3 dark:border-white/10",
-                sidebarCollapsed && "justify-center px-2",
-              )}
-            >
-              <div className="size-9 rounded-full bg-gradient-to-br from-[#6366F1] to-violet-600" />
               {!sidebarCollapsed ? (
-                <>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{displayName || "Member"}</p>
-                    <p className="truncate text-xs text-muted-foreground">{companyName || "Workspace"}</p>
+                <div className="mt-1 border-t border-border/60 px-3 pt-3 dark:border-white/10">
+                  <div className="flex items-center justify-between px-1 pb-2">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Worksheets</p>
+                    <div className="flex items-center gap-0.5">
+                      {!isClientPortalUser ? (
+                        <Link
+                          href="#"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            setCreateWsSidebarOpen(true);
+                          }}
+                          className="hidden items-center justify-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted sm:inline-flex"
+                          title="Create worksheet"
+                        >
+                          <Plus className="size-4" />
+                          Create
+                        </Link>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
+                        title="Search tasks"
+                        onClick={() => router.push("/tasks")}
+                      >
+                        <Search className="size-4" />
+                      </button>
+                    </div>
                   </div>
-                  <span className="size-2 shrink-0 rounded-full bg-emerald-500" title="Online" />
-                </>
-              ) : null}
-            </div>
-            <div
-              className={cn(
-                "flex items-center gap-2",
-                sidebarCollapsed ? "justify-center" : "justify-between",
-              )}
-            >
-              <Link
-                href="/"
-                title="Help & marketing site"
-                className="flex size-9 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]/40"
-              >
-                <HelpCircle className="size-4" />
-              </Link>
-              {!sidebarCollapsed ? (
-                <span className="text-[10px] font-medium tabular-nums text-neutral-500">v1.0.1</span>
-              ) : null}
-            </div>
-          </div>
-        </aside>
-        ) : null}
-
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {!communicationFullMode ? (
-          <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-border/60 bg-background/90 px-3 shadow-sm shadow-black/[0.04] backdrop-blur-xl dark:border-white/10 dark:bg-neutral-950/92 dark:shadow-black/25 sm:gap-4 sm:px-4">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              <form
-                className="group relative mx-auto flex min-w-0 w-full max-w-2xl flex-1 items-center rounded-2xl transition-shadow duration-200 focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.18)] dark:focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.28)]"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  const q = headerSearch.trim();
-                  router.push(q ? `/tasks?q=${encodeURIComponent(q)}` : "/tasks");
-                }}
-              >
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-[#6366F1]" />
-                <Input
-                  value={headerSearch}
-                  onChange={(e) => setHeaderSearch(e.target.value)}
-                  className="h-10 rounded-2xl border-border/70 bg-muted/70 pl-10 text-sm shadow-none transition-colors placeholder:text-muted-foreground focus-visible:border-[#6366F1]/40 focus-visible:ring-[3px] focus-visible:ring-[#6366F1]/20 dark:border-white/10 dark:bg-white/5"
-                  placeholder="Search tasks, CRM, clients, and files…"
-                  title="Search workspace"
-                  aria-label="Search workspace"
-                />
-              </form>
-              <div className="hidden md:block">
-                <WorkspaceUsageChip
-                  open={usageMenuOpen}
-                  onOpenChange={(next) => {
-                    setUsageMenuOpen(next);
-                    if (next) {
-                      closeAllDropdowns();
-                      setUsageMenuOpen(true);
-                    }
-                  }}
-                  onUpgradeClick={() => {
-                    setPlanUpgradeReason(
-                      "One or more usage limits are close or full. Upgrade to continue without interruptions.",
-                    );
-                    setPlanUpgradeOpen(true);
-                  }}
-                />
-              </div>
-            </div>
-
-            <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2" ref={quickRef}>
-              {headerExtra}
-              <div className="flex items-center gap-1.5">
-                <div className="relative" ref={notifRef}>
+                  <div className="max-h-[24vh] space-y-0.5 overflow-y-auto pr-1 [scrollbar-color:rgba(0,0,0,0.15)_transparent] [scrollbar-width:thin]">
+                    {!worksheetsFetched ? (
+                      <p className="px-2 py-2 text-sm text-muted-foreground">Loading worksheets…</p>
+                    ) : worksheetsErr ? (
+                      <p className="px-2 py-2 text-sm text-muted-foreground">
+                        Worksheets unavailable. Open Tasks after the API is running.
+                      </p>
+                    ) : workspaceList.length === 0 ? (
+                      <p className="px-2 py-2 text-sm text-muted-foreground">
+                        No worksheets yet.
+                        {!isClientPortalUser ? (
+                          <>
+                            {" "}
+                            <button
+                              type="button"
+                              onClick={() => setCreateWsSidebarOpen(true)}
+                              className="font-medium text-[#6366F1] hover:underline"
+                            >
+                              Create one now
+                            </button>
+                            .
+                          </>
+                        ) : (
+                          " Your firm will share worksheets linked to your entity."
+                        )}
+                      </p>
+                    ) : (
+                      groupedWorksheets.map(([client, worksheetNames]) => {
+                        const open = expandedClients.includes(client);
+                        return (
+                          <div key={client} className="rounded-lg border border-border/60 bg-background/60 dark:border-white/10 dark:bg-white/[0.02]">
+                            <button
+                              type="button"
+                              className="flex w-full items-center justify-between gap-2 px-2 py-2 text-left"
+                              onClick={() =>
+                                setExpandedClients((prev) =>
+                                  prev.includes(client)
+                                    ? prev.filter((x) => x !== client)
+                                    : [...prev, client],
+                                )
+                              }
+                            >
+                              <span className="truncate text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                                {client}
+                              </span>
+                              <ChevronDown className={cn("size-4 shrink-0 opacity-50 transition", open && "rotate-180")} />
+                            </button>
+                            {open ? (
+                              <div className="space-y-0.5 border-t border-border/50 px-1 py-1 dark:border-white/10">
+                                {worksheetNames.map((name) => {
+                                  const workspaceLabel = name.includes(" / ")
+                                    ? name.split(" / ").slice(1).join(" / ")
+                                    : name;
+                                  const row = worksheetByName.get(name);
+                                  return (
+                                    <Link
+                                      key={name}
+                                      href={`/tasks?worksheet=${encodeURIComponent(name)}`}
+                                      draggable
+                                      onDragStart={() => setDragWorkspace(name)}
+                                      onDragOver={(e) => e.preventDefault()}
+                                      onDrop={() => {
+                                        if (!dragWorkspace || dragWorkspace === name) return;
+                                        const srcIndex = workspaceList.indexOf(dragWorkspace);
+                                        const dstIndex = workspaceList.indexOf(name);
+                                        if (srcIndex < 0 || dstIndex < 0) return;
+                                        const next = [...workspaceList];
+                                        const [removed] = next.splice(srcIndex, 1);
+                                        next.splice(dstIndex, 0, removed);
+                                        setWorkspaceList(next);
+                                        setDragWorkspace(null);
+                                      }}
+                                      onDragEnd={() => setDragWorkspace(null)}
+                                      className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-muted-foreground transition-colors hover:bg-muted/80 hover:text-foreground"
+                                    >
+                                      <span className="min-w-0 flex-1">
+                                        <span className="block truncate">{workspaceLabel}</span>
+                                        {row?.description ? (
+                                          <span className="block truncate text-[10px] text-muted-foreground">
+                                            {row.description}
+                                          </span>
+                                        ) : null}
+                                      </span>
+                                    </Link>
+                                  );
+                                })}
+                              </div>
+                            ) : null}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                  <p className="px-2 pt-2 text-[10px] text-muted-foreground">Client pe click karo, uske worksheets open hongay.</p>
+                </div>
+              ) : (
+                <div className="mt-1 border-t border-border/60 px-2 pt-3 dark:border-white/10">
                   <button
                     type="button"
-                    className="relative inline-flex size-10 items-center justify-center rounded-xl border border-border/60 bg-card transition-colors hover:bg-muted hover:shadow-sm dark:border-white/10 dark:bg-neutral-900 dark:hover:bg-white/10"
-                  title={notifStatusTitle}
-                  onClick={() => {
-                    closeAllDropdowns();
-                    setNotifPanelOpen(!notifPanelOpen);
-                    if (!notifPanelOpen) {
-                      clearNotifUnread();
-                    }
-                  }}
+                    className="flex size-10 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    onClick={() => router.push("/tasks")}
+                    title="Open worksheets"
                   >
-                    <Bell className="size-4 text-muted-foreground" />
-                    {notificationsEnabled && notifUnread > 0 ? (
-                      <span className="absolute -right-0.5 -top-0.5 flex min-w-[18px] items-center justify-center rounded-full bg-[#6366F1] px-1 text-[10px] font-bold text-white">
-                        {notifUnread > 99 ? "99+" : notifUnread}
-                      </span>
-                    ) : null}
+                    <LayoutGrid className="size-4" />
                   </button>
-
-                  {notifPanelOpen && (
-                    <div className="absolute right-0 top-12 z-[999] w-80 max-h-[400px] flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-card shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-neutral-900/95 origin-top-right animate-in fade-in zoom-in-95 duration-150">
-                      <div className="flex items-center justify-between border-b border-border/60 p-3 dark:border-white/10">
-                        <h3 className="font-semibold text-sm">Notifications</h3>
-                        <span className="text-xs text-muted-foreground">{inbox?.items?.length || 0} total</span>
-                      </div>
-                      <div className="flex items-center justify-between gap-3 border-b border-border/60 px-3 py-2.5 dark:border-white/10">
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-foreground">Live notifications</p>
-                          <p className="truncate text-[11px] text-muted-foreground">{notifStatusTitle}</p>
-                        </div>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={notificationsEnabled}
-                          title={notificationsEnabled ? "Turn off live notifications" : "Turn on live notifications"}
-                          onClick={() => setNotificationsEnabled(!notificationsEnabled)}
-                          className={cn(
-                            "relative inline-flex h-6 w-11 shrink-0 rounded-full border transition-colors",
-                            notificationsEnabled
-                              ? "border-[#6366F1]/50 bg-[#6366F1]"
-                              : "border-border/60 bg-muted dark:border-white/10",
-                          )}
-                        >
-                          <span
-                            className={cn(
-                              "pointer-events-none absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform",
-                              notificationsEnabled && "translate-x-5",
-                            )}
-                          />
-                        </button>
-                      </div>
-                      <div className="flex-1 overflow-y-auto p-1 divide-y divide-border/40 dark:divide-white/5">
-                        {inbox?.items?.length ? (
-                          inbox.items.map((notif: {
-                            id: string;
-                            type?: string | null;
-                            readAt?: string | null;
-                            title?: string | null;
-                            body?: string | null;
-                            createdAt: string;
-                          }) => (
-                            <div key={notif.id} className={cn("p-3 transition-colors hover:bg-muted/50 dark:hover:bg-white/5 flex gap-3", !notif.readAt && "bg-blue-50/50 dark:bg-blue-900/10")}>
-                              <div className="mt-0.5 shrink-0">
-                                {notif.type === "message" || notif.type === "reminder" ? (
-                                  <MessageSquare className="size-4 text-blue-500" />
-                                ) : notif.type === "meeting" ? (
-                                  <Users2 className="size-4 text-emerald-500" />
-                                ) : (
-                                  <Bell className="size-4 text-amber-500" />
-                                )}
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <p className="text-sm font-medium leading-tight text-foreground">{notif.title}</p>
-                                <p className="text-xs mt-1 text-muted-foreground line-clamp-2">{notif.body}</p>
-                                <p className="text-[10px] mt-1.5 text-muted-foreground/80">{new Date(notif.createdAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}</p>
-                              </div>
-                            </div>
-                          ))
-                        ) : (
-                          <div className="p-8 text-center text-xs text-muted-foreground">
-                            <Sparkles className="size-5 mx-auto mb-2 opacity-50" />
-                            You&apos;re all caught up!
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex items-center justify-end gap-2 border-t border-border/60 p-2 dark:border-white/10">
-                        <Link href="/notifications" onClick={() => setNotifPanelOpen(false)} className="text-[11px] font-medium text-[#6366F1] hover:underline">
-                          Open page
-                        </Link>
-                      </div>
-                    </div>
-                  )}
                 </div>
-              </div>
-              <button
-                type="button"
-                className={cn(
-                  "inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card px-2 transition-colors hover:bg-muted hover:shadow-sm dark:border-white/10 dark:bg-neutral-900 dark:hover:bg-white/10",
-                  activeTimer && "border-[#6366F1]/35 bg-[#6366F1]/10 text-[#6366F1]",
-                )}
-                title={activeTimer ? "Timer is running — click to stop" : "Time tracking — start from task modal"}
-                onClick={() => {
-                  setTimerStopError(null);
-                  if (activeTimer) {
-                    setTimerStopOpen(true);
-                  }
-                }}
-              >
-                <Timer className="size-4" />
-                {timerText ? (
-                  <span className="text-xs font-semibold tabular-nums">{timerText}</span>
-                ) : null}
-              </button>
-              {timerStopOpen && activeTimer ? (
-                <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-xl border border-border/60 bg-popover p-3 shadow-xl dark:border-white/10 dark:bg-neutral-900">
-                  <p className="text-sm font-semibold">Stop active timer?</p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {activeTimer.taskTitle || "Task"} is currently tracking time.
+              )}
+
+              <div className="mt-auto border-t border-border/60 p-3 dark:border-white/10">
+                <div className="rounded-xl border border-border/60 bg-muted/20 p-2 dark:border-white/10 dark:bg-white/[0.03]">
+                  <p className="px-1 pb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+                    Quick links
                   </p>
-                  {timerStopError ? (
-                    <p className="mt-2 rounded-lg border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-xs text-destructive">
-                      {timerStopError}
-                    </p>
-                  ) : null}
-                  <div className="mt-3 flex gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="flex-1"
-                      disabled={timerStopLoading}
-                      onClick={() => setTimerStopOpen(false)}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      className="flex-1 bg-[#6366F1] text-white hover:bg-[#5558E3]"
-                      disabled={timerStopLoading}
-                      onClick={() => {
-                        void (async () => {
-                          setTimerStopLoading(true);
-                          setTimerStopError(null);
-                          try {
-                            await apiPost(`/api/tasks/${activeTimer.taskId}/stop-timer`, {});
-                            try {
-                              window.localStorage.removeItem(PORTAL_ACTIVE_TASK_TIMER_KEY);
-                            } catch {
-                              // ignore storage issues
-                            }
-                            setActiveTimer(null);
-                            setTimerStopOpen(false);
-                          } catch (e) {
-                            setTimerStopError(apiErrorMessage(e));
-                          } finally {
-                            setTimerStopLoading(false);
-                          }
-                        })();
-                      }}
-                    >
-                      {timerStopLoading ? "Stopping…" : "Stop timer"}
-                    </Button>
-                  </div>
-                </div>
-              ) : null}
-              <div className="relative">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="h-10 gap-1 rounded-xl border-border/70 bg-card dark:bg-neutral-900"
-                  onClick={() => {
-                    closeAllDropdowns();
-                    setQuickOpen((v) => !v);
-                  }}
-                >
-                  Quick Actions
-                  <ChevronDown className="size-4 opacity-60" />
-                </Button>
-                {quickOpen && (
-                  <div className="absolute right-0 top-full z-40 mt-2 w-52 origin-top-right rounded-xl border border-border/60 bg-popover/95 p-1 shadow-xl shadow-black/10 backdrop-blur-md dark:border-white/10 dark:bg-neutral-900/95">
-                    {quickActions.map((a) => (
-                      <button
-                        key={a.label}
-                        type="button"
-                        className="flex w-full rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-muted dark:hover:bg-white/10"
-                        onClick={() => {
-                          setQuickOpen(false);
-                          if (a.href === "__logout__") {
-                            void handleLogout();
-                            return;
-                          }
-                          router.push(a.href);
-                        }}
-                      >
-                        <span>
-                          <span className="block font-medium">{a.label}</span>
-                          <span className="block text-[11px] text-muted-foreground">{a.description}</span>
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="relative" ref={profileRef}>
-                <button
-                  type="button"
-                  className={cn(
-                    "flex items-center gap-2 rounded-2xl border border-border/60 bg-card px-2 py-1 transition-colors hover:bg-muted dark:border-white/10 dark:bg-neutral-900 dark:hover:bg-white/10",
-                    profileMenuOpen && "ring-2 ring-[#6366F1]/30",
-                  )}
-                  onClick={() => {
-                    closeAllDropdowns();
-                    setProfileMenuOpen((v) => !v);
-                  }}
-                  aria-expanded={profileMenuOpen}
-                  aria-haspopup="menu"
-                >
-                  <div className="flex size-8 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-[#6366F1] to-indigo-600 text-[10px] font-bold text-white">
-                    {profileImage ? (
-                      <Image
-                        src={profileImage}
-                        alt={`${displayName || "Portal"} profile`}
-                        width={32}
-                        height={32}
-                        unoptimized
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      (displayName || "P").slice(0, 1).toUpperCase()
-                    )}
-                  </div>
-                  <div className="pr-1 text-left">
-                    <p className="text-xs font-semibold leading-tight">{displayName || "Portal"}</p>
-                    <p className="text-[10px] text-muted-foreground">{workspaceDisplayName}</p>
-                  </div>
-                  <ChevronDown className="size-4 opacity-50" />
-                </button>
-                {profileMenuOpen ? (
-                  <div
-                    className="absolute right-0 top-full z-50 mt-2 w-52 origin-top-right rounded-xl border border-border/60 bg-popover/95 p-1 shadow-xl backdrop-blur-md dark:border-white/10 dark:bg-neutral-900/95"
-                    role="menu"
-                  >
-                    <Link
-                      href="/profile"
-                      className="block rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted dark:hover:bg-white/10"
-                      onClick={() => setProfileMenuOpen(false)}
-                    >
-                      Profile
-                    </Link>
+                  <div className={cn("flex gap-2", sidebarCollapsed ? "justify-center" : "flex-wrap")}>
                     <Link
                       href="/settings"
-                      className="block rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted dark:hover:bg-white/10"
-                      onClick={() => setProfileMenuOpen(false)}
+                      title="Settings"
+                      className={cn(
+                        "inline-flex h-9 items-center gap-2 rounded-lg border border-border/40 bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-[#6366F1]/30 hover:text-foreground dark:border-white/10 dark:bg-white/[0.03]",
+                        sidebarCollapsed && "w-9 justify-center px-0",
+                      )}
                     >
-                      Settings
+                      <Settings2 className="size-4 shrink-0" />
+                      {!sidebarCollapsed ? "Settings" : null}
                     </Link>
-                    {!isClientPortalUser ? (
-                      <Link
-                        href="/packages"
-                        className="block rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted dark:hover:bg-white/10"
-                        onClick={() => setProfileMenuOpen(false)}
-                      >
-                        Plans & Storage
-                      </Link>
-                    ) : null}
                     <Link
-                      href="/reports"
-                      className="block rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted dark:hover:bg-white/10"
-                      onClick={() => setProfileMenuOpen(false)}
+                      href="/notifications"
+                      title="Notifications"
+                      className={cn(
+                        "inline-flex h-9 items-center gap-2 rounded-lg border border-border/40 bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-[#6366F1]/30 hover:text-foreground dark:border-white/10 dark:bg-white/[0.03]",
+                        sidebarCollapsed && "w-9 justify-center px-0",
+                      )}
                     >
-                      Reports
+                      <Bell className="size-4 shrink-0" />
+                      {!sidebarCollapsed ? "Notifications" : null}
                     </Link>
-                    <button
-                      type="button"
-                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-destructive hover:bg-destructive/10"
-                      disabled={logoutLoading}
-                      onClick={() => void handleLogout()}
+                    <Link
+                      href="/packages"
+                      title="Plans"
+                      className={cn(
+                        "inline-flex h-9 items-center gap-2 rounded-lg border border-border/40 bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-[#6366F1]/30 hover:text-foreground dark:border-white/10 dark:bg-white/[0.03]",
+                        sidebarCollapsed && "w-9 justify-center px-0",
+                      )}
                     >
-                      <LogOut className="size-4 shrink-0" />
-                      {logoutLoading ? "Signing out…" : "Log out"}
-                    </button>
+                      <Sparkles className="size-4 shrink-0" />
+                      {!sidebarCollapsed ? "Plans" : null}
+                    </Link>
                   </div>
-                ) : null}
-              </div>
-
-              <ThemeToggle className="!size-10 !rounded-xl !shadow-none" />
-            </div>
-          </header>
-          ) : null}
-
-          <main
-            className={cn(
-              "relative flex-1",
-              pathname?.startsWith("/communicationcenter")
-                ? "flex min-h-0 flex-col overflow-hidden"
-                : pathname?.startsWith("/automation")
-                  ? "flex min-h-0 flex-col overflow-hidden"
-                : "overflow-x-hidden overflow-y-auto pb-12",
-            )}
-          >
-            {pathname?.startsWith("/communicationcenter") ? (
-              <div
-                className={cn(
-                  "flex h-full w-full min-w-0 flex-1",
-                communicationFullMode && "max-w-none",
-              )}
-              >
-                {children}
-              </div>
-            ) : pathname?.startsWith("/automation") ? (
-              <div className="flex h-full w-full min-w-0 flex-1 overflow-hidden">
-                {children}
-              </div>
-            ) : (
-              <div className="w-full px-4 py-5 sm:px-6 lg:px-8">
-                {children}
-              </div>
-            )}
-          </main>
-          {!hideAssistantButton ? (
-            <AiAssistantPanel
-              open={assistantOpen}
-              onClose={() => setAssistantOpen(false)}
-              context={resolvedAiContext}
-            />
-          ) : null}
-          <CrmModalShell
-            open={createWsSidebarOpen}
-            onClose={() => {
-              setCreateWsSidebarOpen(false);
-              setCreateWsSidebarError(null);
-            }}
-            title="Create worksheet"
-            subtitle="Review your workspace, then pick a client label and worksheet name"
-            maxWidth="max-w-xl"
-            footer={
-              <div className="flex items-center justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="rounded-xl"
-                  disabled={createWorksheet.isPending}
-                  onClick={() => setCreateWsSidebarOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  className="rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
-                  disabled={!newSidebarWorkspace.trim() || createWorksheet.isPending}
-                  onClick={() => void handleCreateWorksheetSidebar()}
-                >
-                  {createWorksheet.isPending ? "Creating…" : "Create"}
-                </Button>
-              </div>
-            }
-          >
-            <div className="space-y-3">
-              <div className="rounded-2xl border border-border/60 bg-muted/30 p-4 dark:border-white/10 dark:bg-white/[0.03]">
-                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
-                  Workspace branding
-                </p>
-                <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start">
-                  <div className="flex shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-border/60 bg-background shadow-sm dark:border-white/10">
-                    {sessionCompanyLogo ? (
-                      // eslint-disable-next-line @next/next/no-img-element -- tenant URLs may be arbitrary hosts
-                      <img
-                        src={sessionCompanyLogo}
-                        alt=""
-                        className="size-16 object-contain p-1"
-                      />
-                    ) : (
-                      <span className="flex size-16 items-center justify-center text-muted-foreground">
-                        <Building2 className="size-7" />
-                      </span>
+                </div>
+                {!hideAssistantButton ? (
+                  <button
+                    type="button"
+                    className={cn(
+                      "mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-border/40 bg-background px-3 text-xs font-medium text-muted-foreground transition-colors hover:border-[#6366F1]/30 hover:text-foreground dark:border-white/10 dark:bg-white/[0.03]",
+                      sidebarCollapsed && "px-0",
+                      assistantOpen && "border-[#6366F1]/35 bg-[#6366F1]/10 text-[#6366F1]",
                     )}
+                    aria-pressed={assistantOpen}
+                    onClick={() => setAssistantOpen((value) => !value)}
+                    title="Chat"
+                  >
+                    <MessageSquare className="size-4 shrink-0" />
+                    {!sidebarCollapsed ? "Chat" : null}
+                  </button>
+                ) : null}
+                <div
+                  className={cn(
+                    "mt-2 flex items-center gap-3 rounded-xl border border-border/60 bg-muted/15 p-3 dark:border-white/10",
+                    sidebarCollapsed && "justify-center px-2",
+                  )}
+                >
+                  <div className="size-9 rounded-full bg-gradient-to-br from-[#6366F1] to-violet-600" />
+                  {!sidebarCollapsed ? (
+                    <>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium">{displayName || "Member"}</p>
+                        <p className="truncate text-xs text-muted-foreground">{companyName || "Workspace"}</p>
+                      </div>
+                      <span className="size-2 shrink-0 rounded-full bg-emerald-500" title="Online" />
+                    </>
+                  ) : null}
+                </div>
+                <div
+                  className={cn(
+                    "flex items-center gap-2",
+                    sidebarCollapsed ? "justify-center" : "justify-between",
+                  )}
+                >
+                  <Link
+                    href="/"
+                    title="Help & marketing site"
+                    className="flex size-9 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]/40"
+                  >
+                    <HelpCircle className="size-4" />
+                  </Link>
+                  {!sidebarCollapsed ? (
+                    <span className="text-[10px] font-medium tabular-nums text-neutral-500">v1.0.1</span>
+                  ) : null}
+                </div>
+              </div>
+            </aside>
+          ) : null}
+
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+            {!communicationFullMode ? (
+              <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border/60 bg-background/90 px-3 shadow-sm shadow-black/[0.04] backdrop-blur-xl dark:border-white/10 dark:bg-neutral-950/92 dark:shadow-black/25 sm:gap-4 sm:px-4">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <form
+                    className="group relative mx-auto flex min-w-0 w-full max-w-2xl flex-1 items-center rounded-2xl transition-shadow duration-200 focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.18)] dark:focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.28)]"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const q = headerSearch.trim();
+                      router.push(q ? `/tasks?q=${encodeURIComponent(q)}` : "/tasks");
+                    }}
+                  >
+                    <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-[#6366F1]" />
+                    <Input
+                      value={headerSearch}
+                      onChange={(e) => setHeaderSearch(e.target.value)}
+                      className="h-10 rounded-2xl border-border/70 bg-muted/70 pl-10 text-sm shadow-none transition-colors placeholder:text-muted-foreground focus-visible:border-[#6366F1]/40 focus-visible:ring-[3px] focus-visible:ring-[#6366F1]/20 dark:border-white/10 dark:bg-white/5"
+                      placeholder="Search tasks, CRM, clients, and files…"
+                      title="Search workspace"
+                      aria-label="Search workspace"
+                    />
+                  </form>
+                  <div className="hidden md:block">
+                    <WorkspaceUsageChip
+                      open={usageMenuOpen}
+                      onOpenChange={(next) => {
+                        setUsageMenuOpen(next);
+                        if (next) {
+                          closeAllDropdowns();
+                          setUsageMenuOpen(true);
+                        }
+                      }}
+                      onUpgradeClick={() => {
+                        setPlanUpgradeReason(
+                          "One or more usage limits are close or full. Upgrade to continue without interruptions.",
+                        );
+                        setPlanUpgradeOpen(true);
+                      }}
+                    />
                   </div>
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <p className="text-sm font-semibold text-foreground dark:text-white">{workspaceDisplayName}</p>
-                    {canManageWorkspaceBranding ? (
-                      <>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Input
-                            className="max-w-full sm:max-w-xs rounded-xl"
-                            value={workspaceNameDraft}
-                            onChange={(e) => setWorkspaceNameDraft(e.target.value)}
-                            placeholder="Workspace / company name"
-                            disabled={workspaceBrandingBusy}
-                          />
-                          <Button
-                            type="button"
-                            size="sm"
-                            className="rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
-                            disabled={
-                              workspaceBrandingBusy ||
-                              !workspaceNameDraft.trim() ||
-                              workspaceNameDraft.trim() === (sessionCompanyName ?? companyName ?? "").trim()
-                            }
-                            onClick={() => void persistWorkspaceName()}
-                          >
-                            {workspaceBrandingBusy ? (
-                              <Loader2 className="size-4 animate-spin" />
+                </div>
+
+                <div className="relative flex shrink-0 items-center gap-1.5 sm:gap-2" ref={quickRef}>
+                  {headerExtra}
+                  <div className="flex items-center gap-1.5">
+                    <div className="relative" ref={notifRef}>
+                      <button
+                        type="button"
+                        className="relative inline-flex size-10 items-center justify-center rounded-xl border border-border/60 bg-card transition-colors hover:bg-muted hover:shadow-sm dark:border-white/10 dark:bg-neutral-900 dark:hover:bg-white/10"
+                        title={notifStatusTitle}
+                        onClick={() => {
+                          closeAllDropdowns();
+                          setNotifPanelOpen(!notifPanelOpen);
+                          if (!notifPanelOpen) {
+                            clearNotifUnread();
+                          }
+                        }}
+                      >
+                        <Bell className="size-4 text-muted-foreground" />
+                        {notificationsEnabled && notifUnread > 0 ? (
+                          <span className="absolute -right-0.5 -top-0.5 flex min-w-[18px] items-center justify-center rounded-full bg-[#6366F1] px-1 text-[10px] font-bold text-white">
+                            {notifUnread > 99 ? "99+" : notifUnread}
+                          </span>
+                        ) : null}
+                      </button>
+
+                      {notifPanelOpen && (
+                        <div className="absolute right-0 top-12 z-[999] w-80 max-h-[400px] flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-card shadow-xl backdrop-blur-xl dark:border-white/10 dark:bg-neutral-900/95 origin-top-right animate-in fade-in zoom-in-95 duration-150">
+                          <div className="flex items-center justify-between border-b border-border/60 p-3 dark:border-white/10">
+                            <h3 className="font-semibold text-sm">Notifications</h3>
+                            <span className="text-xs text-muted-foreground">{inbox?.items?.length || 0} total</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-3 border-b border-border/60 px-3 py-2.5 dark:border-white/10">
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-foreground">Live notifications</p>
+                              <p className="truncate text-[11px] text-muted-foreground">{notifStatusTitle}</p>
+                            </div>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={notificationsEnabled}
+                              title={notificationsEnabled ? "Turn off live notifications" : "Turn on live notifications"}
+                              onClick={() => setNotificationsEnabled(!notificationsEnabled)}
+                              className={cn(
+                                "relative inline-flex h-6 w-11 shrink-0 rounded-full border transition-colors",
+                                notificationsEnabled
+                                  ? "border-[#6366F1]/50 bg-[#6366F1]"
+                                  : "border-border/60 bg-muted dark:border-white/10",
+                              )}
+                            >
+                              <span
+                                className={cn(
+                                  "pointer-events-none absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow transition-transform",
+                                  notificationsEnabled && "translate-x-5",
+                                )}
+                              />
+                            </button>
+                          </div>
+                          <div className="flex-1 overflow-y-auto p-1 divide-y divide-border/40 dark:divide-white/5">
+                            {inbox?.items?.length ? (
+                              inbox.items.map((notif: {
+                                id: string;
+                                type?: string | null;
+                                readAt?: string | null;
+                                title?: string | null;
+                                body?: string | null;
+                                createdAt: string;
+                              }) => (
+                                <div key={notif.id} className={cn("p-3 transition-colors hover:bg-muted/50 dark:hover:bg-white/5 flex gap-3", !notif.readAt && "bg-blue-50/50 dark:bg-blue-900/10")}>
+                                  <div className="mt-0.5 shrink-0">
+                                    {notif.type === "message" || notif.type === "reminder" ? (
+                                      <MessageSquare className="size-4 text-blue-500" />
+                                    ) : notif.type === "meeting" ? (
+                                      <Users2 className="size-4 text-emerald-500" />
+                                    ) : (
+                                      <Bell className="size-4 text-amber-500" />
+                                    )}
+                                  </div>
+                                  <div className="min-w-0 flex-1">
+                                    <p className="text-sm font-medium leading-tight text-foreground">{notif.title}</p>
+                                    <p className="text-xs mt-1 text-muted-foreground line-clamp-2">{notif.body}</p>
+                                    <p className="text-[10px] mt-1.5 text-muted-foreground/80">{new Date(notif.createdAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}</p>
+                                  </div>
+                                </div>
+                              ))
                             ) : (
-                              "Save name"
+                              <div className="p-8 text-center text-xs text-muted-foreground">
+                                <Sparkles className="size-5 mx-auto mb-2 opacity-50" />
+                                You&apos;re all caught up!
+                              </div>
                             )}
-                          </Button>
+                          </div>
+                          <div className="flex items-center justify-end gap-2 border-t border-border/60 p-2 dark:border-white/10">
+                            <Link href="/notifications" onClick={() => setNotifPanelOpen(false)} className="text-[11px] font-medium text-[#6366F1] hover:underline">
+                              Open page
+                            </Link>
+                          </div>
                         </div>
-                        <input
-                          ref={logoFileRef}
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={(e) => {
-                            const input = e.currentTarget;
-                            const file = input.files?.[0];
-                            void onWorkspaceLogoFile(file).finally(() => {
-                              input.value = "";
-                            });
-                          }}
-                        />
+                      )}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className={cn(
+                      "inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-border/60 bg-card px-2 transition-colors hover:bg-muted hover:shadow-sm dark:border-white/10 dark:bg-neutral-900 dark:hover:bg-white/10",
+                      activeTimer && "border-[#6366F1]/35 bg-[#6366F1]/10 text-[#6366F1]",
+                    )}
+                    title={activeTimer ? "Timer is running — click to stop" : "Time tracking — start from task modal"}
+                    onClick={() => {
+                      setTimerStopError(null);
+                      if (activeTimer) {
+                        setTimerStopOpen(true);
+                      }
+                    }}
+                  >
+                    <Timer className="size-4" />
+                    {timerText ? (
+                      <span className="text-xs font-semibold tabular-nums">{timerText}</span>
+                    ) : null}
+                  </button>
+                  {timerStopOpen && activeTimer ? (
+                    <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-xl border border-border/60 bg-popover p-3 shadow-xl dark:border-white/10 dark:bg-neutral-900">
+                      <p className="text-sm font-semibold">Stop active timer?</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {activeTimer.taskTitle || "Task"} is currently tracking time.
+                      </p>
+                      {timerStopError ? (
+                        <p className="mt-2 rounded-lg border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-xs text-destructive">
+                          {timerStopError}
+                        </p>
+                      ) : null}
+                      <div className="mt-3 flex gap-2">
                         <Button
                           type="button"
                           variant="outline"
                           size="sm"
-                          className="rounded-xl gap-1.5"
-                          disabled={workspaceBrandingBusy}
-                          onClick={() => logoFileRef.current?.click()}
+                          className="flex-1"
+                          disabled={timerStopLoading}
+                          onClick={() => setTimerStopOpen(false)}
                         >
-                          {workspaceBrandingBusy ? (
-                            <Loader2 className="size-4 animate-spin" />
-                          ) : (
-                            <Upload className="size-3.5" />
-                          )}
-                          Upload logo
+                          Cancel
                         </Button>
-                      </>
-                    ) : (
-                      <p className="text-xs text-muted-foreground">
-                        Only the workspace owner can change the organization name and logo.{" "}
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="flex-1 bg-[#6366F1] text-white hover:bg-[#5558E3]"
+                          disabled={timerStopLoading}
+                          onClick={() => {
+                            void (async () => {
+                              setTimerStopLoading(true);
+                              setTimerStopError(null);
+                              try {
+                                await apiPost(`/api/tasks/${activeTimer.taskId}/stop-timer`, {});
+                                try {
+                                  window.localStorage.removeItem(PORTAL_ACTIVE_TASK_TIMER_KEY);
+                                } catch {
+                                  // ignore storage issues
+                                }
+                                setActiveTimer(null);
+                                setTimerStopOpen(false);
+                              } catch (e) {
+                                setTimerStopError(apiErrorMessage(e));
+                              } finally {
+                                setTimerStopLoading(false);
+                              }
+                            })();
+                          }}
+                        >
+                          {timerStopLoading ? "Stopping…" : "Stop timer"}
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
+                  <div className="relative">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-10 gap-1 rounded-xl border-border/70 bg-card dark:bg-neutral-900"
+                      onClick={() => {
+                        closeAllDropdowns();
+                        setQuickOpen((v) => !v);
+                      }}
+                    >
+                      Quick Actions
+                      <ChevronDown className="size-4 opacity-60" />
+                    </Button>
+                    {quickOpen && (
+                      <div className="absolute right-0 top-full z-40 mt-2 w-52 origin-top-right rounded-xl border border-border/60 bg-popover/95 p-1 shadow-xl shadow-black/10 backdrop-blur-md dark:border-white/10 dark:bg-neutral-900/95">
+                        {quickActions.map((a) => (
+                          <button
+                            key={a.label}
+                            type="button"
+                            className="flex w-full rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-muted dark:hover:bg-white/10"
+                            onClick={() => {
+                              setQuickOpen(false);
+                              if (a.href === "__logout__") {
+                                void handleLogout();
+                                return;
+                              }
+                              router.push(a.href);
+                            }}
+                          >
+                            <span>
+                              <span className="block font-medium">{a.label}</span>
+                              <span className="block text-[11px] text-muted-foreground">{a.description}</span>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="relative" ref={profileRef}>
+                    <button
+                      type="button"
+                      className={cn(
+                        "flex items-center gap-2 rounded-2xl border border-border/60 bg-card px-2 py-1 transition-colors hover:bg-muted dark:border-white/10 dark:bg-neutral-900 dark:hover:bg-white/10",
+                        profileMenuOpen && "ring-2 ring-[#6366F1]/30",
+                      )}
+                      onClick={() => {
+                        closeAllDropdowns();
+                        setProfileMenuOpen((v) => !v);
+                      }}
+                      aria-expanded={profileMenuOpen}
+                      aria-haspopup="menu"
+                    >
+                      <div className="flex size-8 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-[#6366F1] to-indigo-600 text-[10px] font-bold text-white">
+                        {profileImage ? (
+                          <Image
+                            src={profileImage}
+                            alt={`${displayName || "Portal"} profile`}
+                            width={32}
+                            height={32}
+                            unoptimized
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          (displayName || "P").slice(0, 1).toUpperCase()
+                        )}
+                      </div>
+                      <div className="pr-1 text-left">
+                        <p className="text-xs font-semibold leading-tight">{displayName || "Portal"}</p>
+                        <p className="text-[10px] text-muted-foreground">{workspaceDisplayName}</p>
+                      </div>
+                      <ChevronDown className="size-4 opacity-50" />
+                    </button>
+                    {profileMenuOpen ? (
+                      <div
+                        className="absolute right-0 top-full z-50 mt-2 w-52 origin-top-right rounded-xl border border-border/60 bg-popover/95 p-1 shadow-xl backdrop-blur-md dark:border-white/10 dark:bg-neutral-900/95"
+                        role="menu"
+                      >
                         <Link
-                          href="/settings?tab=usage"
-                          className="font-medium text-[#6366F1] underline-offset-2 hover:underline"
-                          onClick={() => setCreateWsSidebarOpen(false)}
+                          href="/profile"
+                          className="block rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted dark:hover:bg-white/10"
+                          onClick={() => setProfileMenuOpen(false)}
+                        >
+                          Profile
+                        </Link>
+                        <Link
+                          href="/settings"
+                          className="block rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted dark:hover:bg-white/10"
+                          onClick={() => setProfileMenuOpen(false)}
                         >
                           Settings
-                        </Link>{" "}
-                        and{" "}
+                        </Link>
+                        {!isClientPortalUser ? (
+                          <Link
+                            href="/packages"
+                            className="block rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted dark:hover:bg-white/10"
+                            onClick={() => setProfileMenuOpen(false)}
+                          >
+                            Plans & Storage
+                          </Link>
+                        ) : null}
                         <Link
-                          href="/file-center"
-                          className="font-medium text-[#6366F1] underline-offset-2 hover:underline"
-                          onClick={() => setCreateWsSidebarOpen(false)}
+                          href="/reports"
+                          className="block rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted dark:hover:bg-white/10"
+                          onClick={() => setProfileMenuOpen(false)}
                         >
-                          File Center
-                        </Link>{" "}
-                        have more workspace tools for owners.
-                      </p>
-                    )}
-                    {workspaceBrandingErr ? (
-                      <p className="text-xs text-destructive">{workspaceBrandingErr}</p>
+                          Reports
+                        </Link>
+                        <button
+                          type="button"
+                          className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-destructive hover:bg-destructive/10"
+                          disabled={logoutLoading}
+                          onClick={() => void handleLogout()}
+                        >
+                          <LogOut className="size-4 shrink-0" />
+                          {logoutLoading ? "Signing out…" : "Log out"}
+                        </button>
+                      </div>
                     ) : null}
                   </div>
-                </div>
-              </div>
 
-              <label className="space-y-1.5">
-                <p className="text-sm font-medium">Client (optional)</p>
-                <select
-                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
-                  value={newSidebarClient}
-                  onChange={(e) => setNewSidebarClient(e.target.value)}
+                  <ThemeToggle className="!size-10 !rounded-xl !shadow-none" />
+                </div>
+              </header>
+            ) : null}
+
+            <main
+              className={cn(
+                "relative flex-1 h-screen",
+                pathname?.startsWith("/communicationcenter")
+                  ? "flex min-h-0 flex-col overflow-hidden"
+                  : pathname?.startsWith("/automation")
+                    ? "flex min-h-0 flex-col overflow-hidden"
+                    : "overflow-x-hidden overflow-y-auto pb-12",
+              )}
+            >
+              {pathname?.startsWith("/communicationcenter") ? (
+                <div
+                  className={cn(
+                    "flex h-full w-full min-w-0 flex-1",
+                    communicationFullMode && "max-w-none",
+                  )}
                 >
-                  <option value="">No client prefix</option>
-                  {sidebarClientOptions.map((client) => (
-                    <option key={client} value={client}>
-                      {client}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="space-y-1.5">
-                <p className="text-sm font-medium">Worksheet name</p>
-                <Input
-                  placeholder="e.g. BAS April"
-                  value={newSidebarWorkspace}
-                  onChange={(e) => setNewSidebarWorkspace(e.target.value)}
-                />
-              </label>
-              {createWsSidebarError ? (
-                <p className="text-xs text-destructive">{createWsSidebarError}</p>
-              ) : createWorksheet.isError ? (
-                <p className="text-xs text-destructive">
-                  {(createWorksheet.error as Error | undefined)?.message ?? "Could not create worksheet."}
-                </p>
-              ) : null}
-            </div>
-          </CrmModalShell>
+                  {children}
+                </div>
+              ) : pathname?.startsWith("/automation") ? (
+                <div className="flex h-full w-full min-w-0 flex-1 overflow-hidden">
+                  {children}
+                </div>
+              ) : (
+                <div className="w-full px-4 py-5 sm:px-6 lg:px-8">
+                  {children}
+                </div>
+              )}
+            </main>
+            {!hideAssistantButton ? (
+              <AiAssistantPanel
+                open={assistantOpen}
+                onClose={() => setAssistantOpen(false)}
+                context={resolvedAiContext}
+              />
+            ) : null}
+            <CrmModalShell
+              open={createWsSidebarOpen}
+              onClose={() => {
+                setCreateWsSidebarOpen(false);
+                setCreateWsSidebarError(null);
+              }}
+              title="Create worksheet"
+              subtitle="Review your workspace, then pick a client label and worksheet name"
+              maxWidth="max-w-xl"
+              footer={
+                <div className="flex items-center justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="rounded-xl"
+                    disabled={createWorksheet.isPending}
+                    onClick={() => setCreateWsSidebarOpen(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    className="rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
+                    disabled={!newSidebarWorkspace.trim() || createWorksheet.isPending}
+                    onClick={() => void handleCreateWorksheetSidebar()}
+                  >
+                    {createWorksheet.isPending ? "Creating…" : "Create"}
+                  </Button>
+                </div>
+              }
+            >
+              <div className="space-y-3">
+                <div className="rounded-2xl border border-border/60 bg-muted/30 p-4 dark:border-white/10 dark:bg-white/[0.03]">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
+                    Workspace branding
+                  </p>
+                  <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start">
+                    <div className="flex shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-border/60 bg-background shadow-sm dark:border-white/10">
+                      {sessionCompanyLogo ? (
+                        // eslint-disable-next-line @next/next/no-img-element -- tenant URLs may be arbitrary hosts
+                        <img
+                          src={sessionCompanyLogo}
+                          alt=""
+                          className="size-16 object-contain p-1"
+                        />
+                      ) : (
+                        <span className="flex size-16 items-center justify-center text-muted-foreground">
+                          <Building2 className="size-7" />
+                        </span>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <p className="text-sm font-semibold text-foreground dark:text-white">{workspaceDisplayName}</p>
+                      {canManageWorkspaceBranding ? (
+                        <>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Input
+                              className="max-w-full sm:max-w-xs rounded-xl"
+                              value={workspaceNameDraft}
+                              onChange={(e) => setWorkspaceNameDraft(e.target.value)}
+                              placeholder="Workspace / company name"
+                              disabled={workspaceBrandingBusy}
+                            />
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
+                              disabled={
+                                workspaceBrandingBusy ||
+                                !workspaceNameDraft.trim() ||
+                                workspaceNameDraft.trim() === (sessionCompanyName ?? companyName ?? "").trim()
+                              }
+                              onClick={() => void persistWorkspaceName()}
+                            >
+                              {workspaceBrandingBusy ? (
+                                <Loader2 className="size-4 animate-spin" />
+                              ) : (
+                                "Save name"
+                              )}
+                            </Button>
+                          </div>
+                          <input
+                            ref={logoFileRef}
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) => {
+                              const input = e.currentTarget;
+                              const file = input.files?.[0];
+                              void onWorkspaceLogoFile(file).finally(() => {
+                                input.value = "";
+                              });
+                            }}
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="rounded-xl gap-1.5"
+                            disabled={workspaceBrandingBusy}
+                            onClick={() => logoFileRef.current?.click()}
+                          >
+                            {workspaceBrandingBusy ? (
+                              <Loader2 className="size-4 animate-spin" />
+                            ) : (
+                              <Upload className="size-3.5" />
+                            )}
+                            Upload logo
+                          </Button>
+                        </>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">
+                          Only the workspace owner can change the organization name and logo.{" "}
+                          <Link
+                            href="/settings?tab=usage"
+                            className="font-medium text-[#6366F1] underline-offset-2 hover:underline"
+                            onClick={() => setCreateWsSidebarOpen(false)}
+                          >
+                            Settings
+                          </Link>{" "}
+                          and{" "}
+                          <Link
+                            href="/file-center"
+                            className="font-medium text-[#6366F1] underline-offset-2 hover:underline"
+                            onClick={() => setCreateWsSidebarOpen(false)}
+                          >
+                            File Center
+                          </Link>{" "}
+                          have more workspace tools for owners.
+                        </p>
+                      )}
+                      {workspaceBrandingErr ? (
+                        <p className="text-xs text-destructive">{workspaceBrandingErr}</p>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+
+                <label className="space-y-1.5">
+                  <p className="text-sm font-medium">Client (optional)</p>
+                  <select
+                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
+                    value={newSidebarClient}
+                    onChange={(e) => setNewSidebarClient(e.target.value)}
+                  >
+                    <option value="">No client prefix</option>
+                    {sidebarClientOptions.map((client) => (
+                      <option key={client} value={client}>
+                        {client}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="space-y-1.5">
+                  <p className="text-sm font-medium">Worksheet name</p>
+                  <Input
+                    placeholder="e.g. BAS April"
+                    value={newSidebarWorkspace}
+                    onChange={(e) => setNewSidebarWorkspace(e.target.value)}
+                  />
+                </label>
+                {createWsSidebarError ? (
+                  <p className="text-xs text-destructive">{createWsSidebarError}</p>
+                ) : createWorksheet.isError ? (
+                  <p className="text-xs text-destructive">
+                    {(createWorksheet.error as Error | undefined)?.message ?? "Could not create worksheet."}
+                  </p>
+                ) : null}
+              </div>
+            </CrmModalShell>
+          </div>
         </div>
       </div>
-    </div>
-    <PlanUpgradeModal
-      open={planUpgradeOpen}
-      onClose={() => {
-        setPlanUpgradeOpen(false);
-        setPlanUpgradeReason(null);
-      }}
-      reason={planUpgradeReason}
-    />
-    <CallOverlay
-      incoming={calls.incoming}
-      phase={calls.phase}
-      ringingPeerName={calls.outgoingPeerLabel}
-      activeCallKind={calls.activeCallKind}
-      error={calls.error}
-      localStream={calls.localStream}
-      remoteStream={calls.remoteStream}
-      callConnectedAtMs={calls.callConnectedAtMs}
-      onBeginAnswer={calls.beginAnswerCall}
-      onReject={calls.reject}
-      onEndCall={calls.endCall}
-      mediaPermissionGate={calls.mediaPermissionGate}
-      onConfirmMediaPermission={calls.confirmMediaPermission}
-      onCancelMediaPermission={calls.cancelMediaPermission}
-      screenSharing={calls.screenSharing}
-      onToggleScreenShare={calls.toggleScreenShare}
-    />
+      <PlanUpgradeModal
+        open={planUpgradeOpen}
+        onClose={() => {
+          setPlanUpgradeOpen(false);
+          setPlanUpgradeReason(null);
+        }}
+        reason={planUpgradeReason}
+      />
+      <CallOverlay
+        incoming={calls.incoming}
+        phase={calls.phase}
+        ringingPeerName={calls.outgoingPeerLabel}
+        activeCallKind={calls.activeCallKind}
+        error={calls.error}
+        localStream={calls.localStream}
+        remoteStream={calls.remoteStream}
+        callConnectedAtMs={calls.callConnectedAtMs}
+        onBeginAnswer={calls.beginAnswerCall}
+        onReject={calls.reject}
+        onEndCall={calls.endCall}
+        mediaPermissionGate={calls.mediaPermissionGate}
+        onConfirmMediaPermission={calls.confirmMediaPermission}
+        onCancelMediaPermission={calls.cancelMediaPermission}
+        screenSharing={calls.screenSharing}
+        onToggleScreenShare={calls.toggleScreenShare}
+      />
     </CallUiProvider>
   );
 }

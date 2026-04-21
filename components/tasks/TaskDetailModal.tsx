@@ -1389,6 +1389,7 @@ function DetailsTab({
             size="sm"
             className="w-full rounded-lg bg-[#6366F1] font-semibold text-white hover:bg-[#5558E3]"
             onClick={onAddSubtask}
+            disabled={!subtaskDraft.trim() || !subtaskEndDate}
           >
             Create sub task
           </Button>

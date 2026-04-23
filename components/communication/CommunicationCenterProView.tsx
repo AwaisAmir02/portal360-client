@@ -786,9 +786,7 @@ export function CommunicationCenterProView() {
       ? "email"
       : tab === "filecenter"
         ? "files"
-        : tab === "schedule"
-          ? "notes"
-          : (tab as CommunicationTab);
+        : (tab as CommunicationTab);
   const selectedClientEmails = React.useMemo(
     () => (selectedEntity ? collectEntityEmails(selectedEntity).map((item) => item.email) : []),
     [selectedEntity],
@@ -863,84 +861,559 @@ export function CommunicationCenterProView() {
         entityLabel={selectedEntity?.entityName?.trim() || clientLabel}
       />
     </div>
-  ) : (
-    !selectedEntityId ? selectedClientEmptyState : <div className="h-full overflow-auto p-3">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h1 className="text-lg font-semibold">Notes</h1>
-        {timelineLoading ? (
-          <Loader2 className="size-4 animate-spin text-muted-foreground" />
-        ) : null}
+  ) : activeSimpleTab === "notes" ? (
+    !selectedEntityId ? selectedClientEmptyState : (
+      <div className="grid h-full min-h-0 gap-4 p-4 xl:grid-cols-[360px_minmax(0,1fr)]">
+        <aside className="flex min-h-0 flex-col rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
+          <div className="mb-4">
+            <p className="text-sm font-semibold text-foreground">Create note</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Save a written note or voice note against {clientLabel}.
+            </p>
+          </div>
+          <div className="space-y-3">
+            <Input
+              placeholder="Note title"
+              value={noteTitle}
+              onChange={(e) => setNoteTitle(e.target.value)}
+              disabled={!selectedEntityId}
+              className="h-10 text-sm"
+            />
+            <textarea
+              placeholder="Write the note here..."
+              className="min-h-[150px] w-full resize-none rounded-xl border border-border/60 bg-background px-3 py-2.5 text-sm outline-none transition focus:border-[#6366F1]/50 focus:ring-2 focus:ring-[#6366F1]/10 disabled:opacity-50"
+              value={noteBody}
+              onChange={(e) => setNoteBody(e.target.value)}
+              disabled={!selectedEntityId}
+            />
+            <Button
+              className="h-10 w-full rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
+              disabled={!selectedEntityId || !noteTitle.trim() || createTimelineItem.isPending}
+              onClick={addNote}
+            >
+              {createTimelineItem.isPending ? <Loader2 className="size-4 animate-spin" /> : "Save note"}
+            </Button>
+          </div>
+          <div className="my-4 h-px bg-border/60" />
+          <button
+            type="button"
+            onClick={startStopRecording}
+            disabled={!selectedEntityId || voiceUploading}
+            className={cn(
+              "flex h-12 w-full items-center justify-center gap-2 rounded-xl border text-sm font-semibold transition",
+              recording
+                ? "border-red-500/40 bg-red-500/10 text-red-600"
+                : "border-violet-300/50 bg-violet-500/10 text-violet-700 hover:bg-violet-500/15 disabled:cursor-not-allowed disabled:opacity-45 dark:text-violet-300",
+            )}
+          >
+            {voiceUploading ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <Mic className={cn("size-4", recording && "text-red-600")} />
+            )}
+            {recording ? "Stop and save voice note" : voiceUploading ? "Saving voice note..." : "Record voice note"}
+          </button>
+          {!selectedEntityId ? (
+            <p className="mt-3 rounded-xl border border-dashed border-border/70 px-3 py-2 text-xs text-muted-foreground">
+              Select a client first. Notes and voice notes are stored in that client timeline.
+            </p>
+          ) : recording ? (
+            <p className="mt-3 rounded-xl bg-red-500/10 px-3 py-2 text-xs font-medium text-red-600">
+              Recording now. Click again to stop and save.
+            </p>
+          ) : null}
+        </aside>
+
+        <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 px-4 py-3">
+            <div>
+              <p className="text-sm font-semibold text-foreground">Client notes</p>
+              <p className="text-xs text-muted-foreground">{visibleNotes.length} notes</p>
+            </div>
+            <div className="relative w-full sm:w-72">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                className="h-9 pl-9 text-sm"
+                placeholder="Search notes"
+                value={noteSearch}
+                onChange={(e) => setNoteSearch(e.target.value)}
+              />
+            </div>
+          </div>
+          {visibleNotes.length === 0 ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+              <FileText className="size-8 text-muted-foreground/40" />
+              <p className="text-sm font-medium text-muted-foreground">No notes yet</p>
+              <p className="text-xs text-muted-foreground">Write a note or record a voice note from the left panel.</p>
+            </div>
+          ) : (
+            <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-border/50">
+              {visibleNotes.map((n) => (
+                <div key={n.id} className="group px-4 py-3 transition hover:bg-muted/30">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate text-sm font-semibold text-foreground">{n.title}</p>
+                        <span className={cn(
+                          "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                          n.voiceUrl ? "bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300" : "bg-muted text-muted-foreground",
+                        )}>
+                          {n.voiceUrl ? "Voice note" : "Note"}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">{n.date}</p>
+                      {n.voiceUrl ? (
+                        <div className="mt-3 max-w-xl">
+                          <VoiceNoteClip url={n.voiceUrl} duration={n.voiceDuration} title={n.title} compact />
+                        </div>
+                      ) : (
+                        <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{n.body}</p>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className="rounded-lg px-2 py-1 text-xs text-muted-foreground opacity-0 transition hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
+                      onClick={() => setPendingDelete({ kind: "note", id: n.id, summary: n.title })}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
-      <div className="mb-3 grid gap-2 md:grid-cols-[1fr_1fr_auto]">
-        <input
-          className="h-9 rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-primary"
-          placeholder="Title"
-          value={noteTitle}
-          onChange={(event) => setNoteTitle(event.target.value)}
-        />
-        <input
-          className="h-9 rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-primary"
-          placeholder="Short note"
-          value={noteBody}
-          onChange={(event) => setNoteBody(event.target.value)}
-        />
-        <button
-          type="button"
-          className="h-9 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground disabled:opacity-50"
-          disabled={!noteTitle.trim() || !selectedEntityId || createTimelineItem.isPending}
-          onClick={addNote}
-        >
-          Save
-        </button>
-      </div>
-      <input
-        className="mb-3 h-9 w-full rounded-md border border-border bg-background px-3 text-sm outline-none focus:border-primary"
-        placeholder="Search notes"
-        value={noteSearch}
-        onChange={(event) => setNoteSearch(event.target.value)}
-      />
-      {visibleNotes.length === 0 ? (
-        <div className="flex h-48 items-center justify-center border-t border-border text-sm text-muted-foreground">
-          No notes for this client
+    )
+  ) : activeSimpleTab === "schedule" ? (
+    <div className="h-full overflow-auto p-4">
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex rounded-xl border border-border/60 bg-muted/30 p-1 gap-0.5">
+            {(["meetings", "queue", "reminders"] as const).map((st) => (
+              <button
+                key={st}
+                type="button"
+                onClick={() => setScheduleSubTab(st)}
+                className={cn(
+                  "rounded-lg px-4 py-1.5 text-xs font-semibold capitalize transition-all",
+                  scheduleSubTab === st
+                    ? "bg-[#6366F1] text-white shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {st === "meetings" ? "Meetings" : st === "queue" ? "Queue" : "Reminders"}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="rounded-full bg-muted/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
+              {meetings.length} meetings
+            </span>
+            <span className="rounded-full bg-muted/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
+              {scheduled.length} queued
+            </span>
+            <span className="rounded-full bg-muted/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
+              {reminders.filter((r) => !r.done).length} reminders
+            </span>
+          </div>
         </div>
-      ) : (
-        <div className="divide-y divide-border border-t border-border">
-          {visibleNotes.map((note) => (
-            <div key={note.id} className="flex items-start justify-between gap-3 py-3">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
-                  <p className="truncate text-sm font-medium">{note.title}</p>
-                  {note.voiceUrl && (
-                    <span className="shrink-0 rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-medium text-violet-700 dark:bg-violet-950/40 dark:text-violet-300">Voice</span>
+
+        {!selectedEntityId && (
+          <div className="flex items-center gap-3 rounded-2xl border border-amber-200/60 bg-amber-50/60 px-4 py-3 dark:border-amber-800/30 dark:bg-amber-950/20">
+            <p className="text-sm text-amber-800 dark:text-amber-300">
+              Select a client from the list to enable scheduling.
+            </p>
+          </div>
+        )}
+
+        {scheduleSubTab === "meetings" && (
+          <div className="grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
+            <div className="space-y-3">
+              <CommAgendaCalendar
+                selected={selectedDate}
+                onSelect={setSelectedDate}
+                month={meetingsCalendarMonth}
+                onMonthChange={handleMeetingsMonthChange}
+                markedDays={meetingMarkedDays}
+              />
+              <div className="rounded-2xl border border-border/60 bg-card p-3 shadow-sm">
+                <p className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Reminder</p>
+                <div className="flex flex-wrap gap-1.5 mb-2">
+                  {([["none","Off"],["15min","15m"],["30min","30m"],["1h","1h"],["1day","1d"]] as const).map(([v, l]) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setMeetingReminderOffset(v)}
+                      className={cn(
+                        "rounded-full border px-2.5 py-1 text-xs font-medium transition",
+                        meetingReminderOffset === v
+                          ? "border-[#6366F1] bg-[#6366F1] text-white"
+                          : "border-border/60 text-muted-foreground hover:border-[#6366F1]/40 hover:text-foreground",
+                      )}
+                    >
+                      {l}
+                    </button>
+                  ))}
+                </div>
+                {meetingReminderOffset !== "none" && (
+                  <div className="flex gap-2">
+                    {(["message","email"] as const).map((ch) => (
+                      <button
+                        key={ch}
+                        type="button"
+                        onClick={() => setMeetingReminderChannel(ch)}
+                        className={cn(
+                          "rounded-full border px-3 py-1 text-xs font-medium transition capitalize",
+                          meetingReminderChannel === ch
+                            ? "border-[#6366F1] bg-[#6366F1] text-white"
+                            : "border-border/60 text-muted-foreground hover:border-[#6366F1]/40",
+                        )}
+                      >
+                        {ch === "message" ? "Chat" : "Email"}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
+                <p className="mb-3 text-sm font-semibold text-foreground">Schedule a meeting</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="col-span-full space-y-1.5 text-xs">
+                    <span className="font-medium text-muted-foreground">Title</span>
+                    <Input
+                      placeholder="e.g. Quarterly review"
+                      value={meetingTitle}
+                      onChange={(e) => setMeetingTitle(e.target.value)}
+                    />
+                  </label>
+                  <label className="space-y-1.5 text-xs">
+                    <span className="font-medium text-muted-foreground">Date & time</span>
+                    <Input
+                      type="datetime-local"
+                      value={meetingAt}
+                      onChange={(e) => setMeetingAt(e.target.value)}
+                    />
+                  </label>
+                  <label className="space-y-1.5 text-xs">
+                    <span className="font-medium text-muted-foreground">Search meetings</span>
+                    <Input
+                      placeholder="Filter by title…"
+                      value={meetingSearch}
+                      onChange={(e) => setMeetingSearch(e.target.value)}
+                    />
+                  </label>
+                </div>
+                <div className="mt-3">
+                  <MeetingClientPrefsFields
+                    value={meetingPrefs}
+                    onChange={setMeetingPrefs}
+                    disabled={createTimelineItem.isPending || timelineLoading}
+                  />
+                </div>
+                <Button
+                  className="mt-4 w-full rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
+                  disabled={!selectedEntityId || !meetingTitle.trim() || !meetingAt || createTimelineItem.isPending || timelineLoading}
+                  onClick={addMeeting}
+                >
+                  {createTimelineItem.isPending ? <Loader2 className="size-4 animate-spin" /> : "Save meeting"}
+                </Button>
+              </div>
+
+              <div className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden">
+                <div className="flex items-center justify-between border-b border-border/50 px-4 py-3">
+                  <p className="text-sm font-semibold text-foreground">
+                    {selectedDate ? format(selectedDate as Date, "EEE, MMM d") : "All meetings"}
+                  </p>
+                  <span className="text-[11px] text-muted-foreground">
+                    {visibleMeetings.length} of {meetings.length}
+                  </span>
+                </div>
+                <div className="max-h-[380px] overflow-y-auto divide-y divide-border/40">
+                  {meetings.length === 0 ? (
+                    <div className="flex flex-col items-center gap-2 py-10 text-center">
+                      <CalendarDays className="size-7 text-muted-foreground/30" />
+                      <p className="text-sm text-muted-foreground">No meetings yet</p>
+                    </div>
+                  ) : visibleMeetings.length === 0 ? (
+                    <p className="px-4 py-6 text-sm text-muted-foreground">No meetings on this day.</p>
+                  ) : (
+                    visibleMeetings.map((meeting) => (
+                      <div key={meeting.id} className="flex items-start justify-between gap-3 px-4 py-3 hover:bg-muted/30 transition">
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-foreground">{meeting.title}</p>
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">{formatCommListDateTime(meeting.at)}</p>
+                          <div className="mt-2 flex flex-wrap gap-1">
+                            <span className="rounded-full bg-[#6366F1]/10 px-2 py-0.5 text-[10px] font-semibold text-[#6366F1]">
+                              {MEETING_TIME_CHIP[meeting.prefs.timePreference]}
+                            </span>
+                            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
+                              {meeting.prefs.durationMinutes}m
+                            </span>
+                            <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
+                              {MEETING_FORMAT_CHIP[meeting.prefs.format]}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Button type="button" variant="ghost" size="icon-sm" className="text-muted-foreground hover:bg-muted"
+                            onClick={() => setEditingMeeting({ id: meeting.id, title: meeting.title, at: isoToDatetimeLocalValue(meeting.at), prefs: { ...meeting.prefs } })}>
+                            <Pencil className="size-3.5" />
+                          </Button>
+                          <Button type="button" variant="ghost" size="icon-sm" className="text-destructive hover:bg-destructive/10"
+                            onClick={() => setPendingDelete({ kind: "meeting", id: meeting.id, summary: meeting.title })}>
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))
                   )}
                 </div>
-                {note.voiceUrl ? (
-                  <div className="mt-2">
-                    <VoiceNoteClip url={note.voiceUrl} duration={note.voiceDuration} title={note.title} compact />
-                  </div>
-                ) : (
-                  <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{note.body}</p>
-                )}
-                <p className="mt-1 text-xs text-muted-foreground">{note.date}</p>
               </div>
-              <button
-                type="button"
-                className="rounded-md px-2 py-1 text-xs text-destructive hover:bg-destructive/10"
-                onClick={() =>
-                  setPendingDelete({
-                    kind: "note",
-                    id: note.id,
-                    summary: note.title,
-                  })
-                }
-              >
-                Delete
-              </button>
             </div>
-          ))}
-        </div>
-      )}
+          </div>
+        )}
+
+        {scheduleSubTab === "queue" && (
+          <div className="grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
+            <div className="space-y-3">
+              <div className="flex rounded-xl border border-border/60 bg-muted/30 p-1 gap-0.5">
+                {(["message","email"] as const).map((ch) => (
+                  <button
+                    key={ch}
+                    type="button"
+                    onClick={() => setQueueChannel(ch)}
+                    className={cn(
+                      "flex-1 rounded-lg py-1.5 text-xs font-semibold capitalize transition-all",
+                      queueChannel === ch
+                        ? "bg-[#6366F1] text-white shadow-sm"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {ch === "message" ? "Chat" : "Email"}
+                  </button>
+                ))}
+              </div>
+              <CommAgendaCalendar
+                selected={scheduleDayFilter}
+                onSelect={setScheduleDayFilter}
+                month={scheduleCalendarMonth}
+                onMonthChange={handleScheduleMonthChange}
+                markedDays={scheduleMarkedDays}
+              />
+            </div>
+
+            <div className="space-y-3">
+              <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
+                <p className="mb-3 text-sm font-semibold text-foreground">
+                  {queueChannel === "email" ? "Queue an email" : "Queue a message"}
+                </p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="col-span-full space-y-1.5 text-xs">
+                    <span className="font-medium text-muted-foreground">Recipient</span>
+                    <ScheduleRecipientCombobox
+                      options={scheduleEmailOptions}
+                      value={scheduleTo}
+                      onChange={setScheduleTo}
+                      disabled={!selectedEntityId}
+                    />
+                  </label>
+                  <label className="space-y-1.5 text-xs">
+                    <span className="font-medium text-muted-foreground">Send at</span>
+                    <Input type="datetime-local" value={scheduleAt} onChange={(e) => setScheduleAt(e.target.value)} />
+                  </label>
+                  {queueChannel === "email" && (
+                    <label className="space-y-1.5 text-xs">
+                      <span className="font-medium text-muted-foreground">Subject</span>
+                      <Input value={scheduleSubject} onChange={(e) => setScheduleSubject(e.target.value)} placeholder="Subject line" />
+                    </label>
+                  )}
+                </div>
+                <label className="mt-3 block space-y-1.5 text-xs">
+                  <span className="font-medium text-muted-foreground">
+                    {queueChannel === "email" ? "Email body" : "Message"}
+                  </span>
+                  <textarea
+                    className="min-h-[110px] w-full resize-y rounded-xl border border-border/60 bg-background px-3 py-2.5 text-sm outline-none focus:border-[#6366F1]/60 dark:border-white/10 dark:bg-neutral-950"
+                    placeholder={queueChannel === "email" ? "Write the email…" : "Write the message…"}
+                    value={scheduleBody}
+                    onChange={(e) => setScheduleBody(e.target.value)}
+                  />
+                </label>
+                <Button
+                  className="mt-4 w-full rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
+                  disabled={!selectedEntityId || createTimelineItem.isPending || timelineLoading || !scheduleTo.trim() || !scheduleAt || !scheduleBody.trim() || (queueChannel === "email" && !scheduleSubject.trim())}
+                  onClick={addSchedule}
+                >
+                  {createTimelineItem.isPending ? <Loader2 className="size-4 animate-spin" /> : queueChannel === "email" ? "Queue email" : "Queue message"}
+                </Button>
+              </div>
+
+              <div className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden">
+                <div className="flex items-center justify-between border-b border-border/50 px-4 py-3">
+                  <p className="text-sm font-semibold text-foreground">
+                    {scheduleDayFilter ? format(scheduleDayFilter as Date, "EEE, MMM d") : queueChannel === "email" ? "Email queue" : "Message queue"}
+                  </p>
+                  <span className="text-[11px] text-muted-foreground">
+                    {(queueChannel === "email" ? scheduledEmailsForDay : scheduledMessagesForDay).length} items
+                  </span>
+                </div>
+                <div className="max-h-[380px] overflow-y-auto divide-y divide-border/40">
+                  {(queueChannel === "email" ? scheduledEmailsForDay : scheduledMessagesForDay).length === 0 ? (
+                    <div className="flex flex-col items-center gap-2 py-10 text-center">
+                      <Clock className="size-7 text-muted-foreground/30" />
+                      <p className="text-sm text-muted-foreground">Nothing queued for this day</p>
+                    </div>
+                  ) : (
+                    (queueChannel === "email" ? scheduledEmailsForDay : scheduledMessagesForDay).map((item) => (
+                      <div key={item.id} className="flex items-start justify-between gap-3 px-4 py-3 hover:bg-muted/30 transition">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="text-sm font-medium text-foreground">{item.to}</p>
+                            <span className={cn(
+                              "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                              item.dispatchStatus === "sent" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400"
+                                : item.dispatchStatus === "failed" ? "bg-red-100 text-red-700 dark:bg-red-900/40"
+                                : "bg-muted text-muted-foreground",
+                            )}>
+                              {item.dispatchStatus === "sent" ? "Sent" : item.dispatchStatus === "failed" ? "Failed" : "Pending"}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">{formatCommListDateTime(item.at)}</p>
+                          {item.emailSubject && <p className="mt-1 text-xs font-medium text-foreground">Re: {item.emailSubject}</p>}
+                          <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{item.body}</p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Button type="button" variant="ghost" size="icon-sm" className="text-muted-foreground hover:bg-muted"
+                            onClick={() => setEditingSchedule({ id: item.id, to: item.to, at: isoToDatetimeLocalValue(item.at), channel: item.channel, emailSubject: item.emailSubject, body: item.body })}>
+                            <Pencil className="size-3.5" />
+                          </Button>
+                          <Button type="button" variant="ghost" size="icon-sm" className="text-destructive hover:bg-destructive/10"
+                            onClick={() => setPendingDelete({ kind: "schedule", id: item.id, summary: `${item.to} · ${formatCommListDateTime(item.at)}` })}>
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {scheduleSubTab === "reminders" && (
+          <div className="grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
+            <CommAgendaCalendar
+              selected={reminderDayFilter}
+              onSelect={setReminderDayFilter}
+              month={reminderCalendarMonth}
+              onMonthChange={handleReminderMonthChange}
+              markedDays={reminderMarkedDays}
+            />
+
+            <div className="space-y-3">
+              <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">Add a reminder</p>
+                    <p className="text-xs text-muted-foreground">Set a follow-up for this client.</p>
+                  </div>
+                </div>
+                <div className="mb-3 flex flex-wrap gap-1.5">
+                  {[
+                    ["Today", 2 * 60 * 60 * 1000],
+                    ["Tomorrow", 24 * 60 * 60 * 1000],
+                    ["3 days", 3 * 24 * 60 * 60 * 1000],
+                    ["1 week", 7 * 24 * 60 * 60 * 1000],
+                  ].map(([label, offset]) => (
+                    <button
+                      key={String(label)}
+                      type="button"
+                      className="rounded-full border border-border/60 px-3 py-1 text-xs font-medium text-muted-foreground transition hover:border-[#6366F1]/40 hover:bg-[#6366F1]/10 hover:text-[#6366F1]"
+                      onClick={() =>
+                        setRemAt(
+                          isoToDatetimeLocalValue(
+                            new Date(Date.now() + Number(offset)).toISOString(),
+                          ),
+                        )
+                      }
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                  <label className="space-y-1.5 text-xs">
+                    <span className="font-medium text-muted-foreground">Title</span>
+                    <Input placeholder="Follow up with client" value={remTitle} onChange={(e) => setRemTitle(e.target.value)} />
+                  </label>
+                  <label className="space-y-1.5 text-xs">
+                    <span className="font-medium text-muted-foreground">When</span>
+                    <Input type="datetime-local" value={remAt} onChange={(e) => setRemAt(e.target.value)} />
+                  </label>
+                  <Button
+                    className="h-10 rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
+                    disabled={!selectedEntityId || !remTitle.trim() || !remAt || createTimelineItem.isPending || timelineLoading}
+                    onClick={addReminder}
+                  >
+                    {createTimelineItem.isPending ? <Loader2 className="size-4 animate-spin" /> : "Add"}
+                  </Button>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden">
+                <div className="flex items-center justify-between border-b border-border/50 px-4 py-3">
+                  <p className="text-sm font-semibold text-foreground">
+                    {reminderDayFilter ? format(reminderDayFilter as Date, "EEE, MMM d") : "All reminders"}
+                  </p>
+                  <span className="text-[11px] text-muted-foreground">
+                    {sortedRemindersForDay.length} of {reminders.length}
+                  </span>
+                </div>
+                <div className="max-h-[420px] overflow-y-auto divide-y divide-border/40">
+                  {reminders.length === 0 ? (
+                    <div className="flex flex-col items-center gap-2 py-10 text-center">
+                      <Bell className="size-7 text-muted-foreground/30" />
+                      <p className="text-sm text-muted-foreground">No reminders yet</p>
+                    </div>
+                  ) : sortedRemindersForDay.length === 0 ? (
+                    <p className="px-4 py-6 text-sm text-muted-foreground">No reminders on this day.</p>
+                  ) : (
+                    sortedRemindersForDay.map((reminder) => (
+                      <div key={reminder.id} className={cn("flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/30 transition", reminder.done && "opacity-60")}>
+                        <div className="min-w-0">
+                          <p className={cn("text-sm font-medium text-foreground", reminder.done && "line-through text-muted-foreground")}>
+                            {reminder.title}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">{formatCommListDateTime(reminder.at)}</p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <Button type="button" variant="ghost" size="icon-sm" className="text-emerald-600 hover:bg-emerald-500/10"
+                            onClick={() => updateTimelineItem.mutate({ id: reminder.id, payload: { status: reminder.done ? "OPEN" : "COMPLETED" } })}
+                            aria-label={reminder.done ? "Mark incomplete" : "Mark done"}>
+                            <CheckCircle2 className="size-4" />
+                          </Button>
+                          <Button type="button" variant="ghost" size="icon-sm" className="text-destructive hover:bg-destructive/10"
+                            onClick={() => setPendingDelete({ kind: "reminder", id: reminder.id, summary: reminder.title })}>
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
+  ) : (
+    selectedClientEmptyState
   );
 
   return (
@@ -978,930 +1451,6 @@ export function CommunicationCenterProView() {
         onOpenChange={(open) => {
           if (!open) setPendingDelete(null);
         }}
-        title={pendingDelete?.kind === "note" ? "Delete this note?" : "Delete this item?"}
-        description={
-          pendingDelete ? (
-            <div className="space-y-2 text-sm text-muted-foreground">
-              {pendingDelete.summary ? (
-                <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-foreground">
-                  {pendingDelete.summary}
-                </p>
-              ) : null}
-              <p>This will be removed from the CRM timeline for this client.</p>
-            </div>
-          ) : null
-        }
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
-        variant="danger"
-        loading={deleteTimelineItem.isPending}
-        onConfirm={async () => {
-          if (!pendingDelete) return;
-          await deleteTimelineItem.mutateAsync(pendingDelete.id);
-          setPendingDelete(null);
-        }}
-      />
-    </>
-  );
-
-  return (
-    <>
-      <div className="flex min-h-0 flex-1 bg-background">
-        <div className="flex min-h-0 flex-1 p-3 sm:p-4">
-          <div
-            className={cn(
-              "grid min-h-0 w-full grid-cols-1 gap-4",
-              isFullMode
-                ? fullClientSidebarOpen
-                  ? "xl:grid-cols-[340px_minmax(0,1fr)]"
-                  : "grid-cols-1"
-                : "lg:grid-cols-[320px_minmax(0,1fr)]",
-            )}
-          >
-            {!isFullMode || fullClientSidebarOpen ? (
-              <CommClientContextPanel
-                displayName={displayName}
-                userEmail={userEmail}
-                isClientPortalUser={isClientPortalUser}
-                integrationCount={null}
-                crmLoading={crmLoading}
-                entities={clientSelectRows}
-                teamMembers={activeTeamMembers}
-                selectedEntityId={selectedEntityId}
-                onSelectEntity={(id) => {
-                  setSelectedEntityId(id);
-                  setCommAudienceMode("client");
-                }}
-                search={clientSidebarSearch}
-                onSearchChange={setClientSidebarSearch}
-                selectedTeamMemberId={selectedTeamMemberId}
-                onSelectTeamMember={(id) => {
-                  setSelectedTeamMemberId(id);
-                  setCommAudienceMode("team");
-                  if (tab !== "chat") {
-                    setTab("chat");
-                  }
-                }}
-                onModeChange={setCommAudienceMode}
-              />
-            ) : null}
-          <section className="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
-            {pageBootLoading ? (
-              <div className="space-y-4 p-5">
-                <div className="h-10 animate-pulse rounded-xl bg-muted/40" />
-                <div className="h-16 animate-pulse rounded-xl bg-muted/30" />
-                <div className="h-[420px] animate-pulse rounded-2xl bg-muted/30" />
-              </div>
-            ) : null}
-            {!pageBootLoading ? (
-              <>
-            <div className="shrink-0 border-b border-border/60 bg-muted/20 px-4 py-4 sm:px-5">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div className="min-w-0">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-primary/80">
-                    Client-centric communication
-                  </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <h1 className="text-2xl font-semibold tracking-tight text-foreground">Communication</h1>
-                    <span className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-                      Client
-                      <span className="max-w-[16rem] truncate text-foreground">
-                        {clientLabel || "Select a client"}
-                      </span>
-                    </span>
-                    <span className="inline-flex items-center rounded-full border border-border/60 bg-background px-3 py-1 text-xs font-medium text-muted-foreground">
-                      {activeTabMeta.label}
-                    </span>
-                  </div>
-                  <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground">
-                    Select a client once, then handle chat, inbox, files, notes, calls, and schedule in one connected workspace.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-                  {isFullMode ? (
-                    <>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="border-border/70 bg-background text-foreground hover:bg-muted"
-                        onClick={() => setFullClientSidebarOpen((v) => !v)}
-                      >
-                        <PanelLeft className="size-3.5" />
-                        {fullClientSidebarOpen ? "Hide clients" : "Show clients"}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="border-primary/30 bg-primary/5 text-foreground hover:bg-primary/10"
-                        onClick={() => {
-                          const url = new URL(window.location.href);
-                          url.searchParams.delete("full");
-                          window.location.assign(url.toString());
-                        }}
-                      >
-                        <Minimize2 className="size-3.5 text-primary" />
-                        Normal view
-                      </Button>
-                    </>
-                  ) : null}
-                  {!isFullMode ? (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="border-primary/30 bg-primary/5 text-foreground hover:bg-primary/10"
-                    onClick={() => {
-                      const url = new URL(window.location.href);
-                      url.searchParams.set("full", "1");
-                      url.searchParams.set("tab", tab);
-                      if (selectedEntityId) url.searchParams.set("entityId", selectedEntityId);
-                      window.open(url.toString(), "_blank", "noopener,noreferrer");
-                    }}
-                  >
-                    <Maximize2 className="size-3.5 text-primary" />
-                    Full size
-                  </Button>
-                  ) : null}
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="border-primary/30 bg-primary/10 text-foreground hover:bg-primary/15"
-                    onClick={() => {
-                      setScheduleSubTab("meetings");
-                      setTab("schedule");
-                    }}
-                  >
-                    <CalendarDays className="size-3.5 text-primary" />
-                    Create meeting
-                  </Button>
-                  <Link
-                    href="/file-center"
-                    className="inline-flex h-9 items-center justify-center rounded-xl border border-border/60 bg-background px-3 text-xs font-medium text-foreground transition hover:bg-muted"
-                  >
-                    Open File Center
-                  </Link>
-                </div>
-              </div>
-
-              <div className="mt-4 flex items-center justify-between rounded-[16px] border border-border/60 bg-background px-3 py-2">
-                <p className="text-xs text-muted-foreground">
-                  Clients are sorted by selection, active status, then name.
-                </p>
-                <span className="rounded-full border border-border/60 bg-muted/40 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                  {clientSelectRows.length} client{clientSelectRows.length === 1 ? "" : "s"}
-                </span>
-              </div>
-
-              <div className="mt-4 flex flex-wrap gap-2 rounded-[18px] border border-border/60 bg-background p-2">
-                {tabs.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setTab(item.id)}
-                    className={cn(
-                      "inline-flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium transition",
-                      item.id === tab
-                        ? "bg-primary text-primary-foreground shadow-sm"
-                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                    )}
-                  >
-                    <item.icon className="size-4" />
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-border/60 bg-background px-4 py-3">
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-foreground">
-                    {selectedEntity?.entityName ?? "No client selected"}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {selectedEntityPrimaryEmail || "Add a client email to unlock inbox context."}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                    {selectedEntity?.status ?? "No status"}
-                  </span>
-                  <span className="rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                    {selectedClientContacts.length} contact{selectedClientContacts.length === 1 ? "" : "s"}
-                  </span>
-                  <span className="rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                    {notes.length} notes
-                  </span>
-                  <span className="rounded-full border border-border/60 bg-muted/30 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground dark:border-white/10 dark:bg-[#101926] dark:text-slate-300">
-                    {meetings.length} meetings
-                  </span>
-                  {!isClientPortalUser ? (
-                    <span className="rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                      {onlineTeamCount} online
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-              <p className="mt-3 text-xs text-muted-foreground">{sectionDescriptions[tab]}</p>
-            </div>
-
-            <div className="min-h-0 flex-1 p-4">
-              <div
-                className={cn(
-                  "h-full min-h-0",
-                  tab === "chat" ? "overflow-hidden" : "overflow-auto",
-                )}
-              >
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={tab}
-                    className={cn(tab === "chat" && "flex h-full min-h-0 flex-col")}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8 }}
-                    transition={{ duration: 0.2 }}
-                  >
-                  {tab === "inbox" && (
-                    <div className="flex h-full min-h-0 flex-col">
-                      <EmailCenterView />
-                    </div>
-                  )}
-
-                  {tab === "chat" && (
-                    <div className="flex h-full min-h-0 w-full">
-                      <TeamChatPanel
-                        messages={messages}
-                        currentUserId={userId}
-                        workspaceLabel={
-                          commAudienceMode === "team"
-                            ? selectedTeamMember?.fullName?.trim() ||
-                              `${selectedTeamMember?.firstName ?? ""} ${selectedTeamMember?.lastName ?? ""}`.trim() ||
-                              selectedTeamMember?.email ||
-                              "Team chat"
-                            : selectedEntity?.entityName?.trim() || companyName?.trim() || displayName || undefined
-                        }
-                        roomKey={activeChatRoomKey}
-                        displayName={displayName}
-                        isInitialLoading={chatInitialOnly}
-                        isRefetching={Boolean(chatRefetching && messages.length > 0)}
-                        isSending={postChat.isPending}
-                        sendError={postChat.isError ? apiErrorMessage(postChat.error) : null}
-                        onSend={async (input) => {
-                          await postChat.mutateAsync(input);
-                        }}
-                        scheduleFromChatEnabled={
-                          !isClientPortalUser && commAudienceMode === "client" && Boolean(selectedEntityId)
-                        }
-                        scheduleClientLabel={
-                          commAudienceMode === "team"
-                            ? selectedTeamMember?.fullName?.trim() ||
-                              `${selectedTeamMember?.firstName ?? ""} ${selectedTeamMember?.lastName ?? ""}`.trim() ||
-                              selectedTeamMember?.email ||
-                              "Team member"
-                            : selectedEntity?.entityName?.trim() || clientLabel
-                        }
-                        scheduleFromChatBusy={createTimelineItem.isPending}
-                        onScheduleFromChat={async (atLocal, body) => {
-                          await queueScheduledSend(
-                            selectedEntity?.entityName?.trim() || clientLabel || "Client",
-                            atLocal,
-                            body,
-                            { channel: "message" },
-                          );
-                        }}
-                      />
-                    </div>
-                  )}
-
-                  {tab === "calls" && (
-                    <CallHistoryPanel
-                      entityId={selectedEntityId}
-                      entityLabel={selectedEntity?.entityName?.trim() || clientLabel}
-                    />
-                  )}
-
-                  {tab === "filecenter" && (
-                    <div className="space-y-4">
-                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/60 bg-background px-4 py-4">
-                        <div>
-                          <p className="text-xl font-semibold tracking-tight text-foreground">Client files</p>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            {selectedEntity?.entityName
-                              ? `Client: ${selectedEntity?.entityName}`
-                              : "Select a CRM client from the workspace bar for context."}
-                          </p>
-                        </div>
-                        <Link
-                          href="/file-center"
-                          className="inline-flex h-9 items-center justify-center rounded-xl border border-border/60 bg-background px-3 text-xs font-medium text-foreground transition hover:bg-muted"
-                        >
-                          Open full page
-                        </Link>
-                      </div>
-                      <CommunicationClientFilesView
-                        entityId={selectedEntityId}
-                        entityLabel={selectedEntity?.entityName?.trim() || clientLabel}
-                      />
-                    </div>
-                  )}
-
-                  {tab === "notes" && (
-                    <div className="grid h-full min-h-0 gap-4 xl:grid-cols-[360px_minmax(0,1fr)]">
-                      <aside className="flex min-h-0 flex-col rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
-                        <div className="mb-4">
-                          <p className="text-sm font-semibold text-foreground">Create note</p>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            Save a written note or voice note against {clientLabel}.
-                          </p>
-                        </div>
-                        <div className="space-y-3">
-                          <Input
-                            placeholder="Note title"
-                            value={noteTitle}
-                            onChange={(e) => setNoteTitle(e.target.value)}
-                            disabled={!selectedEntityId}
-                            className="h-10 text-sm"
-                          />
-                          <textarea
-                            placeholder="Write the note here..."
-                            className="min-h-[150px] w-full resize-none rounded-xl border border-border/60 bg-background px-3 py-2.5 text-sm outline-none transition focus:border-[#6366F1]/50 focus:ring-2 focus:ring-[#6366F1]/10 disabled:opacity-50"
-                            value={noteBody}
-                            onChange={(e) => setNoteBody(e.target.value)}
-                            disabled={!selectedEntityId}
-                          />
-                          <Button
-                            className="h-10 w-full rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
-                            disabled={!selectedEntityId || !noteTitle.trim() || createTimelineItem.isPending}
-                            onClick={addNote}
-                          >
-                            {createTimelineItem.isPending ? <Loader2 className="size-4 animate-spin" /> : "Save note"}
-                          </Button>
-                        </div>
-                        <div className="my-4 h-px bg-border/60" />
-                        <button
-                          type="button"
-                          onClick={startStopRecording}
-                          disabled={!selectedEntityId || voiceUploading}
-                          className={cn(
-                            "flex h-12 w-full items-center justify-center gap-2 rounded-xl border text-sm font-semibold transition",
-                            recording
-                              ? "border-red-500/40 bg-red-500/10 text-red-600"
-                              : "border-violet-300/50 bg-violet-500/10 text-violet-700 hover:bg-violet-500/15 disabled:cursor-not-allowed disabled:opacity-45 dark:text-violet-300",
-                          )}
-                        >
-                          {voiceUploading ? (
-                            <Loader2 className="size-4 animate-spin" />
-                          ) : (
-                            <Mic className={cn("size-4", recording && "text-red-600")} />
-                          )}
-                          {recording ? "Stop and save voice note" : voiceUploading ? "Saving voice note..." : "Record voice note"}
-                        </button>
-                        {!selectedEntityId ? (
-                          <p className="mt-3 rounded-xl border border-dashed border-border/70 px-3 py-2 text-xs text-muted-foreground">
-                            Select a client first. Notes and voice notes are stored in that client timeline.
-                          </p>
-                        ) : recording ? (
-                          <p className="mt-3 rounded-xl bg-red-500/10 px-3 py-2 text-xs font-medium text-red-600">
-                            Recording now. Click again to stop and save.
-                          </p>
-                        ) : null}
-                        {voiceNotes.length > 0 && !selectedEntityId ? (
-                          <div className="mt-4 space-y-2">
-                            {voiceNotes.map((v, i) => (
-                              <VoiceNoteClip key={v.id} url={v.url} duration={v.duration} title={`Unsaved voice note ${i + 1}`} compact />
-                            ))}
-                          </div>
-                        ) : null}
-                      </aside>
-
-                      <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
-                        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 px-4 py-3">
-                          <div>
-                            <p className="text-sm font-semibold text-foreground">Client notes</p>
-                            <p className="text-xs text-muted-foreground">{visibleNotes.length} notes</p>
-                          </div>
-                          <div className="relative w-full sm:w-72">
-                            <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                            <Input
-                              className="h-9 pl-9 text-sm"
-                              placeholder="Search notes"
-                              value={noteSearch}
-                              onChange={(e) => setNoteSearch(e.target.value)}
-                            />
-                          </div>
-                        </div>
-                        {!selectedEntityId ? (
-                          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
-                            <FileText className="size-8 text-muted-foreground/40" />
-                            <p className="text-sm font-medium text-muted-foreground">Select a client to view notes</p>
-                          </div>
-                        ) : visibleNotes.length === 0 ? (
-                          <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
-                            <FileText className="size-8 text-muted-foreground/40" />
-                            <p className="text-sm font-medium text-foreground">No notes yet</p>
-                            <p className="text-xs text-muted-foreground">Write a note or record a voice note from the left panel.</p>
-                          </div>
-                        ) : (
-                          <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-border/50">
-                            {visibleNotes.map((n) => (
-                              <div key={n.id} className="group px-4 py-3 transition hover:bg-muted/30">
-                                <div className="flex items-start justify-between gap-3">
-                                  <div className="min-w-0 flex-1">
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <p className="truncate text-sm font-semibold text-foreground">{n.title}</p>
-                                      <span className={cn(
-                                        "rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                                        n.voiceUrl ? "bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300" : "bg-muted text-muted-foreground",
-                                      )}>
-                                        {n.voiceUrl ? "Voice note" : "Note"}
-                                      </span>
-                                    </div>
-                                    <p className="mt-0.5 text-[11px] text-muted-foreground">{n.date}</p>
-                                    {n.voiceUrl ? (
-                                      <div className="mt-3 max-w-xl">
-                                        <VoiceNoteClip url={n.voiceUrl} duration={n.voiceDuration} title={n.title} compact />
-                                      </div>
-                                    ) : (
-                                      <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{n.body}</p>
-                                    )}
-                                  </div>
-                                  <button
-                                    type="button"
-                                    className="rounded-lg px-2 py-1 text-xs text-muted-foreground opacity-0 transition hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
-                                    onClick={() => setPendingDelete({ kind: "note", id: n.id, summary: n.title })}
-                                  >
-                                    Delete
-                                  </button>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </section>
-                    </div>
-                  )}
-
-                  {tab === "schedule" && (
-                    <div className="flex flex-col gap-4">
-                      {/* Sub-tab header */}
-                      <div className="flex items-center justify-between">
-                        <div className="flex rounded-xl border border-border/60 bg-muted/30 p-1 gap-0.5">
-                          {(["meetings", "queue", "reminders"] as const).map((st) => (
-                            <button
-                              key={st}
-                              type="button"
-                              onClick={() => setScheduleSubTab(st)}
-                              className={cn(
-                                "rounded-lg px-4 py-1.5 text-xs font-semibold capitalize transition-all",
-                                scheduleSubTab === st
-                                  ? "bg-[#6366F1] text-white shadow-sm"
-                                  : "text-muted-foreground hover:text-foreground",
-                              )}
-                            >
-                              {st === "meetings" ? "Meetings" : st === "queue" ? "Queue" : "Reminders"}
-                            </button>
-                          ))}
-                        </div>
-                        {/* Stats pills */}
-                        <div className="flex items-center gap-2">
-                          <span className="rounded-full bg-muted/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
-                            {meetings.length} meetings
-                          </span>
-                          <span className="rounded-full bg-muted/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
-                            {scheduled.length} queued
-                          </span>
-                          <span className="rounded-full bg-muted/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
-                            {reminders.filter((r) => !r.done).length} reminders
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Client context banner */}
-                      {!selectedEntityId && (
-                        <div className="flex items-center gap-3 rounded-2xl border border-amber-200/60 bg-amber-50/60 px-4 py-3 dark:border-amber-800/30 dark:bg-amber-950/20">
-                          <p className="text-sm text-amber-800 dark:text-amber-300">
-                            Select a client from the list to enable scheduling.
-                          </p>
-                        </div>
-                      )}
-
-                      {/* ── MEETINGS ── */}
-                      {scheduleSubTab === "meetings" && (
-                        <div className="grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
-                          {/* Left: calendar */}
-                          <div className="space-y-3">
-                            <CommAgendaCalendar
-                              selected={selectedDate}
-                              onSelect={setSelectedDate}
-                              month={meetingsCalendarMonth}
-                              onMonthChange={handleMeetingsMonthChange}
-                              markedDays={meetingMarkedDays}
-                            />
-                            {/* Reminder config */}
-                            <div className="rounded-2xl border border-border/60 bg-card p-3 shadow-sm">
-                              <p className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Reminder</p>
-                              <div className="flex flex-wrap gap-1.5 mb-2">
-                                {([["none","Off"],["15min","15m"],["30min","30m"],["1h","1h"],["1day","1d"]] as const).map(([v, l]) => (
-                                  <button
-                                    key={v}
-                                    type="button"
-                                    onClick={() => setMeetingReminderOffset(v)}
-                                    className={cn(
-                                      "rounded-full border px-2.5 py-1 text-xs font-medium transition",
-                                      meetingReminderOffset === v
-                                        ? "border-[#6366F1] bg-[#6366F1] text-white"
-                                        : "border-border/60 text-muted-foreground hover:border-[#6366F1]/40 hover:text-foreground",
-                                    )}
-                                  >
-                                    {l}
-                                  </button>
-                                ))}
-                              </div>
-                              {meetingReminderOffset !== "none" && (
-                                <div className="flex gap-2">
-                                  {(["message","email"] as const).map((ch) => (
-                                    <button
-                                      key={ch}
-                                      type="button"
-                                      onClick={() => setMeetingReminderChannel(ch)}
-                                      className={cn(
-                                        "rounded-full border px-3 py-1 text-xs font-medium transition capitalize",
-                                        meetingReminderChannel === ch
-                                          ? "border-[#6366F1] bg-[#6366F1] text-white"
-                                          : "border-border/60 text-muted-foreground hover:border-[#6366F1]/40",
-                                      )}
-                                    >
-                                      {ch === "message" ? "Chat" : "Email"}
-                                    </button>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Right: form + list */}
-                          <div className="space-y-3">
-                            {/* Add meeting form */}
-                            <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
-                              <p className="mb-3 text-sm font-semibold text-foreground">Schedule a meeting</p>
-                              <div className="grid gap-3 sm:grid-cols-2">
-                                <label className="col-span-full space-y-1.5 text-xs">
-                                  <span className="font-medium text-muted-foreground">Title</span>
-                                  <Input
-                                    placeholder="e.g. Quarterly review"
-                                    value={meetingTitle}
-                                    onChange={(e) => setMeetingTitle(e.target.value)}
-                                  />
-                                </label>
-                                <label className="space-y-1.5 text-xs">
-                                  <span className="font-medium text-muted-foreground">Date & time</span>
-                                  <Input
-                                    type="datetime-local"
-                                    value={meetingAt}
-                                    onChange={(e) => setMeetingAt(e.target.value)}
-                                  />
-                                </label>
-                                <label className="space-y-1.5 text-xs">
-                                  <span className="font-medium text-muted-foreground">Search meetings</span>
-                                  <Input
-                                    placeholder="Filter by title…"
-                                    value={meetingSearch}
-                                    onChange={(e) => setMeetingSearch(e.target.value)}
-                                  />
-                                </label>
-                              </div>
-                              <div className="mt-3">
-                                <MeetingClientPrefsFields
-                                  value={meetingPrefs}
-                                  onChange={setMeetingPrefs}
-                                  disabled={createTimelineItem.isPending || timelineLoading}
-                                />
-                              </div>
-                              <Button
-                                className="mt-4 w-full rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
-                                disabled={!selectedEntityId || !meetingTitle.trim() || !meetingAt || createTimelineItem.isPending || timelineLoading}
-                                onClick={addMeeting}
-                              >
-                                {createTimelineItem.isPending ? <Loader2 className="size-4 animate-spin" /> : "Save meeting"}
-                              </Button>
-                            </div>
-
-                            {/* Meeting list */}
-                            <div className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden">
-                              <div className="flex items-center justify-between border-b border-border/50 px-4 py-3">
-                                <p className="text-sm font-semibold text-foreground">
-                                  {selectedDate ? format(selectedDate as Date, "EEE, MMM d") : "All meetings"}
-                                </p>
-                                <span className="text-[11px] text-muted-foreground">
-                                  {visibleMeetings.length} of {meetings.length}
-                                </span>
-                              </div>
-                              <div className="max-h-[380px] overflow-y-auto divide-y divide-border/40">
-                                {meetings.length === 0 ? (
-                                  <div className="flex flex-col items-center gap-2 py-10 text-center">
-                                    <CalendarDays className="size-7 text-muted-foreground/30" />
-                                    <p className="text-sm text-muted-foreground">No meetings yet</p>
-                                  </div>
-                                ) : visibleMeetings.length === 0 ? (
-                                  <p className="px-4 py-6 text-sm text-muted-foreground">No meetings on this day.</p>
-                                ) : (
-                                  visibleMeetings.map((meeting) => (
-                                    <div key={meeting.id} className="flex items-start justify-between gap-3 px-4 py-3 hover:bg-muted/30 transition">
-                                      <div className="min-w-0">
-                                        <p className="text-sm font-medium text-foreground">{meeting.title}</p>
-                                        <p className="mt-0.5 text-[11px] text-muted-foreground">{formatCommListDateTime(meeting.at)}</p>
-                                        <div className="mt-2 flex flex-wrap gap-1">
-                                          <span className="rounded-full bg-[#6366F1]/10 px-2 py-0.5 text-[10px] font-semibold text-[#6366F1]">
-                                            {MEETING_TIME_CHIP[meeting.prefs.timePreference]}
-                                          </span>
-                                          <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
-                                            {meeting.prefs.durationMinutes}m
-                                          </span>
-                                          <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
-                                            {MEETING_FORMAT_CHIP[meeting.prefs.format]}
-                                          </span>
-                                        </div>
-                                      </div>
-                                      <div className="flex shrink-0 items-center gap-1">
-                                        <Button type="button" variant="ghost" size="icon-sm" className="text-muted-foreground hover:bg-muted"
-                                          onClick={() => setEditingMeeting({ id: meeting.id, title: meeting.title, at: isoToDatetimeLocalValue(meeting.at), prefs: { ...meeting.prefs } })}>
-                                          <Pencil className="size-3.5" />
-                                        </Button>
-                                        <Button type="button" variant="ghost" size="icon-sm" className="text-destructive hover:bg-destructive/10"
-                                          onClick={() => setPendingDelete({ kind: "meeting", id: meeting.id, summary: meeting.title })}>
-                                          <Trash2 className="size-3.5" />
-                                        </Button>
-                                      </div>
-                                    </div>
-                                  ))
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* ── QUEUE ── */}
-                      {scheduleSubTab === "queue" && (
-                        <div className="grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
-                          {/* Left: calendar + channel toggle */}
-                          <div className="space-y-3">
-                            {/* Channel toggle */}
-                            <div className="flex rounded-xl border border-border/60 bg-muted/30 p-1 gap-0.5">
-                              {(["message","email"] as const).map((ch) => (
-                                <button
-                                  key={ch}
-                                  type="button"
-                                  onClick={() => setQueueChannel(ch)}
-                                  className={cn(
-                                    "flex-1 rounded-lg py-1.5 text-xs font-semibold capitalize transition-all",
-                                    queueChannel === ch
-                                      ? "bg-[#6366F1] text-white shadow-sm"
-                                      : "text-muted-foreground hover:text-foreground",
-                                  )}
-                                >
-                                  {ch === "message" ? "Chat" : "Email"}
-                                </button>
-                              ))}
-                            </div>
-                            <CommAgendaCalendar
-                              selected={scheduleDayFilter}
-                              onSelect={setScheduleDayFilter}
-                              month={scheduleCalendarMonth}
-                              onMonthChange={handleScheduleMonthChange}
-                              markedDays={scheduleMarkedDays}
-                            />
-                          </div>
-
-                          {/* Right: form + list */}
-                          <div className="space-y-3">
-                            <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
-                              <p className="mb-3 text-sm font-semibold text-foreground">
-                                {queueChannel === "email" ? "Queue an email" : "Queue a message"}
-                              </p>
-                              <div className="grid gap-3 sm:grid-cols-2">
-                                <label className="col-span-full space-y-1.5 text-xs">
-                                  <span className="font-medium text-muted-foreground">Recipient</span>
-                                  <ScheduleRecipientCombobox
-                                    options={scheduleEmailOptions}
-                                    value={scheduleTo}
-                                    onChange={setScheduleTo}
-                                    disabled={!selectedEntityId}
-                                  />
-                                </label>
-                                <label className="space-y-1.5 text-xs">
-                                  <span className="font-medium text-muted-foreground">Send at</span>
-                                  <Input type="datetime-local" value={scheduleAt} onChange={(e) => setScheduleAt(e.target.value)} />
-                                </label>
-                                {queueChannel === "email" && (
-                                  <label className="space-y-1.5 text-xs">
-                                    <span className="font-medium text-muted-foreground">Subject</span>
-                                    <Input value={scheduleSubject} onChange={(e) => setScheduleSubject(e.target.value)} placeholder="Subject line" />
-                                  </label>
-                                )}
-                              </div>
-                              <label className="mt-3 block space-y-1.5 text-xs">
-                                <span className="font-medium text-muted-foreground">
-                                  {queueChannel === "email" ? "Email body" : "Message"}
-                                </span>
-                                <textarea
-                                  className="min-h-[110px] w-full resize-y rounded-xl border border-border/60 bg-background px-3 py-2.5 text-sm outline-none focus:border-[#6366F1]/60 dark:border-white/10 dark:bg-neutral-950"
-                                  placeholder={queueChannel === "email" ? "Write the email…" : "Write the message…"}
-                                  value={scheduleBody}
-                                  onChange={(e) => setScheduleBody(e.target.value)}
-                                />
-                              </label>
-                              <Button
-                                className="mt-4 w-full rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
-                                disabled={!selectedEntityId || createTimelineItem.isPending || timelineLoading || !scheduleTo.trim() || !scheduleAt || !scheduleBody.trim() || (queueChannel === "email" && !scheduleSubject.trim())}
-                                onClick={addSchedule}
-                              >
-                                {createTimelineItem.isPending ? <Loader2 className="size-4 animate-spin" /> : queueChannel === "email" ? "Queue email" : "Queue message"}
-                              </Button>
-                            </div>
-
-                            {/* Queue list */}
-                            <div className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden">
-                              <div className="flex items-center justify-between border-b border-border/50 px-4 py-3">
-                                <p className="text-sm font-semibold text-foreground">
-                                  {scheduleDayFilter ? format(scheduleDayFilter as Date, "EEE, MMM d") : queueChannel === "email" ? "Email queue" : "Message queue"}
-                                </p>
-                                <span className="text-[11px] text-muted-foreground">
-                                  {(queueChannel === "email" ? scheduledEmailsForDay : scheduledMessagesForDay).length} items
-                                </span>
-                              </div>
-                              <div className="max-h-[380px] overflow-y-auto divide-y divide-border/40">
-                                {(queueChannel === "email" ? scheduledEmailsForDay : scheduledMessagesForDay).length === 0 ? (
-                                  <div className="flex flex-col items-center gap-2 py-10 text-center">
-                                    <Clock className="size-7 text-muted-foreground/30" />
-                                    <p className="text-sm text-muted-foreground">Nothing queued for this day</p>
-                                  </div>
-                                ) : (
-                                  (queueChannel === "email" ? scheduledEmailsForDay : scheduledMessagesForDay).map((item) => (
-                                    <div key={item.id} className="flex items-start justify-between gap-3 px-4 py-3 hover:bg-muted/30 transition">
-                                      <div className="min-w-0">
-                                        <div className="flex flex-wrap items-center gap-1.5">
-                                          <p className="text-sm font-medium text-foreground">{item.to}</p>
-                                          <span className={cn(
-                                            "rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                                            item.dispatchStatus === "sent" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400"
-                                              : item.dispatchStatus === "failed" ? "bg-red-100 text-red-700 dark:bg-red-900/40"
-                                              : "bg-muted text-muted-foreground",
-                                          )}>
-                                            {item.dispatchStatus === "sent" ? "Sent" : item.dispatchStatus === "failed" ? "Failed" : "Pending"}
-                                          </span>
-                                        </div>
-                                        <p className="mt-0.5 text-[11px] text-muted-foreground">{formatCommListDateTime(item.at)}</p>
-                                        {item.emailSubject && <p className="mt-1 text-xs font-medium text-foreground">Re: {item.emailSubject}</p>}
-                                        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{item.body}</p>
-                                      </div>
-                                      <div className="flex shrink-0 items-center gap-1">
-                                        <Button type="button" variant="ghost" size="icon-sm" className="text-muted-foreground hover:bg-muted"
-                                          onClick={() => setEditingSchedule({ id: item.id, to: item.to, at: isoToDatetimeLocalValue(item.at), channel: item.channel, emailSubject: item.emailSubject, body: item.body })}>
-                                          <Pencil className="size-3.5" />
-                                        </Button>
-                                        <Button type="button" variant="ghost" size="icon-sm" className="text-destructive hover:bg-destructive/10"
-                                          onClick={() => setPendingDelete({ kind: "schedule", id: item.id, summary: `${item.to} · ${formatCommListDateTime(item.at)}` })}>
-                                          <Trash2 className="size-3.5" />
-                                        </Button>
-                                      </div>
-                                    </div>
-                                  ))
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* ── REMINDERS ── */}
-                      {scheduleSubTab === "reminders" && (
-                        <div className="grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
-                          {/* Left: calendar */}
-                          <CommAgendaCalendar
-                            selected={reminderDayFilter}
-                            onSelect={setReminderDayFilter}
-                            month={reminderCalendarMonth}
-                            onMonthChange={handleReminderMonthChange}
-                            markedDays={reminderMarkedDays}
-                          />
-
-                          {/* Right: form + list */}
-                          <div className="space-y-3">
-                            <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
-                              <div className="mb-3 flex items-center justify-between gap-3">
-                                <div>
-                                  <p className="text-sm font-semibold text-foreground">Add a reminder</p>
-                                  <p className="text-xs text-muted-foreground">Set a follow-up for this client.</p>
-                                </div>
-                              </div>
-                              <div className="mb-3 flex flex-wrap gap-1.5">
-                                {[
-                                  ["Today", 2 * 60 * 60 * 1000],
-                                  ["Tomorrow", 24 * 60 * 60 * 1000],
-                                  ["3 days", 3 * 24 * 60 * 60 * 1000],
-                                  ["1 week", 7 * 24 * 60 * 60 * 1000],
-                                ].map(([label, offset]) => (
-                                  <button
-                                    key={String(label)}
-                                    type="button"
-                                    className="rounded-full border border-border/60 px-3 py-1 text-xs font-medium text-muted-foreground transition hover:border-[#6366F1]/40 hover:bg-[#6366F1]/10 hover:text-[#6366F1]"
-                                    onClick={() =>
-                                      setRemAt(
-                                        isoToDatetimeLocalValue(
-                                          new Date(Date.now() + Number(offset)).toISOString(),
-                                        ),
-                                      )
-                                    }
-                                  >
-                                    {label}
-                                  </button>
-                                ))}
-                              </div>
-                              <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-                                <label className="space-y-1.5 text-xs">
-                                  <span className="font-medium text-muted-foreground">Title</span>
-                                  <Input placeholder="Follow up with client" value={remTitle} onChange={(e) => setRemTitle(e.target.value)} />
-                                </label>
-                                <label className="space-y-1.5 text-xs">
-                                  <span className="font-medium text-muted-foreground">When</span>
-                                  <Input type="datetime-local" value={remAt} onChange={(e) => setRemAt(e.target.value)} />
-                                </label>
-                                <Button
-                                  className="h-10 rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
-                                  disabled={!selectedEntityId || !remTitle.trim() || !remAt || createTimelineItem.isPending || timelineLoading}
-                                  onClick={addReminder}
-                                >
-                                  {createTimelineItem.isPending ? <Loader2 className="size-4 animate-spin" /> : "Add"}
-                                </Button>
-                              </div>
-                            </div>
-
-                            {/* Reminders list */}
-                            <div className="rounded-2xl border border-border/60 bg-card shadow-sm overflow-hidden">
-                              <div className="flex items-center justify-between border-b border-border/50 px-4 py-3">
-                                <p className="text-sm font-semibold text-foreground">
-                                  {reminderDayFilter ? format(reminderDayFilter as Date, "EEE, MMM d") : "All reminders"}
-                                </p>
-                                <span className="text-[11px] text-muted-foreground">
-                                  {sortedRemindersForDay.length} of {reminders.length}
-                                </span>
-                              </div>
-                              <div className="max-h-[420px] overflow-y-auto divide-y divide-border/40">
-                                {reminders.length === 0 ? (
-                                  <div className="flex flex-col items-center gap-2 py-10 text-center">
-                                    <Bell className="size-7 text-muted-foreground/30" />
-                                    <p className="text-sm text-muted-foreground">No reminders yet</p>
-                                  </div>
-                                ) : sortedRemindersForDay.length === 0 ? (
-                                  <p className="px-4 py-6 text-sm text-muted-foreground">No reminders on this day.</p>
-                                ) : (
-                                  sortedRemindersForDay.map((reminder) => (
-                                    <div key={reminder.id} className={cn("flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/30 transition", reminder.done && "opacity-60")}>
-                                      <div className="min-w-0">
-                                        <p className={cn("text-sm font-medium text-foreground", reminder.done && "line-through text-muted-foreground")}>
-                                          {reminder.title}
-                                        </p>
-                                        <p className="mt-0.5 text-[11px] text-muted-foreground">{formatCommListDateTime(reminder.at)}</p>
-                                      </div>
-                                      <div className="flex shrink-0 items-center gap-1">
-                                        <Button type="button" variant="ghost" size="icon-sm" className="text-emerald-600 hover:bg-emerald-500/10"
-                                          onClick={() => updateTimelineItem.mutate({ id: reminder.id, payload: { status: reminder.done ? "OPEN" : "COMPLETED" } })}
-                                          aria-label={reminder.done ? "Mark incomplete" : "Mark done"}>
-                                          <CheckCircle2 className="size-4" />
-                                        </Button>
-                                        <Button type="button" variant="ghost" size="icon-sm" className="text-destructive hover:bg-destructive/10"
-                                          onClick={() => setPendingDelete({ kind: "reminder", id: reminder.id, summary: reminder.title })}>
-                                          <Trash2 className="size-3.5" />
-                                        </Button>
-                                      </div>
-                                    </div>
-                                  ))
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  </motion.div>
-                </AnimatePresence>
-              </div>
-            </div>
-              </>
-            ) : null}
-          </section>
-          </div>
-        </div>
-      </div>
-
-      <ConfirmDialog
-        open={pendingDelete !== null}
-        onOpenChange={(open) => {
-          if (!open) setPendingDelete(null);
-        }}
         title={
           pendingDelete?.kind === "note"
             ? "Delete this note?"
@@ -1914,9 +1463,9 @@ export function CommunicationCenterProView() {
         description={
           pendingDelete ? (
             <div className="space-y-2 text-sm text-muted-foreground">
-              {pendingDelete!.summary ? (
+              {pendingDelete.summary ? (
                 <p className="rounded-lg border border-border/50 bg-muted/40 px-3 py-2 text-foreground dark:border-white/10">
-                  {pendingDelete!.summary}
+                  {pendingDelete.summary}
                 </p>
               ) : null}
               <p>This will be removed from the CRM timeline for this client. This action cannot be undone.</p>
@@ -1930,6 +1479,7 @@ export function CommunicationCenterProView() {
         onConfirm={async () => {
           if (!pendingDelete) return;
           await deleteTimelineItem.mutateAsync(pendingDelete.id);
+          setPendingDelete(null);
         }}
       />
 
@@ -1955,9 +1505,7 @@ export function CommunicationCenterProView() {
             onClick={() => setEditingMeeting(null)}
           />
           <div className="relative z-10 my-8 w-full max-w-lg rounded-2xl border border-border/60 bg-card p-6 shadow-2xl dark:border-white/10 dark:bg-neutral-900">
-            <h2 id="edit-meeting-title" className="text-lg font-semibold">
-              Edit meeting
-            </h2>
+            <h2 id="edit-meeting-title" className="text-lg font-semibold">Edit meeting</h2>
             <p className="mt-1 text-xs text-muted-foreground">
               Update time and client preferences — changes sync to CRM timeline.
             </p>
@@ -1979,16 +1527,12 @@ export function CommunicationCenterProView() {
               </label>
               <MeetingClientPrefsFields
                 value={editingMeeting!.prefs}
-                onChange={(next) =>
-                  setEditingMeeting((p) => (p ? { ...p, prefs: next } : p))
-                }
+                onChange={(next) => setEditingMeeting((p) => (p ? { ...p, prefs: next } : p))}
                 disabled={updateTimelineItem.isPending}
               />
             </div>
             <div className="mt-6 flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setEditingMeeting(null)}>
-                Cancel
-              </Button>
+              <Button type="button" variant="outline" onClick={() => setEditingMeeting(null)}>Cancel</Button>
               <Button
                 type="button"
                 className="bg-[#6366F1] text-white hover:bg-[#5558E3]"
@@ -2040,9 +1584,7 @@ export function CommunicationCenterProView() {
                   <span className="font-medium text-muted-foreground">Subject</span>
                   <Input
                     value={editingSchedule!.emailSubject}
-                    onChange={(e) =>
-                      setEditingSchedule((p) => (p ? { ...p, emailSubject: e.target.value } : p))
-                    }
+                    onChange={(e) => setEditingSchedule((p) => (p ? { ...p, emailSubject: e.target.value } : p))}
                   />
                 </label>
               ) : null}
@@ -2058,9 +1600,7 @@ export function CommunicationCenterProView() {
               </label>
             </div>
             <div className="mt-6 flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setEditingSchedule(null)}>
-                Cancel
-              </Button>
+              <Button type="button" variant="outline" onClick={() => setEditingSchedule(null)}>Cancel</Button>
               <Button
                 type="button"
                 className="bg-[#6366F1] text-white hover:bg-[#5558E3]"
@@ -2081,4 +1621,5 @@ export function CommunicationCenterProView() {
       ) : null}
     </>
   );
+
 }

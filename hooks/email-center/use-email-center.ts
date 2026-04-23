@@ -456,6 +456,11 @@ export function useSendEmailMutation() {
       signatureId?: string;
       scheduledAt?: string;
       attachmentUrls?: string[];
+      attachmentFiles?: Array<{
+        name: string;
+        contentType?: string;
+        contentBase64: string;
+      }>;
     }) => apiPost("/api/email-center/messages/send", dto),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["email-center", "messages"] });

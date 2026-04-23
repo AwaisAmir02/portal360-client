@@ -28,6 +28,9 @@ import {
   Clock,
   Download,
   File as FileIcon,
+  FolderOpen,
+  Image as ImageIcon,
+  Upload,
   X,
   WifiOff,
 } from "lucide-react";
@@ -154,6 +157,9 @@ export function TeamChatPanel({
   const [chatScheduleAt, setChatScheduleAt] = React.useState("");
   const [filePickerOpen, setFilePickerOpen] = React.useState(false);
   const localFileInputRef = React.useRef<HTMLInputElement>(null);
+  const imageFileInputRef = React.useRef<HTMLInputElement>(null);
+  const [attachMenuOpen, setAttachMenuOpen] = React.useState(false);
+  const attachMenuRef = React.useRef<HTMLDivElement>(null);
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const [density, setDensity] = React.useState<"comfortable" | "compact">(
     "comfortable",
@@ -205,6 +211,18 @@ export function TeamChatPanel({
       return () => document.removeEventListener("mousedown", onDoc);
     }
   }, [emojiOpen]);
+
+  React.useEffect(() => {
+    function onDoc(e: MouseEvent) {
+      if (!attachMenuRef.current?.contains(e.target as Node)) {
+        setAttachMenuOpen(false);
+      }
+    }
+    if (attachMenuOpen) {
+      document.addEventListener("mousedown", onDoc);
+      return () => document.removeEventListener("mousedown", onDoc);
+    }
+  }, [attachMenuOpen]);
 
   React.useEffect(() => {
     if (!recording) {
@@ -822,28 +840,75 @@ export function TeamChatPanel({
                       event.currentTarget.value = "";
                     }}
                   />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-9 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
-                    title="Import and send file"
-                    onClick={() => localFileInputRef.current?.click()}
-                    disabled={uploadPersonalFile.isPending}
-                  >
-                    <Paperclip className="size-4" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-9 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
-                    title="Insert file from File Center"
-                    onClick={() => setFilePickerOpen(true)}
-                    disabled={uploadPersonalFile.isPending}
-                  >
-                    <Paperclip className="size-4 rotate-45" />
-                  </Button>
+                  <input
+                    ref={imageFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (!file) return;
+                      void uploadAndSendAttachment(file, "file");
+                      event.currentTarget.value = "";
+                    }}
+                  />
+                  {/* Attach dropdown */}
+                  <div className="relative" ref={attachMenuRef}>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className={cn(
+                        "size-9 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground",
+                        attachMenuOpen && "bg-muted text-foreground",
+                      )}
+                      title="Attach file"
+                      onClick={() => setAttachMenuOpen((v) => !v)}
+                      disabled={uploadPersonalFile.isPending || createFolder.isPending}
+                    >
+                      <Paperclip className="size-4" />
+                    </Button>
+                    {attachMenuOpen && (
+                      <div className="absolute bottom-full left-0 z-50 mb-2 w-52 overflow-hidden rounded-2xl border border-border/60 bg-popover shadow-xl dark:border-white/10 dark:bg-[#0f1722]">
+                        <div className="px-3 py-2 border-b border-border/40">
+                          <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Attach</p>
+                        </div>
+                        <button
+                          type="button"
+                          className="flex w-full items-center gap-3 px-3 py-2.5 text-sm text-foreground transition hover:bg-muted"
+                          onClick={() => { localFileInputRef.current?.click(); setAttachMenuOpen(false); }}
+                        >
+                          <Upload className="size-4 shrink-0 text-muted-foreground" />
+                          <div className="text-left">
+                            <p className="font-medium">Upload file</p>
+                            <p className="text-[11px] text-muted-foreground">From your device</p>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          className="flex w-full items-center gap-3 px-3 py-2.5 text-sm text-foreground transition hover:bg-muted"
+                          onClick={() => { setFilePickerOpen(true); setAttachMenuOpen(false); }}
+                        >
+                          <FolderOpen className="size-4 shrink-0 text-muted-foreground" />
+                          <div className="text-left">
+                            <p className="font-medium">File Center</p>
+                            <p className="text-[11px] text-muted-foreground">Pick from workspace</p>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          className="flex w-full items-center gap-3 px-3 py-2.5 text-sm text-foreground transition hover:bg-muted"
+                          onClick={() => { imageFileInputRef.current?.click(); setAttachMenuOpen(false); }}
+                        >
+                          <ImageIcon className="size-4 shrink-0 text-muted-foreground" />
+                          <div className="text-left">
+                            <p className="font-medium">Image</p>
+                            <p className="text-[11px] text-muted-foreground">JPG, PNG, GIF, etc.</p>
+                          </div>
+                        </button>
+                      </div>
+                    )}
+                  </div>
                   <Button
                     type="button"
                     variant="ghost"

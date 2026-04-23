@@ -13,6 +13,7 @@ import {
   Paperclip,
   Sparkles,
   Save,
+  Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -61,7 +62,17 @@ export function ComposeModal({
   );
   const [scheduledAt, setScheduledAt] = React.useState("");
   const [showSchedule, setShowSchedule] = React.useState(false);
+  const [attachments, setAttachments] = React.useState<
+    Array<{
+      id: string;
+      name: string;
+      size: number;
+      contentType: string;
+      contentBase64: string;
+    }>
+  >([]);
   const composerRef = React.useRef<HTMLDivElement>(null);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   const { data: replyMsg } = useEmailMessageDetailQuery(replyToMessageId ?? null);
 
@@ -114,6 +125,11 @@ export function ComposeModal({
         replyToMessageId,
         signatureId: selectedSignatureId || undefined,
         scheduledAt: scheduledAt || undefined,
+        attachmentFiles: attachments.map(({ name, contentType, contentBase64 }) => ({
+          name,
+          contentType,
+          contentBase64,
+        })),
       },
       {
         onSuccess: () => {
@@ -143,20 +159,64 @@ export function ComposeModal({
     document.execCommand(cmd, false);
   }
 
+  function formatFileSize(bytes: number) {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  async function handleAttachFiles(files: FileList | null) {
+    if (!files?.length) return;
+    const next = await Promise.all(
+      Array.from(files).map(
+        (file) =>
+          new Promise<{
+            id: string;
+            name: string;
+            size: number;
+            contentType: string;
+            contentBase64: string;
+          }>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const result = String(reader.result ?? "");
+              resolve({
+                id: `${file.name}-${file.size}-${file.lastModified}`,
+                name: file.name,
+                size: file.size,
+                contentType: file.type || "application/octet-stream",
+                contentBase64: result.includes(",") ? result.split(",")[1] : result,
+              });
+            };
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(file);
+          }),
+      ),
+    );
+    setAttachments((current) => {
+      const seen = new Set(current.map((file) => file.id));
+      return [...current, ...next.filter((file) => !seen.has(file.id))];
+    });
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }
+
   const windowCls = cn(
-    "fixed bottom-0 right-6 z-50 flex flex-col rounded-t-2xl border border-border/60 bg-background shadow-2xl transition-all duration-200",
+    "fixed z-50 flex flex-col border border-border/60 bg-background shadow-2xl transition-all duration-200",
     maximized
-      ? "inset-4 rounded-2xl"
+      ? "inset-y-4 right-4 w-[min(760px,calc(100vw-2rem))] rounded-2xl"
       : minimized
-        ? "w-80 h-12"
-        : "w-[580px] h-[580px]",
+        ? "bottom-0 right-6 h-12 w-80 rounded-t-2xl"
+        : "bottom-0 right-0 top-0 w-[min(560px,100vw)] border-y-0 border-r-0",
   );
 
   return (
     <div className={windowCls}>
       {/* Header */}
       <div
-        className="flex shrink-0 cursor-pointer items-center justify-between rounded-t-2xl bg-[#6366F1] px-4 py-2.5"
+        className={cn(
+          "flex shrink-0 cursor-pointer items-center justify-between bg-[#6366F1] px-4 py-2.5",
+          minimized ? "rounded-t-2xl" : maximized ? "rounded-t-2xl" : "",
+        )}
         onClick={() => minimized && setMinimized(false)}
       >
         <span className="text-sm font-semibold text-white">
@@ -311,6 +371,41 @@ export function ComposeModal({
             className="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-sm outline-none empty:before:text-muted-foreground/40 empty:before:content-['Write_your_message…']"
           />
 
+          {attachments.length > 0 && (
+            <div className="shrink-0 space-y-2 border-t border-border/30 px-4 py-2">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                Attachments
+              </p>
+              <div className="space-y-1.5">
+                {attachments.map((file) => (
+                  <div
+                    key={file.id}
+                    className="flex items-center gap-2 rounded-lg border border-border/50 bg-muted/30 px-2.5 py-2 text-xs"
+                  >
+                    <Paperclip className="size-3.5 text-muted-foreground" />
+                    <span className="min-w-0 flex-1 truncate font-medium">
+                      {file.name}
+                    </span>
+                    <span className="shrink-0 text-muted-foreground">
+                      {formatFileSize(file.size)}
+                    </span>
+                    <button
+                      type="button"
+                      className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-background hover:text-destructive"
+                      onClick={() =>
+                        setAttachments((current) =>
+                          current.filter((item) => item.id !== file.id),
+                        )
+                      }
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Signature preview */}
           {activeSignature && (
             <div
@@ -391,11 +486,17 @@ export function ComposeModal({
               </Dropdown>
             )}
 
-            {/* Attach placeholder */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              className="hidden"
+              onChange={(event) => void handleAttachFiles(event.target.files)}
+            />
             <button
               className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
-              title="Attach file (coming soon)"
-              disabled
+              title="Attach files"
+              onClick={() => fileInputRef.current?.click()}
             >
               <Paperclip className="size-4" />
             </button>

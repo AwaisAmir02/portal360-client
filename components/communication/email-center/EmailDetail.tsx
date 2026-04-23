@@ -54,6 +54,12 @@ interface EmailDetailProps {
   onReply: (messageId: string) => void;
 }
 
+function formatEmailDateTime(value: unknown): string {
+  if (!value) return "Date unavailable";
+  const date = value instanceof Date ? value : new Date(String(value));
+  return isValid(date) ? format(date, "MMM d, yyyy h:mm a") : "Date unavailable";
+}
+
 export function EmailDetail({ messageId, onClose, onReply }: EmailDetailProps) {
   const {
     data: message,
@@ -229,10 +235,7 @@ export function EmailDetail({ messageId, onClose, onReply }: EmailDetailProps) {
     );
   }
 
-  const receivedDate = new Date(message.receivedAt);
-  const receivedDateLabel = isValid(receivedDate)
-    ? format(receivedDate, "MMM d, yyyy h:mm a")
-    : "Date unavailable";
+  const receivedDateLabel = formatEmailDateTime(message.receivedAt);
 
   return (
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -576,13 +579,27 @@ export function EmailDetail({ messageId, onClose, onReply }: EmailDetailProps) {
         <div className="mt-4">
           {message.bodyHtml ? (
             <div
-              className="prose prose-sm dark:prose-invert max-w-none overflow-hidden rounded-xl border border-border/30 bg-white p-4 text-sm dark:bg-neutral-900"
-              dangerouslySetInnerHTML={{ __html: message.bodyHtml }}
-            />
-          ) : (
-            <pre className="whitespace-pre-wrap rounded-xl border border-border/30 bg-white p-4 text-sm text-foreground dark:bg-neutral-900">
-              {message.bodyText ?? "(empty body)"}
+              className="overflow-hidden rounded-xl border border-border/30"
+              style={{ colorScheme: "light" }}
+            >
+              <div
+                className="prose prose-sm max-w-none bg-white p-4 text-sm leading-relaxed [&_a]:text-blue-600 [&_a]:underline [&_img]:max-w-full"
+                dangerouslySetInnerHTML={{ __html: message.bodyHtml }}
+              />
+            </div>
+          ) : message.bodyText ? (
+            <pre className="whitespace-pre-wrap rounded-xl border border-border/30 bg-muted/20 p-4 text-sm leading-relaxed text-foreground">
+              {message.bodyText}
             </pre>
+          ) : message.snippet ? (
+            <div className="rounded-xl border border-border/30 bg-muted/20 p-4 text-sm text-foreground">
+              <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Preview</p>
+              <p className="leading-relaxed">{message.snippet}</p>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border/60 p-8 text-center">
+              <p className="text-sm text-muted-foreground">No email body content available.</p>
+            </div>
           )}
         </div>
 

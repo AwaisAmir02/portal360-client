@@ -31,6 +31,7 @@ import {
   MessageSquare,
   Plus,
   Search,
+  ShieldCheck,
   Sparkles,
   Store,
   Timer,
@@ -534,6 +535,7 @@ export function PortalAppShell({
   const primaryNavFull = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, match: (p: string) => p === "/dashboard" || p === "/" },
     { href: "/tasks", label: "Productivity Centre", icon: ListTodo, match: (p: string) => p.startsWith("/tasks") },
+    { href: "/approvals", label: "Approvals", icon: ShieldCheck, match: (p: string) => p.startsWith("/approvals") },
     { href: "/crm-v2", label: "CRM", icon: Users2, match: (p: string) => p.startsWith("/crm-v2") || p.startsWith("/crm") },
     { href: "/communicationcenter", label: "Communication Centre", icon: MessageSquare, match: (p: string) => p.startsWith("/communicationcenter") },
     { href: "/file-center", label: "File Centre", icon: FolderOpen, match: (p: string) => p.startsWith("/file-center") },
@@ -543,7 +545,7 @@ export function PortalAppShell({
 
   const primaryNav = isClientPortalUser
     ? primaryNavFull.filter((item) =>
-        ["/dashboard", "/tasks", "/communicationcenter", "/file-center"].includes(
+        ["/dashboard", "/tasks", "/approvals", "/communicationcenter", "/file-center"].includes(
           item.href,
         ),
       )

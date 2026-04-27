@@ -29,6 +29,7 @@ import {
   useUpdateTaskMutation,
   type ApiTaskRow,
 } from "@/hooks/use-tasks-list";
+
 import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
 import { useCreateWorksheetMutation } from "@/hooks/use-create-worksheet";
 import { useUpdateWorksheetMutation } from "@/hooks/use-update-worksheet";
@@ -1134,10 +1135,6 @@ export function TaskManagementView({
             scope={scope}
             onScope={setScope}
             onClearFilters={handleClearFilters}
-            startDate={startDate} // selected date state
-            onStartDateChange={setStartDate} // state setter function
-            dueDate={dueDate}
-            onDueDateChange={setDueDate}
           />
 
           <AnimatePresence mode="wait">

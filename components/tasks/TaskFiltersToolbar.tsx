@@ -108,40 +108,16 @@ export function TaskFiltersToolbar(props: Props) {
             {filtersOpen ? "Hide filters" : "Filters"}
           </Button>
 
+          {/* Date filters disabled — startDate/dueDate props removed from interface
           <div className="relative">
             <CalendarRange className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-            <input
-              type="date"
-              value={startDate instanceof Date ? startDate.toISOString().split('T')[0] : ""}
-              onChange={(e) => {
-                const val = e.target.value;
-                onStartDateChange(val ? new Date(val) : null);
-              }}
-              className="h-10 rounded-xl border border-input bg-background pl-9 pr-3 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-ring dark:border-white/10 dark:bg-white/5"
-            />
+            <input type="date" />
           </div>
-
           <div className="relative">
             <CalendarRange className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-            <input
-              type="date"
-              value={dueDate instanceof Date ? dueDate.toISOString().split('T')[0] : ""}
-              onChange={(e) => {
-                const val = e.target.value;
-                onDueDateChange(val ? new Date(val) : null);
-              }}
-              className="h-10 rounded-xl border border-input bg-background pl-9 pr-3 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-ring dark:border-white/10 dark:bg-white/5"
-            />
+            <input type="date" />
           </div>
-
-          {/* <Button type="button" variant="outline" size="sm" className="h-10 gap-1 rounded-xl">
-            <CalendarRange className="size-4" />
-            Start date
-          </Button>
-          <Button type="button" variant="outline" size="sm" className="h-10 gap-1 rounded-xl">
-            <CalendarRange className="size-4" />
-            Due date
-          </Button> */}
+          */}
           {showViewToggle ? (
             <div className="inline-flex rounded-xl border border-border/80 bg-muted/40 p-1 dark:border-white/10 dark:bg-white/5">
               <button

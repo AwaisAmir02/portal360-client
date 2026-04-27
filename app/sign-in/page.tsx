@@ -38,7 +38,7 @@ export default function SignInPage() {
             <h2 className="text-2xl font-bold tracking-tight text-foreground dark:text-white md:text-3xl">
               Welcome back
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            {/* <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
               Don&apos;t have an account?{" "}
               <Link
                 href="/get-started"
@@ -47,8 +47,8 @@ export default function SignInPage() {
                 Create one
               </Link>{" "}
               — it&apos;s free.
-            </p>
-            <div className="mt-7">
+            </p> */}
+            <div className="mt-4">
               <Suspense
                 fallback={
                   <PortalPageLoader

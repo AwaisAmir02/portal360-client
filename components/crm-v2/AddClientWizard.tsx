@@ -292,6 +292,10 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
     }
   };
 
+  const isBasEnabled = form.watch("basEnabled") as boolean;
+  const isPayrollEnabled = form.watch("payrollEnabled") as boolean;
+  const isWorkcoverEnabled = form.watch("workcoverEnabled") as boolean;
+
   return (
     <form
       onSubmit={submit}
@@ -320,13 +324,12 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
           return (
             <div
               key={label}
-              className={`rounded-lg border px-3 py-2 text-xs ${
-                active
-                  ? "border-indigo-300 bg-indigo-50 text-indigo-700"
-                  : done
-                    ? "border-emerald-300 bg-emerald-50 text-emerald-700"
-                    : "bg-white text-muted-foreground"
-              }`}
+              className={`rounded-lg border px-3 py-2 text-xs ${active
+                ? "border-indigo-300 bg-indigo-50 text-indigo-700"
+                : done
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-700"
+                  : "bg-white text-muted-foreground"
+                }`}
             >
               <span className="font-semibold">Step {stepNo}:</span> {label}
             </div>
@@ -343,7 +346,13 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
             </div>
             <Input placeholder="Trading Name (optional)" {...form.register("tradingName")} />
             <div>
-              <SelectField {...form.register("entityType")}><option value="Company">Company</option><option value="Individual">Individual</option><option value="Trust">Trust</option></SelectField>
+              <SelectField {...form.register("entityType")}>
+                <option value="Company">Company</option>
+                <option value="Individual">Individual</option>
+                <option value="Trust">Trust</option>
+                <option value="Solo">Solo</option>
+                <option value="Other">Other</option>
+              </SelectField>
               {form.formState.errors.entityType ? <p className="mt-1 text-[11px] text-red-600">Entity type is required.</p> : null}
             </div>
             <div>
@@ -387,27 +396,134 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
             <Input className="md:col-span-2" placeholder="Financial Year Type" {...form.register("financialYearType")} />
           </CardContent></Card>
 
-          <Card className="rounded-2xl border-slate-200 shadow-sm dark:border-white/10 dark:bg-slate-950"><CardHeader><CardTitle className="flex items-center gap-2 text-base"><Landmark className="size-4 text-indigo-600" /> Compliance, Bank & Share</CardTitle></CardHeader><CardContent className="grid gap-3 md:grid-cols-2">
-            <Input placeholder="Bank Name" {...form.register("bankName")} />
-            <Input placeholder="Account Name" {...form.register("accountName")} />
-            <Input inputMode="numeric" placeholder="BSB" {...form.register("bsb")} />
-            <Input inputMode="numeric" placeholder="Account Number" {...form.register("accountNumber")} />
-            <label className="text-xs flex items-center gap-2 rounded-md border p-2"><input type="checkbox" {...form.register("basEnabled")} /> BAS Enabled</label>
-            <SelectField {...form.register("basFrequency")}><option value="">BAS Frequency</option><option value="Monthly">Monthly</option><option value="Quarterly">Quarterly</option><option value="Yearly">Yearly</option></SelectField>
-            <Input type="date" placeholder="BAS Registration Date" {...form.register("basRegistrationDate")} />
-            <Input type="date" placeholder="ASIC Registration Date" {...form.register("asicRegistrationDate")} />
-            <Input type="date" placeholder="ASIC Last Renewal Date" {...form.register("asicLastRenewalDate")} />
-            <Input type="date" placeholder="ASIC Next Renewal Date" {...form.register("asicNextRenewalDate")} />
-            <label className="text-xs flex items-center gap-2 rounded-md border p-2"><input type="checkbox" {...form.register("payrollEnabled")} /> Payroll Enabled</label>
-            <Input placeholder="Payroll State" {...form.register("payrollState")} />
-            <Input placeholder="Payroll Number" {...form.register("payrollNumber")} />
-            <label className="text-xs flex items-center gap-2 rounded-md border p-2"><input type="checkbox" {...form.register("workcoverEnabled")} /> WorkCover Enabled</label>
-            <Input placeholder="WorkCover State" {...form.register("workcoverState")} />
-            <Input placeholder="WorkCover Policy Number" {...form.register("workcoverPolicyNumber")} />
-            <Input placeholder="Share Class" {...form.register("shareClass")} />
-            <Input type="number" placeholder="Total Shares" {...form.register("totalShares")} />
-            <Input type="number" placeholder="Paid Up Value" {...form.register("paidUpValue")} />
-          </CardContent></Card>
+          <Card className="rounded-2xl border-slate-200 shadow-sm dark:border-white/10 dark:bg-slate-950">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Landmark className="size-4 text-indigo-600" /> Compliance, Bank & Share
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4 md:grid-cols-2">
+
+              {/* --- Bank Details with Proper Labels --- */}
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium ml-1 text-muted-foreground uppercase">Bank Name</label>
+                <Input placeholder="e.g. Commonwealth Bank" {...form.register("bankName")} />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium ml-1 text-muted-foreground uppercase">Account Name</label>
+                <Input placeholder="e.g. John Doe" {...form.register("accountName")} />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium ml-1 text-muted-foreground uppercase">BSB Number</label>
+                <Input inputMode="numeric" placeholder="000-000" {...form.register("bsb")} />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[11px] font-medium ml-1 text-muted-foreground uppercase">Account Number</label>
+                <Input inputMode="numeric" placeholder="12345678" {...form.register("accountNumber")} />
+              </div>
+
+              <div className="md:col-span-2 space-y-4 border-t pt-4 mt-2">
+                <label className="text-sm flex items-center gap-2 font-bold cursor-pointer text-indigo-600 dark:text-indigo-400">
+                  <input type="checkbox" {...form.register("basEnabled")} className="rounded border-gray-300 size-4" />
+                  Enable BAS & ASIC Compliance
+                </label>
+
+                {!!isBasEnabled && (
+                  <div className="grid gap-4 md:grid-cols-2 p-4 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/10 animate-in fade-in zoom-in-95 duration-200">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium ml-1 text-muted-foreground uppercase">BAS Frequency</label>
+                      <SelectField {...form.register("basFrequency")}>
+                        <option value="">Select Frequency</option>
+                        <option value="Monthly">Monthly</option>
+                        <option value="Quarterly">Quarterly</option>
+                        <option value="Yearly">Yearly</option>
+                      </SelectField>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium ml-1 text-muted-foreground uppercase">BAS Registration Date</label>
+                      <Input type="date" {...form.register("basRegistrationDate")} />
+                      {form.formState.errors.basRegistrationDate && (
+                        <p className="text-[10px] text-red-500 mt-1 ml-1 font-medium">Please select a valid registration date.</p>
+                      )}
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium ml-1 text-muted-foreground uppercase">ASIC Next Renewal Date</label>
+                      <Input type="date" {...form.register("asicNextRenewalDate")} />
+                      {form.formState.errors.asicNextRenewalDate && (
+                        <p className="text-[10px] text-red-500 mt-1 ml-1 font-medium">Renewal date is required for compliance.</p>
+                      )}
+                    </div>
+
+                    {/* Baqi ASIC dates bhi isi label structure mein add karein */}
+                  </div>
+                )}
+              </div>
+
+              <div className="md:col-span-2 space-y-3">
+                <label className="text-sm flex items-center gap-2 font-bold cursor-pointer text-indigo-600 dark:text-indigo-400">
+                  <input type="checkbox" {...form.register("payrollEnabled")} className="rounded border-gray-300 size-4" />
+                  Payroll Details
+                </label>
+
+                {!!isPayrollEnabled && (
+                  <div className="grid gap-3 md:grid-cols-2 p-4 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/10 animate-in fade-in slide-in-from-top-1">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium ml-1 text-muted-foreground uppercase">Payroll State</label>
+                      <Input placeholder="e.g. VIC, NSW" {...form.register("payrollState")} />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium ml-1 text-muted-foreground uppercase">Payroll Number</label>
+                      <Input placeholder="Enter payroll number" {...form.register("payrollNumber")} />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="md:col-span-2 space-y-3">
+                <label className="text-sm flex items-center gap-2 font-bold cursor-pointer text-indigo-600 dark:text-indigo-400">
+                  <input type="checkbox" {...form.register("workcoverEnabled")} className="rounded border-gray-300 size-4" />
+                  WorkCover Details
+                </label>
+
+                {!!isWorkcoverEnabled && (
+                  <div className="grid gap-3 md:grid-cols-2 p-4 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/10 animate-in fade-in slide-in-from-top-1">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium ml-1 text-muted-foreground uppercase">WorkCover State</label>
+                      <Input placeholder="e.g. QLD, WA" {...form.register("workcoverState")} />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-medium ml-1 text-muted-foreground uppercase">Policy Number</label>
+                      <Input placeholder="Enter policy number" {...form.register("workcoverPolicyNumber")} />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="md:col-span-2 space-y-3 border-t pt-4 mt-2">
+                <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-muted-foreground">Shareholding Structure</p>
+                <div className="grid gap-3 md:grid-cols-3">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-muted-foreground uppercase">Class</label>
+                    <Input placeholder="Ordinary" {...form.register("shareClass")} />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-muted-foreground uppercase">Total Shares</label>
+                    <Input type="number" placeholder="100" {...form.register("totalShares")} />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-medium text-muted-foreground uppercase">Paid Up ($)</label>
+                    <Input type="number" placeholder="1.00" {...form.register("paidUpValue")} />
+                  </div>
+                </div>
+              </div>
+
+            </CardContent>
+          </Card>
         </div>
       )}
 
@@ -555,11 +671,10 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
       ) : null}
       {toast ? (
         <div
-          className={`fixed bottom-4 right-4 z-[250] rounded-xl border px-4 py-3 text-sm shadow-lg ${
-            toast.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-              : "border-red-200 bg-red-50 text-red-700"
-          }`}
+          className={`fixed bottom-4 right-4 z-[250] rounded-xl border px-4 py-3 text-sm shadow-lg ${toast.type === "success"
+            ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+            : "border-red-200 bg-red-50 text-red-700"
+            }`}
         >
           {toast.text}
         </div>

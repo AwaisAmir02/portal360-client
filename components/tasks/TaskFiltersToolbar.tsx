@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { CalendarRange, Columns3, Filter, LayoutGrid, List, Search, SlidersHorizontal } from "lucide-react";
+import { CalendarRange, Columns3, Filter, LayoutGrid, List, Search, SlidersHorizontal, X } from "lucide-react";
 
 export type TaskViewMode = "grid" | "list" | "kanban";
 
@@ -33,6 +33,11 @@ type Props = {
   onAssigned: (v: string) => void;
   scope: string;
   onScope: (v: string) => void;
+  onClearFilters: () => void; // new filtter for clearing all filters at oncee
+  // startDate: Date | null;
+  // onStartDateChange: (date: Date | null) => void;
+  // dueDate: Date | null;
+  // onDueDateChange: (date: Date | null) => void;
 };
 
 export function TaskFiltersToolbar(props: Props) {
@@ -59,8 +64,25 @@ export function TaskFiltersToolbar(props: Props) {
     onAssigned,
     scope,
     onScope,
+    onClearFilters,
+    // startDate,
+    // onStartDateChange,
+    // dueDate,
+    // onDueDateChange,
   } = props;
   const activeView = activeStandardView ?? view;
+
+
+  const hasActiveFilters =
+    workspace !== "all" ||
+    status !== "all" ||
+    priority !== "all" ||
+    assigned !== "all" ||
+    scope !== "all" ||
+    query !== "";
+    //  ||
+    // !!startDate ||
+    // !!dueDate;
 
   return (
     <div className="space-y-3 rounded-2xl border border-border/60 bg-white/90 p-4 shadow-sm dark:border-white/10 dark:bg-neutral-900/90">
@@ -85,14 +107,41 @@ export function TaskFiltersToolbar(props: Props) {
             <SlidersHorizontal className="size-4" />
             {filtersOpen ? "Hide filters" : "Filters"}
           </Button>
-          <Button type="button" variant="outline" size="sm" className="h-10 gap-1 rounded-xl">
+
+          <div className="relative">
+            <CalendarRange className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+            <input
+              type="date"
+              value={startDate instanceof Date ? startDate.toISOString().split('T')[0] : ""}
+              onChange={(e) => {
+                const val = e.target.value;
+                onStartDateChange(val ? new Date(val) : null);
+              }}
+              className="h-10 rounded-xl border border-input bg-background pl-9 pr-3 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-ring dark:border-white/10 dark:bg-white/5"
+            />
+          </div>
+
+          <div className="relative">
+            <CalendarRange className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+            <input
+              type="date"
+              value={dueDate instanceof Date ? dueDate.toISOString().split('T')[0] : ""}
+              onChange={(e) => {
+                const val = e.target.value;
+                onDueDateChange(val ? new Date(val) : null);
+              }}
+              className="h-10 rounded-xl border border-input bg-background pl-9 pr-3 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-ring dark:border-white/10 dark:bg-white/5"
+            />
+          </div>
+
+          {/* <Button type="button" variant="outline" size="sm" className="h-10 gap-1 rounded-xl">
             <CalendarRange className="size-4" />
             Start date
           </Button>
           <Button type="button" variant="outline" size="sm" className="h-10 gap-1 rounded-xl">
             <CalendarRange className="size-4" />
             Due date
-          </Button>
+          </Button> */}
           {showViewToggle ? (
             <div className="inline-flex rounded-xl border border-border/80 bg-muted/40 p-1 dark:border-white/10 dark:bg-white/5">
               <button
@@ -154,79 +203,96 @@ export function TaskFiltersToolbar(props: Props) {
         </div>
       </div>
 
-      {filtersOpen ? (
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-          <label className="flex flex-col gap-1 text-[13px]">
-            <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              <Filter className="size-3" /> Worksheet
-            </span>
-            <SelectField
-              className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
-              value={workspace}
-              onChange={(e) => onWorkspace(e.target.value)}
-            >
-              {(workspaceOptions ?? [{ value: "all", label: "All worksheets" }]).map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </SelectField>
-          </label>
-          <label className="flex flex-col gap-1 text-[13px]">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Status</span>
-            <SelectField
-              className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
-              value={status}
-              onChange={(e) => onStatus(e.target.value)}
-            >
-              <option value="all">All statuses</option>
-              <option value="completed">Completed</option>
-              <option value="in_progress">In progress</option>
-              <option value="pending">Pending</option>
-              <option value="review">Review</option>
-              <option value="overdue">Overdue</option>
-            </SelectField>
-          </label>
-          <label className="flex flex-col gap-1 text-[13px]">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Priority</span>
-            <SelectField
-              className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
-              value={priority}
-              onChange={(e) => onPriority(e.target.value)}
-            >
-              <option value="all">All priorities</option>
-              <option value="critical">Critical</option>
-              <option value="high">High</option>
-              <option value="medium">Medium</option>
-              <option value="low">Low</option>
-              <option value="none">No priority</option>
-            </SelectField>
-          </label>
-          <label className="flex flex-col gap-1 text-[13px]">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Assigned to</span>
-            <SelectField
-              className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
-              value={assigned}
-              onChange={(e) => onAssigned(e.target.value)}
-            >
-              <option value="all">Everyone</option>
-              <option value="me">Me</option>
-              <option value="unassigned">Unassigned</option>
-            </SelectField>
-          </label>
-          <label className="flex flex-col gap-1 text-[13px]">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">View</span>
-            <SelectField
-              className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
-              value={scope}
-              onChange={(e) => onScope(e.target.value)}
-            >
-              <option value="all">All tasks</option>
-              <option value="due_7d">Due in next 7 days</option>
-            </SelectField>
-          </label>
-        </div>
-      ) : null}
-    </div>
+      {
+        filtersOpen ? (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5 items-end">
+            <label className="flex flex-col gap-1 text-[13px]">
+              <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <Filter className="size-3" /> Worksheet
+              </span>
+              <SelectField
+                className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
+                value={workspace}
+                onChange={(e) => onWorkspace(e.target.value)}
+              >
+                {(workspaceOptions ?? [{ value: "all", label: "All worksheets" }]).map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </SelectField>
+            </label>
+            <label className="flex flex-col gap-1 text-[13px]">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Status</span>
+              <SelectField
+                className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
+                value={status}
+                onChange={(e) => onStatus(e.target.value)}
+              >
+                <option value="all">All statuses</option>
+                <option value="completed">Completed</option>
+                <option value="in_progress">In progress</option>
+                <option value="pending">Pending</option>
+                <option value="review">Review</option>
+                <option value="overdue">Overdue</option>
+              </SelectField>
+            </label>
+            <label className="flex flex-col gap-1 text-[13px]">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Priority</span>
+              <SelectField
+                className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
+                value={priority}
+                onChange={(e) => onPriority(e.target.value)}
+              >
+                <option value="all">All priorities</option>
+                <option value="critical">Critical</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+                <option value="none">No priority</option>
+              </SelectField>
+            </label>
+            <label className="flex flex-col gap-1 text-[13px]">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Assigned to</span>
+              <SelectField
+                className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
+                value={assigned}
+                onChange={(e) => onAssigned(e.target.value)}
+              >
+                <option value="all">Everyone</option>
+                <option value="me">Me</option>
+                <option value="unassigned">Unassigned</option>
+              </SelectField>
+            </label>
+            <label className="flex flex-col gap-1 text-[13px]">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">View</span>
+              <SelectField
+                className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
+                value={scope}
+                onChange={(e) => onScope(e.target.value)}
+              >
+                <option value="all">All tasks</option>
+                <option value="due_7d">Due in next 7 days</option>
+              </SelectField>
+            </label>
+
+            <div className="lg:col-span-5 flex justify-end">
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 w-fit px-1 text-[10px] font-medium dark:border-white/10 dark:bg-neutral-900 uppercase tracking-tight text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  onClick={onClearFilters}
+                >
+                  <X className="size-3" />
+                  Clear Filters
+                </Button>
+              )}
+            </div>
+          </div>
+        ) : null
+      }
+    </div >
   );
 }

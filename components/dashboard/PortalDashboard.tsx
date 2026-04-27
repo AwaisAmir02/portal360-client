@@ -192,13 +192,13 @@ export function PortalDashboard({
     | undefined;
   const tasksBlock = overview?.tasks as
     | {
-        total?: number;
-        active?: number;
-        completed?: number;
-        overdue?: number;
-        dueInNext7Days?: number;
-        byStatus?: Record<string, number>;
-      }
+      total?: number;
+      active?: number;
+      completed?: number;
+      overdue?: number;
+      dueInNext7Days?: number;
+      byStatus?: Record<string, number>;
+    }
     | undefined;
   const notif = overview?.notifications as { unread?: number } | undefined;
   const recentTasks = React.useMemo(
@@ -496,6 +496,7 @@ export function PortalDashboard({
       ? Math.round(tenantUsage.storage.usedBytes / (1024 * 1024))
       : 0;
 
+
   return (
     <PortalAppShell displayName={displayName} companyName={companyName}>
       <motion.div
@@ -526,6 +527,9 @@ export function PortalDashboard({
                 <span className="crm-pill">{comm?.folders ?? 0} folders</span>
                 <span className="crm-pill">{comm?.files ?? 0} files</span>
                 <span className="crm-pill">{teamMembers.length} team members</span>
+                {/* <span className="crm-pill">
+                  {teamMembers.length} {teamMembers.length === 1 ? 'team member' : 'team members'}
+                </span> */}
                 <span className="crm-pill">{integrationProvidersLabel(providerNames)}</span>
               </div>
             </div>
@@ -1014,11 +1018,11 @@ export function PortalDashboard({
             </CardContent>
           </Card>
 
-        <Card className={cn("overflow-hidden", cardSurface, cardLift)}>
-          <CardHeader className="flex flex-col gap-1 pb-2">
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-orange-600 dark:text-orange-400">
-              Timeline scan
-            </p>
+          <Card className={cn("overflow-hidden", cardSurface, cardLift)}>
+            <CardHeader className="flex flex-col gap-1 pb-2">
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-orange-600 dark:text-orange-400">
+                Timeline scan
+              </p>
               <div className="flex items-center gap-2">
                 <div className="flex size-8 items-center justify-center rounded-lg bg-orange-500/10 text-orange-600">
                   <Calendar className="size-4" />

@@ -194,6 +194,8 @@ export function TaskManagementView({
   const [workspace, setWorkspace] = React.useState("all");
   const [status, setStatus] = React.useState(initialStatus);
   const [priority, setPriority] = React.useState("all");
+  const [startDate, setStartDate] = React.useState<Date | null>(null);
+  const [dueDate, setDueDate] = React.useState<Date | null>(null);
   const [scope, setScope] = React.useState(initialScope);
   const [period, setPeriod] = React.useState<DashboardPeriod>("Weekly");
   const [statsOpen, setStatsOpen] = React.useState(false);
@@ -429,18 +431,18 @@ export function TaskManagementView({
     : view;
   const toolbarActiveStandardView: TaskViewMode | null =
     isWorksheetScoped &&
-    (activeWorksheetView === "calendar" ||
-      activeWorksheetView === "team" ||
-      activeWorksheetView === "gantt")
+      (activeWorksheetView === "calendar" ||
+        activeWorksheetView === "team" ||
+        activeWorksheetView === "gantt")
       ? null
       : resolvedTaskView;
   const toolbarExtraViews = isWorksheetScoped
     ? worksheetExtraViews
-        .filter((v): v is "calendar" | "team" => v === "calendar" || v === "team")
-        .map((id) => ({
-          id,
-          label: EXTRA_VIEW_OPTIONS.find((x) => x.id === id)?.label ?? id,
-        }))
+      .filter((v): v is "calendar" | "team" => v === "calendar" || v === "team")
+      .map((id) => ({
+        id,
+        label: EXTRA_VIEW_OPTIONS.find((x) => x.id === id)?.label ?? id,
+      }))
     : [];
   const toolbarActiveExtraViewId =
     activeWorksheetView === "calendar" || activeWorksheetView === "team"
@@ -578,6 +580,19 @@ export function TaskManagementView({
       </motion.div>
     );
   }
+
+  //clean up filters...
+  const handleClearFilters = () => {
+    setQuery("");
+    setWorkspace("all");
+    setStatus("all");
+    setPriority("all");
+    setAssigned("all");
+    setScope("all");
+    setStartDate(null); // Date reset
+    setDueDate(null);   // Date reset
+  };
+
 
   return (
     <motion.div
@@ -1118,6 +1133,11 @@ export function TaskManagementView({
             onAssigned={setAssigned}
             scope={scope}
             onScope={setScope}
+            onClearFilters={handleClearFilters}
+            startDate={startDate} // selected date state
+            onStartDateChange={setStartDate} // state setter function
+            dueDate={dueDate}
+            onDueDateChange={setDueDate}
           />
 
           <AnimatePresence mode="wait">
@@ -1169,8 +1189,8 @@ export function TaskManagementView({
                     onDuplicate={
                       showCreateForms
                         ? (t) => {
-                            void duplicateTask.mutateAsync(t.id);
-                          }
+                          void duplicateTask.mutateAsync(t.id);
+                        }
                         : undefined
                     }
                   />
@@ -1206,8 +1226,8 @@ export function TaskManagementView({
                   onDuplicateTask={
                     showCreateForms
                       ? (t) => {
-                          void duplicateTask.mutateAsync(t.id);
-                        }
+                        void duplicateTask.mutateAsync(t.id);
+                      }
                       : undefined
                   }
                   updateTask={updateTask}

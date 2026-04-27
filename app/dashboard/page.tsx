@@ -19,6 +19,7 @@ export default function DashboardPage() {
   return (
     <OnboardingGate>
       <PortalDashboard
+      
         displayName={displayName}
         companyName={companyName}
         planLabel={planLabel}

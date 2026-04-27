@@ -6,6 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
+import { motion } from "framer-motion";
 
 import { apiErrorMessage, apiPost, storePortalTokens } from "@/lib/api-client";
 import { portalSessionQueryKey } from "@/hooks/use-portal-session";
@@ -81,9 +82,9 @@ function getSignInErrorMessage(err: unknown): string {
   const message = apiErrorMessage(err);
   const status =
     typeof err === "object" &&
-    err !== null &&
-    "status" in err &&
-    typeof (err as { status?: unknown }).status === "number"
+      err !== null &&
+      "status" in err &&
+      typeof (err as { status?: unknown }).status === "number"
       ? (err as { status: number }).status
       : undefined;
 
@@ -198,8 +199,8 @@ export function SignInClient() {
               /temporarily disabled/i.test(msg)
                 ? "Google login will be available soon"
                 : /not configured/i.test(msg)
-                ? "Google Sign-In is not configured on the server (set GOOGLE_CLIENT_ID)."
-                : msg,
+                  ? "Google Sign-In is not configured on the server (set GOOGLE_CLIENT_ID)."
+                  : msg,
             );
           } finally {
             setGoogleLoading(false);
@@ -517,36 +518,45 @@ export function SignInClient() {
 
               {errorBanner}
 
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+              <div className="flex flex-col gap-4">
+                <Button
+                  type="submit"
+                  disabled={loading}
+                  className="h-12 w-full shrink-0 rounded-xl bg-[#6366F1] px-8 text-base font-semibold text-white shadow-md shadow-[#6366F1]/25 hover:bg-[#5558E3]"
+                >
+                  {loading ? "Signing in…" : "Sign in"}
+                </Button>
+
                 <Button
                   type="button"
                   variant="link"
-                  className="h-auto justify-start px-0 text-sm text-muted-foreground hover:text-[#6366F1]"
+                  className="h-auto justify-end underline px-0 text-sm text-muted-foreground hover:text-[#6366F1]"
                   onClick={() => router.push("/forgot-password")}
                   disabled={loading}
                 >
                   Forgot password?
                 </Button>
-
-                <Button
-                  type="submit"
-                  disabled={loading}
-                  className="h-12 shrink-0 rounded-xl bg-[#6366F1] px-8 text-base font-semibold text-white shadow-md shadow-[#6366F1]/25 hover:bg-[#5558E3]"
-                >
-                  {loading ? "Signing in…" : "Sign in"}
-                </Button>
               </div>
+           
 
               <div className="mt-6 rounded-2xl border border-dashed border-border/70 bg-muted/25 p-5 text-center dark:border-white/15 dark:bg-white/[0.04]">
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
                   New to Portal 360?
                 </p>
-                <Link
-                  href={createAccountHref}
-                  className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white shadow-md shadow-[#6366F1]/20 transition hover:bg-[#5558E3]"
+
+                <motion.div
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.96 }}
+                  className="mt-3"
                 >
-                  Create an account
-                </Link>
+                  <Link
+                    href={createAccountHref}
+                    className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white shadow-md shadow-[#6366F1]/20 transition-colors hover:bg-[#5558E3]"
+                  >
+                    Create an account
+                  </Link>
+                </motion.div>
+
                 <p className="mt-2 text-xs text-muted-foreground">
                   Same workspace as sign-in — pick a plan on the next step.
                 </p>

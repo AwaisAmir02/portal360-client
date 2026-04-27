@@ -409,17 +409,24 @@ export function CrmV2Hub() {
         ))}
       </section>
 
-      <div className="grid gap-3 rounded-[24px] border border-border/70 bg-white/80 p-4 shadow-sm dark:border-white/10 dark:bg-white/[0.04] lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:items-center">
-        <div className="min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Operations controls</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Toggle insight panels and narrow charts to a single client when needed.
+      <div className="grid gap-4 rounded-[24px] border border-border/70 bg-white/80 p-4 shadow-sm dark:border-white/10 dark:bg-white/[0.04] lg:grid-cols-[auto_1fr_auto] lg:items-center">
+        {/* Text Block: Added leading-tight to reduce vertical gap */}
+        <div className="flex flex-col justify-center min-w-0">
+          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground leading-none">
+            Operations controls
+          </p>
+          <p className="mt-1 text-[13px] text-muted-foreground leading-snug max-w-[300px]">
+            Toggle insight panels and narrow charts to a single client.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium text-muted-foreground">Client scope</span>
+
+        {/* Client Scope: Added justify-center for desktop alignment */}
+        <div className="flex flex-wrap items-center gap-3 lg:justify-center">
+          <span className="text-[13px] font-medium text-muted-foreground whitespace-nowrap">
+            Client scope
+          </span>
           <SelectField
-            className="h-10 min-w-[240px] rounded-2xl text-xs dark:border-white/15 dark:bg-neutral-950"
+            className="h-10 min-w-[240px] rounded-2xl text-xs shadow-sm dark:border-white/15 dark:bg-neutral-950"
             value={insightsClientId}
             onChange={(e) => setInsightsClientId(e.target.value || "ALL")}
           >
@@ -431,16 +438,22 @@ export function CrmV2Hub() {
             ))}
           </SelectField>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="w-fit gap-2 rounded-2xl border-border/80 bg-background/85 dark:border-white/15 dark:bg-neutral-950/80"
-          onClick={() => setInsightsVisible((v) => !v)}
-        >
-          {insightsVisible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-          {insightsVisible ? "Hide insights" : "Show insights"}
-        </Button>
+
+        {/* Button Section */}
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-10 gap-2 rounded-2xl border-border/80 bg-background/85 px-4 shadow-sm dark:border-white/15 dark:bg-neutral-950/80"
+            onClick={() => setInsightsVisible((v) => !v)}
+          >
+            {insightsVisible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+            <span className="text-xs font-semibold uppercase tracking-wide">
+              {insightsVisible ? "Hide insights" : "Show insights"}
+            </span>
+          </Button>
+        </div>
       </div>
 
       {insightsVisible ? (
@@ -460,16 +473,14 @@ export function CrmV2Hub() {
                 key={item.id}
                 variant="ghost"
                 onClick={() => setTab(item.id)}
-                className={`relative h-11 justify-start gap-2 rounded-2xl px-3 text-[13px] font-medium transition-all duration-200 ${
-                  active
+                className={`relative h-11 justify-start gap-2 rounded-2xl px-3 text-[13px] font-medium transition-all duration-200 ${active
                     ? "bg-[#6366F1] text-white shadow-md shadow-[#6366F1]/20 ring-1 ring-white/10"
                     : "text-muted-foreground hover:bg-muted/60 hover:text-foreground dark:hover:bg-white/5"
-                }`}
+                  }`}
               >
                 <span
-                  className={`inline-flex size-6 items-center justify-center rounded-lg transition ${
-                    active ? "bg-white/20" : "bg-muted/80 text-muted-foreground dark:bg-white/10"
-                  }`}
+                  className={`inline-flex size-6 items-center justify-center rounded-lg transition ${active ? "bg-white/20" : "bg-muted/80 text-muted-foreground dark:bg-white/10"
+                    }`}
                 >
                   <item.icon className="size-4" />
                 </span>
@@ -651,46 +662,240 @@ export function CrmV2Hub() {
             ))}
           </div>
           {contactViewMode === "GROUPED" ? (
-          <div className="crm-soft-surface space-y-2 p-3">
-            <div className="flex items-center justify-between">
-              <h4 className="text-sm font-semibold">Entity-wise Contacts</h4>
-              <span className="text-xs text-muted-foreground">
-                {contactsByEntity.length} entities
-              </span>
-            </div>
-            {contactsByEntity.length === 0 ? (
-              <p className="text-xs text-muted-foreground">No contacts in current filter.</p>
-            ) : (
-              contactsByEntity.map(([entityName, entityContacts]) => (
-                <details
-                  key={entityName}
-                  className="group overflow-hidden rounded-lg border border-border/60 bg-background"
-                >
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2">
-                    <div className="flex items-center gap-2">
-                      <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700 dark:border-indigo-400/40 dark:bg-indigo-500/10 dark:text-indigo-300">
-                        {entityName}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {entityContacts.length} contact{entityContacts.length === 1 ? "" : "s"}
-                      </span>
+            <div className="crm-soft-surface space-y-2 p-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-sm font-semibold">Entity-wise Contacts</h4>
+                <span className="text-xs text-muted-foreground">
+                  {contactsByEntity.length} entities
+                </span>
+              </div>
+              {contactsByEntity.length === 0 ? (
+                <p className="text-xs text-muted-foreground">No contacts in current filter.</p>
+              ) : (
+                contactsByEntity.map(([entityName, entityContacts]) => (
+                  <details
+                    key={entityName}
+                    className="group overflow-hidden rounded-lg border border-border/60 bg-background"
+                  >
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700 dark:border-indigo-400/40 dark:bg-indigo-500/10 dark:text-indigo-300">
+                          {entityName}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {entityContacts.length} contact{entityContacts.length === 1 ? "" : "s"}
+                        </span>
+                      </div>
+                      <span className="text-xs text-muted-foreground group-open:rotate-180 transition">⌄</span>
+                    </summary>
+                    <div className="border-t border-border/60 p-2">
+                      <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+                        {entityContacts.map((c) => (
+                          <div
+                            key={c.id}
+                            className="rounded-lg border border-border/60 bg-muted/40 p-2 text-xs"
+                          >
+                            <p className="font-medium text-foreground">
+                              {`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "-"}
+                            </p>
+                            <p className="text-muted-foreground">{c.role ?? "-"}</p>
+                            <p className="mt-1">{c.email ?? "-"}</p>
+                            <p className="text-muted-foreground">{c.phone ?? "-"}</p>
+                            <div className="mt-2 flex gap-2">
+                              <Button size="sm" variant="outline" onClick={() => setViewContactId(c.id)}>
+                                View
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setEditContactId(c.id);
+                                  setEditContactFirstName(c.firstName ?? "");
+                                  setEditContactLastName(c.lastName ?? "");
+                                  setEditContactEmail(c.email ?? "");
+                                  setEditContactPhone(c.phone ?? "");
+                                  setEditContactRole(c.role ?? "");
+                                }}
+                              >
+                                Edit
+                              </Button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                    <span className="text-xs text-muted-foreground group-open:rotate-180 transition">⌄</span>
-                  </summary>
-                  <div className="border-t border-border/60 p-2">
-                    <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-                      {entityContacts.map((c) => (
-                        <div
-                          key={c.id}
-                          className="rounded-lg border border-border/60 bg-muted/40 p-2 text-xs"
-                        >
-                          <p className="font-medium text-foreground">
-                            {`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "-"}
-                          </p>
-                          <p className="text-muted-foreground">{c.role ?? "-"}</p>
-                          <p className="mt-1">{c.email ?? "-"}</p>
-                          <p className="text-muted-foreground">{c.phone ?? "-"}</p>
-                          <div className="mt-2 flex gap-2">
+                  </details>
+                ))
+              )}
+            </div>
+          ) : null}
+          {contactViewMode === "TABLE" ? (
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-3 py-2 dark:border-white/10 dark:bg-slate-900">
+                <p className="text-xs text-muted-foreground">
+                  {selectedContactIds.length} selected
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <SelectField
+                    className="h-8 w-36 text-xs dark:border-white/10 dark:bg-slate-950 dark:text-slate-100"
+                    value={bulkRole}
+                    onChange={(e) => setBulkRole(e.target.value)}
+                  >
+                    <option value="Director">Director</option>
+                    <option value="Shareholder">Shareholder</option>
+                    <option value="Employee">Employee</option>
+                    <option value="Accountant">Accountant</option>
+                    <option value="Other">Other</option>
+                  </SelectField>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={selectedContactIds.length === 0 || updateEntityContact.isPending}
+                    onClick={() => {
+                      setPendingBulkAction({
+                        label: `Apply role "${bulkRole}" to ${selectedContactIds.length} contacts`,
+                        run: async () => {
+                          await Promise.all(
+                            selectedContactIds.map((id) =>
+                              updateEntityContact.mutateAsync({
+                                contactId: id,
+                                payload: { role: bulkRole },
+                              }),
+                            ),
+                          );
+                          setToast({ type: "success", text: "Bulk role updated." });
+                          setSelectedContactIds([]);
+                          setTimeout(() => setToast(null), 1800);
+                        },
+                      });
+                    }}
+                  >
+                    Apply Role
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={selectedContactIds.length === 0 || updateEntityContact.isPending}
+                    onClick={() => {
+                      setPendingBulkAction({
+                        label: `Enable portal for ${selectedContactIds.length} contacts`,
+                        run: async () => {
+                          await Promise.all(
+                            selectedContactIds.map((id) =>
+                              updateEntityContact.mutateAsync({
+                                contactId: id,
+                                payload: { hasPortalAccess: true },
+                              }),
+                            ),
+                          );
+                          setToast({ type: "success", text: "Portal enabled for selected." });
+                          setSelectedContactIds([]);
+                          setTimeout(() => setToast(null), 1800);
+                        },
+                      });
+                    }}
+                  >
+                    Enable Portal
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={selectedContactIds.length === 0 || updateEntityContact.isPending}
+                    onClick={() => {
+                      setPendingBulkAction({
+                        label: `Disable portal for ${selectedContactIds.length} contacts`,
+                        run: async () => {
+                          await Promise.all(
+                            selectedContactIds.map((id) =>
+                              updateEntityContact.mutateAsync({
+                                contactId: id,
+                                payload: { hasPortalAccess: false },
+                              }),
+                            ),
+                          );
+                          setToast({ type: "success", text: "Portal disabled for selected." });
+                          setSelectedContactIds([]);
+                          setTimeout(() => setToast(null), 1800);
+                        },
+                      });
+                    }}
+                  >
+                    Disable Portal
+                  </Button>
+                </div>
+              </div>
+              <table className="portal-data-table">
+                <thead>
+                  <tr>
+                    <th>
+                      <input
+                        type="checkbox"
+                        checked={allVisibleSelected}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedContactIds((prev) => Array.from(new Set([...prev, ...visibleContacts.map((c) => c.id)])));
+                          } else {
+                            setSelectedContactIds((prev) =>
+                              prev.filter((id) => !visibleContacts.some((c) => c.id === id)),
+                            );
+                          }
+                        }}
+                      />
+                    </th>
+                    <th>Name</th>
+                    <th>Email</th>
+                    <th>Phone</th>
+                    <th>Role</th>
+                    <th>Primary</th>
+                    <th>Portal</th>
+                    <th>Entity (Owner)</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleContacts.length === 0 ? (
+                    <tr>
+                      <td className="py-8 text-center text-muted-foreground" colSpan={8}>
+                        No contacts found.
+                      </td>
+                    </tr>
+                  ) : (
+                    pagedVisibleContacts.map((c) => (
+                      <tr key={c.id}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={selectedContactIds.includes(c.id)}
+                            onChange={(e) => {
+                              setSelectedContactIds((prev) =>
+                                e.target.checked
+                                  ? Array.from(new Set([...prev, c.id]))
+                                  : prev.filter((id) => id !== c.id),
+                              );
+                            }}
+                          />
+                        </td>
+                        <td>{`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "-"}</td>
+                        <td>{c.email ?? "-"}</td>
+                        <td>{c.phone ?? "-"}</td>
+                        <td>
+                          <span className="rounded-full border bg-slate-50 px-2 py-0.5 text-[10px]">
+                            {c.role ?? "-"}
+                          </span>
+                        </td>
+                        <td className="text-xs">
+                          {(c as { isPrimaryContact?: boolean }).isPrimaryContact ? "Yes" : "No"}
+                        </td>
+                        <td className="text-xs">
+                          {(c as { hasPortalAccess?: boolean }).hasPortalAccess ? "Enabled" : "No"}
+                        </td>
+                        <td>
+                          <span className="inline-flex rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700 dark:border-indigo-400/40 dark:bg-indigo-500/10 dark:text-indigo-300">
+                            {c.entityName}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="flex flex-wrap gap-1.5">
                             <Button size="sm" variant="outline" onClick={() => setViewContactId(c.id)}>
                               View
                             </Button>
@@ -709,230 +914,36 @@ export function CrmV2Hub() {
                               Edit
                             </Button>
                           </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </details>
-              ))
-            )}
-          </div>
-          ) : null}
-          {contactViewMode === "TABLE" ? (
-          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-3 py-2 dark:border-white/10 dark:bg-slate-900">
-              <p className="text-xs text-muted-foreground">
-                {selectedContactIds.length} selected
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <SelectField
-                  className="h-8 w-36 text-xs dark:border-white/10 dark:bg-slate-950 dark:text-slate-100"
-                  value={bulkRole}
-                  onChange={(e) => setBulkRole(e.target.value)}
-                >
-                  <option value="Director">Director</option>
-                  <option value="Shareholder">Shareholder</option>
-                  <option value="Employee">Employee</option>
-                  <option value="Accountant">Accountant</option>
-                  <option value="Other">Other</option>
-                </SelectField>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={selectedContactIds.length === 0 || updateEntityContact.isPending}
-                  onClick={() => {
-                    setPendingBulkAction({
-                      label: `Apply role "${bulkRole}" to ${selectedContactIds.length} contacts`,
-                      run: async () => {
-                        await Promise.all(
-                          selectedContactIds.map((id) =>
-                            updateEntityContact.mutateAsync({
-                              contactId: id,
-                              payload: { role: bulkRole },
-                            }),
-                          ),
-                        );
-                        setToast({ type: "success", text: "Bulk role updated." });
-                        setSelectedContactIds([]);
-                        setTimeout(() => setToast(null), 1800);
-                      },
-                    });
-                  }}
-                >
-                  Apply Role
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={selectedContactIds.length === 0 || updateEntityContact.isPending}
-                  onClick={() => {
-                    setPendingBulkAction({
-                      label: `Enable portal for ${selectedContactIds.length} contacts`,
-                      run: async () => {
-                        await Promise.all(
-                          selectedContactIds.map((id) =>
-                            updateEntityContact.mutateAsync({
-                              contactId: id,
-                              payload: { hasPortalAccess: true },
-                            }),
-                          ),
-                        );
-                        setToast({ type: "success", text: "Portal enabled for selected." });
-                        setSelectedContactIds([]);
-                        setTimeout(() => setToast(null), 1800);
-                      },
-                    });
-                  }}
-                >
-                  Enable Portal
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={selectedContactIds.length === 0 || updateEntityContact.isPending}
-                  onClick={() => {
-                    setPendingBulkAction({
-                      label: `Disable portal for ${selectedContactIds.length} contacts`,
-                      run: async () => {
-                        await Promise.all(
-                          selectedContactIds.map((id) =>
-                            updateEntityContact.mutateAsync({
-                              contactId: id,
-                              payload: { hasPortalAccess: false },
-                            }),
-                          ),
-                        );
-                        setToast({ type: "success", text: "Portal disabled for selected." });
-                        setSelectedContactIds([]);
-                        setTimeout(() => setToast(null), 1800);
-                      },
-                    });
-                  }}
-                >
-                  Disable Portal
-                </Button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+              <div className="flex items-center justify-between border-t border-slate-200 px-3 py-2 text-xs dark:border-white/10">
+                <span className="text-muted-foreground">
+                  Page {tablePage} of {totalTablePages} ({visibleContacts.length} contacts)
+                </span>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={tablePage <= 1}
+                    onClick={() => setTablePage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={tablePage >= totalTablePages}
+                    onClick={() => setTablePage((p) => Math.min(totalTablePages, p + 1))}
+                  >
+                    Next
+                  </Button>
+                </div>
               </div>
             </div>
-            <table className="portal-data-table">
-              <thead>
-                <tr>
-                  <th>
-                    <input
-                      type="checkbox"
-                      checked={allVisibleSelected}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setSelectedContactIds((prev) => Array.from(new Set([...prev, ...visibleContacts.map((c) => c.id)])));
-                        } else {
-                          setSelectedContactIds((prev) =>
-                            prev.filter((id) => !visibleContacts.some((c) => c.id === id)),
-                          );
-                        }
-                      }}
-                    />
-                  </th>
-                  <th>Name</th>
-                  <th>Email</th>
-                  <th>Phone</th>
-                  <th>Role</th>
-                  <th>Primary</th>
-                  <th>Portal</th>
-                  <th>Entity (Owner)</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleContacts.length === 0 ? (
-                  <tr>
-                    <td className="py-8 text-center text-muted-foreground" colSpan={8}>
-                      No contacts found.
-                    </td>
-                  </tr>
-                ) : (
-                  pagedVisibleContacts.map((c) => (
-                    <tr key={c.id}>
-                      <td>
-                        <input
-                          type="checkbox"
-                          checked={selectedContactIds.includes(c.id)}
-                          onChange={(e) => {
-                            setSelectedContactIds((prev) =>
-                              e.target.checked
-                                ? Array.from(new Set([...prev, c.id]))
-                                : prev.filter((id) => id !== c.id),
-                            );
-                          }}
-                        />
-                      </td>
-                      <td>{`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "-"}</td>
-                      <td>{c.email ?? "-"}</td>
-                      <td>{c.phone ?? "-"}</td>
-                      <td>
-                        <span className="rounded-full border bg-slate-50 px-2 py-0.5 text-[10px]">
-                          {c.role ?? "-"}
-                        </span>
-                      </td>
-                      <td className="text-xs">
-                        {(c as { isPrimaryContact?: boolean }).isPrimaryContact ? "Yes" : "No"}
-                      </td>
-                      <td className="text-xs">
-                        {(c as { hasPortalAccess?: boolean }).hasPortalAccess ? "Enabled" : "No"}
-                      </td>
-                      <td>
-                        <span className="inline-flex rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700 dark:border-indigo-400/40 dark:bg-indigo-500/10 dark:text-indigo-300">
-                          {c.entityName}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="flex flex-wrap gap-1.5">
-                          <Button size="sm" variant="outline" onClick={() => setViewContactId(c.id)}>
-                            View
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setEditContactId(c.id);
-                              setEditContactFirstName(c.firstName ?? "");
-                              setEditContactLastName(c.lastName ?? "");
-                              setEditContactEmail(c.email ?? "");
-                              setEditContactPhone(c.phone ?? "");
-                              setEditContactRole(c.role ?? "");
-                            }}
-                          >
-                            Edit
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-            <div className="flex items-center justify-between border-t border-slate-200 px-3 py-2 text-xs dark:border-white/10">
-              <span className="text-muted-foreground">
-                Page {tablePage} of {totalTablePages} ({visibleContacts.length} contacts)
-              </span>
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={tablePage <= 1}
-                  onClick={() => setTablePage((p) => Math.max(1, p - 1))}
-                >
-                  Previous
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={tablePage >= totalTablePages}
-                  onClick={() => setTablePage((p) => Math.min(totalTablePages, p + 1))}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
-          </div>
           ) : null}
         </section>
       ) : null}
@@ -969,7 +980,7 @@ export function CrmV2Hub() {
         maxWidth="max-w-md"
       >
         <div className="space-y-3">
-          <Input value={editContactFirstName} onChange={(e) => setEditContactFirstName(e.target.value)} placeholder="First name" />
+          <Input value={editContactFirstName} onChange={(e) => setEditContactFirstName(e.target.value)} placeholder="" />
           <Input value={editContactLastName} onChange={(e) => setEditContactLastName(e.target.value)} placeholder="Last name" />
           <Input value={editContactEmail} onChange={(e) => setEditContactEmail(e.target.value)} placeholder="Email" />
           <Input value={editContactPhone} onChange={(e) => setEditContactPhone(e.target.value)} placeholder="Phone" />
@@ -1020,23 +1031,23 @@ export function CrmV2Hub() {
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground">Entity *</label>
             <SelectField className="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" value={contactEntityId} onChange={(e) => setContactEntityId(e.target.value)}>
-            <option value="">Select Entity</option>
-            {entities.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.entityName}
-              </option>
-            ))}
-          </SelectField>
+              <option value="">Select Entity</option>
+              {entities.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.entityName}
+                </option>
+              ))}
+            </SelectField>
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground">Role</label>
             <SelectField className="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" value={contactRole} onChange={(e) => setContactRole(e.target.value)}>
-            <option value="Director">Director</option>
-            <option value="Shareholder">Shareholder</option>
-            <option value="Employee">Employee</option>
-            <option value="Accountant">Accountant</option>
-            <option value="Other">Other</option>
-          </SelectField>
+              <option value="Director">Director</option>
+              <option value="Shareholder">Shareholder</option>
+              <option value="Employee">Employee</option>
+              <option value="Accountant">Accountant</option>
+              <option value="Other">Other</option>
+            </SelectField>
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground">First Name *</label>
@@ -1103,11 +1114,10 @@ export function CrmV2Hub() {
       </CrmModalShell>
       {toast ? (
         <div
-          className={`fixed bottom-4 right-4 z-[250] rounded-xl border px-4 py-3 text-sm shadow-lg ${
-            toast.type === "success"
+          className={`fixed bottom-4 right-4 z-[250] rounded-xl border px-4 py-3 text-sm shadow-lg ${toast.type === "success"
               ? "crm-toast-success"
               : "crm-toast-error"
-          }`}
+            }`}
         >
           {toast.text}
         </div>

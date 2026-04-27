@@ -194,6 +194,8 @@ export function TaskManagementView({
   const [workspace, setWorkspace] = React.useState("all");
   const [status, setStatus] = React.useState(initialStatus);
   const [priority, setPriority] = React.useState("all");
+  const [startDate, setStartDate] = React.useState<Date | null>(null);
+  const [dueDate, setDueDate] = React.useState<Date | null>(null);
   const [scope, setScope] = React.useState(initialScope);
   const [period, setPeriod] = React.useState<DashboardPeriod>("Weekly");
   const [statsOpen, setStatsOpen] = React.useState(false);
@@ -587,6 +589,8 @@ export function TaskManagementView({
     setPriority("all");
     setAssigned("all");
     setScope("all");
+    setStartDate(null); // Date reset
+    setDueDate(null);   // Date reset
   };
 
 
@@ -1130,6 +1134,10 @@ export function TaskManagementView({
             scope={scope}
             onScope={setScope}
             onClearFilters={handleClearFilters}
+            startDate={startDate} // selected date state
+            onStartDateChange={setStartDate} // state setter function
+            dueDate={dueDate}
+            onDueDateChange={setDueDate}
           />
 
           <AnimatePresence mode="wait">

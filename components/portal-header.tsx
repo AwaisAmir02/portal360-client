@@ -21,13 +21,13 @@ import { usePathname } from "next/navigation";
 import { apiPost, clearPortalTokens } from "@/lib/api-client";
 
 const navItems = [
+  { name: "Solutions", link: "#solutions" },
   { name: "Features", link: "#features" },
-  { name: "How it works", link: "#how-it-works" },
-  { name: "Integration", link: "#integration" },
-  { name: "Blog", link: "#blog" },
+  { name: "Integrations", link: "#integration" },
+  { name: "Security", link: "#security" },
   { name: "Pricing", link: "#pricing" },
-  { name: "Support", link: "#support" },
-  { name: "Contact", link: "#contact" },
+  { name: "Resources", link: "#blog" },
+  { name: "Contact", link: "/contact" },
   { name: "Packages", link: "/packages" },
 ];
 
@@ -61,6 +61,14 @@ export function PortalHeader() {
   const router = useRouter();
   const [loggedIn, setLoggedIn] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 72);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   useEffect(() => {
     const read = () => {
@@ -100,6 +108,7 @@ export function PortalHeader() {
           {!isOnboardingFlow ? (
             <NavItems
               items={navItems}
+              visible={scrolled}
               onItemClick={() => setIsMobileMenuOpen(false)}
             />
           ) : null}

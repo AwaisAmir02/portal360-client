@@ -24,6 +24,7 @@ interface NavItemsProps {
   }[];
   className?: string;
   onItemClick?: () => void;
+  visible?: boolean;
 }
 
 interface MobileNavProps {
@@ -78,7 +79,7 @@ export const NavBody = ({ children, className, visible }: NavBodyProps) => {
         boxShadow: visible
           ? "0 0 24px rgba(34, 42, 53, 0.06), 0 1px 1px rgba(0, 0, 0, 0.05), 0 0 0 1px rgba(34, 42, 53, 0.04), 0 0 4px rgba(34, 42, 53, 0.08), 0 16px 68px rgba(47, 48, 55, 0.05), 0 1px 0 rgba(255, 255, 255, 0.1) inset"
           : "none",
-        width: visible ? "56%" : "100%",
+        width: visible ? "72%" : "100%",
         y: visible ? 20 : 0,
       }}
       transition={{
@@ -98,23 +99,29 @@ export const NavBody = ({ children, className, visible }: NavBodyProps) => {
   );
 };
 
-export const NavItems = ({ items, className, onItemClick }: NavItemsProps) => {
+export const NavItems = ({ items, className, onItemClick, visible }: NavItemsProps) => {
   const [hovered, setHovered] = useState<number | null>(null);
 
   return (
     <motion.ul
       onMouseLeave={() => setHovered(null)}
       className={cn(
-        "absolute inset-y-0 left-20 right-36 m-0 hidden list-none flex-row flex-nowrap items-center justify-center gap-0 overflow-x-auto overflow-y-hidden text-sm font-medium text-zinc-700 [scrollbar-width:none] transition duration-200 hover:text-zinc-900 lg:flex dark:text-zinc-200 dark:hover:text-white [&::-webkit-scrollbar]:hidden",
+        "absolute inset-y-0 left-36 right-36 m-0 hidden list-none flex-row flex-nowrap items-center justify-center gap-0 overflow-x-auto overflow-y-hidden font-medium text-zinc-700 [scrollbar-width:none] transition duration-200 hover:text-zinc-900 lg:flex dark:text-zinc-200 dark:hover:text-white [&::-webkit-scrollbar]:hidden",
         className,
       )}
     >
       {items.map((item, idx) => (
         <li key={`link-${idx}`} className="relative">
-          <a
+          <motion.a
             onMouseEnter={() => setHovered(idx)}
             onClick={onItemClick}
-            className="relative shrink-0 px-2 py-2 text-zinc-800 sm:px-3 dark:text-zinc-200"
+            animate={{
+              fontSize: visible ? "12.5px" : "14px",
+              paddingLeft: visible ? "10px" : "12px",
+              paddingRight: visible ? "10px" : "12px",
+            }}
+            transition={{ type: "spring", stiffness: 200, damping: 50 }}
+            className="relative flex shrink-0 items-center py-2 text-zinc-800 dark:text-zinc-200"
             href={item.link}
           >
             {hovered === idx && (
@@ -124,7 +131,7 @@ export const NavItems = ({ items, className, onItemClick }: NavItemsProps) => {
               />
             )}
             <span className="relative z-20">{item.name}</span>
-          </a>
+          </motion.a>
         </li>
       ))}
     </motion.ul>

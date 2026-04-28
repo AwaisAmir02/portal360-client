@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import type { Addon } from "@/lib/plans";
+import { cn } from "@/lib/utils";
 
 export function PricingSection() {
   const [billingCycle, setBillingCycle] =
@@ -113,71 +114,67 @@ export function PricingSection() {
 
   return (
     <section id="pricing" className="relative z-10 scroll-mt-28 border-t border-border/60 bg-background py-16 md:py-24">
-      <div className="mx-auto w-full max-w-6xl px-6 md:px-10">
-        <div className="grid gap-6 md:grid-cols-[1fr_360px] md:items-start">
-          <div>
-            <Badge variant="outline" className="gap-2">
-              <CheckCircle2 className="size-3.5" />
-              Pricing plans
-            </Badge>
-            <h2 className="mt-4 text-3xl font-semibold tracking-tight text-foreground md:text-5xl">
-              Choose a plan that scales with your practice
-            </h2>
-            <p className="mt-4 max-w-2xl text-sm leading-7 text-muted-foreground md:text-base">
-              Clear pricing, real features, and room to grow. Upgrade anytime as your practice expands.
-            </p>
+      {/* Subtle background orb */}
+      <div className="pointer-events-none absolute left-1/2 top-0 h-64 w-[600px] -translate-x-1/2 rounded-full bg-primary/5 blur-3xl" />
 
-            <div className="mt-6 flex items-center gap-3 rounded-full border border-border/60 bg-card/40 p-1 backdrop-blur">
-              <button
-                type="button"
-                onClick={() => setBillingCycle("monthly")}
-                className={[
-                  "rounded-full px-4 py-2 text-sm transition",
-                  billingCycle === "monthly"
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                ].join(" ")}
-              >
-                Monthly
-              </button>
-              <button
-                type="button"
-                onClick={() => setBillingCycle("annual")}
-                className={[
-                  "rounded-full px-4 py-2 text-sm transition",
-                  billingCycle === "annual"
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground",
-                ].join(" ")}
-              >
-                Yearly
-              </button>
-            </div>
+      <div className="relative mx-auto w-full max-w-6xl px-6 md:px-10">
+
+        {/* ── Centred header ── */}
+        <div className="mb-12 text-center">
+          <div className="mx-auto mb-4 inline-flex items-center gap-2 rounded-full border border-border bg-muted/60 px-4 py-1.5 text-xs font-semibold uppercase tracking-widest text-primary">
+            <CheckCircle2 className="size-3.5" />
+            Pricing plans
           </div>
+          <h2 className="text-3xl font-semibold tracking-tight text-foreground md:text-5xl">
+            Choose a plan that scales with{" "}
+            <span className="text-primary">your practice</span>
+          </h2>
+          <p className="mx-auto mt-4 max-w-xl text-base text-muted-foreground">
+            Clear pricing, real features, and room to grow. Upgrade anytime as your practice expands.
+          </p>
 
-          <div className="rounded-2xl border border-border/60 bg-card p-6">
-            <p className="text-sm font-semibold text-foreground">Need help choosing?</p>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Select a plan to continue. You can review and upgrade during confirmation.
-            </p>
-            <Button
-              className="mt-5 w-full"
-              variant="secondary"
-              onClick={() => (window.location.href = "/packages")}
+          {/* Billing toggle */}
+          <div className="mt-7 inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 p-1">
+            <button
+              type="button"
+              onClick={() => setBillingCycle("monthly")}
+              className={cn(
+                "rounded-full px-5 py-2 text-sm font-medium transition-all duration-200",
+                billingCycle === "monthly"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
             >
-              Start onboarding
-            </Button>
+              Monthly
+            </button>
+            <button
+              type="button"
+              onClick={() => setBillingCycle("annual")}
+              className={cn(
+                "flex items-center gap-2 rounded-full px-5 py-2 text-sm font-medium transition-all duration-200",
+                billingCycle === "annual"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              Yearly
+              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                Save 20%
+              </span>
+            </button>
           </div>
         </div>
 
-        <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-3 lg:grid-cols-4">
+        {/* ── Pricing cards ── */}
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
           {visiblePlans.map((plan) => (
             <motion.div
               key={plan.id}
-              initial={{ opacity: 0, y: 14 }}
+              initial={{ opacity: 0, y: 16 }}
               whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-80px" }}
+              viewport={{ once: true, margin: "-60px" }}
               transition={{ duration: 0.35, ease: "easeOut" }}
+              className="h-full"
             >
               <PricingCard
                 plan={plan}
@@ -190,6 +187,24 @@ export function PricingSection() {
             </motion.div>
           ))}
         </div>
+
+        {/* ── Bottom help strip ── */}
+        <div className="mt-10 flex flex-col items-center justify-between gap-4 rounded-2xl border border-border bg-muted/40 px-6 py-5 sm:flex-row">
+          <div>
+            <p className="text-sm font-semibold text-foreground">Need help choosing?</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              Talk to our team — we'll find the right plan for your practice.
+            </p>
+          </div>
+          <Button
+            variant="secondary"
+            onClick={() => (window.location.href = "/contact")}
+            className="shrink-0"
+          >
+            Talk to Sales
+          </Button>
+        </div>
+
       </div>
     </section>
   );

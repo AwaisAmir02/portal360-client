@@ -1,153 +1,235 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import {
   Inbox,
   ListChecks,
   Plug,
-  Sparkles,
   UsersRound,
+  PenLine,
 } from "lucide-react";
-
-import { GlowingEffect } from "@/components/ui/glowing-effect";
 import { cn } from "@/lib/utils";
 
-const glowProps = {
-  blur: 0,
-  borderWidth: 2,
-  spread: 60,
-  glow: true,
-  disabled: false,
-  proximity: 80,
-  inactiveZone: 0.01,
-} as const;
+/* ─── Card data ─────────────────────────────────────────────── */
+const CARDS = [
+  {
+    title: "Centralised Communication Centre",
+    description:
+      "One consolidated mailbox, live chat, and secure client portal that works with the tools you already use.",
+    badge: "Communication Centre",
+    icon: Inbox,
+    iconBg: "from-violet-500 to-indigo-600",
+    image: "/Core solutions/Communication.png",
+  },
+  {
+    title: "Contextual Client Records",
+    description:
+      "All conversations, files, and tasks are linked to client profiles with live integrations for Microsoft 365 and Google Workspace.",
+    badge: "Live Integrations",
+    icon: UsersRound,
+    iconBg: "from-sky-500 to-cyan-500",
+    image: "/Core solutions/Live integrations.png",
+  },
+  {
+    title: "Custom Productivity & Workflows",
+    description:
+      "Create workflows that match how your practice operates. Manage tasks, timesheets, invoicing, or build client-specific workflows.",
+    badge: "Productivity Centre",
+    icon: ListChecks,
+    iconBg: "from-emerald-500 to-teal-500",
+    image: "/Core solutions/Productivity centre.png",
+  },
+  {
+    title: "Frictionless Approvals & eSignatures",
+    description:
+      "Fast approvals via web or mobile app reduce follow-ups and speed up turnaround times.",
+    badge: "eSignatures",
+    icon: PenLine,
+    iconBg: "from-purple-500 to-pink-500",
+    image: "/Core solutions/signatures.png",
+  },
+  {
+    title: "A CRM Built for Professionals",
+    description:
+      "Automated onboarding, complete client history, and integrated AML for compliant and efficient setup.",
+    badge: "CRM & Onboarding",
+    icon: Plug,
+    iconBg: "from-orange-500 to-amber-500",
+    image: "/Core solutions/CRM.png",
+  },
+];
 
-interface GridItemProps {
-  className?: string;
-  icon: React.ReactNode;
-  title: string;
-  description: React.ReactNode;
-  badge?: string;
-}
-
-function GridItem({
-  className,
-  icon,
-  title,
-  description,
-  badge,
-}: GridItemProps) {
+/* ─── Single card ────────────────────────────────────────────── */
+function FeatureCard({
+  card,
+  active,
+}: {
+  card: (typeof CARDS)[0];
+  active?: boolean;
+}) {
+  const Icon = card.icon;
   return (
-    <li className={cn("h-full min-h-[220px] list-none", className)}>
-      <div className="relative h-full rounded-2xl border border-border p-[1px]">
-        <GlowingEffect {...glowProps} />
-
-        <div className="relative flex h-full flex-col justify-between gap-6 rounded-2xl border border-border/80 bg-card p-6 transition-all duration-300 hover:scale-[1.02] hover:shadow-xl">
-          {/* Top */}
-          <div className="flex flex-col gap-4">
-            <div className="w-fit rounded-lg border border-border bg-muted/50 p-2 text-foreground">
-              {icon}
-            </div>
-
-            <div className="space-y-2">
-              <h3 className="text-xl font-semibold tracking-tight md:text-2xl">
-                {title}
-              </h3>
-
-              <p className="text-sm leading-relaxed text-muted-foreground md:text-base">
-                {description}
-              </p>
-            </div>
-          </div>
-
-          {/* Badge */}
-          {badge && (
-            <p className="text-xs font-semibold uppercase tracking-wide text-primary">
-              {badge}
-            </p>
-          )}
-        </div>
+    <div
+      className={cn(
+        "group relative flex h-full w-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition-all duration-300",
+        "hover:-translate-y-1 hover:shadow-xl",
+        active && "ring-2 ring-primary/40",
+      )}
+    >
+      {/* Photo */}
+      <div className="relative h-52 w-full overflow-hidden bg-muted/30">
+        <img
+          src={card.image}
+          alt={card.title}
+          className="absolute -top-6 left-0 h-auto w-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
+        />
       </div>
-    </li>
+
+      {/* Body */}
+      <div className="flex flex-1 flex-col gap-3 p-5">
+        {/* Icon badge */}
+        <div
+          className={cn(
+            "flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br shadow-md",
+            card.iconBg,
+          )}
+        >
+          <Icon className="size-5 text-white" strokeWidth={1.8} />
+        </div>
+
+        <h3 className="text-base font-semibold leading-snug tracking-tight text-foreground">
+          {card.title}
+        </h3>
+
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          {card.description}
+        </p>
+
+        {/* Badge pill */}
+        <span className="mt-auto w-fit rounded-full border border-border bg-muted/60 px-3 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-primary">
+          {card.badge}
+        </span>
+      </div>
+    </div>
   );
 }
 
+/* ─── Dot indicator ──────────────────────────────────────────── */
+function Dots({
+  count,
+  active,
+  onSelect,
+}: {
+  count: number;
+  active: number;
+  onSelect: (i: number) => void;
+}) {
+  return (
+    <div className="flex items-center justify-center gap-2 pt-6">
+      {Array.from({ length: count }).map((_, i) => (
+        <button
+          key={i}
+          onClick={() => onSelect(i)}
+          aria-label={`Go to slide ${i + 1}`}
+          className={cn(
+            "h-2 rounded-full transition-all duration-300",
+            i === active
+              ? "w-6 bg-primary"
+              : "w-2 bg-muted-foreground/30 hover:bg-muted-foreground/60",
+          )}
+        />
+      ))}
+    </div>
+  );
+}
+
+/* ─── Main section ───────────────────────────────────────────── */
 export function PortalPlatformBento() {
+  const [current, setCurrent] = useState(0);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const startTimer = () => {
+    timerRef.current = setInterval(() => {
+      setCurrent((p) => (p + 1) % CARDS.length);
+    }, 3500);
+  };
+
+  useEffect(() => {
+    startTimer();
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, []);
+
+  const goTo = (i: number) => {
+    setCurrent(i);
+    if (timerRef.current) clearInterval(timerRef.current);
+    startTimer();
+  };
+
   return (
     <div className="mx-auto w-full max-w-6xl px-6 md:px-10">
-      {/* HEADER */}
+      {/* ── Header ── */}
       <div className="mb-12 max-w-3xl md:mb-16">
         <p className="mb-2 text-sm font-semibold uppercase tracking-widest text-primary">
-          Platform
+          Core Solutions
         </p>
-
         <h2 className="text-3xl font-semibold tracking-tight md:text-4xl lg:text-5xl">
-          The Portal 360 Platform
+          Everything your team needs to get work done efficiently.
         </h2>
-
         <p className="mt-4 text-lg text-muted-foreground md:text-xl">
-          Where your entire practice comes together — everything working in sync.
+          Are disconnected tools and manual admin slowing down your practice?
         </p>
-
-        <p className="mt-6 text-base leading-relaxed text-muted-foreground md:text-lg">
-          Portal 360 brings your everyday tools into one intelligent platform,
-          seamlessly connecting Xero and other key integrations. Everything works
-          together effortlessly, helping your team communicate, collaborate, and
-          manage clients without switching systems.
+        <p className="mt-4 text-base leading-relaxed text-muted-foreground">
+          Managing a modern financial practice shouldn't mean drowning in
+          scattered emails, chasing clients for signatures, or jumping between
+          ten different apps just to complete a job. You need a single source of
+          truth.
         </p>
       </div>
 
-      {/* GRID */}
-      <ul className="grid gap-4 md:grid-cols-12 auto-rows-[minmax(220px,_1fr)]">
-        {/* 1 */}
-        <GridItem
-          className="md:col-span-6 xl:col-span-4"
-          icon={<Inbox className="size-4" />}
-          title="Client communication and files"
-          description={
-            <>
-              <strong>Unified Inbox</strong>, file management, centralized files,
-              and <strong>end-to-end workflows</strong> so nothing is lost.
-            </>
-          }
-          badge="Explore features"
-        />
+      {/* ── Desktop grid (lg+): all 5 cards, 3-col then 2-col ── */}
+      <div className="hidden lg:grid lg:grid-cols-3 lg:gap-5">
+        {CARDS.slice(0, 3).map((card) => (
+          <div key={card.title} className="h-full">
+            <FeatureCard card={card} />
+          </div>
+        ))}
+        {/* bottom row: 2 cards centred */}
+        <div className="lg:col-span-3 grid grid-cols-2 gap-5 mt-0">
+          {CARDS.slice(3).map((card) => (
+            <div key={card.title} className="h-full">
+              <FeatureCard card={card} />
+            </div>
+          ))}
+        </div>
+      </div>
 
-        {/* 2 */}
-        <GridItem
-          className="md:col-span-6 xl:col-span-4"
-          icon={<Sparkles className="size-4" />}
-          title="AI & capability enhancement"
-          description="Context-aware AI that understands conversations and streamlines communication so your team responds faster."
-          badge="24/7 active"
-        />
+      {/* ── Tablet grid (md–lg): 2-col grid ── */}
+      <div className="hidden md:grid md:grid-cols-2 md:gap-5 lg:hidden">
+        {CARDS.map((card) => (
+          <div key={card.title} className="h-full">
+            <FeatureCard card={card} />
+          </div>
+        ))}
+      </div>
 
-        {/* 3 BIG */}
-        <GridItem
-          className="md:col-span-6 xl:col-span-4 row-span-2"
-          icon={<UsersRound className="size-4" />}
-          title="Communication & client experience"
-          description="Emails, chats, CRM notes, and client history — all in one place with full context."
-          badge="Centralised inbox"
-        />
-
-        {/* 4 */}
-        <GridItem
-          className="md:col-span-6 xl:col-span-4"
-          icon={<ListChecks className="size-4" />}
-          title="Smart workflow management"
-          description="Manage tasks, approvals, and workloads with real-time visibility and automation."
-          badge="Save 15–20 hrs"
-        />
-
-        {/* 5 FULL WIDTH ON MD */}
-        <GridItem
-          className="md:col-span-12 xl:col-span-4"
-          icon={<Plug className="size-4" />}
-          title="Accounting & integrations"
-          description="Connect Xero, QuickBooks, MYOB, and more to keep financial data and workflows in sync."
-          badge="Integrations"
-        />
-      </ul>
+      {/* ── Mobile: auto-sliding single card ── */}
+      <div className="md:hidden">
+        <div className="overflow-hidden rounded-2xl">
+          <div
+            className="flex transition-transform duration-500 ease-in-out"
+            style={{ transform: `translateX(-${current * 100}%)` }}
+          >
+            {CARDS.map((card) => (
+              <div key={card.title} className="w-full shrink-0">
+                <FeatureCard card={card} active />
+              </div>
+            ))}
+          </div>
+        </div>
+        <Dots count={CARDS.length} active={current} onSelect={goTo} />
+      </div>
     </div>
   );
 }

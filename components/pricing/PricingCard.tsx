@@ -2,13 +2,10 @@
 
 import type { Plan } from "@/lib/plans";
 import { motion } from "framer-motion";
-import { Check, Sparkles } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Check, Sparkles, Zap } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { FeatureItem } from "@/components/pricing/FeatureItem";
 
-/** `billingLocked`: client portal / non-owner — plan info only, no purchase or switch. */
 export function PricingCard({
   plan,
   mostPopular,
@@ -27,7 +24,6 @@ export function PricingCard({
   onSelect?: (planId: string) => void;
   ctaLabel?: string;
   ctaHref?: string;
-  /** When true, primary CTA is disabled (e.g. current subscription plan). */
   ctaDisabled?: boolean;
   billingCycle?: "monthly" | "annual";
   addonCount?: number;
@@ -40,116 +36,133 @@ export function PricingCard({
   const displayPrice = (() => {
     if (billingCycle === "annual") {
       if (typeof plan.annualPrice === "number" && Number.isFinite(plan.annualPrice)) {
-        return `$${plan.annualPrice}/yr`;
+        return { amount: `$${plan.annualPrice}`, period: "/yr" };
       }
     }
-
     if (typeof plan.monthlyPrice === "number" && Number.isFinite(plan.monthlyPrice)) {
-      return `$${plan.monthlyPrice}/mo`;
+      return { amount: `$${plan.monthlyPrice}`, period: "/mo" };
     }
-
-    return plan.price ?? "Custom pricing";
+    return { amount: plan.price ?? "Custom", period: "" };
   })();
 
-  const gradientClasses = [
-    "from-primary/25 via-transparent to-transparent",
-    "from-indigo-500/25 via-transparent to-transparent",
-    "from-emerald-500/25 via-transparent to-transparent",
-    "from-sky-500/25 via-transparent to-transparent",
-    "from-fuchsia-500/25 via-transparent to-transparent",
-    "from-orange-500/25 via-transparent to-transparent",
-  ];
-  const gradientIndex = Math.abs(
-    Array.from(plan.id).reduce((acc, ch) => acc + ch.charCodeAt(0), 0),
-  ) % gradientClasses.length;
-  const gradient = gradientClasses[gradientIndex];
-
-  const borderClasses = mostPopular
-    ? "border-primary/50 ring-1 ring-primary/20"
-    : selected
-      ? "border-primary/70 ring-1 ring-primary/20"
-      : "border-border/60";
+  const handleCta = () => {
+    if (ctaDisabled) return;
+    if (ctaHref) window.location.href = ctaHref;
+    else onSelect?.(plan.id);
+  };
 
   return (
-    <motion.div whileHover={{ scale: 1.02 }} transition={{ duration: 0.2, ease: "easeOut" }}>
-      <Card className={`relative h-full overflow-hidden rounded-2xl bg-card ${borderClasses}`}>
-        <motion.div
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${gradient} opacity-0`}
-          whileHover={{ opacity: 1 }}
-          transition={{ duration: 0.25 }}
-        />
-        <motion.div
-          aria-hidden="true"
-          className="pointer-events-none absolute -left-24 -top-24 h-60 w-60 rounded-full bg-primary/10 blur-3xl opacity-0"
-          whileHover={{ opacity: 1, scale: 1.05 }}
-          transition={{ duration: 0.25 }}
-        />
-        <CardContent className="flex h-full flex-col p-6">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-sm font-semibold text-foreground">{plan.name ?? "Plan"}</p>
-              {plan.description ? (
-                <p className="mt-1 text-sm text-muted-foreground">{plan.description}</p>
-              ) : null}
+    <motion.div
+      whileHover={{ y: -4 }}
+      transition={{ duration: 0.22, ease: "easeOut" }}
+      className="h-full"
+    >
+      <div
+        className={cn(
+          "relative flex h-full flex-col overflow-hidden rounded-2xl border transition-shadow duration-300",
+          mostPopular
+            ? "border-primary bg-primary/5 shadow-xl shadow-primary/15 ring-1 ring-primary/30 dark:bg-primary/10"
+            : "border-border bg-card shadow-sm hover:shadow-md",
+        )}
+      >
+        {/* Most popular glow */}
+        {mostPopular && (
+          <>
+            <div className="pointer-events-none absolute -left-16 -top-16 h-48 w-48 rounded-full bg-primary/20 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-16 -right-16 h-48 w-48 rounded-full bg-indigo-500/15 blur-3xl" />
+          </>
+        )}
+
+        {/* Most Popular badge — top banner */}
+        {mostPopular && (
+          <div className="relative flex items-center justify-center gap-1.5 bg-primary py-2 text-xs font-semibold text-primary-foreground">
+            <Sparkles className="size-3.5" />
+            Most Popular
+          </div>
+        )}
+
+        <div className="relative flex flex-1 flex-col p-6">
+          {/* Plan name + description */}
+          <div className="mb-5">
+            <div className="flex items-center gap-2">
+              {mostPopular && (
+                <div className="flex h-6 w-6 items-center justify-center rounded-md bg-primary">
+                  <Zap className="size-3.5 text-primary-foreground" />
+                </div>
+              )}
+              <p className={cn(
+                "text-base font-semibold",
+                mostPopular ? "text-primary" : "text-foreground",
+              )}>
+                {plan.name ?? "Plan"}
+              </p>
             </div>
-            {mostPopular ? (
-              <Badge className="gap-2" variant="secondary">
-                <Sparkles className="size-3.5" />
-                Most Popular
-              </Badge>
-            ) : null}
+            {plan.description && (
+              <p className="mt-1 text-sm text-muted-foreground">{plan.description}</p>
+            )}
           </div>
 
-          <div className="mt-6">
-            <p className="text-4xl font-semibold tracking-tight text-foreground">
-              {displayPrice}
-            </p>
-            {hasAddons ? (
-              <p className="mt-2 text-sm text-muted-foreground">Add-ons available</p>
-            ) : null}
+          {/* Price */}
+          <div className="mb-6 border-b border-border pb-6">
+            <div className="flex items-end gap-1">
+              <span className={cn(
+                "text-5xl font-bold tracking-tight",
+                mostPopular ? "text-primary" : "text-foreground",
+              )}>
+                {displayPrice.amount}
+              </span>
+              {displayPrice.period && (
+                <span className="mb-1.5 text-base text-muted-foreground">
+                  {displayPrice.period}
+                </span>
+              )}
+            </div>
+            {hasAddons && (
+              <p className="mt-1.5 text-xs text-muted-foreground">Add-ons available</p>
+            )}
           </div>
 
-          <ul className="mt-6 flex-1 grid gap-3 content-start">
-            {features.slice(0, 5).map((f) => (
-              <FeatureItem key={f} icon={Check} children={f} />
+          {/* Features */}
+          <ul className="flex flex-1 flex-col gap-3">
+            {features.slice(0, 6).map((f) => (
+              <li key={f} className="flex items-start gap-2.5">
+                <div className={cn(
+                  "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full",
+                  mostPopular ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
+                )}>
+                  <Check className="size-2.5" strokeWidth={3} />
+                </div>
+                <span className="text-sm text-foreground">{f}</span>
+              </li>
             ))}
+            {!features.length && (
+              <li className="text-sm text-muted-foreground">Feature details coming soon.</li>
+            )}
           </ul>
 
-          {!features.length ? (
-            <p className="mt-5 text-sm text-muted-foreground">Feature details are coming soon.</p>
-          ) : null}
-
-          <div className="mt-auto pt-6">
+          {/* CTA */}
+          <div className="mt-8">
             {billingLocked ? (
               <Button className="w-full" variant="secondary" size="lg" disabled>
                 {ctaLabel}
               </Button>
-            ) : ctaHref ? (
+            ) : (
               <Button
-                className="w-full"
+                className={cn(
+                  "w-full",
+                  mostPopular && "shadow-lg shadow-primary/25",
+                )}
                 variant={mostPopular ? "default" : "secondary"}
                 size="lg"
                 disabled={ctaDisabled}
-                onClick={() => (ctaDisabled ? undefined : (window.location.href = ctaHref))}
-              >
-                {ctaLabel}
-              </Button>
-            ) : (
-              <Button
-                onClick={() => onSelect?.(plan.id)}
-                className="w-full"
-                variant={mostPopular ? "default" : selected ? "default" : "secondary"}
-                size="lg"
-                disabled={ctaDisabled}
+                onClick={handleCta}
               >
                 {selected ? "Selected" : ctaLabel}
               </Button>
             )}
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </div>
     </motion.div>
   );
 }
-

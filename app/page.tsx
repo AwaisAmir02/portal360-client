@@ -1,11 +1,12 @@
-import { LibraryShowcase } from "@/components/library-showcase";
 import { PortalHeroSection } from "@/components/portal-hero";
 import { PortalHeader } from "@/components/portal-header";
 import { PortalPlatformBento } from "@/components/portal-platform-bento";
 import { PortalWavesSection } from "@/components/portal-waves-section";
-import AppleCardsCarouselDemo from "@/components/apple-cards-carousel-demo";
+import { PortalFeaturesCarousel } from "@/components/portal-features-carousel";
 import FeaturesSectionDemo from "@/components/features-section-demo-3";
 import { PricingSection } from "@/components/pricing/PricingSection";
+import { PortalFooter } from "@/components/portal-footer";
+import { PortalFaq } from "@/components/portal-faq";
 
 export default function Home() {
   return (
@@ -23,11 +24,10 @@ export default function Home() {
         </div>
       </section>
       <PortalWavesSection />
+      <PortalFeaturesCarousel />
       <PricingSection />
-      <section className="relative z-10">
-        <AppleCardsCarouselDemo />
-      </section>
-     
+      <PortalFaq />
+      <PortalFooter />
     </main>
   );
 }

@@ -7,28 +7,29 @@ import { useTheme } from "next-themes";
 import { BackgroundGradientAnimation } from "@/components/ui/background-gradient-animation";
 import { cn } from "@/lib/utils";
 
+// Brand palette — Royal Blue primary, Amber Orange accent
 const lightGradient = {
-  gradientBackgroundStart: "rgb(108, 0, 162)",
-  gradientBackgroundEnd: "rgb(0, 17, 82)",
-  firstColor: "18, 113, 255",
-  secondColor: "221, 74, 255",
-  thirdColor: "100, 220, 255",
-  fourthColor: "200, 50, 50",
-  fifthColor: "180, 180, 50",
-  pointerColor: "140, 100, 255",
+  gradientBackgroundStart: "rgb(31, 41, 55)",      // Cool Dark #1F2937
+  gradientBackgroundEnd:   "rgb(58, 103, 236)",     // Royal Blue #3A67EC
+  firstColor:  "58, 103, 236",                      // Royal Blue
+  secondColor: "251, 175, 26",                      // Amber Orange
+  thirdColor:  "139, 92, 246",                      // Balanced Purple
+  fourthColor: "34, 197, 94",                       // Fresh Emerald
+  fifthColor:  "58, 103, 236",                      // Royal Blue again
+  pointerColor: "251, 175, 26",                     // Amber Orange
   blendingValue: "hard-light" as const,
   size: "80%",
 };
 
 const darkGradient = {
-  gradientBackgroundStart: "rgb(0, 0, 0)",
-  gradientBackgroundEnd: "rgb(8, 12, 24)",
-  firstColor: "30, 64, 175",
-  secondColor: "59, 130, 246",
-  thirdColor: "37, 99, 235",
-  fourthColor: "15, 23, 42",
-  fifthColor: "30, 58, 138",
-  pointerColor: "96, 165, 250",
+  gradientBackgroundStart: "rgb(11, 15, 20)",       // near-black
+  gradientBackgroundEnd:   "rgb(15, 21, 32)",       // dark navy
+  firstColor:  "58, 103, 236",                      // Royal Blue
+  secondColor: "251, 175, 26",                      // Amber Orange
+  thirdColor:  "85, 128, 240",                      // Royal Blue lighter
+  fourthColor: "15, 21, 32",                        // dark
+  fifthColor:  "31, 41, 55",                        // Cool Dark
+  pointerColor: "251, 175, 26",                     // Amber Orange
   blendingValue: "screen" as const,
   size: "85%",
 };
@@ -76,7 +77,8 @@ export function PortalHeroSection() {
         </div>
         <p className="mt-14 flex max-w-2xl flex-wrap items-center justify-center gap-2 text-pretty text-sm text-white/75 md:text-base">
           <Check
-            className="size-4 shrink-0 text-emerald-300"
+            className="size-4 shrink-0"
+            style={{ color: "#FBAF1A" }}
             strokeWidth={2.5}
             aria-hidden
           />

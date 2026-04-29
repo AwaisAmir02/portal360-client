@@ -4,12 +4,13 @@ import Link from "next/link";
 
 import { WavyBackground } from "@/components/ui/wavy-background";
 
+// Brand wave colours: Royal Blue → Amber Orange → Purple → Emerald → Royal Blue light
 const PORTAL_WAVE_COLORS = [
-  "#3b82f6",
-  "#6366f1",
-  "#38bdf8",
-  "#818cf8",
-  "#22d3ee",
+  "#3A67EC",   // Royal Blue
+  "#FBAF1A",   // Amber Orange
+  "#8B5CF6",   // Balanced Purple
+  "#22C55E",   // Fresh Emerald
+  "#5580f0",   // Royal Blue lighter
 ];
 
 export function PortalWavesSection() {
@@ -28,7 +29,7 @@ export function PortalWavesSection() {
         waveOpacity={0.45}
         colors={PORTAL_WAVE_COLORS}
       >
-        <p className="font-sans text-xs font-semibold uppercase tracking-[0.25em] text-sky-300/90">
+        <p className="font-sans text-xs font-semibold uppercase tracking-[0.25em]" style={{ color: "#FBAF1A" }}>
           Built for modern financial practices
         </p>
         <h2 className="mt-4 text-balance font-sans text-3xl font-bold tracking-tight text-white md:text-5xl lg:text-6xl">

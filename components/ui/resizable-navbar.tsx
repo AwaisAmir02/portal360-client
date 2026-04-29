@@ -2,8 +2,17 @@
 import { cn } from "@/lib/utils";
 import { Menu, X } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { usePathname } from "next/navigation";
 
 import React, { useEffect, useState } from "react";
+
+/** Resolves a nav link so hash-only links always point to the homepage. */
+function resolveNavLink(link: string, pathname: string): string {
+  if (link.startsWith("#") && pathname !== "/") {
+    return `/${link}`;
+  }
+  return link;
+}
 
 
 interface NavbarProps {
@@ -101,6 +110,7 @@ export const NavBody = ({ children, className, visible }: NavBodyProps) => {
 
 export const NavItems = ({ items, className, onItemClick, visible }: NavItemsProps) => {
   const [hovered, setHovered] = useState<number | null>(null);
+  const pathname = usePathname();
 
   return (
     <motion.ul
@@ -122,7 +132,7 @@ export const NavItems = ({ items, className, onItemClick, visible }: NavItemsPro
             }}
             transition={{ type: "spring", stiffness: 200, damping: 50 }}
             className="relative flex shrink-0 items-center py-2 text-zinc-800 dark:text-zinc-200"
-            href={item.link}
+            href={resolveNavLink(item.link, pathname)}
           >
             {hovered === idx && (
               <motion.div

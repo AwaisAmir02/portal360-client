@@ -5,42 +5,44 @@ import Link from "next/link";
 
 const FOOTER_LINKS = [
   {
-    heading: "Product",
+    heading: "Solutions",
     links: [
-      { label: "Features", href: "#features" },
-      { label: "Solutions", href: "#solutions" },
-      { label: "Integrations", href: "#integration" },
-      { label: "Pricing", href: "#pricing" },
-      { label: "Security", href: "#security" },
-      { label: "Mobile App", href: "#mobile" },
+      { label: "Software for Accountants", href: "#solutions-accountants" },
+      { label: "Platform for Bookkeepers", href: "#solutions-bookkeepers" },
+      { label: "Tools for Fractional CFOs", href: "#solutions-cfos" },
+      { label: "Advisory Firm Management", href: "#solutions-advisory" },
     ],
   },
   {
-    heading: "Solutions",
+    heading: "Features",
     links: [
-      { label: "For Accountants", href: "#solutions" },
-      { label: "For Bookkeepers", href: "#solutions" },
-      { label: "For Fractional CFOs", href: "#solutions" },
-      { label: "Advisory Firms", href: "#solutions" },
+      { label: "CRM & Client Onboarding", href: "#crm-onboarding" },
+      { label: "Communication Centre", href: "#communication" },
+      { label: "Productivity Centre", href: "#productivity" },
+      { label: "Entity & File Management", href: "#entity-management" },
+      { label: "Client Approvals & eSignatures", href: "#esignatures" },
+    ],
+  },
+  {
+    heading: "Integrations",
+    links: [
+      { label: "Xero", href: "#integration" },
+      { label: "QuickBooks", href: "#integration" },
+      { label: "MYOB", href: "#integration" },
+      { label: "Microsoft 365", href: "#integration" },
+      { label: "Google Workspace", href: "#integration" },
+      { label: "ATO / AML / ASIC", href: "#integration" },
     ],
   },
   {
     heading: "Company",
     links: [
       { label: "About Us", href: "#" },
+      { label: "Information Security", href: "#security" },
       { label: "Blog", href: "#blog" },
+      { label: "Help Centre", href: "#help" },
       { label: "Contact", href: "/contact" },
-      { label: "Support", href: "#" },
       { label: "Packages", href: "/packages" },
-    ],
-  },
-  {
-    heading: "Connect",
-    links: [
-      { label: "LinkedIn", href: "#" },
-      { label: "Instagram", href: "#" },
-      { label: "Facebook", href: "#" },
-      { label: "Twitter / X", href: "#" },
     ],
   },
 ];
@@ -83,6 +85,7 @@ export function PortalFooter() {
             <p className="max-w-[220px] text-sm leading-relaxed text-muted-foreground">
               The AI-powered, all-in-one practice management platform for
               Accountants, Bookkeepers, Fractional CFOs, and Advisory firms.
+              Australian hosted · ISO27001 compliant.
             </p>
             {/* CTA buttons */}
             <div className="flex flex-col gap-2 pt-1">

@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import { LogOut } from "lucide-react";
 
 import {
@@ -17,16 +17,49 @@ import {
   MobileNavMenu,
 } from "@/components/ui/resizable-navbar";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { usePathname } from "next/navigation";
 import { apiPost, clearPortalTokens } from "@/lib/api-client";
 
+/** Prefix hash-only links with "/" when not on the homepage. */
+function resolveLink(link: string, pathname: string): string {
+  if (link.startsWith("#") && pathname !== "/") {
+    return `/${link}`;
+  }
+  return link;
+}
+
 const navItems = [
-  { name: "Solutions", link: "#solutions" },
-  { name: "Features", link: "#features" },
+  {
+    name: "Solutions",
+    link: "#solutions",
+    children: [
+      { name: "Software for Accountants", link: "#solutions-accountants" },
+      { name: "Platform for Bookkeepers", link: "#solutions-bookkeepers" },
+      { name: "Tools for Fractional CFOs", link: "#solutions-cfos" },
+      { name: "Advisory Firm Management", link: "#solutions-advisory" },
+    ],
+  },
+  {
+    name: "Features",
+    link: "#features",
+    children: [
+      { name: "CRM & Client Onboarding", link: "#crm-onboarding" },
+      { name: "Communication Centre", link: "#communication" },
+      { name: "Productivity Centre", link: "#productivity" },
+      { name: "Entity & File Management", link: "#entity-management" },
+      { name: "Client Approvals & eSignatures", link: "#esignatures" },
+    ],
+  },
   { name: "Integrations", link: "#integration" },
   { name: "Security", link: "#security" },
   { name: "Pricing", link: "#pricing" },
-  { name: "Resources", link: "#blog" },
+  {
+    name: "Resources",
+    link: "#blog",
+    children: [
+      { name: "Blog", link: "#blog" },
+      { name: "Help Centre", link: "#help" },
+    ],
+  },
   { name: "Contact", link: "/contact" },
   { name: "Packages", link: "/packages" },
 ];
@@ -156,7 +189,7 @@ export function PortalHeader() {
                 {navItems.map((item, idx) => (
                   <li key={`mobile-${idx}`}>
                     <a
-                      href={item.link}
+                      href={resolveLink(item.link, pathname)}
                       onClick={() => setIsMobileMenuOpen(false)}
                       className="block rounded-md px-2 py-2 text-neutral-600 dark:text-neutral-300"
                     >

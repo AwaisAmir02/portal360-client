@@ -11,6 +11,7 @@ import {
 import { cn } from "@/lib/utils";
 
 /* ─── Card data ─────────────────────────────────────────────── */
+// Brand palette: Royal Blue #3A67EC, Amber Orange #FBAF1A, Purple #8B5CF6, Emerald #22C55E, Dark #1F2937
 const CARDS = [
   {
     title: "Centralised Communication Centre",
@@ -18,8 +19,9 @@ const CARDS = [
       "One consolidated mailbox, live chat, and secure client portal that works with the tools you already use.",
     badge: "Communication Centre",
     icon: Inbox,
-    iconBg: "from-violet-500 to-indigo-600",
+    iconBg: "from-[#3A67EC] to-[#5580f0]",   // Royal Blue
     image: "/Core solutions/Communication.png",
+    anchor: "communication",
   },
   {
     title: "Contextual Client Records",
@@ -27,8 +29,9 @@ const CARDS = [
       "All conversations, files, and tasks are linked to client profiles with live integrations for Microsoft 365 and Google Workspace.",
     badge: "Live Integrations",
     icon: UsersRound,
-    iconBg: "from-sky-500 to-cyan-500",
+    iconBg: "from-[#FBAF1A] to-[#f59e0b]",   // Amber Orange
     image: "/Core solutions/Live integrations.png",
+    anchor: "crm-onboarding",
   },
   {
     title: "Custom Productivity & Workflows",
@@ -36,8 +39,9 @@ const CARDS = [
       "Create workflows that match how your practice operates. Manage tasks, timesheets, invoicing, or build client-specific workflows.",
     badge: "Productivity Centre",
     icon: ListChecks,
-    iconBg: "from-emerald-500 to-teal-500",
+    iconBg: "from-[#22C55E] to-[#16a34a]",   // Fresh Emerald
     image: "/Core solutions/Productivity centre.png",
+    anchor: "productivity",
   },
   {
     title: "Frictionless Approvals & eSignatures",
@@ -45,8 +49,9 @@ const CARDS = [
       "Fast approvals via web or mobile app reduce follow-ups and speed up turnaround times.",
     badge: "eSignatures",
     icon: PenLine,
-    iconBg: "from-purple-500 to-pink-500",
+    iconBg: "from-[#8B5CF6] to-[#7c3aed]",   // Balanced Purple
     image: "/Core solutions/signatures.png",
+    anchor: "esignatures",
   },
   {
     title: "A CRM Built for Professionals",
@@ -54,8 +59,9 @@ const CARDS = [
       "Automated onboarding, complete client history, and integrated AML for compliant and efficient setup.",
     badge: "CRM & Onboarding",
     icon: Plug,
-    iconBg: "from-orange-500 to-amber-500",
+    iconBg: "from-[#1F2937] to-[#374151]",   // Cool Dark
     image: "/Core solutions/CRM.png",
+    anchor: "crm-onboarding",
   },
 ];
 
@@ -70,6 +76,7 @@ function FeatureCard({
   const Icon = card.icon;
   return (
     <div
+      id={card.anchor}
       className={cn(
         "group relative flex h-full w-full flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition-all duration-300",
         "hover:-translate-y-1 hover:shadow-xl",
@@ -177,7 +184,7 @@ export function PortalPlatformBento() {
         <h2 className="text-3xl font-semibold tracking-tight md:text-4xl lg:text-5xl">
           Everything your team needs to get work done efficiently.
         </h2>
-        <p className="mt-4 text-lg text-muted-foreground md:text-xl">
+        <p className="mt-4 text-lg font-semibold text-foreground md:text-xl">
           Are disconnected tools and manual admin slowing down your practice?
         </p>
         <p className="mt-4 text-base leading-relaxed text-muted-foreground">

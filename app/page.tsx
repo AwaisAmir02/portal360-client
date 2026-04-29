@@ -1,5 +1,6 @@
 import { PortalHeroSection } from "@/components/portal-hero";
 import { PortalHeader } from "@/components/portal-header";
+import { PortalSolutionsSection } from "@/components/portal-solutions-section";
 import { PortalPlatformBento } from "@/components/portal-platform-bento";
 import { PortalWavesSection } from "@/components/portal-waves-section";
 import { PortalFeaturesCarousel } from "@/components/portal-features-carousel";
@@ -13,6 +14,7 @@ export default function Home() {
     <main className="relative min-h-screen bg-background">
       <PortalHeader />
       <PortalHeroSection />
+      <PortalSolutionsSection />
       <section
         id="features"
         aria-labelledby="features-heading"

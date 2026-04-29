@@ -7,39 +7,47 @@ import { cn } from "@/lib/utils";
 const FAQS = [
   {
     q: "What is Portal 360?",
-    a: "Portal 360 is an AI-powered, all-in-one practice management platform built specifically for Accountants, Bookkeepers, Fractional CFOs, and Advisory firms. It centralises client communication, document management, workflows, compliance, and billing into a single platform.",
+    a: "Portal 360 is an AI-powered platform designed to help teams work smarter and reduce manual work. It centralizes practice management into a scalable architecture built on Microservices, designed to scale to thousands of active users.",
   },
   {
     q: "Who is Portal 360 built for?",
-    a: "Portal 360 is designed for modern financial practices — including Accounting firms, Bookkeeping practices, Fractional CFOs managing multi-entity clients, and Advisory firms that need a professional CRM with automated onboarding.",
-  },
-  {
-    q: "Is my financial data secure on Portal 360?",
-    a: "Absolutely. All data is stored on-shore in Australia in a Microsoft Azure Data Centre. Data is encrypted at rest and in transit using ENC encryption. We maintain triple redundancy across three Australian regions (Australia East, South East, and South), and we are ISO27001 compliant (certification pending).",
+    a: "Portal 360 is an AI-powered platform for Accountants, Bookkeepers, Fractional CFOs, and Advisory firms. We know that no two financial professions operate exactly the same way — that's why we've built a platform that adapts to your specific needs.",
   },
   {
     q: "What accounting and workplace software does Portal 360 integrate with?",
-    a: "Portal 360 integrates with Xero Accounting, Xero Practice Manager (XPM), QuickBooks, and MYOB for accounting. For workplace tools, we offer live integrations with Microsoft 365 and Google Workspace. We also connect to ATO, AML, and ASIC for Australian compliance and regulatory requirements.",
+    a: "Portal 360 features open integrations with major accounting tools: Xero Accounting, Xero Practice Manager, QuickBooks, and MYOB. For workplace tools, we offer live integrations with Microsoft 365 and Google Workspace.",
   },
   {
-    q: "How does Portal 360 handle Australian compliance requirements?",
-    a: "Portal 360 has a multi-phase ATO integration roadmap covering client communication (Phase 1), activity statements & reporting (Phase 2), and direct lodgements (Phase 3). We also include integrated AML capabilities and ASIC company register access with data synced directly to your CRM.",
+    q: "How does Portal 360 handle Australian compliance and regulatory requirements?",
+    a: "Portal 360 streamlines regulatory needs with a multi-phase ATO integration: Phase 1 covers client communication (launching 1 May 2026), Phase 2 includes activity statements & reporting (launching 7 May 2026), and Phase 3 enables direct lodgements (launching 1 Jul 2026). We also include ASIC company register access with data synced to CRM, and integrated AML capabilities.",
   },
   {
-    q: "Does Portal 360 support eSignatures and client approvals?",
-    a: "Yes. Portal 360 includes built-in Client Approvals & eSignatures. Clients can securely review, approve, and sign documents via the web portal or the Portal 360 mobile app — reducing follow-ups and speeding up turnaround times.",
+    q: "How secure is client data on Portal 360?",
+    a: "Information Security is prioritized at every level. All data is stored on-shore in Australia in a Microsoft Azure Data Centre. Data is backed up across 3 Australian regions (Australia East, South East, and South) with encrypted, immutable backups. All data is encrypted at rest and in transit, and files use ENC Encryption so even our team cannot access them. We are ISO27001 Compliant (awaiting certification) and compliant with Australian Legislation.",
+  },
+  {
+    q: "How does the Communication Centre improve client relationships?",
+    a: "The Communication Centre consolidates workflows because it works seamlessly with the tools you already use. It features a secure client portal, live chat, and a consolidated mailbox. All conversations are linked to client records, giving your team full context without switching between apps.",
+  },
+  {
+    q: "Does Portal 360 offer eSignatures and client approvals?",
+    a: "Yes. Portal 360 features eSignatures and Client Approvals to make approvals fast and simple. Clients approve and sign via web or mobile app, leading to reduced follow-ups and ensuring you have secure, stored records for every signature collected.",
+  },
+  {
+    q: "Does Portal 360 handle multi-entity management for CFOs?",
+    a: "Yes. Portal 360 includes an Entity Manager that provides a single place for consolidated client entity management. It offers clear visibility across all entities, including shareholding and director management, lodgment tracking, consolidated financial reporting, and one-click entity data export.",
+  },
+  {
+    q: "What CRM features does Portal 360 offer for advisory firms?",
+    a: "Portal 360 features a CRM designed specifically for professional practices. Core CRM features include contact management, lead management, and client management — providing a complete client history in one place. Automated Onboarding workflows and Integrated AML (launching 1 May 2026) ensure a faster, compliant setup.",
+  },
+  {
+    q: "Can my team and clients access Portal 360 on mobile?",
+    a: "Yes. Portal 360 offers Mobile Access for Android & iOS so you can work anytime, anywhere. Users can access clients on the go, communicate instantly, manage tasks and approvals, and eSign documents — all from their mobile device.",
   },
   {
     q: "Can I create custom workflows for my practice?",
     a: "Yes. The Productivity Centre lets you build workflows that match exactly how your practice operates. You can set up custom workflows for each individual client, manage task management, timesheets, and invoicing — all in one place.",
-  },
-  {
-    q: "Does Portal 360 have a mobile app?",
-    a: "Yes. Portal 360 offers mobile access for both Android and iOS. You can access clients on the go, communicate instantly via live chat, manage tasks and approvals, and eSign documents — all from your mobile device.",
-  },
-  {
-    q: "How does the Communication Centre work?",
-    a: "The Communication Centre provides a consolidated mailbox, live chat, and a secure client portal — all in one place. Every conversation is automatically linked to the relevant client record, giving your team full context without switching between apps.",
   },
   {
     q: "How do I get started with Portal 360?",

@@ -4,7 +4,11 @@ import type { Plan } from "@/lib/plans";
 import { motion } from "framer-motion";
 import { Check, Sparkles, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
+
+/* Brand tokens */
+const ROYAL_BLUE   = "#3A67EC";
+const AMBER_ORANGE = "#FBAF1A";
+const COOL_DARK    = "#1F2937";
 
 export function PricingCard({
   plan,
@@ -30,18 +34,16 @@ export function PricingCard({
   billingLocked?: boolean;
 }) {
   const features = plan.features ?? [];
-  const addons = plan.addons ?? [];
+  const addons   = plan.addons   ?? [];
   const hasAddons = typeof addonCount === "number" ? addonCount > 0 : addons.length > 0;
 
   const displayPrice = (() => {
     if (billingCycle === "annual") {
-      if (typeof plan.annualPrice === "number" && Number.isFinite(plan.annualPrice)) {
-        return { amount: `$${plan.annualPrice}`, period: "/yr" };
-      }
+      if (typeof plan.annualPrice === "number" && Number.isFinite(plan.annualPrice))
+        return { amount: `${plan.annualPrice}`, period: "/yr" };
     }
-    if (typeof plan.monthlyPrice === "number" && Number.isFinite(plan.monthlyPrice)) {
-      return { amount: `$${plan.monthlyPrice}`, period: "/mo" };
-    }
+    if (typeof plan.monthlyPrice === "number" && Number.isFinite(plan.monthlyPrice))
+      return { amount: `${plan.monthlyPrice}`, period: "/mo" };
     return { amount: plan.price ?? "Custom", period: "" };
   })();
 
@@ -61,64 +63,97 @@ export function PricingCard({
         className={cn(
           "relative flex h-full flex-col overflow-hidden rounded-2xl border transition-shadow duration-300",
           mostPopular
-            ? "border-primary bg-primary/5 shadow-xl shadow-primary/15 ring-1 ring-primary/30 dark:bg-primary/10"
+            /* Royal Blue card body + Amber Orange border/ring */
+            ? "shadow-2xl"
             : "border-border bg-card shadow-sm hover:shadow-md",
         )}
+        style={mostPopular ? {
+          backgroundColor: ROYAL_BLUE,
+          borderColor: AMBER_ORANGE,
+          boxShadow: `0 20px 60px ${ROYAL_BLUE}40`,
+          outline: `2px solid ${AMBER_ORANGE}60`,
+          outlineOffset: "0px",
+        } : undefined}
       >
-        {/* Most popular glow */}
+        {/* Glow orbs on highlighted card */}
         {mostPopular && (
           <>
-            <div className="pointer-events-none absolute -left-16 -top-16 h-48 w-48 rounded-full bg-primary/20 blur-3xl" />
-            <div className="pointer-events-none absolute -bottom-16 -right-16 h-48 w-48 rounded-full bg-indigo-500/15 blur-3xl" />
+            <div className="pointer-events-none absolute -left-16 -top-16 h-48 w-48 rounded-full blur-3xl"
+              style={{ backgroundColor: `${AMBER_ORANGE}25` }} />
+            <div className="pointer-events-none absolute -bottom-16 -right-16 h-48 w-48 rounded-full blur-3xl"
+              style={{ backgroundColor: "rgba(255,255,255,0.08)" }} />
           </>
         )}
 
-        {/* Most Popular badge — top banner */}
+        {/* ── Most Popular banner — Amber Orange ── */}
         {mostPopular && (
-          <div className="relative flex items-center justify-center gap-1.5 bg-primary py-2 text-xs font-semibold text-primary-foreground">
+          <div
+            className="relative flex items-center justify-center gap-1.5 py-2 text-xs font-semibold"
+            style={{ backgroundColor: AMBER_ORANGE, color: COOL_DARK }}
+          >
             <Sparkles className="size-3.5" />
             Most Popular
           </div>
         )}
 
         <div className="relative flex flex-1 flex-col p-6">
+
           {/* Plan name + description */}
           <div className="mb-5">
             <div className="flex items-center gap-2">
               {mostPopular && (
-                <div className="flex h-6 w-6 items-center justify-center rounded-md bg-primary">
-                  <Zap className="size-3.5 text-primary-foreground" />
+                <div
+                  className="flex h-6 w-6 items-center justify-center rounded-md"
+                  style={{ backgroundColor: AMBER_ORANGE }}
+                >
+                  <Zap className="size-3.5" style={{ color: COOL_DARK }} />
                 </div>
               )}
               <p className={cn(
                 "text-base font-semibold",
-                mostPopular ? "text-primary" : "text-foreground",
+                mostPopular ? "text-white" : "text-foreground",
               )}>
                 {plan.name ?? "Plan"}
               </p>
             </div>
             {plan.description && (
-              <p className="mt-1 text-sm text-muted-foreground">{plan.description}</p>
+              <p className={cn(
+                "mt-1 text-sm",
+                mostPopular ? "text-white/70" : "text-muted-foreground",
+              )}>
+                {plan.description}
+              </p>
             )}
           </div>
 
           {/* Price */}
-          <div className="mb-6 border-b border-border pb-6">
+          <div
+            className="mb-6 border-b pb-6"
+            style={mostPopular ? { borderColor: "rgba(255,255,255,0.2)" } : undefined}
+          >
             <div className="flex items-end gap-1">
               <span className={cn(
                 "text-5xl font-bold tracking-tight",
-                mostPopular ? "text-primary" : "text-foreground",
+                mostPopular ? "text-white" : "text-foreground",
               )}>
                 {displayPrice.amount}
               </span>
               {displayPrice.period && (
-                <span className="mb-1.5 text-base text-muted-foreground">
+                <span className={cn(
+                  "mb-1.5 text-base",
+                  mostPopular ? "text-white/60" : "text-muted-foreground",
+                )}>
                   {displayPrice.period}
                 </span>
               )}
             </div>
             {hasAddons && (
-              <p className="mt-1.5 text-xs text-muted-foreground">Add-ons available</p>
+              <p className={cn(
+                "mt-1.5 text-xs",
+                mostPopular ? "text-white/50" : "text-muted-foreground",
+              )}>
+                Add-ons available
+              </p>
             )}
           </div>
 
@@ -126,39 +161,89 @@ export function PricingCard({
           <ul className="flex flex-1 flex-col gap-3">
             {features.slice(0, 6).map((f) => (
               <li key={f} className="flex items-start gap-2.5">
-                <div className={cn(
-                  "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full",
-                  mostPopular ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
-                )}>
+                <div
+                  className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
+                  style={mostPopular
+                    ? { backgroundColor: AMBER_ORANGE, color: COOL_DARK }
+                    : undefined}
+                  {...(!mostPopular ? { className: "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground" } : {})}
+                >
                   <Check className="size-2.5" strokeWidth={3} />
                 </div>
-                <span className="text-sm text-foreground">{f}</span>
+                <span className={cn(
+                  "text-sm",
+                  mostPopular ? "text-white" : "text-foreground",
+                )}>
+                  {f}
+                </span>
               </li>
             ))}
             {!features.length && (
-              <li className="text-sm text-muted-foreground">Feature details coming soon.</li>
+              <li className={cn(
+                "text-sm",
+                mostPopular ? "text-white/50" : "text-muted-foreground",
+              )}>
+                Feature details coming soon.
+              </li>
             )}
           </ul>
 
           {/* CTA */}
           <div className="mt-8">
             {billingLocked ? (
-              <Button className="w-full" variant="secondary" size="lg" disabled>
+              <button
+                disabled
+                className="w-full cursor-not-allowed rounded-xl px-4 py-3 text-sm font-semibold opacity-50"
+                style={mostPopular
+                  ? { backgroundColor: AMBER_ORANGE, color: COOL_DARK }
+                  : { backgroundColor: "var(--muted)", color: "var(--foreground)" }}
+              >
                 {ctaLabel}
-              </Button>
-            ) : (
-              <Button
-                className={cn(
-                  "w-full",
-                  mostPopular && "shadow-lg shadow-primary/25",
-                )}
-                variant={mostPopular ? "default" : "secondary"}
-                size="lg"
+              </button>
+            ) : mostPopular ? (
+              /* Highlighted card CTA — Amber Orange, brightens on hover */
+              <button
                 disabled={ctaDisabled}
                 onClick={handleCta}
+                className="w-full rounded-xl px-4 py-3 text-sm font-semibold shadow-lg transition-all duration-200 disabled:opacity-50"
+                style={{ backgroundColor: AMBER_ORANGE, color: COOL_DARK }}
+                onMouseEnter={(e) => {
+                  (e.currentTarget as HTMLButtonElement).style.backgroundColor = "#ffc233";
+                  (e.currentTarget as HTMLButtonElement).style.transform = "scale(1.02)";
+                }}
+                onMouseLeave={(e) => {
+                  (e.currentTarget as HTMLButtonElement).style.backgroundColor = AMBER_ORANGE;
+                  (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)";
+                }}
               >
                 {selected ? "Selected" : ctaLabel}
-              </Button>
+              </button>
+            ) : (
+              /* Regular card CTA — Royal Blue text, fills Royal Blue on hover */
+              <button
+                disabled={ctaDisabled}
+                onClick={handleCta}
+                className="group w-full rounded-xl border px-4 py-3 text-sm font-semibold transition-all duration-200 disabled:opacity-50"
+                style={{
+                  borderColor: ROYAL_BLUE,
+                  color: ROYAL_BLUE,
+                  backgroundColor: "transparent",
+                }}
+                onMouseEnter={(e) => {
+                  const btn = e.currentTarget as HTMLButtonElement;
+                  btn.style.backgroundColor = ROYAL_BLUE;
+                  btn.style.color = "#ffffff";
+                  btn.style.boxShadow = `0 4px 16px ${ROYAL_BLUE}40`;
+                }}
+                onMouseLeave={(e) => {
+                  const btn = e.currentTarget as HTMLButtonElement;
+                  btn.style.backgroundColor = "transparent";
+                  btn.style.color = ROYAL_BLUE;
+                  btn.style.boxShadow = "none";
+                }}
+              >
+                {selected ? "Selected" : ctaLabel}
+              </button>
             )}
           </div>
         </div>

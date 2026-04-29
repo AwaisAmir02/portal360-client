@@ -37,5 +37,5 @@ export const qk = {
   emailMessage: (provider: string, messageId: string) =>
     ["integrations", "email", "message", provider, messageId] as const,
   aiAssistantStatus: ["ai-assistant", "status"] as const,
-  workflowAutomations: ["workflow-automation", "list"] as const,
+  workflowAutomations: ["automation", "list"] as const,
 };

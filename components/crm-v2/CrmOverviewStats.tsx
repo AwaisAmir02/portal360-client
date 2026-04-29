@@ -5,7 +5,7 @@ import { useCrmV2Entities, useCrmV2Hierarchy } from "@/hooks/crm-v2/use-crm-v2";
 
 function StatCard({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
-    <div className="rounded-xl border bg-white p-4 shadow-sm">
+    <div className="rounded-xl border bg-white p-4 shadow-sm dark:border-white/10 dark:bg-slate-900">
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className="mt-1 text-2xl font-semibold">{value}</p>
       <p className="mt-1 text-xs text-muted-foreground">{hint}</p>

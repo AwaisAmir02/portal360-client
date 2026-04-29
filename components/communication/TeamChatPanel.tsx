@@ -22,6 +22,7 @@ import {
   MessageSquare,
   Mic,
   Paperclip,
+  Phone,
   Send,
   Smile,
   Square,
@@ -31,6 +32,7 @@ import {
   FolderOpen,
   Image as ImageIcon,
   Upload,
+  Video,
   X,
   WifiOff,
 } from "lucide-react";
@@ -69,6 +71,8 @@ type TeamChatPanelProps = {
     atLocal: string,
     body: string,
   ) => void | Promise<unknown>;
+  onStartAudioCall?: () => void;
+  onStartVideoCall?: () => void;
 };
 
 const CHAT_RICH_PREFIX = "chat_rich:v1:";
@@ -142,6 +146,8 @@ export function TeamChatPanel({
   scheduleClientLabel = "",
   scheduleFromChatBusy = false,
   onScheduleFromChat,
+  onStartAudioCall,
+  onStartVideoCall,
 }: TeamChatPanelProps) {
   const { resolvedTheme } = useTheme();
   const [draft, setDraft] = React.useState("");
@@ -466,6 +472,30 @@ export function TeamChatPanel({
             </div>
 
             <div className="flex items-center gap-2">
+              {(onStartAudioCall || onStartVideoCall) && (
+                <div className="flex items-center gap-1">
+                  {onStartAudioCall && (
+                    <button
+                      type="button"
+                      onClick={onStartAudioCall}
+                      className="flex size-8 items-center justify-center rounded-lg border border-border/60 bg-background text-muted-foreground transition hover:border-emerald-400/60 hover:bg-emerald-50 hover:text-emerald-600 dark:hover:bg-emerald-900/20 dark:hover:text-emerald-400"
+                      title="Start audio call"
+                    >
+                      <Phone className="size-3.5" />
+                    </button>
+                  )}
+                  {onStartVideoCall && (
+                    <button
+                      type="button"
+                      onClick={onStartVideoCall}
+                      className="flex size-8 items-center justify-center rounded-lg border border-border/60 bg-background text-muted-foreground transition hover:border-[#6366F1]/40 hover:bg-[#EEF2FF] hover:text-[#6366F1] dark:hover:bg-[#6366F1]/20"
+                      title="Start video call"
+                    >
+                      <Video className="size-3.5" />
+                    </button>
+                  )}
+                </div>
+              )}
               <div className="inline-flex items-center rounded-lg border border-border/60 bg-background p-0.5">
                 <button
                   type="button"

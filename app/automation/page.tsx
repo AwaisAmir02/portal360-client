@@ -22,7 +22,7 @@ function AutomationPageContent() {
       hideAssistantButton
       aiContext={{
         pageKey: "automation",
-        pageTitle: "AI Automation",
+        pageTitle: "Automation",
       }}
     >
       <div className="automation-page flex h-full min-h-0 w-full overflow-hidden">

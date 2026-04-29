@@ -11,12 +11,30 @@ export type AiAssistantPageContext = {
   pageKey?: string;
   pageTitle?: string;
   pathname?: string;
+  /** Nested context (matches backend `context.entityId`) */
   entityId?: string;
   taskId?: string;
   worksheetId?: string;
   roomKey?: string;
   selectionLabel?: string;
   recentContext?: string[];
+};
+
+export type AiAssistantRelatedRecord = {
+  type:
+    | "task"
+    | "client"
+    | "email"
+    | "worksheet"
+    | "file"
+    | "meeting"
+    | "reminder"
+    | "notification";
+  id: string;
+  title: string;
+  url: string;
+  mimeType?: string | null;
+  previewUrl?: string | null;
 };
 
 export type AiAssistantStatus = {
@@ -28,6 +46,12 @@ export type AiAssistantStatus = {
 export type AiAssistantReply = {
   answer: string;
   suggestions: string[];
+  relatedRecords: AiAssistantRelatedRecord[];
+  pendingAction?: {
+    kind: "create_task";
+    summary: string;
+    confirmToken: string;
+  };
   context: {
     pageKey: string;
     pageTitle: string;
@@ -37,7 +61,7 @@ export type AiAssistantReply = {
 };
 
 type AiAssistantRequest = AiAssistantPageContext & {
-  question: string;
+  message: string;
 };
 
 export function useAiAssistantStatusQuery() {
@@ -57,10 +81,28 @@ export function useAiAssistantStatusQuery() {
 export function useAiAssistantChatMutation() {
   return useMutation({
     mutationFn: async (body: AiAssistantRequest) => {
-      const raw = await apiPost<ApiSuccessEnvelope<AiAssistantReply>, AiAssistantRequest>(
-        "/api/ai-assistant/chat",
-        body,
-      );
+      const raw = await apiPost<
+        ApiSuccessEnvelope<AiAssistantReply>,
+        AiAssistantRequest & { context?: { page?: string; entityId?: string } }
+      >("/api/ai-assistant/chat", {
+        ...body,
+        context: {
+          page: body.pathname,
+          entityId: body.entityId,
+        },
+      });
+      return unwrapApiData(raw);
+    },
+  });
+}
+
+export function useAiAssistantConfirmTaskMutation() {
+  return useMutation({
+    mutationFn: async (token: string) => {
+      const raw = await apiPost<
+        ApiSuccessEnvelope<{ success: boolean; taskId: string; message: string }>,
+        { token: string }
+      >("/api/ai-assistant/confirm-task", { token });
       return unwrapApiData(raw);
     },
   });

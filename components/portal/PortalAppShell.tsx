@@ -10,7 +10,8 @@ import { Input } from "@/components/ui/input";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 import { PlanUpgradeModal } from "@/components/billing/PlanUpgradeModal";
-import { AiAssistantPanel } from "@/components/ai/AiAssistantPanel";
+import { AiAssistantDrawer } from "@/components/ai/AiAssistantDrawer";
+import { AiAssistantToggle } from "@/components/ai/AiAssistantToggle";
 import { apiErrorMessage, apiPatch, apiPost, apiPostForm, clearPortalTokens } from "@/lib/api-client";
 import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
@@ -57,7 +58,7 @@ import type { AiAssistantPageContext } from "@/hooks/use-ai-assistant";
 
 /** Bumped so old sidebar order (and any hybrid state) cannot resurrect demo labels. */
 const SIDEBAR_WORKSHEET_ORDER_KEY = "portal360.sidebar.worksheets.v2";
-const SIDEBAR_COLLAPSE_KEY = "portal360.sidebar.collapsed.v1";
+const SIDEBAR_COLLAPSE_KEY = "portal360.sidebar.collapsed.v2";
 const LEGACY_SIDEBAR_ORDER_KEYS = [
   "portal360.sidebar.workspace-order",
   "portal360.sidebar.worksheet-order",
@@ -205,6 +206,7 @@ export function PortalAppShell({
   const [headerSearch, setHeaderSearch] = React.useState("");
   const [logoutLoading, setLogoutLoading] = React.useState(false);
   const [assistantOpen, setAssistantOpen] = React.useState(false);
+  const [assistantMinimized, setAssistantMinimized] = React.useState(false);
   const [usageMenuOpen, setUsageMenuOpen] = React.useState(false);
   const profileRef = React.useRef<HTMLDivElement>(null);
   const resolvedAiContext = React.useMemo<AiAssistantPageContext>(() => {
@@ -577,7 +579,7 @@ export function PortalAppShell({
 
   return (
     <CallUiProvider value={{ startCall: calls.startCall }}>
-      <div className="min-h-screen bg-gradient-to-br from-background via-muted/35 to-muted/60 text-foreground dark:from-black dark:via-neutral-950 dark:to-neutral-900">
+      <div suppressHydrationWarning className="min-h-screen bg-gradient-to-br from-background via-muted/35 to-muted/60 text-foreground dark:from-black dark:via-neutral-950 dark:to-neutral-900">
         <GlobalTopLoader />
         <PostLoginWelcomeOverlay visible={sessionReady && pathname === "/dashboard"} />
         <div className="flex min-h-screen">
@@ -889,7 +891,13 @@ export function PortalAppShell({
                       assistantOpen && "border-[#6366F1]/35 bg-[#6366F1]/10 text-[#6366F1]",
                     )}
                     aria-pressed={assistantOpen}
-                    onClick={() => setAssistantOpen((value) => !value)}
+                    onClick={() =>
+                      setAssistantOpen((value) => {
+                        const next = !value;
+                        if (next) setAssistantMinimized(false);
+                        return next;
+                      })
+                    }
                     title="Chat"
                   >
                     <MessageSquare className="size-4 shrink-0" />
@@ -927,7 +935,7 @@ export function PortalAppShell({
                     <HelpCircle className="size-4" />
                   </Link>
                   {!sidebarCollapsed ? (
-                    <span className="text-[10px] font-medium tabular-nums text-neutral-500">v1.0.1</span>
+                    <span className="text-[10px] font-medium tabular-nums text-neutral-500">v2.0</span>
                   ) : null}
                 </div>
               </div>
@@ -1303,11 +1311,27 @@ export function PortalAppShell({
               )}
             </main>
             {!hideAssistantButton ? (
-              <AiAssistantPanel
-                open={assistantOpen}
-                onClose={() => setAssistantOpen(false)}
-                context={resolvedAiContext}
-              />
+              <div className="pointer-events-none fixed bottom-4 right-4 z-[130] flex flex-col-reverse items-end gap-2 sm:bottom-6 sm:right-6">
+                <div className="pointer-events-auto">
+                  <AiAssistantToggle
+                    open={assistantOpen}
+                    onClick={() => {
+                      setAssistantOpen((v) => !v);
+                      if (!assistantOpen) setAssistantMinimized(false);
+                    }}
+                  />
+                </div>
+                <AiAssistantDrawer
+                  open={assistantOpen}
+                  minimized={assistantMinimized}
+                  onClose={() => {
+                    setAssistantOpen(false);
+                    setAssistantMinimized(false);
+                  }}
+                  onMinimize={() => setAssistantMinimized((m) => !m)}
+                  context={resolvedAiContext}
+                />
+              </div>
             ) : null}
             <CrmModalShell
               open={createWsSidebarOpen}

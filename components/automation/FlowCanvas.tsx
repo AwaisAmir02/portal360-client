@@ -12,6 +12,7 @@ import ReactFlow, {
   type Node,
   useReactFlow,
 } from "reactflow";
+import { useTheme } from "next-themes";
 import "reactflow/dist/style.css";
 
 import { flowNodeTypes } from "@/components/automation/NodeTypes";
@@ -42,6 +43,8 @@ export function FlowCanvas({
   onSelectNode,
   onDeleteNode,
 }: FlowCanvasProps) {
+  const { resolvedTheme } = useTheme();
+  const isDark = resolvedTheme === "dark";
   const { fitView, screenToFlowPosition } = useReactFlow<FlowNodeData, FlowEdgeData>();
 
   const handleDrop = React.useCallback(
@@ -72,8 +75,10 @@ export function FlowCanvas({
     return () => window.cancelAnimationFrame(handle);
   }, [fitView, nodes, edges]);
 
+  const gridColor = isDark ? "rgba(255,255,255,0.07)" : "rgba(100,116,154,0.22)";
+
   return (
-    <div className="relative h-full min-h-0 w-full overflow-hidden rounded-[16px] border border-slate-200 bg-[#F8FAFF] shadow-[0_12px_28px_rgba(15,23,42,0.06)]">
+    <div className="relative h-full min-h-0 w-full overflow-hidden rounded-[16px] border border-border bg-muted/30 shadow-sm dark:bg-muted/20">
       <ReactFlow
         style={{ width: "100%", height: "100%" }}
         nodes={nodes}
@@ -97,15 +102,15 @@ export function FlowCanvas({
           type: "smoothstep",
           animated: true,
           markerEnd: { type: MarkerType.ArrowClosed },
-          style: { stroke: "#6366F1", strokeWidth: 2 },
+          style: { stroke: "var(--primary)", strokeWidth: 2 },
         }}
       >
-        <Background gap={24} size={1} color="#D8E1FF" />
-        <Controls className="!rounded-xl !border !border-slate-200 !bg-white/90 !shadow-none" />
+        <Background gap={24} size={1} color={gridColor} />
+        <Controls className="!rounded-xl !border !border-border !bg-card !shadow-none" />
       </ReactFlow>
 
-      <div className="pointer-events-none absolute left-4 top-4 rounded-full border border-slate-200 bg-white/90 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500 shadow-sm">
-        Drag nodes here
+      <div className="pointer-events-none absolute left-4 top-4 rounded-full border border-border bg-background/90 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground shadow-sm backdrop-blur-sm dark:bg-card/95">
+        Build your flow
       </div>
     </div>
   );

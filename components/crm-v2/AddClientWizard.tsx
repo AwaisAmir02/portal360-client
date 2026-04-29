@@ -328,7 +328,7 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
                 ? "border-indigo-300 bg-indigo-50 text-indigo-700"
                 : done
                   ? "border-emerald-300 bg-emerald-50 text-emerald-700"
-                  : "bg-white text-muted-foreground"
+                  : "bg-white text-muted-foreground dark:bg-slate-900"
                 }`}
             >
               <span className="font-semibold">Step {stepNo}:</span> {label}

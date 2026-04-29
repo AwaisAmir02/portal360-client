@@ -175,7 +175,7 @@ export function EntityEditForm(props: {
   return (
     <form
       onSubmit={submit}
-      className="max-h-[78vh] space-y-4 overflow-y-auto pr-1 [&_input]:h-10 [&_input]:rounded-xl [&_input]:border-slate-200 [&_input]:bg-white [&_input]:text-[13px] [&_select]:h-10 [&_select]:rounded-xl [&_select]:border-slate-200 [&_select]:bg-white [&_select]:text-[13px]"
+      className="max-h-[78vh] space-y-4 overflow-y-auto pr-1 [&_input]:h-10 [&_input]:rounded-xl [&_input]:border-slate-200 [&_input]:bg-white [&_input]:text-[13px] [&_select]:h-10 [&_select]:rounded-xl [&_select]:border-slate-200 [&_select]:bg-white [&_select]:text-[13px] dark:[&_input]:border-white/10 dark:[&_input]:bg-slate-900 dark:[&_input]:text-slate-100 dark:[&_select]:border-white/10 dark:[&_select]:bg-slate-900 dark:[&_select]:text-slate-100"
     >
       <p className="text-xs text-muted-foreground">
         Edit all registration, address, banking, and compliance fields for this client. Matches the Add

@@ -154,7 +154,7 @@ export function EntityDetailWorkspace() {
 
   if (!selectedEntityId && entities.length === 0) {
     return (
-      <section className="rounded-2xl border bg-white p-6 text-sm text-muted-foreground">
+      <section className="rounded-2xl border bg-white p-6 text-sm text-muted-foreground dark:border-white/10 dark:bg-slate-900">
         No entities found yet. Add one from Clients tab, then open detail workspace.
       </section>
     );
@@ -245,9 +245,9 @@ export function EntityDetailWorkspace() {
 
   return (
     <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-slate-950">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3 dark:border-white/10 dark:bg-white/[0.03]">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Entity profile</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Entity profile</p>
           <h3 className="text-lg font-bold text-slate-900 dark:text-white">
             {detailLoading ? "…" : entity.entityName ?? "—"}
           </h3>
@@ -301,7 +301,7 @@ export function EntityDetailWorkspace() {
               ) : (
                 <>
                   <p className="text-xs text-muted-foreground">
-                    Trading as <span className="font-medium text-slate-800">{entity.tradingName || "—"}</span>
+                    Trading as <span className="font-medium text-slate-800 dark:text-slate-200">{entity.tradingName || "—"}</span>
                   </p>
                   <p className="text-xs text-muted-foreground">
                     Email{" "}
@@ -319,12 +319,12 @@ export function EntityDetailWorkspace() {
             </CardContent>
           </Card>
 
-          <details open className="group rounded-xl border border-slate-200/80 bg-white dark:bg-slate-900">
+          <details open className="group rounded-xl border border-slate-200/80 bg-white dark:border-white/10 dark:bg-slate-900">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold">
               Registration & compliance
               <ChevronDown className="size-4 shrink-0 transition group-open:rotate-180" />
             </summary>
-            <div className="space-y-2 border-t px-4 py-3 text-xs text-slate-600">
+            <div className="space-y-2 border-t px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
               <Row icon={<Landmark className="size-3.5" />} label="ABN" value={entity.abn || "—"} />
               <Row icon={<Landmark className="size-3.5" />} label="ACN" value={entity.acn || "—"} />
               <Row icon={<Landmark className="size-3.5" />} label="TFN" value={entity.tfn ? "•••••••" : "—"} />
@@ -343,12 +343,12 @@ export function EntityDetailWorkspace() {
             </div>
           </details>
 
-          <details open className="group rounded-xl border border-slate-200/80 bg-white dark:bg-slate-900">
+          <details open className="group rounded-xl border border-slate-200/80 bg-white dark:border-white/10 dark:bg-slate-900">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold">
               Address & financials
               <ChevronDown className="size-4 shrink-0 transition group-open:rotate-180" />
             </summary>
-            <div className="space-y-2 border-t px-4 py-3 text-xs text-slate-600">
+            <div className="space-y-2 border-t px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
               <Row icon={<Globe className="size-3.5" />} label="Registered address" value={addressLine || "—"} />
               <Row icon={<MapPin className="size-3.5" />} label="Country" value={entity.country || "—"} />
               <p>
@@ -361,7 +361,7 @@ export function EntityDetailWorkspace() {
             </div>
           </details>
 
-          <details className="group rounded-xl border border-slate-200/80 bg-white dark:bg-slate-900">
+          <details className="group rounded-xl border border-slate-200/80 bg-white dark:border-white/10 dark:bg-slate-900">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold">
               Ownership
               <ChevronDown className="size-4 shrink-0 transition group-open:rotate-180" />
@@ -371,7 +371,7 @@ export function EntityDetailWorkspace() {
                 <p className="text-muted-foreground">No ownership rows.</p>
               ) : (
                 (entity.ownerships ?? []).map((o) => (
-                  <div key={o.id} className="flex justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1.5">
+                  <div key={o.id} className="flex justify-between gap-2 rounded-lg bg-slate-50 px-2 py-1.5 dark:bg-white/[0.04]">
                     <span>
                       {o.ownerContact
                         ? `${o.ownerContact.firstName ?? ""} ${o.ownerContact.lastName ?? ""}`.trim()
@@ -396,7 +396,7 @@ export function EntityDetailWorkspace() {
             <CardHeader className="pb-1">
               <CardTitle className="text-sm">Worksheets</CardTitle>
             </CardHeader>
-            <CardContent className="text-xs text-slate-600">
+            <CardContent className="text-xs text-slate-600 dark:text-slate-400">
               <p className="mb-2">{entityWorksheets.length} worksheet(s) linked with this entity.</p>
               <div className="space-y-2">
                 {entityWorksheets.slice(0, 4).map((w) => (
@@ -849,7 +849,7 @@ export function EntityDetailWorkspace() {
                 </ul>
               </div>
               {(entity.contacts ?? []).slice(0, 6).map((c) => (
-                <div key={c.id} className="rounded-lg border bg-white p-2 text-sm">
+                <div key={c.id} className="rounded-lg border bg-white p-2 text-sm dark:border-white/10 dark:bg-slate-900">
                   <p className="font-medium">{c.firstName} {c.lastName || ""}</p>
                   <p className="text-xs text-muted-foreground">{c.email || ""}</p>
                   {isStaff && c.email?.trim() ? (

@@ -77,6 +77,7 @@ import {
 } from "@/hooks/use-user-personal-workspace";
 import { CommClientContextPanel } from "@/components/communication/CommClientContextPanel";
 import { ConfirmDialog } from "@/components/common/AppDialog";
+import { useCallUi } from "@/contexts/call-ui-context";
 
 type CommTab =
   | "email"
@@ -751,6 +752,17 @@ export function CommunicationCenterProView() {
     });
   }, []);
 
+  const callUi = useCallUi();
+
+  const chatCallPeer = React.useMemo(() => {
+    if (commAudienceMode !== "team" || !selectedTeamMember) return null;
+    const name =
+      selectedTeamMember.fullName?.trim() ||
+      [selectedTeamMember.firstName, selectedTeamMember.lastName].filter(Boolean).join(" ") ||
+      selectedTeamMember.email;
+    return { userId: selectedTeamMember.id, displayName: name };
+  }, [commAudienceMode, selectedTeamMember]);
+
   const activeTabMeta = tabs.find((item) => item.id === tab) ?? tabs[0]!;
   const clientSelectRows = React.useMemo(() => {
     if (!selectedEntity) return sortedEntities;
@@ -836,6 +848,16 @@ export function CommunicationCenterProView() {
             { channel: "message" },
           );
         }}
+        onStartAudioCall={
+          callUi && chatCallPeer
+            ? () => callUi.startCall("audio", chatCallPeer, { entityId: selectedEntityId })
+            : undefined
+        }
+        onStartVideoCall={
+          callUi && chatCallPeer
+            ? () => callUi.startCall("video", chatCallPeer, { entityId: selectedEntityId })
+            : undefined
+        }
       />
     </div>
   ) : activeSimpleTab === "calls" ? (

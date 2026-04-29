@@ -1,3 +1,0 @@
-module.exports=[224672,a=>{"use strict";var b=a.i(187924),c=a.i(572131);function d(){return(0,c.useEffect)(()=>{window.location.replace("/marketplace#pi-intelligence")},[]),(0,b.jsx)("div",{className:"flex min-h-[40vh] items-center justify-center text-sm text-muted-foreground",children:"Redirecting to Marketplace…"})}a.s(["default",()=>d])}];
-
-//# sourceMappingURL=app_pi-intelligence_page_tsx_d4743491._.js.map

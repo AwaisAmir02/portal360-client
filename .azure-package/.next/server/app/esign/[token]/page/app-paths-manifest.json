@@ -1,0 +1,3 @@
+{
+  "/esign/[token]/page": "app/esign/[token]/page.js"
+}

@@ -12,6 +12,8 @@ const nm = (pkg: string) => path.join(projectRoot, "node_modules", pkg);
 const backend = resolveBackendOrigin();
 
 const nextConfig: NextConfig = {
+  /** Azure ZIP Deploy: ship minimal runtime (~tens of MB) instead of full `node_modules`. */
+  output: "standalone",
   /** Monorepo / stray lockfiles: keep tracing & imports anchored to this app. */
   outputFileTracingRoot: projectRoot,
   turbopack: {

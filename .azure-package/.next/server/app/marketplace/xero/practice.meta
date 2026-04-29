@@ -1,0 +1,17 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/marketplace/layout,_N_T_/marketplace/xero/layout,_N_T_/marketplace/xero/practice/layout,_N_T_/marketplace/xero/practice/page,_N_T_/marketplace/xero/practice"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/_full",
+    "/marketplace/xero/practice/__PAGE__",
+    "/marketplace/xero/practice",
+    "/marketplace/xero",
+    "/marketplace",
+    "/_index",
+    "/_head"
+  ]
+}

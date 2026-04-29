@@ -1,0 +1,15 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/file-center/layout,_N_T_/file-center/page,_N_T_/file-center"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/_full",
+    "/file-center/__PAGE__",
+    "/file-center",
+    "/_index",
+    "/_head"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "headers": {
+    "x-nextjs-stale-time": "300",
+    "x-nextjs-prerender": "1",
+    "x-next-cache-tags": "_N_T_/layout,_N_T_/esign/layout,_N_T_/esign/create/layout,_N_T_/esign/create/page,_N_T_/esign/create"
+  },
+  "segmentPaths": [
+    "/_tree",
+    "/_full",
+    "/esign/create/__PAGE__",
+    "/esign/create",
+    "/esign",
+    "/_index",
+    "/_head"
+  ]
+}

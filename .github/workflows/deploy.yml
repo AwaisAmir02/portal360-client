@@ -54,30 +54,28 @@ jobs:
         run: |
           test -d .next
           test -f .next/BUILD_ID
+          test -d .next/standalone
           test -f package.json
-          test -d node_modules
 
       - name: Prepare Azure deployment package
         run: |
           rm -rf "${BUILD_OUTPUT_DIR}" "${BUILD_ARCHIVE}"
           mkdir -p "${BUILD_OUTPUT_DIR}"
 
-          cp package.json package-lock.json next.config.ts "${BUILD_OUTPUT_DIR}/"
-          cp -R .next "${BUILD_OUTPUT_DIR}/.next"
-          cp -R node_modules "${BUILD_OUTPUT_DIR}/node_modules"
-
+          # Standalone bundle only — avoids ~200MB+ full node_modules (ZIP extract → SCM restart/timeouts).
+          cp -a .next/standalone/. "${BUILD_OUTPUT_DIR}/"
+          mkdir -p "${BUILD_OUTPUT_DIR}/.next"
+          cp -a .next/static "${BUILD_OUTPUT_DIR}/.next/static"
           if [ -d public ]; then
-            cp -R public "${BUILD_OUTPUT_DIR}/public"
-          fi
-
-          if [ -f .npmrc ]; then
-            cp .npmrc "${BUILD_OUTPUT_DIR}/.npmrc"
+            cp -a public "${BUILD_OUTPUT_DIR}/public"
           fi
 
           (
             cd "${BUILD_OUTPUT_DIR}"
             zip -qr "../${BUILD_ARCHIVE}" .
           )
+          echo "Package size:"
+          du -sh "${BUILD_ARCHIVE}" || true
 
       - name: Verify packaged start script
         run: |

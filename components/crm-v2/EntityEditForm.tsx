@@ -66,6 +66,8 @@ type DetailRow = {
   totalShares?: number | null;
   paidUpValue?: unknown;
   parentEntityId?: string | null;
+  hourlyRate?: unknown;
+  clientAlert?: string | null;
 };
 
 function detailToFormValues(d: DetailRow): EntityFormValues {
@@ -73,6 +75,10 @@ function detailToFormValues(d: DetailRow): EntityFormValues {
     d.paidUpValue !== undefined && d.paidUpValue !== null
       ? Number(d.paidUpValue)
       : 1;
+  const hr =
+    d.hourlyRate !== undefined && d.hourlyRate !== null && d.hourlyRate !== ""
+      ? String(d.hourlyRate)
+      : "";
   return {
     entityName: d.entityName ?? "",
     tradingName: d.tradingName ?? "",
@@ -116,6 +122,8 @@ function detailToFormValues(d: DetailRow): EntityFormValues {
     totalShares: d.totalShares ?? 100,
     paidUpValue: Number.isFinite(paid) ? paid : 1,
     parentEntityId: d.parentEntityId ?? "",
+    hourlyRate: hr,
+    clientAlert: d.clientAlert ?? "",
   };
 }
 
@@ -232,6 +240,8 @@ export function EntityEditForm(props: {
             <Input inputMode="numeric" placeholder="ABN" {...form.register("abn")} />
             <Input inputMode="numeric" placeholder="ACN" {...form.register("acn")} />
             <Input inputMode="numeric" placeholder="TFN" {...form.register("tfn")} />
+            <Input inputMode="decimal" placeholder="Hourly rate (this client)" {...form.register("hourlyRate")} />
+            <Input className="md:col-span-2" placeholder="Client alert" {...form.register("clientAlert")} />
             <Input inputMode="numeric" placeholder="PAYG" {...form.register("payg")} />
             <Input type="date" placeholder="Incorporation Date" {...form.register("incorporationDate")} />
             <SelectField {...form.register("parentEntityId")}>

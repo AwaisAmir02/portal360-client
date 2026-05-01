@@ -5,9 +5,12 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Building2,
+  Eye,
+  EyeOff,
   FileText,
   Landmark,
   MapPin,
+  StickyNote,
   ShieldCheck,
   UserRound,
   UsersRound,
@@ -35,6 +38,7 @@ type Contact = {
   role: "Director" | "Shareholder" | "Employee" | "Accountant" | "Other";
   tfn?: string;
   din?: string;
+  notes?: string;
   isPrimaryContact?: boolean;
   hasPortalAccess?: boolean;
   portalPassword?: string;
@@ -60,7 +64,8 @@ type DraftShape = {
 
 function stripPasswordsForStorage(contacts: Contact[]): Contact[] {
   return contacts.map((c) => {
-    const { portalPassword: _p, ...rest } = c;
+    const rest = { ...c };
+    delete rest.portalPassword;
     return rest;
   });
 }
@@ -123,6 +128,8 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
     shareClass: "Ordinary",
     totalShares: 100,
     paidUpValue: 1,
+    hourlyRate: "",
+    clientAlert: "",
   };
 
   const form = useForm<EntityFormValues>({
@@ -218,6 +225,7 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
         role: c.role,
         tfn: emptyToUndefined(c.tfn),
         din: emptyToUndefined(c.din),
+        notes: emptyToUndefined(c.notes),
         isPrimaryContact: Boolean(c.isPrimaryContact),
         hasPortalAccess,
         portalPassword,
@@ -295,6 +303,15 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
   const isBasEnabled = form.watch("basEnabled") as boolean;
   const isPayrollEnabled = form.watch("payrollEnabled") as boolean;
   const isWorkcoverEnabled = form.watch("workcoverEnabled") as boolean;
+  const watchedEntityType = form.watch("entityType");
+
+  useEffect(() => {
+    if (watchedEntityType === "Individual" && contacts.length > 1) {
+      setContacts((arr) => [arr[0]!]);
+    }
+  }, [watchedEntityType, contacts.length]);
+  const [showTfn, setShowTfn] = useState(false);
+  const [showAusKey, setShowAusKey] = useState(false);
 
   return (
     <form
@@ -305,7 +322,7 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Building2 className="size-4 text-indigo-600" />
-            Add Entity (Client)
+            Add Client
           </CardTitle>
           <p className="text-sm text-slate-600 dark:text-slate-300">Step {step} of 3</p>
           <div className="mt-2 h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800">
@@ -350,11 +367,23 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
                 <option value="Company">Company</option>
                 <option value="Individual">Individual</option>
                 <option value="Trust">Trust</option>
-                <option value="Solo">Solo</option>
-                <option value="Other">Other</option>
               </SelectField>
               {form.formState.errors.entityType ? <p className="mt-1 text-[11px] text-red-600">Entity type is required.</p> : null}
             </div>
+            {watchedEntityType === "Trust" && (
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Trust Sub-Type</label>
+                <SelectField {...form.register("trustSubType")}>
+                  <option value="">Select sub-type</option>
+                  <option value="FAMILY_TRUST">Family Trust</option>
+                  <option value="UNIT_TRUST">Unit Trust</option>
+                  <option value="DISCRETIONARY_TRUST">Discretionary Trust</option>
+                  <option value="HYBRID_TRUST">Hybrid Trust</option>
+                  <option value="BARE_TRUST">Bare Trust</option>
+                  <option value="TESTAMENTARY_TRUST">Testamentary Trust</option>
+                </SelectField>
+              </div>
+            )}
             <div>
               <Input placeholder="Company Category (e.g. Pty Ltd)" {...form.register("companyCategory")} />
               {form.formState.errors.companyCategory ? <p className="mt-1 text-[11px] text-red-600">Company category is required.</p> : null}
@@ -372,7 +401,43 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
           <Card className="rounded-2xl border-slate-200 shadow-sm dark:border-white/10 dark:bg-slate-950"><CardHeader><CardTitle className="flex items-center gap-2 text-base"><FileText className="size-4 text-indigo-600" /> Business Numbers</CardTitle></CardHeader><CardContent className="grid gap-3 md:grid-cols-2">
             <Input inputMode="numeric" placeholder="ABN" {...form.register("abn")} />
             <Input inputMode="numeric" placeholder="ACN" {...form.register("acn")} />
-            <Input inputMode="numeric" placeholder="TFN" {...form.register("tfn")} />
+            <div className="relative">
+              <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">TFN <span className="text-amber-600">(protected)</span></label>
+              <div className="relative">
+                <Input
+                  inputMode="numeric"
+                  type={showTfn ? "text" : "password"}
+                  placeholder="Tax File Number"
+                  className="pr-10"
+                  {...form.register("tfn")}
+                />
+                <button
+                  type="button"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  onClick={() => setShowTfn((v) => !v)}
+                >
+                  {showTfn ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
+              </div>
+            </div>
+            <div className="relative">
+              <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">AUSkey <span className="text-amber-600">(protected)</span></label>
+              <div className="relative">
+                <Input
+                  type={showAusKey ? "text" : "password"}
+                  placeholder="AUSkey"
+                  className="pr-10"
+                  {...form.register("ausKey")}
+                />
+                <button
+                  type="button"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  onClick={() => setShowAusKey((v) => !v)}
+                >
+                  {showAusKey ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
+              </div>
+            </div>
             <Input inputMode="numeric" placeholder="PAYG" {...form.register("payg")} />
             <Input type="date" placeholder="Incorporation Date" {...form.register("incorporationDate")} />
             <SelectField {...form.register("parentEntityId")}>
@@ -383,6 +448,29 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
                 </option>
               ))}
             </SelectField>
+          </CardContent></Card>
+
+          <Card className="md:col-span-2 rounded-2xl border-slate-200 shadow-sm dark:border-white/10 dark:bg-slate-950"><CardHeader><CardTitle className="flex items-center gap-2 text-base"><StickyNote className="size-4 text-indigo-600" /> Notes & billing</CardTitle></CardHeader><CardContent className="grid gap-3 md:grid-cols-2">
+            <div className="md:col-span-2">
+            <textarea
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100"
+              rows={3}
+              placeholder="Internal notes about this client..."
+              {...form.register("notes")}
+            />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Hourly rate (this client)</label>
+              <Input
+                inputMode="decimal"
+                placeholder="e.g. 185.00"
+                {...form.register("hourlyRate")}
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Client alert</label>
+              <Input placeholder="Firm-visible flag / reminder" {...form.register("clientAlert")} />
+            </div>
           </CardContent></Card>
 
           <Card className="rounded-2xl border-slate-200 shadow-sm dark:border-white/10 dark:bg-slate-950"><CardHeader><CardTitle className="flex items-center gap-2 text-base"><MapPin className="size-4 text-indigo-600" /> Address & Financial Year</CardTitle></CardHeader><CardContent className="grid gap-3 md:grid-cols-2">
@@ -529,9 +617,21 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
 
       {step === 2 && (
         <div className="space-y-3">
+          {watchedEntityType === "Individual" && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-900/20 dark:text-amber-300">
+              Individual entity — exactly one contact allowed. This contact will be the individual themselves.
+            </div>
+          )}
           {contacts.map((c, i) => (
             <Card key={i} className="rounded-2xl border-slate-200 shadow-sm dark:border-white/10 dark:bg-slate-950">
-              <CardHeader><CardTitle className="flex items-center gap-2 text-base"><UserRound className="size-4 text-indigo-600" /> Contact #{i + 1}</CardTitle></CardHeader>
+              <CardHeader className="flex flex-row items-center justify-between">
+                <CardTitle className="flex items-center gap-2 text-base"><UserRound className="size-4 text-indigo-600" /> Contact #{i + 1}</CardTitle>
+                {contacts.length > 1 && watchedEntityType !== "Individual" && (
+                  <Button type="button" variant="ghost" size="sm" className="text-red-500 hover:text-red-700" onClick={() => setContacts((arr) => arr.filter((_, idx) => idx !== i))}>
+                    Remove
+                  </Button>
+                )}
+              </CardHeader>
               <CardContent className="grid gap-3 md:grid-cols-3">
                 <Input placeholder="First Name (required)" value={c.firstName} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, firstName: e.target.value } : x))} />
                 <Input placeholder="Last Name (required)" value={c.lastName} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, lastName: e.target.value } : x))} />
@@ -540,16 +640,38 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
                 <SelectField value={c.role} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, role: e.target.value as Contact["role"] } : x))}>
                   <option value="Director">Director</option><option value="Shareholder">Shareholder</option><option value="Employee">Employee</option><option value="Accountant">Accountant</option><option value="Other">Other</option>
                 </SelectField>
-                <Input placeholder="TFN (optional)" value={c.tfn ?? ""} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, tfn: e.target.value } : x))} />
+                <div className="relative">
+                  <label className="mb-1 block text-[10px] font-medium text-muted-foreground uppercase">TFN <span className="text-amber-600">(protected)</span></label>
+                  <Input
+                    type="password"
+                    placeholder="Tax File Number"
+                    value={c.tfn ?? ""}
+                    onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, tfn: e.target.value } : x))}
+                  />
+                </div>
                 <Input placeholder="DIN (optional)" value={c.din ?? ""} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, din: e.target.value } : x))} />
                 <label className="text-xs flex items-center gap-2 rounded-md border p-2"><input type="checkbox" checked={c.hasPortalAccess ?? false} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, hasPortalAccess: e.target.checked } : x))} /> Portal Access</label>
-                <Input placeholder="Portal Password" type="password" value={c.portalPassword ?? ""} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, portalPassword: e.target.value } : x))} />
+                {c.hasPortalAccess ? (
+                  <Input placeholder="Portal Password" type="password" value={c.portalPassword ?? ""} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, portalPassword: e.target.value } : x))} />
+                ) : null}
+                <div className="md:col-span-3">
+                  <label className="mb-1 block text-[10px] font-medium text-muted-foreground uppercase">Contact Notes</label>
+                  <textarea
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100"
+                    rows={2}
+                    placeholder="Notes about this contact..."
+                    value={(c as Contact & { notes?: string }).notes ?? ""}
+                    onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, notes: e.target.value } : x))}
+                  />
+                </div>
               </CardContent>
             </Card>
           ))}
-          <Button type="button" variant="outline" size="sm" onClick={() => setContacts((arr) => [...arr, { firstName: "", lastName: "", email: "", phone: "", role: "Director" }])}>
-            <UsersRound className="mr-1 size-4" /> Add contact
-          </Button>
+          {watchedEntityType !== "Individual" && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setContacts((arr) => [...arr, { firstName: "", lastName: "", email: "", phone: "", role: "Director" }])}>
+              <UsersRound className="mr-1 size-4" /> Add contact
+            </Button>
+          )}
         </div>
       )}
 

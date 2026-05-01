@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { qk } from "@/lib/query-keys";
 import {
+  convertLeadToClient,
   createCustomField,
   deleteEntity,
   createEntityContact,
@@ -163,6 +164,10 @@ export function useCrmV2Mutations() {
     }),
     revealProtectedField: useMutation({
       mutationFn: revealProtectedField,
+    }),
+    convertLeadToClient: useMutation({
+      mutationFn: (leadId: string) => convertLeadToClient(leadId),
+      onSuccess: invalidateCore,
     }),
   };
 }

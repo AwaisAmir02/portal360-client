@@ -5,9 +5,15 @@ export type CrmEntityV2 = {
   entityName: string;
   tradingName?: string | null;
   entityType: "COMPANY" | "INDIVIDUAL" | "TRUST";
+  trustSubType?: string | null;
   status: CrmEntityStatusV2;
   abn?: string | null;
   acn?: string | null;
+  tfn?: string | null;
+  ausKey?: string | null;
+  notes?: string | null;
+  hourlyRate?: unknown;
+  clientAlert?: string | null;
   email?: string | null;
   phone?: string | null;
   /** Set when the entity was created from a synced Xero contact (Xero ContactID). */
@@ -42,6 +48,11 @@ export type AddClientWizardPayload = {
     abn?: string;
     acn?: string;
     tfn?: string;
+    ausKey?: string;
+    trustSubType?: "FAMILY_TRUST" | "UNIT_TRUST" | "DISCRETIONARY_TRUST" | "HYBRID_TRUST" | "BARE_TRUST" | "TESTAMENTARY_TRUST";
+    notes?: string;
+    hourlyRate?: number;
+    clientAlert?: string;
     payg?: string;
     incorporationDate?: string;
     shareClass?: string;
@@ -143,6 +154,7 @@ export type CreateCrmV2ContactPayload = {
   role?: string;
   tfn?: string;
   din?: string;
+  notes?: string;
   isPrimaryContact?: boolean;
   hasPortalAccess?: boolean;
   portalPassword?: string;

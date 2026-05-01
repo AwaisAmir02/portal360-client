@@ -1,25 +1,32 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 
 import { PortalPageLoader } from "@/components/common/PortalPageLoader";
+import { Button } from "@/components/ui/button";
+import { clearPortalTokens } from "@/lib/api-client";
 import {
   hasActivePlan,
   usePortalSession,
 } from "@/hooks/use-portal-session";
 
+const clientSnapshot = () => true;
+const serverSnapshot = () => false;
+const emptySubscribe = () => () => {};
+
 export function OnboardingGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const [mounted, setMounted] = useState(false);
-  const { data, isPending, isError } = usePortalSession();
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    clientSnapshot,
+    serverSnapshot,
+  );
+  const { data, isPending, isError, refetch, isFetching } = usePortalSession();
 
   useEffect(() => {
     if (isPending || !data) return;
+    if (!data.clientRes.success) return;
     if (!hasActivePlan(data)) {
       router.replace("/get-started");
     }
@@ -43,7 +50,91 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
     return null;
   }
 
-  if (!data || !hasActivePlan(data)) {
+  if (data && !data.clientRes.success) {
+    const user = (data.userRes?.data ?? {}) as Record<string, unknown>;
+    const role =
+      typeof user.role === "string" ? user.role.trim().toUpperCase() : "";
+    const userClientId = user.clientId;
+    const hasTenantLink =
+      typeof userClientId === "string" && userClientId.length > 0;
+    const apiMsg =
+      typeof data.clientRes.message === "string" ? data.clientRes.message : "";
+
+    const isPlatformAdmin = role === "ADMIN";
+    const needsWorkspace =
+      (role === "USER" || role === "CLIENT") && !hasTenantLink;
+
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background px-4">
+        <div className="w-full max-w-md rounded-2xl border border-border/60 bg-card/90 p-6 shadow-lg dark:border-white/10">
+          <p className="text-sm font-semibold text-foreground">
+            Couldn&apos;t load workspace
+          </p>
+          {isPlatformAdmin ? (
+            <p className="mt-2 text-sm text-muted-foreground">
+              This app is for tenant workspaces (a linked company). Platform
+              admin accounts have no company on this portal—use the{" "}
+              <span className="font-medium text-foreground">Admin</span> app,
+              or sign in with a workspace user (for example the demo tenant
+              owner from seed).
+            </p>
+          ) : needsWorkspace ? (
+            <p className="mt-2 text-sm text-muted-foreground">
+              Your account isn&apos;t linked to a company yet. Create a workspace
+              or finish signup to continue.
+            </p>
+          ) : (
+            <p className="mt-2 text-sm text-muted-foreground">
+              Your account is signed in, but company details didn&apos;t load.
+              Check the message below—if it mentions Prisma or migrations, your
+              database schema must match the code (run migrate deploy on the API
+              database).
+            </p>
+          )}
+          {apiMsg ? (
+            <p className="mt-3 rounded-lg border border-border/50 bg-muted/40 px-3 py-2 font-mono text-xs text-muted-foreground">
+              {apiMsg}
+            </p>
+          ) : null}
+          <div className="mt-4 flex flex-wrap gap-2">
+            {needsWorkspace ? (
+              <Button
+                type="button"
+                className="rounded-xl"
+                onClick={() => router.push("/get-started")}
+              >
+                Get started
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant={needsWorkspace ? "outline" : "default"}
+              className="rounded-xl"
+              disabled={isFetching}
+              onClick={() => void refetch()}
+            >
+              {isFetching ? "Retrying…" : "Try again"}
+            </Button>
+            {isPlatformAdmin || needsWorkspace ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-xl"
+                onClick={() => {
+                  clearPortalTokens();
+                  router.replace("/sign-in");
+                }}
+              >
+                Sign out
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!data || !data.clientRes.success || !hasActivePlan(data)) {
     return null;
   }
 

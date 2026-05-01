@@ -82,6 +82,11 @@ export async function deleteEntity(entityId: string) {
   return unwrapApiData(res);
 }
 
+export async function convertLeadToClient(leadId: string) {
+  const res = await apiPost(`/api/crm-v2/leads/${encodeURIComponent(leadId)}/convert-to-client`, {});
+  return unwrapApiData<{ ok: boolean; entity: CrmEntityV2 }>(res);
+}
+
 export async function createTimelineItem(payload: Record<string, unknown>) {
   const res = await apiPost("/api/crm-activities-v2", payload);
   return unwrapApiData(res);

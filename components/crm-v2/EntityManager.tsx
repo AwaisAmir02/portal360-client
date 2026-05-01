@@ -6,7 +6,6 @@ import { useCrmV2Mutations } from "@/hooks/crm-v2/use-crm-v2";
 import { useCrmV2Store } from "@/lib/crm-v2/store";
 import type { CrmEntityV2 } from "@/lib/crm-v2/types";
 import { apiErrorMessage } from "@/lib/api-client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
@@ -15,7 +14,7 @@ import { ConfirmDialog } from "@/components/common/AppDialog";
 import { EntityEditForm } from "@/components/crm-v2/EntityEditForm";
 import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
 import { useTasksListQuery } from "@/hooks/use-tasks-list";
-import { Download, Eye, Pencil, RefreshCw, Star, Trash2 } from "lucide-react";
+import { Download, Eye, GitFork, Grid2X2, KanbanSquare, LayoutList, Pencil, RefreshCw, Star, Table2, Trash2 } from "lucide-react";
 
 const STAR_KEY = "crm_v2_entity_stars_v1";
 const WORKSPACE_KEY = "crm_v2_entity_workspace_v1";
@@ -116,8 +115,10 @@ export function EntityManager(props: Props) {
   const [workspaceOn, setWorkspaceOn] = useState<Record<string, boolean>>(() => readWorkspaceMap());
 
   useEffect(() => {
-    setStars(readJsonSet(STAR_KEY));
-    setWorkspaceOn(readWorkspaceMap());
+    queueMicrotask(() => {
+      setStars(readJsonSet(STAR_KEY));
+      setWorkspaceOn(readWorkspaceMap());
+    });
   }, []);
 
   const toggleStar = useCallback((id: string) => {
@@ -247,18 +248,16 @@ export function EntityManager(props: Props) {
   }
 
   return (
-    <Card className="space-y-3 rounded-2xl border border-border/60 bg-card/80 shadow-sm dark:border-white/10 dark:bg-neutral-950/80">
-      <CardHeader className="pb-2">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <CardTitle className="text-lg">Clients</CardTitle>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Search, filter, export, and open detail. Workspace toggle is local for now (demo).
-            </p>
-          </div>
+    <div className="overflow-hidden rounded-lg border border-border/70 bg-background dark:border-white/10">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/60 px-4 py-3 dark:border-white/10">
+        <div>
+          <h2 className="text-base font-semibold text-foreground">Clients</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Search, filter, export, open detail. Workspace toggle is stored locally.
+          </p>
         </div>
-      </CardHeader>
-      <CardContent className="space-y-3">
+      </div>
+      <div className="space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-2 items-center">
             <Input
@@ -305,28 +304,28 @@ export function EntityManager(props: Props) {
               Export CSV
             </Button>
           </div>
-          <div className="flex flex-wrap gap-1">
-            <Button
-              size="sm"
-              variant={viewMode === "table" ? "default" : "outline"}
-              onClick={() => setViewMode("table")}
-            >
-              Table
-            </Button>
-            <Button
-              size="sm"
-              variant={viewMode === "card" ? "default" : "outline"}
-              onClick={() => setViewMode("card")}
-            >
-              Card
-            </Button>
-            <Button
-              size="sm"
-              variant={viewMode === "hierarchy" ? "default" : "outline"}
-              onClick={() => setViewMode("hierarchy")}
-            >
-              Hierarchy
-            </Button>
+          <div className="flex items-center gap-1 rounded-lg border border-border/60 p-1">
+            {(
+              [
+                { mode: "table", icon: Table2, label: "Table" },
+                { mode: "card", icon: LayoutList, label: "List" },
+                { mode: "grid", icon: Grid2X2, label: "Grid" },
+                { mode: "kanban", icon: KanbanSquare, label: "Kanban" },
+                { mode: "hierarchy", icon: GitFork, label: "Hierarchy" },
+              ] as const
+            ).map(({ mode, icon: Icon, label }) => (
+              <Button
+                key={mode}
+                size="sm"
+                variant={viewMode === mode ? "default" : "ghost"}
+                className="gap-1 text-xs"
+                title={label}
+                onClick={() => setViewMode(mode)}
+              >
+                <Icon className="size-3.5" />
+                <span className="hidden sm:inline">{label}</span>
+              </Button>
+            ))}
           </div>
         </div>
         {viewMode === "table" && (
@@ -526,16 +525,149 @@ export function EntityManager(props: Props) {
             ))}
           </div>
         )}
+        {viewMode === "grid" && (
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
+            {entities.length === 0 ? (
+              <p className="col-span-4 py-8 text-center text-sm text-muted-foreground">No clients found.</p>
+            ) : entities.map((e) => {
+              const initials = e.entityName.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+              const openTasks = worksheetStatsByEntityId.get(e.id)?.openTasks ?? 0;
+              return (
+                <div
+                  key={e.id}
+                  className="group relative rounded-2xl border border-border/60 bg-white p-3 shadow-sm transition hover:border-indigo-300 hover:shadow-md dark:border-white/10 dark:bg-neutral-900/90"
+                >
+                  <div className="flex items-start gap-2">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-500/15 text-[11px] font-bold text-indigo-700 dark:bg-indigo-500/25 dark:text-indigo-300">
+                      {initials || "?"}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-foreground">{e.entityName}</p>
+                      <p className="truncate text-[10px] text-muted-foreground">{entityLabel(e.entityType)}</p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                        e.status === "ACTIVE"
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                          : "bg-muted text-muted-foreground"
+                      }`}
+                    >
+                      {e.status === "ACTIVE" ? "Active" : "Inactive"}
+                    </span>
+                  </div>
+                  {openTasks > 0 && (
+                    <p className="mt-2 text-[10px] font-medium text-amber-700 dark:text-amber-400">{openTasks} open task{openTasks !== 1 ? "s" : ""}</p>
+                  )}
+                  <div className="mt-2 flex gap-1">
+                    <Button size="sm" variant="outline" className="h-7 flex-1 text-[11px]" onClick={() => { setSelectedEntityId(e.id); props.onViewEntity?.(e.id); }}>
+                      <Eye className="mr-1 size-3" /> View
+                    </Button>
+                    <Button size="sm" variant="outline" className="h-7 px-2 text-[11px]" onClick={() => setEditId(e.id)}>
+                      <Pencil className="size-3" />
+                    </Button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {viewMode === "kanban" && (
+          <div className="flex gap-3 overflow-x-auto pb-2">
+            {(["ACTIVE", "INACTIVE"] as const).map((status) => {
+              const col = entities.filter((e) => e.status === status);
+              return (
+                <div key={status} className="min-w-[260px] flex-shrink-0 rounded-2xl border border-border/60 bg-muted/30 p-3 dark:border-white/10 dark:bg-neutral-900/40">
+                  <div className="mb-3 flex items-center justify-between">
+                    <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                      status === "ACTIVE"
+                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                        : "bg-muted text-muted-foreground"
+                    }`}>
+                      {status === "ACTIVE" ? "Active" : "Inactive"}
+                    </span>
+                    <span className="text-xs text-muted-foreground">{col.length}</span>
+                  </div>
+                  <div className="space-y-2">
+                    {col.length === 0 ? (
+                      <p className="text-center text-[11px] text-muted-foreground py-4">No clients</p>
+                    ) : col.map((e) => {
+                      const initials = e.entityName.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+                      const openTasks = worksheetStatsByEntityId.get(e.id)?.openTasks ?? 0;
+                      return (
+                        <div
+                          key={e.id}
+                          className="rounded-xl border border-border/60 bg-white p-2.5 shadow-sm dark:border-white/10 dark:bg-neutral-900"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-500/15 text-[10px] font-bold text-indigo-700 dark:bg-indigo-500/25 dark:text-indigo-300">
+                              {initials || "?"}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-medium text-foreground">{e.entityName}</p>
+                              <p className="text-[10px] text-muted-foreground">{entityLabel(e.entityType)}</p>
+                            </div>
+                          </div>
+                          {openTasks > 0 && (
+                            <p className="mt-1.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">{openTasks} open task{openTasks !== 1 ? "s" : ""}</p>
+                          )}
+                          <div className="mt-2 flex gap-1">
+                            <Button size="sm" variant="outline" className="h-6 flex-1 text-[10px]" onClick={() => { setSelectedEntityId(e.id); props.onViewEntity?.(e.id); }}>
+                              View
+                            </Button>
+                            <Button size="sm" variant="outline" className="h-6 px-2" onClick={() => setEditId(e.id)}>
+                              <Pencil className="size-3" />
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+            {["COMPANY", "INDIVIDUAL", "TRUST"].map((type) => {
+              const col = entities.filter((e) => e.entityType === type);
+              return (
+                <div key={type} className="min-w-[260px] flex-shrink-0 rounded-2xl border border-border/60 bg-muted/30 p-3 dark:border-white/10 dark:bg-neutral-900/40">
+                  <div className="mb-3 flex items-center justify-between">
+                    <span className="rounded-full bg-indigo-500/10 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                      {entityLabel(type)}
+                    </span>
+                    <span className="text-xs text-muted-foreground">{col.length}</span>
+                  </div>
+                  <div className="space-y-2">
+                    {col.length === 0 ? (
+                      <p className="text-center text-[11px] text-muted-foreground py-4">No clients</p>
+                    ) : col.map((e) => {
+                      const initials = e.entityName.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+                      return (
+                        <div key={e.id} className="rounded-xl border border-border/60 bg-white p-2.5 shadow-sm dark:border-white/10 dark:bg-neutral-900">
+                          <div className="flex items-center gap-2">
+                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-500/15 text-[10px] font-bold text-indigo-700 dark:bg-indigo-500/25 dark:text-indigo-300">{initials || "?"}</span>
+                            <p className="truncate text-xs font-medium text-foreground">{e.entityName}</p>
+                          </div>
+                          <div className="mt-2 flex gap-1">
+                            <Button size="sm" variant="outline" className="h-6 flex-1 text-[10px]" onClick={() => { setSelectedEntityId(e.id); props.onViewEntity?.(e.id); }}>View</Button>
+                            <Button size="sm" variant="outline" className="h-6 px-2" onClick={() => setEditId(e.id)}><Pencil className="size-3" /></Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
         {viewMode === "hierarchy" && (
           <div className="rounded-xl border border-border/60 bg-muted/20 p-3 text-sm dark:border-white/10 dark:bg-neutral-950/50">
             {renderTree((hierarchyData?.tree ?? []) as TreeNode[])}
           </div>
         )}
         <p className="text-xs text-muted-foreground">
-          Tip: use <strong>View</strong> (eye) to open the full entity detail tab. Edit opens the full
-          form (same fields as Add Entity).
+          Tip: use <strong>View</strong> to open the full entity detail. Edit opens the full form.
         </p>
-      </CardContent>
+      </div>
       <CrmModalShell
         open={Boolean(editId)}
         onClose={() => setEditId(null)}
@@ -594,6 +726,6 @@ export function EntityManager(props: Props) {
           {toast.text}
         </div>
       ) : null}
-    </Card>
+    </div>
   );
 }

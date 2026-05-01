@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { DotGrid, PlusMark, FloatDot, CurvedArrow, DiagonalLines } from "@/components/ui/decorative-elements";
 
 const FEATURES = [
   {
@@ -65,6 +66,14 @@ export function PortalFeaturesCarousel() {
 
   return (
     <section className="relative z-10 overflow-hidden border-t border-border/60 bg-background py-20 md:py-28">
+      <DotGrid cols={6} rows={4} gap={22} color="#8B5CF6" opacity={0.07} className="right-4 top-6 hidden xl:block" />
+      <DotGrid cols={4} rows={4} gap={22} color="#3A67EC" opacity={0.07} className="left-4 bottom-6 hidden xl:block" />
+      <PlusMark size={18} color="#FBAF1A" opacity={0.22} className="left-[5%] top-[25%] hidden lg:block" />
+      <PlusMark size={14} color="#3A67EC" opacity={0.2} className="right-[5%] bottom-[30%] hidden lg:block" />
+      <FloatDot size={10} color="#8B5CF6" opacity={0.3} className="right-[7%] top-[18%] hidden lg:block" />
+      <FloatDot size={8} color="#FBAF1A" opacity={0.32} className="left-[7%] bottom-[22%] hidden lg:block" />
+      <CurvedArrow color="#8B5CF6" opacity={0.1} className="left-[2%] top-[40%] hidden xl:block" />
+      <DiagonalLines color="#3A67EC" opacity={0.06} className="right-[1%] top-[35%] hidden xl:block" />
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-primary/5 via-transparent to-transparent" />
 
       <div className="relative mx-auto w-full max-w-7xl px-6 md:px-10">

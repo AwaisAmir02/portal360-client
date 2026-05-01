@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
 import type { Addon } from "@/lib/plans";
 import { cn } from "@/lib/utils";
+import { DotGrid, PlusMark, FloatDot, CircleRing, DashedLine, CornerBracket } from "@/components/ui/decorative-elements";
 
 export function PricingSection() {
   const [billingCycle, setBillingCycle] =
@@ -116,6 +117,18 @@ export function PricingSection() {
     <section id="pricing" className="relative z-10 scroll-mt-28 border-t border-border/60 bg-background py-16 md:py-24">
       {/* Subtle background orb */}
       <div className="pointer-events-none absolute left-1/2 top-0 h-64 w-[600px] -translate-x-1/2 rounded-full bg-primary/5 blur-3xl" />
+      {/* Decorative elements */}
+      <DotGrid cols={6} rows={4} gap={22} color="#8B5CF6" opacity={0.07} className="right-4 top-8 hidden xl:block" />
+      <DotGrid cols={4} rows={5} gap={22} color="#3A67EC" opacity={0.07} className="left-4 bottom-8 hidden xl:block" />
+      <PlusMark size={18} color="#FBAF1A" opacity={0.22} className="left-[5%] top-[20%] hidden lg:block" />
+      <PlusMark size={14} color="#8B5CF6" opacity={0.2} className="right-[5%] bottom-[25%] hidden lg:block" />
+      <FloatDot size={10} color="#3A67EC" opacity={0.3} className="right-[8%] top-[15%] hidden lg:block" />
+      <FloatDot size={8} color="#FBAF1A" opacity={0.35} className="left-[8%] bottom-[20%] hidden lg:block" />
+      <CircleRing size={100} color="#8B5CF6" opacity={0.07} className="-left-8 top-1/3 hidden xl:block" />
+      <CircleRing size={70} color="#3A67EC" opacity={0.07} className="-right-6 bottom-1/4 hidden xl:block" />
+      <CornerBracket size={28} color="#8B5CF6" opacity={0.15} className="left-6 top-6 hidden lg:block" />
+      <CornerBracket size={28} color="#3A67EC" opacity={0.15} flip className="right-6 bottom-6 hidden lg:block" />
+      <DashedLine width={90} color="#8B5CF6" opacity={0.1} className="left-[3%] top-[55%] hidden xl:block" />
 
       <div className="relative mx-auto w-full max-w-6xl px-6 md:px-10">
 
@@ -165,27 +178,34 @@ export function PricingSection() {
           </div>
         </div>
 
-        {/* ── Pricing cards ── */}
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
-          {visiblePlans.map((plan) => (
-            <motion.div
-              key={plan.id}
-              initial={{ opacity: 0, y: 16 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-60px" }}
-              transition={{ duration: 0.35, ease: "easeOut" }}
-              className="h-full"
-            >
-              <PricingCard
-                plan={plan}
-                mostPopular={plan.id === mostPopularId}
-                billingCycle={billingCycle}
-                addonCount={addonCount}
-                ctaHref={`/get-started?plan=${encodeURIComponent(plan.id)}`}
-                ctaLabel={plan.id === mostPopularId ? "Start with Most Popular" : "Choose plan"}
-              />
-            </motion.div>
-          ))}
+        {/* ── Pricing cards — wrapped in one big outer card ── */}
+        <div className="rounded-3xl border border-border bg-card p-4 shadow-lg md:p-6">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4 lg:items-end">
+            {visiblePlans.map((plan) => {
+              const isPopular = plan.id === mostPopularId;
+              return (
+                <motion.div
+                  key={plan.id}
+                  initial={{ opacity: 0, y: 16 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, margin: "-60px" }}
+                  transition={{ duration: 0.35, ease: "easeOut" }}
+                  animate={isPopular ? { y: -16 } : { y: 0 }}
+                  className={cn("h-full", isPopular ? "z-10" : "z-0")}
+                  style={undefined}
+                >
+                  <PricingCard
+                    plan={plan}
+                    mostPopular={isPopular}
+                    billingCycle={billingCycle}
+                    addonCount={addonCount}
+                    ctaHref={`/get-started?plan=${encodeURIComponent(plan.id)}`}
+                    ctaLabel={isPopular ? "Start with Most Popular" : "Choose plan"}
+                  />
+                </motion.div>
+              );
+            })}
+          </div>
         </div>
 
         {/* ── Bottom help strip ── */}

@@ -6,9 +6,10 @@ import { Check, Sparkles, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /* Brand tokens */
-const ROYAL_BLUE   = "#3A67EC";
+const PURPLE       = "#8B5CF6";
 const AMBER_ORANGE = "#FBAF1A";
 const COOL_DARK    = "#1F2937";
+const ROYAL_BLUE   = "#3A67EC";
 
 export function PricingCard({
   plan,
@@ -68,10 +69,10 @@ export function PricingCard({
             : "border-border bg-card shadow-sm hover:shadow-md",
         )}
         style={mostPopular ? {
-          backgroundColor: ROYAL_BLUE,
-          borderColor: AMBER_ORANGE,
-          boxShadow: `0 20px 60px ${ROYAL_BLUE}40`,
-          outline: `2px solid ${AMBER_ORANGE}60`,
+          background: `linear-gradient(145deg, ${PURPLE} 0%, #a78bfa 50%, #ffffff 100%)`,
+          borderColor: PURPLE,
+          boxShadow: `0 20px 60px ${PURPLE}40`,
+          outline: `2px solid ${PURPLE}60`,
           outlineOffset: "0px",
         } : undefined}
       >
@@ -79,9 +80,9 @@ export function PricingCard({
         {mostPopular && (
           <>
             <div className="pointer-events-none absolute -left-16 -top-16 h-48 w-48 rounded-full blur-3xl"
-              style={{ backgroundColor: `${AMBER_ORANGE}25` }} />
+              style={{ backgroundColor: `${PURPLE}30` }} />
             <div className="pointer-events-none absolute -bottom-16 -right-16 h-48 w-48 rounded-full blur-3xl"
-              style={{ backgroundColor: "rgba(255,255,255,0.08)" }} />
+              style={{ backgroundColor: "rgba(167,139,250,0.2)" }} />
           </>
         )}
 
@@ -89,7 +90,7 @@ export function PricingCard({
         {mostPopular && (
           <div
             className="relative flex items-center justify-center gap-1.5 py-2 text-xs font-semibold"
-            style={{ backgroundColor: AMBER_ORANGE, color: COOL_DARK }}
+            style={{ background: `linear-gradient(90deg, ${PURPLE}, #a78bfa)`, color: "#ffffff" }}
           >
             <Sparkles className="size-3.5" />
             Most Popular
@@ -104,9 +105,9 @@ export function PricingCard({
               {mostPopular && (
                 <div
                   className="flex h-6 w-6 items-center justify-center rounded-md"
-                  style={{ backgroundColor: AMBER_ORANGE }}
+                  style={{ backgroundColor: PURPLE }}
                 >
-                  <Zap className="size-3.5" style={{ color: COOL_DARK }} />
+                  <Zap className="size-3.5 text-white" />
                 </div>
               )}
               <p className={cn(
@@ -164,7 +165,7 @@ export function PricingCard({
                 <div
                   className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
                   style={mostPopular
-                    ? { backgroundColor: AMBER_ORANGE, color: COOL_DARK }
+                    ? { backgroundColor: PURPLE, color: "#ffffff" }
                     : undefined}
                   {...(!mostPopular ? { className: "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground" } : {})}
                 >
@@ -195,24 +196,24 @@ export function PricingCard({
                 disabled
                 className="w-full cursor-not-allowed rounded-xl px-4 py-3 text-sm font-semibold opacity-50"
                 style={mostPopular
-                  ? { backgroundColor: AMBER_ORANGE, color: COOL_DARK }
+                  ? { background: `linear-gradient(135deg, ${PURPLE} 0%, ${ROYAL_BLUE} 100%)`, color: "#ffffff" }
                   : { backgroundColor: "var(--muted)", color: "var(--foreground)" }}
               >
                 {ctaLabel}
               </button>
             ) : mostPopular ? (
-              /* Highlighted card CTA — Amber Orange, brightens on hover */
+              /* Highlighted card CTA — purple gradient */
               <button
                 disabled={ctaDisabled}
                 onClick={handleCta}
-                className="w-full rounded-xl px-4 py-3 text-sm font-semibold shadow-lg transition-all duration-200 disabled:opacity-50"
-                style={{ backgroundColor: AMBER_ORANGE, color: COOL_DARK }}
+                className="w-full rounded-xl px-4 py-3 text-sm font-semibold text-white shadow-lg transition-all duration-200 disabled:opacity-50"
+                style={{ background: `linear-gradient(135deg, ${PURPLE} 0%, ${ROYAL_BLUE} 100%)`, boxShadow: `0 4px 20px ${PURPLE}50` }}
                 onMouseEnter={(e) => {
-                  (e.currentTarget as HTMLButtonElement).style.backgroundColor = "#ffc233";
+                  (e.currentTarget as HTMLButtonElement).style.opacity = "0.9";
                   (e.currentTarget as HTMLButtonElement).style.transform = "scale(1.02)";
                 }}
                 onMouseLeave={(e) => {
-                  (e.currentTarget as HTMLButtonElement).style.backgroundColor = AMBER_ORANGE;
+                  (e.currentTarget as HTMLButtonElement).style.opacity = "1";
                   (e.currentTarget as HTMLButtonElement).style.transform = "scale(1)";
                 }}
               >

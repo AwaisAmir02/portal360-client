@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Plus, Minus, MessageCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { DotGrid, PlusMark, FloatDot, DashedLine, CircleRing, CurvedArrow } from "@/components/ui/decorative-elements";
 
 const FAQS = [
   {
@@ -23,7 +25,7 @@ const FAQS = [
   },
   {
     q: "How secure is client data on Portal 360?",
-    a: "Information Security is prioritized at every level. All data is stored on-shore in Australia in a Microsoft Azure Data Centre. Data is backed up across 3 Australian regions (Australia East, South East, and South) with encrypted, immutable backups. All data is encrypted at rest and in transit, and files use ENC Encryption so even our team cannot access them. We are ISO27001 Compliant (awaiting certification) and compliant with Australian Legislation.",
+    a: "Information Security is prioritized at every level. All data is stored on-shore in Australia in a Microsoft Azure Data Centre. Data is backed up across 3 Australian regions with encrypted, immutable backups. All data is encrypted at rest and in transit, and files use ENC Encryption so even our team cannot access them. We are ISO27001 Compliant and compliant with Australian Legislation.",
   },
   {
     q: "How does the Communication Centre improve client relationships?",
@@ -39,7 +41,7 @@ const FAQS = [
   },
   {
     q: "What CRM features does Portal 360 offer for advisory firms?",
-    a: "Portal 360 features a CRM designed specifically for professional practices. Core CRM features include contact management, lead management, and client management — providing a complete client history in one place. Automated Onboarding workflows and Integrated AML (launching 1 May 2026) ensure a faster, compliant setup.",
+    a: "Portal 360 features a CRM designed specifically for professional practices. Core CRM features include contact management, lead management, and client management — providing a complete client history in one place. Automated Onboarding workflows and Integrated AML ensure a faster, compliant setup.",
   },
   {
     q: "Can my team and clients access Portal 360 on mobile?",
@@ -59,43 +61,92 @@ function FaqItem({
   item,
   isOpen,
   onToggle,
+  index,
 }: {
   item: (typeof FAQS)[0];
   isOpen: boolean;
   onToggle: () => void;
+  index: number;
 }) {
   return (
-    <div className="border-b border-border last:border-0">
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-40px" }}
+      transition={{ duration: 0.4, delay: index * 0.04, ease: "easeOut" }}
+      className={cn(
+        "overflow-hidden rounded-2xl border transition-all duration-300",
+        isOpen
+          ? "border-violet-200 shadow-lg dark:border-violet-800/50"
+          : "border-border bg-card shadow-sm hover:border-violet-200/60 hover:shadow-md dark:hover:border-violet-800/30",
+      )}
+      style={isOpen ? {
+        background: "linear-gradient(145deg, rgba(139,92,246,0.08) 0%, rgba(167,139,250,0.05) 50%, rgba(255,255,255,0) 100%)",
+      } : undefined}
+    >
       <button
+        type="button"
         onClick={onToggle}
-        className="flex w-full items-center justify-between gap-4 py-5 text-left transition-colors hover:text-primary"
+        className="flex w-full items-center justify-between gap-4 px-6 py-5 text-left"
         aria-expanded={isOpen}
       >
-        <span className="text-sm font-medium text-foreground md:text-base">
-          {item.q}
-        </span>
-        <ChevronDown
+        {/* Question number + text */}
+        <div className="flex items-center gap-4 min-w-0">
+          <span
+            className={cn(
+              "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all duration-200",
+              isOpen
+                ? "text-white"
+                : "bg-zinc-100 text-zinc-500 dark:bg-zinc-800 dark:text-zinc-400",
+            )}
+            style={isOpen ? { background: "linear-gradient(135deg, #8B5CF6, #3A67EC)" } : undefined}
+          >
+            {String(index + 1).padStart(2, "0")}
+          </span>
+          <span
+            className={cn(
+              "text-[15px] font-semibold leading-snug transition-colors",
+              isOpen ? "text-zinc-900 dark:text-white" : "text-zinc-700 dark:text-zinc-300",
+            )}
+          >
+            {item.q}
+          </span>
+        </div>
+
+        {/* Toggle icon */}
+        <div
           className={cn(
-            "size-4 shrink-0 text-muted-foreground transition-transform duration-300",
-            isOpen && "rotate-180 text-primary",
+            "flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-all duration-200",
+            isOpen
+              ? "border-transparent text-white"
+              : "border-zinc-200 text-zinc-500 dark:border-zinc-700 dark:text-zinc-400",
           )}
-        />
+          style={isOpen ? { background: "linear-gradient(135deg, #8B5CF6, #3A67EC)" } : undefined}
+        >
+          {isOpen ? <Minus className="size-3.5" /> : <Plus className="size-3.5" />}
+        </div>
       </button>
 
-      {/* Answer — animated open/close */}
-      <div
-        className={cn(
-          "grid transition-all duration-300 ease-in-out",
-          isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+      {/* Answer */}
+      <AnimatePresence initial={false}>
+        {isOpen && (
+          <motion.div
+            key="answer"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="border-t border-violet-100 px-6 pb-5 pt-4 dark:border-violet-900/30">
+              <p className="pl-11 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                {item.a}
+              </p>
+            </div>
+          </motion.div>
         )}
-      >
-        <div className="overflow-hidden">
-          <p className="pb-5 text-sm leading-relaxed text-muted-foreground">
-            {item.a}
-          </p>
-        </div>
-      </div>
-    </div>
+      </AnimatePresence>
+    </motion.div>
   );
 }
 
@@ -109,43 +160,85 @@ export function PortalFaq() {
       id="faq"
       className="relative z-10 border-t border-border/60 bg-background py-20 md:py-28"
     >
+      {/* Decorative elements */}
+      <DotGrid cols={5} rows={4} gap={22} color="#8B5CF6" opacity={0.07} className="right-4 top-8 hidden xl:block" />
+      <DotGrid cols={4} rows={3} gap={22} color="#3A67EC" opacity={0.07} className="left-4 bottom-8 hidden xl:block" />
+      <PlusMark size={16} color="#FBAF1A" opacity={0.22} className="left-[4%] top-[30%] hidden lg:block" />
+      <PlusMark size={14} color="#8B5CF6" opacity={0.2} className="right-[4%] bottom-[30%] hidden lg:block" />
+      <FloatDot size={10} color="#3A67EC" opacity={0.28} className="right-[6%] top-[20%] hidden lg:block" />
+      <FloatDot size={8} color="#FBAF1A" opacity={0.3} className="left-[6%] bottom-[25%] hidden lg:block" />
+      <CircleRing size={80} color="#8B5CF6" opacity={0.07} className="-left-6 top-1/3 hidden xl:block" />
+      <DashedLine width={80} color="#3A67EC" opacity={0.1} className="right-[3%] top-[50%] hidden xl:block" />
+      <CurvedArrow color="#8B5CF6" opacity={0.08} className="left-[2%] bottom-[20%] hidden xl:block" />
+
       <div className="mx-auto max-w-3xl px-6 md:px-10">
+
         {/* Header */}
-        <div className="mb-12 text-center">
-          <p className="mb-2 text-sm font-semibold uppercase tracking-widest text-primary">
-            FAQ
-          </p>
-          <h2 className="text-3xl font-semibold tracking-tight text-foreground md:text-4xl lg:text-5xl">
+        <motion.div
+          initial={{ opacity: 0, y: 24 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.55, ease: "easeOut" }}
+          className="mb-12 text-center"
+        >
+          {/* Icon badge */}
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl shadow-lg"
+            style={{ background: "linear-gradient(135deg, #8B5CF6, #3A67EC)" }}>
+            <MessageCircle className="size-6 text-white" strokeWidth={1.8} />
+          </div>
+          <p className="mb-2 text-sm font-semibold uppercase tracking-widest text-primary">FAQ</p>
+          <h2 className="text-3xl font-bold tracking-tight text-foreground md:text-4xl lg:text-5xl">
             Frequently Asked{" "}
-            <span className="text-primary">Questions</span>
+            <span
+              style={{
+                background: "linear-gradient(135deg, #8B5CF6 0%, #3A67EC 100%)",
+                WebkitBackgroundClip: "text",
+                WebkitTextFillColor: "transparent",
+                backgroundClip: "text",
+              }}
+            >
+              Questions
+            </span>
           </h2>
           <p className="mt-3 text-base text-muted-foreground">
             Everything you need to know about Portal 360.
           </p>
-        </div>
+        </motion.div>
 
-        {/* Accordion */}
-        <div className="rounded-2xl border border-border bg-card px-6 shadow-sm md:px-8">
+        {/* Accordion — spaced cards */}
+        <div className="flex flex-col gap-3">
           {FAQS.map((item, i) => (
             <FaqItem
               key={i}
               item={item}
               isOpen={openIdx === i}
               onToggle={() => toggle(i)}
+              index={i}
             />
           ))}
         </div>
 
         {/* Bottom CTA */}
-        <p className="mt-10 text-center text-sm text-muted-foreground">
-          Still have questions?{" "}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true }}
+          transition={{ duration: 0.4, delay: 0.2 }}
+          className="mt-10 flex flex-col items-center gap-3 rounded-2xl border border-border bg-muted/40 px-8 py-8 text-center"
+        >
+          <p className="text-base font-semibold text-foreground">Still have questions?</p>
+          <p className="text-sm text-muted-foreground">
+            Our team is happy to help — reach out and we'll get back to you quickly.
+          </p>
           <a
             href="/contact"
-            className="font-semibold text-primary underline-offset-4 hover:underline"
+            className="mt-1 inline-flex items-center rounded-full px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:opacity-90"
+            style={{ background: "linear-gradient(135deg, #8B5CF6 0%, #3A67EC 100%)" }}
           >
             Talk to our team →
           </a>
-        </p>
+        </motion.div>
+
       </div>
     </section>
   );

@@ -11,6 +11,7 @@ import {
   Smartphone,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { DotGrid, PlusMark, FloatDot, CircleRing, DashedLine, CurvedArrow, DiagonalLines } from "@/components/ui/decorative-elements";
 
 /* ═══════════════════════════════════════════════════════════════
    SECTION 1 — Entity & File Management
@@ -46,12 +47,12 @@ function EntityCard({ card }: { card: (typeof ENTITY_CARDS)[0] }) {
         <img
           src={card.image}
           alt={card.title}
-          className="absolute top-0 left-0 h-auto w-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
+          className="absolute top-0  left-0 h-auto w-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
         />
         {/* Dark gradient so text sits on top cleanly */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/30 to-transparent" />
 
-        {/* Icon badge — floated bottom-left over the image */}
+        {/* Icon badge — floated -left over the image */}
         <div className="absolute bottom-4 left-4">
           <div
             className={cn(
@@ -307,7 +308,178 @@ function IntegrationsCarousel() {
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   SECTION 3 — Enterprise-Grade Security (auto-cycling slider)
+   SECTION 3 — Testimonials
+═══════════════════════════════════════════════════════════════ */
+
+const TESTIMONIALS = [
+  {
+    name: "Sarah Mitchell",
+    role: "Senior Accountant",
+    company: "Mitchell & Co Accounting",
+    avatar: "SM",
+    avatarBg: "from-[#3A67EC] to-[#5580f0]",
+    quote:
+      "Portal 360 completely transformed how we manage client communication. Everything is in one place — emails, tasks, approvals. We've cut admin time by at least 40%.",
+    rating: 5,
+  },
+  {
+    name: "James Thornton",
+    role: "Fractional CFO",
+    company: "Thornton Advisory Group",
+    avatar: "JT",
+    avatarBg: "from-[#8B5CF6] to-[#7c3aed]",
+    quote:
+      "The entity management module alone is worth it. I manage 30+ entities for clients and Portal 360 gives me a single view of everything — shareholding, directors, lodgements.",
+    rating: 5,
+  },
+  {
+    name: "Priya Sharma",
+    role: "Principal Bookkeeper",
+    company: "Sharma Bookkeeping Services",
+    avatar: "PS",
+    avatarBg: "from-[#22C55E] to-[#16a34a]",
+    quote:
+      "The Xero integration is seamless. Client records sync automatically and the consolidated mailbox means I never miss a message. My team loves it.",
+    rating: 5,
+  },
+  {
+    name: "David Chen",
+    role: "Managing Director",
+    company: "Chen Advisory Firm",
+    avatar: "DC",
+    avatarBg: "from-[#FBAF1A] to-[#f59e0b]",
+    quote:
+      "Onboarding new clients used to take days. With Portal 360's automated workflows and integrated AML checks, we get clients set up in hours. Game changer.",
+    rating: 5,
+  },
+  {
+    name: "Emma Williams",
+    role: "Tax Accountant",
+    company: "Williams Tax & Advisory",
+    avatar: "EW",
+    avatarBg: "from-[#3A67EC] to-[#8B5CF6]",
+    quote:
+      "The eSignature feature has eliminated the back-and-forth with clients. Documents get signed same day now. Our turnaround times have never been better.",
+    rating: 5,
+  },
+];
+
+function StarRating({ count }: { count: number }) {
+  return (
+    <div className="flex items-center gap-0.5">
+      {Array.from({ length: count }).map((_, i) => (
+        <svg key={i} className="size-4 fill-[#FBAF1A] text-[#FBAF1A]" viewBox="0 0 20 20">
+          <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+        </svg>
+      ))}
+    </div>
+  );
+}
+
+function TestimonialsSection() {
+  const [current, setCurrent] = useState(0);
+  const [isAnimating, setIsAnimating] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const total = TESTIMONIALS.length;
+
+  const goTo = (idx: number) => {
+    if (isAnimating) return;
+    setIsAnimating(true);
+    setTimeout(() => {
+      setCurrent(idx);
+      setIsAnimating(false);
+    }, 300);
+  };
+
+  const startTimer = () => {
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => {
+      setCurrent((p) => (p + 1) % total);
+    }, 4500);
+  };
+
+  useEffect(() => {
+    startTimer();
+    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+  }, []);
+
+  const t = TESTIMONIALS[current];
+
+  return (
+    <section className="relative overflow-hidden rounded-3xl px-8 py-16 md:px-14"
+      style={{ background: "linear-gradient(135deg, #0f0c29 0%, #1a1060 35%, #3A67EC 70%, #8B5CF6 100%)" }}
+    >
+      {/* Ambient blobs */}
+      <div className="pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full bg-violet-600/20 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-20 -right-20 h-72 w-72 rounded-full bg-blue-500/20 blur-3xl" />
+      <div className="pointer-events-none absolute left-1/2 top-1/2 h-96 w-96 -translate-x-1/2 -translate-y-1/2 rounded-full bg-indigo-500/10 blur-3xl" />
+
+      {/* Header */}
+      <div className="relative mb-12 text-center">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-white/60">
+          What our clients say
+        </p>
+        <h2 className="text-3xl font-bold tracking-tight text-white md:text-4xl">
+          Trusted by Financial Professionals
+        </h2>
+        <p className="mx-auto mt-3 max-w-xl text-base text-white/60">
+          Accountants, bookkeepers, and CFOs across Australia rely on Portal 360 every day.
+        </p>
+      </div>
+
+      {/* Card */}
+      <div className="relative mx-auto max-w-3xl">
+        <div
+          className={cn(
+            "relative overflow-hidden rounded-2xl border border-white/10 bg-white/8 p-8 shadow-2xl backdrop-blur-sm transition-all duration-300 md:p-10",
+            isAnimating ? "opacity-0 translate-y-4" : "opacity-100 translate-y-0",
+          )}
+          style={{ background: "rgba(255,255,255,0.07)" }}
+        >
+          {/* Quote mark */}
+          <div className="mb-6 text-6xl font-serif leading-none text-white/20 select-none">"</div>
+
+          {/* Quote text */}
+          <p className="mb-8 text-lg font-medium leading-relaxed text-white/90 md:text-xl">
+            {t.quote}
+          </p>
+
+          {/* Author row */}
+          <div className="flex items-center gap-4">
+            {/* Avatar */}
+            <div className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br text-sm font-bold text-white shadow-lg", t.avatarBg)}>
+              {t.avatar}
+            </div>
+            <div className="flex-1">
+              <p className="font-semibold text-white">{t.name}</p>
+              <p className="text-sm text-white/60">{t.role} · {t.company}</p>
+            </div>
+            <StarRating count={t.rating} />
+          </div>
+        </div>
+
+        {/* Dots */}
+        <div className="mt-8 flex items-center justify-center gap-2">
+          {TESTIMONIALS.map((_, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => { goTo(i); startTimer(); }}
+              aria-label={`Go to testimonial ${i + 1}`}
+              className={cn(
+                "h-2 rounded-full transition-all duration-300",
+                i === current ? "w-8 bg-white" : "w-2 bg-white/30 hover:bg-white/50",
+              )}
+            />
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   SECTION 4 — Enterprise-Grade Security (auto-cycling slider)
 ═══════════════════════════════════════════════════════════════ */
 // Brand: Royal Blue, Balanced Purple, Fresh Emerald, Amber Orange
 const SECURITY_CARDS = [
@@ -389,7 +561,7 @@ function SecuritySlider() {
   return (
     <section
       id="security"
-      className="relative overflow-hidden rounded-3xl bg-slate-950 px-8 py-16 shadow-2xl md:px-14 dark:bg-slate-900"
+      className="relative scroll-mt-20 overflow-hidden rounded-3xl bg-slate-950 px-8 py-16 shadow-2xl md:px-14 dark:bg-slate-900"
     >
       {/* Ambient glow orbs */}
       <div className="pointer-events-none absolute -left-24 -top-24 h-72 w-72 rounded-full bg-indigo-600/20 blur-3xl" />
@@ -500,38 +672,21 @@ function SecuritySlider() {
 ═══════════════════════════════════════════════════════════════ */
 export default function FeaturesSectionDemo() {
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-32 px-6 py-10 md:px-10 lg:py-20">
+    <div className="relative mx-auto w-full max-w-6xl space-y-32 px-6 py-10 md:px-10 lg:py-20">
+      {/* Decorative elements */}
+      <DotGrid cols={5} rows={4} gap={22} color="#3A67EC" opacity={0.07} className="-right-4 top-0 hidden xl:block" />
+      <DotGrid cols={4} rows={5} gap={22} color="#8B5CF6" opacity={0.07} className="-left-4 top-40 hidden xl:block" />
+      <PlusMark size={18} color="#FBAF1A" opacity={0.25} className="right-[3%] top-[15%] hidden lg:block" />
+      <PlusMark size={14} color="#3A67EC" opacity={0.2} className="left-[2%] top-[45%] hidden lg:block" />
+      <FloatDot size={10} color="#8B5CF6" opacity={0.3} className="left-[1%] top-[25%] hidden lg:block" />
+      <FloatDot size={8} color="#FBAF1A" opacity={0.35} className="right-[2%] top-[55%] hidden lg:block" />
+      <CircleRing size={90} color="#3A67EC" opacity={0.07} className="-right-6 top-[30%] hidden xl:block" />
+      <DashedLine width={80} color="#8B5CF6" opacity={0.1} className="left-[1%] top-[70%] hidden xl:block" />
+      <CurvedArrow color="#8B5CF6" opacity={0.1} className="right-[2%] top-[65%] hidden xl:block" />
+      <DiagonalLines color="#3A67EC" opacity={0.06} className="-left-2 bottom-20 hidden xl:block" />
 
-      {/* ── 1. Entity & File Management ── */}
-      <section id="entity-management">
-        {/* Section header */}
-        <div className="mb-10 text-center">
-          <p className="mb-2 text-sm font-semibold uppercase tracking-widest text-primary">
-            Entity & File Management
-          </p>
-          <h2 className="text-3xl font-semibold tracking-tight md:text-4xl">
-            Centralised control over entities and documents.
-          </h2>
-          <p className="mx-auto mt-3 max-w-xl text-base text-muted-foreground">
-            One place to manage every client entity, document, and filing — with
-            full visibility and one-click exports.
-          </p>
-        </div>
-
-        {/* Accent band behind the cards */}
-        <div className="relative rounded-3xl bg-gradient-to-br from-primary/5 via-muted/40 to-primary/5 p-6 ring-1 ring-border md:p-8">
-          {/* Decorative orb */}
-          <div className="pointer-events-none absolute right-0 top-0 h-48 w-48 rounded-full bg-primary/10 blur-3xl" />
-          <div className="grid gap-6 md:grid-cols-2">
-            {ENTITY_CARDS.map((card) => (
-              <EntityCard key={card.title} card={card} />
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ── 2. Seamless Integrations ── */}
-      <section id="integration">
+      {/* ── 1. Seamless Integrations ── */}
+      <section id="integration" className="scroll-mt-20">
         {/* Section header */}
         <div className="mb-12 text-center">
           <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl shadow-lg"
@@ -572,145 +727,11 @@ export default function FeaturesSectionDemo() {
         <IntegrationsCarousel />
       </section>
 
-      {/* ── 3. Enterprise-Grade Security ── */}
+      {/* ── 3. Testimonials ── */}
+      <TestimonialsSection />
+
+      {/* ── 4. Enterprise-Grade Security ── */}
       <SecuritySlider />
-
-      {/* ── 4. Mobile Access ── */}
-      <section
-        id="mobile"
-        className="relative overflow-hidden rounded-3xl border border-border bg-card px-8 py-16 shadow-sm md:px-14"
-      >
-        {/* Subtle primary orbs */}
-        <div className="pointer-events-none absolute -left-16 top-0 h-56 w-56 rounded-full bg-primary/10 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-16 right-0 h-56 w-56 rounded-full bg-primary/10 blur-3xl" />
-
-        <div className="relative flex flex-col items-center gap-12 md:flex-row md:items-center">
-
-          {/* ── Left: text + pills + CTAs ── */}
-          <div className="flex flex-1 flex-col items-center text-center md:items-start md:text-left">
-            <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl shadow-lg"
-              style={{ background: "linear-gradient(135deg, #3A67EC, #8B5CF6)" }}>
-              <Smartphone className="size-7 text-white" strokeWidth={1.8} />
-            </div>
-            <p className="mb-2 text-sm font-semibold uppercase tracking-widest text-primary">
-              Mobile Access
-            </p>
-            <h2 className="text-3xl font-semibold tracking-tight text-foreground md:text-4xl">
-              Work anytime, anywhere.
-            </h2>
-            <p className="mt-3 max-w-md text-base leading-relaxed text-muted-foreground">
-              Access clients on the go, communicate instantly, and manage tasks
-              and approvals — all from your iOS or Android device.
-            </p>
-
-            {/* Feature pills — row-wise (2 per row) */}
-            <div className="mt-7 grid w-full max-w-sm grid-cols-2 gap-2.5">
-              {[
-                "Access clients on the go",
-                "Communicate instantly",
-                "Manage tasks & approvals",
-                "eSign documents",
-                "View files & records",
-                "Secure client portal",
-              ].map((feat) => (
-                <div
-                  key={feat}
-                  className="flex items-center gap-2 rounded-xl border border-border bg-muted/50 px-3 py-2.5"
-                >
-                  <div className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-                  <span className="text-xs font-medium text-foreground leading-tight">{feat}</span>
-                </div>
-              ))}
-            </div>
-
-            {/* QR code download cards */}
-            <div className="mt-8 flex flex-wrap items-start justify-center gap-4 md:justify-start">
-
-              {/* iOS QR */}
-              <div className="flex flex-col items-center gap-2.5 rounded-2xl border border-border bg-card p-4 shadow-sm transition hover:shadow-md">
-                <div className="flex items-center gap-2">
-                  <svg className="size-4 shrink-0 text-foreground" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z" />
-                  </svg>
-                  <span className="text-xs font-semibold text-foreground">Download for iOS</span>
-                </div>
-                <div className="overflow-hidden rounded-xl border border-border bg-white p-1.5">
-                  <img
-                    src="/Apps Qr code/iosapp.png"
-                    alt="Scan to download Portal 360 on iOS"
-                    className="h-[110px] w-[110px] object-contain"
-                  />
-                </div>
-                <p className="text-[10px] text-muted-foreground">Scan with your iPhone camera</p>
-              </div>
-
-              {/* Android QR */}
-              <div className="flex flex-col items-center gap-2.5 rounded-2xl border border-border bg-card p-4 shadow-sm transition hover:shadow-md">
-                <div className="flex items-center gap-2">
-                  <svg className="size-4 shrink-0 text-foreground" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M3.18 23.76c.3.17.64.22.98.14l12.09-6.98-2.54-2.54-10.53 9.38zM.54 1.96C.2 2.3 0 2.84 0 3.54v16.92c0 .7.2 1.24.55 1.58l.08.08 9.48-9.48v-.22L.62 1.88l-.08.08zM20.1 10.53l-2.58-1.49-2.85 2.85 2.85 2.85 2.6-1.5c.74-.43.74-1.13-.02-1.71zM3.18.24L15.27 7.2l-2.54 2.54L2.2.36c.34-.08.68-.03.98.12v-.24z" />
-                  </svg>
-                  <span className="text-xs font-semibold text-foreground">Download for Android</span>
-                </div>
-                <div className="overflow-hidden rounded-xl border border-border bg-white p-1.5">
-                  <img
-                    src="/Apps Qr code/Android-app-qr-code.png"
-                    alt="Scan to download Portal 360 on Android"
-                    className="h-[110px] w-[110px] object-contain"
-                  />
-                </div>
-                <p className="text-[10px] text-muted-foreground">Scan with your Android camera</p>
-              </div>
-
-            </div>
-          </div>
-
-          {/* ── Right: real phone mockups + rotating orbit rings ── */}
-          <div className="relative flex shrink-0 items-center justify-center md:w-[420px] lg:w-[480px]">
-            {/* Orbit ring 1 — slow */}
-            <div
-              className="absolute h-80 w-80 rounded-full border border-primary/20 lg:h-96 lg:w-96"
-              style={{ animation: "spin 18s linear infinite" }}
-            />
-            {/* Orbit ring 2 — medium, dashed */}
-            <div
-              className="absolute h-64 w-64 rounded-full border border-dashed border-primary/30 lg:h-72 lg:w-72"
-              style={{ animation: "spin 12s linear infinite reverse" }}
-            />
-            {/* Orbit ring 3 — dotted */}
-            <div
-              className="absolute h-48 w-48 rounded-full border border-dotted border-indigo-400/40 lg:h-56 lg:w-56"
-              style={{ animation: "spin 7s linear infinite" }}
-            />
-
-            {/* Glow blob */}
-            <div className="absolute h-56 w-56 rounded-full bg-primary/20 blur-3xl" />
-
-            {/* iPhone — back right, tilted away */}
-            <div className="absolute right-2 top-0 z-10 w-[155px] lg:w-[172px]"
-              style={{ transform: "rotate(12deg) translateY(-10px) translateX(20px)" }}
-            >
-              <img
-                src="/p360_mockup/P360_iPhone.png"
-                alt="Portal 360 iOS App"
-                className="h-auto w-full object-contain drop-shadow-2xl"
-              />
-            </div>
-
-            {/* Android — front left, slight counter-tilt */}
-            <div className="relative z-20 w-[155px] lg:w-[172px]"
-              style={{ transform: "rotate(-8deg) translateY(10px) translateX(-20px)" }}
-            >
-              <img
-                src="/p360_mockup/P360_Android.png"
-                alt="Portal 360 Android App"
-                className="h-auto w-full object-contain drop-shadow-2xl"
-              />
-            </div>
-          </div>
-
-        </div>
-      </section>
 
     </div>
   );

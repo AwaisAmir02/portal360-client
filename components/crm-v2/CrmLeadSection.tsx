@@ -1,15 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useCreateCrmLeadMutation, useCrmLeadsQuery, useUpdateCrmLeadMutation } from "@/hooks/use-crm-leads";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useCrmV2Mutations } from "@/hooks/crm-v2/use-crm-v2";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 import { CrmKanbanBoard } from "@/components/crm/CrmKanbanBoard";
 import {
+  ArrowRightCircle,
   Building2,
+  Grid2X2,
   LayoutGrid,
   List,
   Mail,
@@ -32,7 +34,7 @@ export function CrmLeadSection() {
   const [source, setSource] = useState("");
   const [notes, setNotes] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "NEW" | "CONTACTED" | "QUALIFIED" | "PROPOSAL" | "NEGOTIATION" | "CLOSED_WON" | "CLOSED_LOST">("ALL");
-  const [view, setView] = useState<"list" | "kanban">("kanban");
+  const [view, setView] = useState<"list" | "kanban" | "grid">("kanban");
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [visibleCols, setVisibleCols] = useState({
     name: true,
@@ -47,8 +49,18 @@ export function CrmLeadSection() {
   const { data: leads = [] } = useCrmLeadsQuery(q);
   const createLead = useCreateCrmLeadMutation();
   const updateLead = useUpdateCrmLeadMutation();
+  const { convertLeadToClient } = useCrmV2Mutations();
   const columns: Array<typeof status> = ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL", "NEGOTIATION", "CLOSED_WON", "CLOSED_LOST"];
   const visibleLeads = leads.filter((x) => (statusFilter === "ALL" ? true : x.status === statusFilter));
+  const leadMetrics = useMemo(
+    () => ({
+      total: leads.length,
+      new: leads.filter((x) => x.status === "NEW").length,
+      qualified: leads.filter((x) => x.status === "QUALIFIED").length,
+      won: leads.filter((x) => x.status === "CLOSED_WON").length,
+    }),
+    [leads],
+  );
 
   const resetLeadForm = () => {
     setTitle("");
@@ -91,32 +103,37 @@ export function CrmLeadSection() {
   };
 
   return (
-    <div className="space-y-4">
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          { label: "Total Leads", value: String(leads.length) },
-          { label: "New", value: String(leads.filter((x) => x.status === "NEW").length) },
-          { label: "Qualified", value: String(leads.filter((x) => x.status === "QUALIFIED").length) },
-          { label: "Won", value: String(leads.filter((x) => x.status === "CLOSED_WON").length) },
-        ].map((item) => (
-          <div
-            key={item.label}
-            className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md dark:border-white/10 dark:bg-slate-950"
-          >
-            <p className="text-xs text-muted-foreground">{item.label}</p>
-            <p className="mt-1 text-2xl font-semibold">{item.value}</p>
-          </div>
-        ))}
-      </section>
-
-      <Card className="border-slate-200/80 bg-white shadow-sm dark:border-white/10 dark:bg-slate-950">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-slate-900 dark:text-slate-100">
-            <Sparkles className="size-4 text-indigo-500" />
-            Lead Pipeline
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
+    <>
+    <div className="overflow-hidden rounded-lg border border-border/70 bg-background dark:border-white/10">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/60 px-4 py-3 dark:border-white/10">
+        <div className="min-w-0">
+          <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
+            <Sparkles className="size-4 shrink-0 text-indigo-500" />
+            Lead pipeline
+          </h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Search, filter, and move leads. Convert won-ready leads to CRM clients.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground sm:justify-end">
+          <span>
+            <span className="font-medium tabular-nums text-foreground">{leadMetrics.total}</span> total
+          </span>
+          <span className="hidden text-border sm:inline">·</span>
+          <span>
+            <span className="font-medium tabular-nums text-foreground">{leadMetrics.new}</span> new
+          </span>
+          <span className="hidden text-border sm:inline">·</span>
+          <span>
+            <span className="font-medium tabular-nums text-foreground">{leadMetrics.qualified}</span> qualified
+          </span>
+          <span className="hidden text-border sm:inline">·</span>
+          <span>
+            <span className="font-medium tabular-nums text-foreground">{leadMetrics.won}</span> won
+          </span>
+        </div>
+      </div>
+      <div className="space-y-4 p-4">
           <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
             <Input
               className="lg:flex-1 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100"
@@ -145,14 +162,17 @@ export function CrmLeadSection() {
               ))}
             </div>
             <div className="flex items-center gap-2">
-              <Button size="sm" variant={view === "kanban" ? "default" : "outline"} onClick={() => setView("kanban")}>
-                <LayoutGrid className="mr-1 size-4" />
-                Kanban
-              </Button>
-              <Button size="sm" variant={view === "list" ? "default" : "outline"} onClick={() => setView("list")}>
-                <List className="mr-1 size-4" />
-                List
-              </Button>
+              <div className="flex items-center gap-1 rounded-lg border border-slate-200 p-1 dark:border-white/10">
+                <Button size="sm" variant={view === "kanban" ? "default" : "ghost"} onClick={() => setView("kanban")}>
+                  <LayoutGrid className="mr-1 size-3.5" /> Kanban
+                </Button>
+                <Button size="sm" variant={view === "grid" ? "default" : "ghost"} onClick={() => setView("grid")}>
+                  <Grid2X2 className="mr-1 size-3.5" /> Grid
+                </Button>
+                <Button size="sm" variant={view === "list" ? "default" : "ghost"} onClick={() => setView("list")}>
+                  <List className="mr-1 size-3.5" /> List
+                </Button>
+              </div>
               <Button size="sm" className="bg-indigo-600 text-white hover:bg-indigo-700" onClick={() => setOpenCreate(true)}>
                 <Plus className="mr-1 size-4" />
                 Add Lead
@@ -179,6 +199,54 @@ export function CrmLeadSection() {
             </div>
           ) : null}
 
+          {view === "grid" ? (
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {visibleLeads.length === 0 ? (
+                <p className="col-span-3 py-8 text-center text-sm text-muted-foreground">No leads found.</p>
+              ) : visibleLeads.map((lead) => (
+                <div key={lead.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-indigo-200 hover:shadow-md dark:border-white/10 dark:bg-slate-950">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-sm text-foreground">{[lead.firstName, lead.lastName].filter(Boolean).join(" ") || lead.title}</p>
+                      {lead.companyName && <p className="text-xs text-muted-foreground">{lead.companyName}</p>}
+                    </div>
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      lead.status === "CLOSED_WON" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" :
+                      lead.status === "CLOSED_LOST" ? "bg-red-500/15 text-red-700 dark:text-red-400" :
+                      lead.status === "QUALIFIED" ? "bg-sky-500/15 text-sky-700 dark:text-sky-400" :
+                      "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                    }`}>
+                      {lead.status.replaceAll("_", " ")}
+                    </span>
+                  </div>
+                  {(lead.email || lead.phone) && (
+                    <p className="mt-1.5 text-xs text-muted-foreground">{lead.email || lead.phone}</p>
+                  )}
+                  {lead.source && <p className="mt-1 text-[11px] text-muted-foreground">Source: {lead.source}</p>}
+                  {lead.status !== "CLOSED_WON" && lead.status !== "CLOSED_LOST" && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="mt-3 w-full gap-1 text-[11px] text-indigo-700 border-indigo-200 hover:bg-indigo-50 dark:text-indigo-300 dark:border-indigo-400/30"
+                      disabled={convertLeadToClient.isPending}
+                      onClick={async () => {
+                        try {
+                          await convertLeadToClient.mutateAsync(lead.id);
+                          setToast({ type: "success", text: `${lead.companyName || lead.firstName || lead.title} converted to client!` });
+                        } catch {
+                          setToast({ type: "error", text: "Convert failed." });
+                        } finally {
+                          setTimeout(() => setToast(null), 2400);
+                        }
+                      }}
+                    >
+                      <ArrowRightCircle className="size-3.5" /> Convert to Client
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : null}
           {view === "kanban" ? (
             <CrmKanbanBoard
               leads={visibleLeads}
@@ -218,10 +286,30 @@ export function CrmLeadSection() {
                               {[lead.firstName, lead.lastName].filter(Boolean).join(" ") || lead.title}
                             </td>
                           ) : null}
-                          {visibleCols.status ? <td className="px-3 py-2">{lead.status}</td> : null}
+                          {visibleCols.status ? <td className="px-3 py-2">{lead.status.replaceAll("_", " ")}</td> : null}
                           {visibleCols.company ? <td className="px-3 py-2">{lead.companyName || "-"}</td> : null}
                           {visibleCols.contact ? <td className="px-3 py-2">{lead.email || lead.phone || "-"}</td> : null}
                           {visibleCols.source ? <td className="px-3 py-2">{lead.source || "-"}</td> : null}
+                          <td className="px-3 py-2">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="gap-1 text-[11px] text-indigo-700 border-indigo-200 hover:bg-indigo-50 dark:text-indigo-300 dark:border-indigo-400/30"
+                              disabled={convertLeadToClient.isPending}
+                              onClick={async () => {
+                                try {
+                                  await convertLeadToClient.mutateAsync(lead.id);
+                                  setToast({ type: "success", text: `${lead.companyName || lead.firstName || lead.title} converted to client!` });
+                                } catch {
+                                  setToast({ type: "error", text: "Convert failed." });
+                                } finally {
+                                  setTimeout(() => setToast(null), 2400);
+                                }
+                              }}
+                            >
+                              <ArrowRightCircle className="size-3.5" /> Convert
+                            </Button>
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -230,8 +318,8 @@ export function CrmLeadSection() {
               )}
             </div>
           )}
-        </CardContent>
-      </Card>
+      </div>
+    </div>
 
       <CrmModalShell
         open={openCreate}
@@ -320,6 +408,6 @@ export function CrmLeadSection() {
           {toast.text}
         </div>
       ) : null}
-    </div>
+    </>
   );
 }

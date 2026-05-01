@@ -6,6 +6,7 @@ import { useTheme } from "next-themes";
 
 import { BackgroundGradientAnimation } from "@/components/ui/background-gradient-animation";
 import { cn } from "@/lib/utils";
+import { useLandingContent } from "@/hooks/use-landing-content";
 
 const lightGradient = {
   gradientBackgroundStart: "rgb(108, 0, 162)",
@@ -37,6 +38,7 @@ export function PortalHeroSection() {
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === "dark";
   const g = isDark ? darkGradient : lightGradient;
+  const { hero } = useLandingContent();
 
   return (
     <BackgroundGradientAnimation
@@ -48,32 +50,28 @@ export function PortalHeroSection() {
     >
       <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center px-6 pt-24 pb-20 text-center md:px-10 md:pt-28">
         <p className="mb-3 max-w-3xl text-xs font-semibold uppercase tracking-[0.2em] text-white/80 md:text-sm">
-          Portal 360 is an AI Powered, Practice Management and Client Portal
-          App
+          {hero.badge}
         </p>
         <h1 className="max-w-4xl text-balance text-4xl font-bold tracking-tight drop-shadow-2xl md:text-5xl lg:text-6xl">
           <span className="bg-gradient-to-b from-white/90 to-white/25 bg-clip-text text-transparent">
-            Manage your practice with Portal 360
+            {hero.title}
           </span>
         </h1>
         <p className="mt-6 max-w-2xl text-pretty text-base leading-relaxed text-white/88 md:text-lg">
-          Portal 360 helps accountants, bookkeepers &amp; Fractional CFOs
-          manage clients, tasks, and communication in one secure platform.
-          Improve productivity, collaboration, and workflow efficiency with
-          powerful automation tools.
+          {hero.subtitle}
         </p>
         <div className="pointer-events-auto mt-10 flex w-full max-w-md flex-col items-stretch justify-center gap-3 sm:max-w-none sm:flex-row sm:items-center">
           <Link
-            href="/get-started"
+            href={hero.cta1Href}
             className="inline-flex h-12 min-w-[160px] items-center justify-center rounded-full bg-white px-8 text-sm font-semibold text-slate-900 shadow-lg transition hover:bg-white/90"
           >
-            Get started
+            {hero.cta1Label}
           </Link>
           <Link
-            href="/contact"
+            href={hero.cta2Href}
             className="inline-flex h-12 min-w-[160px] items-center justify-center rounded-full border border-white/45 bg-white/10 px-8 text-sm font-semibold text-white backdrop-blur-md transition hover:bg-white/20"
           >
-            Talk to Sales
+            {hero.cta2Label}
           </Link>
         </div>
         <p className="mt-14 flex max-w-2xl flex-wrap items-center justify-center gap-2 text-pretty text-sm text-white/75 md:text-base">
@@ -82,10 +80,7 @@ export function PortalHeroSection() {
             strokeWidth={2.5}
             aria-hidden
           />
-          <span>
-            ISO27001 Compliant, SOC Compliant Australian Datacentres, On-Shore
-            Support
-          </span>
+          <span>{hero.compliance}</span>
         </p>
       </div>
     </BackgroundGradientAnimation>

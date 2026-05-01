@@ -5,49 +5,41 @@ import createGlobe from "cobe";
 import { useEffect, useRef } from "react";
 import { motion } from "motion/react";
 import { IconBrandYoutubeFilled } from "@tabler/icons-react";
+import { useLandingContent } from "@/hooks/use-landing-content";
+
+const FEATURE_CLASSES = [
+  "col-span-1 lg:col-span-4 border-b lg:border-r dark:border-neutral-800",
+  "border-b col-span-1 lg:col-span-2 dark:border-neutral-800",
+  "col-span-1 lg:col-span-3 lg:border-r dark:border-neutral-800",
+  "col-span-1 lg:col-span-3 border-b lg:border-none",
+] as const;
 
 export default function FeaturesSectionDemo() {
-  const features = [
-    {
-      title: "Track client work in one place",
-      description:
-        "Capture requests, approvals, and follow-ups with clarity—so nothing gets lost in the inbox.",
-      skeleton: <SkeletonOne />,
-      className:
-        "col-span-1 lg:col-span-4 border-b lg:border-r dark:border-neutral-800",
-    },
-    {
-      title: "AI-assisted drafting for faster replies",
-      description:
-        "Turn context into clean drafts—so your team responds quickly without re-reading everything.",
-      skeleton: <SkeletonTwo />,
-      className: "border-b col-span-1 lg:col-span-2 dark:border-neutral-800",
-    },
-    {
-      title: "Watch a guided demo",
-      description:
-        "See how Portal360 connects conversations, documents, and workflows in a single calm surface.",
-      skeleton: <SkeletonThree />,
-      className:
-        "col-span-1 lg:col-span-3 lg:border-r  dark:border-neutral-800",
-    },
-    {
-      title: "Launch your workspace in minutes",
-      description:
-        "Get started quickly, then connect Xero and key integrations—everything stays in sync from day one.",
-      skeleton: <SkeletonFour />,
-      className: "col-span-1 lg:col-span-3 border-b lg:border-none",
-    },
+  const { builtForCalmer } = useLandingContent();
+
+  const skeletons = [
+    <SkeletonOne key="s1" />,
+    <SkeletonTwo key="s2" />,
+    <SkeletonThree key="s3" />,
+    <SkeletonFour key="s4" />,
   ];
+
+  const features = builtForCalmer.features.slice(0, 4).map((f, i) => ({
+    title: f.title,
+    description: f.description,
+    skeleton: skeletons[i],
+    className: FEATURE_CLASSES[i],
+  }));
+
   return (
     <div className="relative z-20 mx-auto max-w-7xl py-10 lg:py-40">
       <div className="px-8">
         <h4 className="mx-auto max-w-5xl text-center text-3xl font-medium tracking-tight text-black lg:text-5xl lg:leading-tight dark:text-white">
-          Built for calmer, smarter operations
+          {builtForCalmer.sectionTitle}
         </h4>
 
         <p className="mx-auto my-4 max-w-2xl text-center text-sm font-normal text-neutral-500 lg:text-base dark:text-neutral-300">
-          Portal360 brings your client communication, documents, and workflows together—so your team works with full context.
+          {builtForCalmer.sectionSubtitle}
         </p>
       </div>
 

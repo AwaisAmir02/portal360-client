@@ -56,15 +56,6 @@ function formatTaskAssignee(t: ApiTaskRow): string {
   return name || "—";
 }
 
-/** Backward-compatible label helper (kept for any stale/HMR render paths). */
-function formatTaskStatusLabel(status: string): string {
-  if (status === "TODO") return "Pending";
-  if (status === "IN_PROGRESS") return "In progress";
-  if (status === "REVIEW") return "Review";
-  if (status === "COMPLETED") return "Completed";
-  return status;
-}
-
 function activityTypeMeta(type: "TASK" | "MEETING" | "NOTE" | "EMAIL_LOG") {
   if (type === "TASK") return { label: "Task", dot: "bg-blue-500" };
   if (type === "MEETING") return { label: "Meeting", dot: "bg-violet-500" };
@@ -82,7 +73,7 @@ export function EntityDetailWorkspace() {
   const { data: allTasks = [], isLoading: tasksLoading } = useTasksListQuery();
   const createWorksheet = useCreateWorksheetMutation();
   const createTask = useCreateTaskMutation();
-  const entities = entitiesData?.rows ?? [];
+  const entities = useMemo(() => entitiesData?.rows ?? [], [entitiesData]);
   const { data: entityRaw, isLoading: detailLoading } = useCrmV2EntityDetail(selectedEntityId ?? undefined);
   const { data: timeline, isLoading: timelineLoading } = useCrmV2Timeline(selectedEntityId ?? undefined);
   const entity = (entityRaw ?? {}) as {
@@ -94,6 +85,11 @@ export function EntityDetailWorkspace() {
     abn?: string | null;
     acn?: string | null;
     tfn?: string | null;
+    ausKey?: string | null;
+    trustSubType?: string | null;
+    notes?: string | null;
+    hourlyRate?: unknown;
+    clientAlert?: string | null;
     basEnabled?: boolean;
     asicRenewalDate?: string | null;
     status?: string;
@@ -152,31 +148,26 @@ export function EntityDetailWorkspace() {
     }
   }, [selectedEntityId, entities, setSelectedEntityId]);
 
-  if (!selectedEntityId && entities.length === 0) {
-    return (
-      <section className="rounded-2xl border bg-white p-6 text-sm text-muted-foreground dark:border-white/10 dark:bg-slate-900">
-        No entities found yet. Add one from Clients tab, then open detail workspace.
-      </section>
-    );
-  }
-
   const addressLine = [entity.street, entity.suburb, entity.state, entity.postcode]
     .filter(Boolean)
     .join(", ");
   const entityPrefix = `${entity.entityName ?? ""} / `;
-  const entityWorksheets = worksheets.filter((w) => w.name.startsWith(entityPrefix));
-  const entityWorksheetIds = new Set(entityWorksheets.map((w) => w.id));
-  const entityTasks = allTasks.filter((t) => entityWorksheetIds.has(t.worksheetId));
+  const entityWorksheets = useMemo(
+    () => worksheets.filter((w) => w.name.startsWith(entityPrefix)),
+    [worksheets, entityPrefix],
+  );
+  const entityTasks = useMemo(() => {
+    const ids = new Set(entityWorksheets.map((w) => w.id));
+    return allTasks.filter((t) => ids.has(t.worksheetId));
+  }, [allTasks, entityWorksheets]);
   const entityOpenTasks = entityTasks.filter((t) => t.status !== "COMPLETED");
   const entityTasksSorted = useMemo(() => {
-    const copy = [...entityTasks];
-    copy.sort((a, b) => {
+    return [...entityTasks].sort((a, b) => {
       const da = a.dueDate ? new Date(a.dueDate).getTime() : Number.POSITIVE_INFINITY;
       const db = b.dueDate ? new Date(b.dueDate).getTime() : Number.POSITIVE_INFINITY;
       if (da !== db) return da - db;
       return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
     });
-    return copy;
   }, [entityTasks]);
 
   type ActivityFeedRow =
@@ -192,8 +183,7 @@ export function EntityDetailWorkspace() {
       kind: "worksheetTask",
       task,
     }));
-    const combined = [...crmRows, ...taskRows];
-    combined.sort((a, b) => {
+    return [...crmRows, ...taskRows].sort((a, b) => {
       const ta =
         a.kind === "crm"
           ? new Date(a.item.happenedAt).getTime()
@@ -204,7 +194,6 @@ export function EntityDetailWorkspace() {
           : new Date(b.task.updatedAt).getTime();
       return tb - ta;
     });
-    return combined;
   }, [timeline, entityTasks]);
 
   const filteredActivityFeed = useMemo(() => {
@@ -242,6 +231,14 @@ export function EntityDetailWorkspace() {
 
   const crmTimelineTaskCount = (timeline ?? []).filter((t) => t.type === "TASK").length;
   const totalTaskItemsShown = crmTimelineTaskCount + entityTasks.length;
+
+  if (!selectedEntityId && entities.length === 0) {
+    return (
+      <section className="rounded-2xl border bg-white p-6 text-sm text-muted-foreground dark:border-white/10 dark:bg-slate-900">
+        No entities found yet. Add one from Clients tab, then open detail workspace.
+      </section>
+    );
+  }
 
   return (
     <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-slate-950">
@@ -282,6 +279,52 @@ export function EntityDetailWorkspace() {
           </SelectField>
         </div>
       </div>
+
+      {!detailLoading && selectedEntityId && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[
+            {
+              label: "Status",
+              value: entity.status === "INACTIVE" ? "Inactive" : "Active",
+              colorClass: entity.status === "INACTIVE"
+                ? "bg-slate-500/15 text-slate-600 dark:text-slate-300"
+                : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+            },
+            {
+              label: "Active Tasks",
+              value: String(entityOpenTasks.filter((t) => t.status !== "COMPLETED" && !["OVERDUE"].includes(t.status as string)).length),
+              colorClass: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-400",
+            },
+            {
+              label: "Overdue Tasks",
+              value: String(entityOpenTasks.filter((t) => {
+                if (!t.dueDate) return false;
+                return new Date(t.dueDate) < new Date() && t.status !== "COMPLETED";
+              }).length),
+              colorClass: "bg-red-500/15 text-red-700 dark:text-red-400",
+            },
+            {
+              label: "Contacts",
+              value: String((entity.contacts ?? []).length),
+              colorClass: "bg-violet-500/15 text-violet-700 dark:text-violet-400",
+            },
+          ].map((card) => (
+            <div
+              key={card.label}
+              className="rounded-2xl border border-border/60 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-slate-900"
+            >
+              <p className="text-xs font-medium text-muted-foreground">{card.label}</p>
+              <p className={`mt-1 text-2xl font-bold tabular-nums ${card.colorClass}`}>{card.value}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {!detailLoading && (entity as { notes?: string | null }).notes && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-900/20 dark:text-amber-300">
+          <span className="font-semibold">Notes: </span>{(entity as { notes?: string | null }).notes}
+        </div>
+      )}
 
       <div className="grid gap-4 xl:grid-cols-[minmax(280px,340px)_minmax(0,1fr)_300px]">
         <div className="space-y-3 xl:sticky xl:top-20 xl:h-fit">
@@ -327,7 +370,23 @@ export function EntityDetailWorkspace() {
             <div className="space-y-2 border-t px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
               <Row icon={<Landmark className="size-3.5" />} label="ABN" value={entity.abn || "—"} />
               <Row icon={<Landmark className="size-3.5" />} label="ACN" value={entity.acn || "—"} />
-              <Row icon={<Landmark className="size-3.5" />} label="TFN" value={entity.tfn ? "•••••••" : "—"} />
+              <Row icon={<Landmark className="size-3.5" />} label="TFN" value={entity.tfn ? "••••••• (protected)" : "—"} />
+              {entity.ausKey && (
+                <Row icon={<KeyRound className="size-3.5" />} label="AUSkey" value="••••••• (protected)" />
+              )}
+              {entity.trustSubType && (
+                <Row icon={<Building2 className="size-3.5" />} label="Trust Sub-Type" value={entity.trustSubType.replaceAll("_", " ")} />
+              )}
+              {entity.hourlyRate != null && String(entity.hourlyRate).trim() !== "" ? (
+                <Row
+                  icon={<Landmark className="size-3.5" />}
+                  label="Hourly rate"
+                  value={String(entity.hourlyRate)}
+                />
+              ) : null}
+              {entity.clientAlert?.trim() ? (
+                <Row icon={<StickyNote className="size-3.5" />} label="Client alert" value={entity.clientAlert} />
+              ) : null}
               <p>
                 <span className="text-muted-foreground">GST / BAS:</span>{" "}
                 <span className="rounded bg-slate-100 px-1.5 py-0.5">

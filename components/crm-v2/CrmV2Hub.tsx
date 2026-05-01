@@ -12,6 +12,11 @@ import { useCrmLeadsQuery } from "@/hooks/use-crm-leads";
 import { useCrmV2Mutations } from "@/hooks/crm-v2/use-crm-v2";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 import { useCrmV2Store } from "@/lib/crm-v2/store";
+import {
+  loadHubPrefs,
+  persistHubPrefs,
+  type CrmHubPrefs,
+} from "@/lib/crm-v2/hub-preferences";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -37,6 +42,7 @@ import {
   Puzzle,
   Settings2,
   Shield,
+  SlidersHorizontal,
   Sparkles,
   Star,
   Trophy,
@@ -85,6 +91,11 @@ export function CrmV2Hub() {
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [insightsVisible, setInsightsVisible] = useState(true);
   const [insightsClientId, setInsightsClientId] = useState<string>("ALL");
+  const [hubPrefs, setHubPrefs] = useState<CrmHubPrefs>({
+    showHeroBanner: false,
+    showMetricsStrip: true,
+    showContactSpotlight: false,
+  });
   const setSelectedEntityId = useCrmV2Store((s) => s.setSelectedEntityId);
   const searchParams = useSearchParams();
   const entityIdFromUrl = searchParams.get("entity");
@@ -99,10 +110,15 @@ export function CrmV2Hub() {
       if (v === "0") setInsightsVisible(false);
       const c = localStorage.getItem(INSIGHTS_CLIENT_KEY);
       if (c && c !== "") setInsightsClientId(c);
+      setHubPrefs(loadHubPrefs());
     } catch {
       /* ignore */
     }
   }, []);
+
+  useEffect(() => {
+    persistHubPrefs(hubPrefs);
+  }, [hubPrefs]);
 
   useLayoutEffect(() => {
     if (!entityIdFromUrl?.trim()) return;
@@ -144,7 +160,7 @@ export function CrmV2Hub() {
 
   const tabs = [
     { id: "clients" as const, label: "Clients", icon: Briefcase },
-    { id: "detail" as const, label: "Entity Detail", icon: PanelsTopLeft },
+    { id: "detail" as const, label: "Detail", icon: PanelsTopLeft },
     { id: "leads" as const, label: "Leads", icon: Funnel },
     { id: "contacts" as const, label: "Contacts", icon: Users },
     ...(isStaff
@@ -153,8 +169,8 @@ export function CrmV2Hub() {
   ];
   const activeTabConfig = tabs.find((item) => item.id === tab) ?? tabs[0]!;
   const tabDescriptions: Record<(typeof tabs)[number]["id"], string> = {
-    clients: "Client operations, account health, and entity management.",
-    detail: "Deep entity workspace without changing the underlying workflows.",
+    clients: "Manage clients and their entities.",
+    detail: "Deep-dive into a single entity's details, compliance and activities.",
     leads: "Pipeline and lead conversion activity in the same visual system.",
     contacts: "People, roles, portal access, and bulk actions.",
     settings: "CRM rules, saved filters, masking, and custom configuration.",
@@ -346,162 +362,154 @@ export function CrmV2Hub() {
   };
 
   return (
-    <div className="w-full space-y-6 p-4 md:p-6 lg:p-8">
-      <div className="relative overflow-hidden rounded-[28px] border border-border/70 bg-[radial-gradient(circle_at_top_right,rgba(99,102,241,0.16),transparent_28%),linear-gradient(180deg,rgba(255,255,255,0.94),rgba(255,255,255,0.84))] p-6 shadow-sm dark:border-white/10 dark:bg-[radial-gradient(circle_at_top_right,rgba(99,102,241,0.22),transparent_28%),linear-gradient(180deg,rgba(10,10,12,0.96),rgba(10,10,12,0.9))]">
-        <div className="pointer-events-none absolute -right-20 -top-20 size-64 rounded-full bg-[#6366F1]/12 blur-3xl dark:bg-[#6366F1]/18" />
-        <div className="relative flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
-          <div className="max-w-3xl">
-            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em] text-[#6366F1]">
-              <Sparkles className="size-4" />
-              Relationship Management
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              <h2 className="text-3xl font-semibold tracking-tight text-foreground dark:text-white">
-                Portal360 CRM
-              </h2>
-              <span className="inline-flex items-center gap-2 rounded-full border border-[#6366F1]/20 bg-[#6366F1]/8 px-3 py-1 text-xs font-semibold text-[#6366F1]">
-                {activeTabConfig.label}
-              </span>
-            </div>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-              {tabDescriptions[activeTabConfig.id]}
-            </p>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2 xl:min-w-[360px]">
-            <div className="rounded-3xl border border-white/70 bg-white/85 p-4 shadow-sm dark:border-white/10 dark:bg-white/[0.04]">
-              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Client scope</p>
-              <p className="mt-2 text-lg font-semibold text-foreground">{insightsClientId === "ALL" ? "Firm-wide" : entities.find((entity) => entity.id === insightsClientId)?.entityName ?? "Firm-wide"}</p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Charts and summary cards stay aligned with this scope.
-              </p>
-            </div>
-            <div className="rounded-3xl border border-white/70 bg-white/85 p-4 shadow-sm dark:border-white/10 dark:bg-white/[0.04]">
-              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Insights</p>
-              <p className="mt-2 text-lg font-semibold text-foreground">
-                {insightsVisible ? "Visible" : "Hidden"}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Use the controls below to focus on operations or open up more workspace.
-              </p>
-            </div>
-          </div>
+    <div className="w-full">
+      <header className="flex flex-col gap-3 border-b border-border/70 bg-background px-4 py-4 md:flex-row md:items-start md:justify-between md:px-6">
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold tracking-tight text-foreground md:text-2xl">CRM</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">{tabDescriptions[activeTabConfig.id]}</p>
         </div>
-      </div>
-
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map((item) => (
-          <div
-            key={item.label}
-            className="group relative overflow-hidden rounded-[24px] border border-border/70 bg-white/85 p-4 shadow-sm backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[#6366F1]/30 hover:shadow-lg dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-white/20"
-          >
-            <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#6366F1]/0 via-[#6366F1]/55 to-[#6366F1]/0 opacity-70" />
-            <div
-              className={`mb-3 inline-flex size-11 items-center justify-center rounded-xl ${item.iconClass}`}
-            >
-              <item.icon className="size-5" strokeWidth={2} />
-            </div>
-            <p className="text-xs font-medium text-muted-foreground">{item.label}</p>
-            <p className="mt-1 text-2xl font-bold tracking-tight text-foreground tabular-nums dark:text-white">
-              {item.value}
-            </p>
+        <details className="group relative shrink-0">
+          <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-sm font-medium text-foreground hover:bg-muted/50 dark:border-white/10 [&::-webkit-details-marker]:hidden">
+            <SlidersHorizontal className="size-4 text-muted-foreground" />
+            Customize view
+          </summary>
+          <div className="absolute right-0 z-40 mt-1 w-72 rounded-xl border border-border/80 bg-popover p-3 text-sm shadow-lg dark:border-white/10 dark:bg-neutral-950">
+            <p className="mb-2 text-xs font-medium text-muted-foreground">Layout (saved in this browser)</p>
+            <label className="flex cursor-pointer items-center gap-2 py-1.5">
+              <input
+                type="checkbox"
+                className="rounded border-border"
+                checked={hubPrefs.showHeroBanner}
+                onChange={(e) =>
+                  setHubPrefs((p) => ({ ...p, showHeroBanner: e.target.checked }))
+                }
+              />
+              <span>Show marketing-style header</span>
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 py-1.5">
+              <input
+                type="checkbox"
+                className="rounded border-border"
+                checked={hubPrefs.showMetricsStrip}
+                onChange={(e) =>
+                  setHubPrefs((p) => ({ ...p, showMetricsStrip: e.target.checked }))
+                }
+              />
+              <span>Show summary numbers row</span>
+            </label>
+            <label className="flex cursor-pointer items-center gap-2 py-1.5">
+              <input
+                type="checkbox"
+                className="rounded border-border"
+                checked={hubPrefs.showContactSpotlight}
+                onChange={(e) =>
+                  setHubPrefs((p) => ({ ...p, showContactSpotlight: e.target.checked }))
+                }
+              />
+              <span>Contact tab: spotlight cards</span>
+            </label>
           </div>
-        ))}
-      </section>
+        </details>
+      </header>
 
-      <div className="grid gap-4 rounded-[24px] border border-border/70 bg-white/80 p-4 shadow-sm dark:border-white/10 dark:bg-white/[0.04] lg:grid-cols-[auto_1fr_auto] lg:items-center">
-        {/* Text Block: Added leading-tight to reduce vertical gap */}
-        <div className="flex flex-col justify-center min-w-0">
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground leading-none">
-            Operations controls
-          </p>
-          <p className="mt-1 text-[13px] text-muted-foreground leading-snug max-w-[300px]">
-            Toggle insight panels and narrow charts to a single client.
-          </p>
-        </div>
-
-        {/* Client Scope: Added justify-center for desktop alignment */}
-        <div className="flex flex-wrap items-center gap-3 lg:justify-center">
-          <span className="text-[13px] font-medium text-muted-foreground whitespace-nowrap">
-            Client scope
-          </span>
-          <SelectField
-            className="h-10 min-w-[240px] rounded-2xl text-xs shadow-sm dark:border-white/15 dark:bg-neutral-950"
-            value={insightsClientId}
-            onChange={(e) => setInsightsClientId(e.target.value || "ALL")}
-          >
-            <option value="ALL">All clients (firm-wide)</option>
-            {entities.map((entity) => (
-              <option key={entity.id} value={entity.id}>
-                {entity.entityName}
-              </option>
-            ))}
-          </SelectField>
-        </div>
-
-        {/* Button Section */}
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-10 gap-2 rounded-2xl border-border/80 bg-background/85 px-4 shadow-sm dark:border-white/15 dark:bg-neutral-950/80"
-            onClick={() => setInsightsVisible((v) => !v)}
-          >
-            {insightsVisible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-            <span className="text-xs font-semibold uppercase tracking-wide">
-              {insightsVisible ? "Hide insights" : "Show insights"}
+      {hubPrefs.showHeroBanner ? (
+        <div className="border-b border-border/50 bg-muted/15 px-4 py-4 md:px-6">
+          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-[#6366F1]">
+            <Sparkles className="size-4" />
+            Relationship management
+          </div>
+          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+            Scope for charts:{" "}
+            <span className="font-medium text-foreground">
+              {insightsClientId === "ALL"
+                ? "All clients"
+                : entities.find((e) => e.id === insightsClientId)?.entityName ?? "—"}
             </span>
-          </Button>
+            . Toggle insights below.
+          </p>
         </div>
+      ) : null}
+
+      {hubPrefs.showMetricsStrip ? (
+        <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2 border-b border-border/50 bg-muted/10 px-4 py-2.5 text-sm md:px-6">
+          {stats.map((item) => (
+            <div key={item.label} className="flex items-center gap-2">
+              <span className={`inline-flex size-8 items-center justify-center rounded-md ${item.iconClass}`}>
+                <item.icon className="size-4" strokeWidth={2} />
+              </span>
+              <span className="text-muted-foreground">{item.label}</span>
+              <span className="font-semibold tabular-nums text-foreground">{item.value}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-3 border-b border-border/50 bg-background px-4 py-2.5 md:px-6">
+        <span className="text-xs font-medium text-muted-foreground">Charts</span>
+        <SelectField
+          className="h-9 min-w-[200px] max-w-full text-xs dark:border-white/12 dark:bg-background"
+          value={insightsClientId}
+          onChange={(e) => setInsightsClientId(e.target.value || "ALL")}
+        >
+          <option value="ALL">All clients</option>
+          {entities.map((entity) => (
+            <option key={entity.id} value={entity.id}>
+              {entity.entityName}
+            </option>
+          ))}
+        </SelectField>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-9 gap-1.5 text-xs"
+          onClick={() => setInsightsVisible((v) => !v)}
+        >
+          {insightsVisible ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+          {insightsVisible ? "Hide charts" : "Show charts"}
+        </Button>
       </div>
 
       {insightsVisible ? (
-        <CrmHubCharts
-          entities={entities}
-          leads={leads}
-          filterEntityId={insightsClientId === "ALL" ? null : insightsClientId}
-        />
+        <div className="border-b border-border/40 bg-background px-4 py-4 md:px-6">
+          <CrmHubCharts
+            entities={entities}
+            leads={leads}
+            filterEntityId={insightsClientId === "ALL" ? null : insightsClientId}
+          />
+        </div>
       ) : null}
 
-      <div className="sticky top-16 z-20 rounded-[24px] border border-border/70 bg-white/90 p-2 shadow-md shadow-black/5 backdrop-blur-md supports-[backdrop-filter]:bg-white/85 dark:border-white/10 dark:bg-neutral-950/92 dark:shadow-black/40">
-        <div className="grid grid-cols-2 gap-1 md:grid-cols-5">
-          {tabs.map((item) => {
-            const active = tab === item.id;
-            return (
-              <Button
-                key={item.id}
-                variant="ghost"
-                onClick={() => setTab(item.id)}
-                className={`relative h-11 justify-start gap-2 rounded-2xl px-3 text-[13px] font-medium transition-all duration-200 ${active
-                    ? "bg-[#6366F1] text-white shadow-md shadow-[#6366F1]/20 ring-1 ring-white/10"
-                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground dark:hover:bg-white/5"
-                  }`}
-              >
-                <span
-                  className={`inline-flex size-6 items-center justify-center rounded-lg transition ${active ? "bg-white/20" : "bg-muted/80 text-muted-foreground dark:bg-white/10"
-                    }`}
-                >
-                  <item.icon className="size-4" />
-                </span>
-                {item.label}
-                {active ? <Sparkles className="ml-auto size-3.5 opacity-90" /> : null}
-                {active ? (
-                  <span className="absolute bottom-0 left-3 right-3 h-0.5 rounded-full bg-white/90" />
-                ) : null}
-              </Button>
-            );
-          })}
-        </div>
-      </div>
+      <nav className="sticky top-16 z-20 flex gap-0 overflow-x-auto border-b border-border/70 bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:px-6">
+        {tabs.map((item) => {
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-sm font-medium transition-colors ${
+                active
+                  ? "border-[#6366F1] text-foreground"
+                  : "border-transparent text-muted-foreground hover:border-border hover:text-foreground"
+              }`}
+            >
+              <item.icon className="size-4 opacity-80" />
+              {item.label}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="px-4 py-5 md:px-6">
 
       {tab === "clients" ? (
-        <div className="crm-surface space-y-4 p-4">
+        <div className="space-y-4">
           {isStaff ? (
             <div className="flex justify-end">
               <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700" onClick={() => setOpenAddEntityModal(true)}>
                 <Building2 className="mr-1 size-4" />
-                Add Entity
+                Add Client
               </Button>
             </div>
           ) : null}
@@ -510,8 +518,8 @@ export function CrmV2Hub() {
             <CrmModalShell
               open={openAddEntityModal}
               onClose={() => setOpenAddEntityModal(false)}
-              title="Add Entity"
-              subtitle="Create client with proper validation"
+              title="Add Client"
+              subtitle="Create a new client with their entities and contacts"
               maxWidth="max-w-5xl"
               bodyClassName="max-h-[82vh]"
             >
@@ -533,7 +541,7 @@ export function CrmV2Hub() {
       {tab === "detail" ? <EntityDetailWorkspace /> : null}
 
       {tab === "contacts" ? (
-        <section className="crm-surface space-y-4 p-4">
+        <section className="space-y-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <h3 className="text-base font-semibold">Contacts</h3>
             <div className="flex items-center gap-2">
@@ -634,33 +642,35 @@ export function CrmV2Hub() {
               </Button>
             </div>
           </div>
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-            {visibleContacts.slice(0, 8).map((c) => (
-              <div key={c.id} className="crm-soft-surface p-3">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-xs font-bold text-white">
-                    {`${c.firstName?.[0] ?? ""}${c.lastName?.[0] ?? ""}` || "C"}
+          {hubPrefs.showContactSpotlight ? (
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+              {visibleContacts.slice(0, 8).map((c) => (
+                <div key={c.id} className="rounded-lg border border-border/60 bg-muted/20 p-3 dark:border-white/10 dark:bg-white/[0.03]">
+                  <div className="flex items-center gap-2">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-xs font-bold text-white">
+                      {`${c.firstName?.[0] ?? ""}${c.lastName?.[0] ?? ""}` || "C"}
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold">{`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "-"}</p>
+                      <span className="crm-pill">{c.role ?? "Contact"}</span>
+                      {(c as { isPrimaryContact?: boolean }).isPrimaryContact ? (
+                        <span className="ml-1 inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300">
+                          Primary
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-sm font-semibold">{`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "-"}</p>
-                    <span className="crm-pill">{c.role ?? "Contact"}</span>
-                    {(c as { isPrimaryContact?: boolean }).isPrimaryContact ? (
-                      <span className="ml-1 inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300">
-                        Primary
-                      </span>
-                    ) : null}
+                  <div className="mt-2">
+                    <span className="inline-flex rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700 dark:border-indigo-400/40 dark:bg-indigo-500/10 dark:text-indigo-300">
+                      Entity: {c.entityName || "-"}
+                    </span>
                   </div>
+                  <p className="mt-2 text-xs">{c.email ?? "-"}</p>
+                  <p className="text-xs text-muted-foreground">{c.phone ?? "-"}</p>
                 </div>
-                <div className="mt-2">
-                  <span className="inline-flex rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700 dark:border-indigo-400/40 dark:bg-indigo-500/10 dark:text-indigo-300">
-                    Entity: {c.entityName || "-"}
-                  </span>
-                </div>
-                <p className="mt-2 text-xs">{c.email ?? "-"}</p>
-                <p className="text-xs text-muted-foreground">{c.phone ?? "-"}</p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : null}
           {contactViewMode === "GROUPED" ? (
             <div className="crm-soft-surface space-y-2 p-3">
               <div className="flex items-center justify-between">
@@ -949,7 +959,7 @@ export function CrmV2Hub() {
       ) : null}
 
       {tab === "settings" && isStaff ? (
-        <div className="crm-surface p-4">
+        <div className="rounded-lg border border-border/60 bg-background p-4 dark:border-white/10">
           <CrmSettingsPanel />
         </div>
       ) : null}
@@ -1144,6 +1154,7 @@ export function CrmV2Hub() {
           }
         }}
       />
+      </div>
     </div>
   );
 }

@@ -15,6 +15,12 @@ export const entityFormSchema = z.object({
   abn: z.string().optional(),
   acn: z.string().optional(),
   tfn: z.string().optional(),
+  ausKey: z.string().optional(),
+  trustSubType: z.enum(["FAMILY_TRUST", "UNIT_TRUST", "DISCRETIONARY_TRUST", "HYBRID_TRUST", "BARE_TRUST", "TESTAMENTARY_TRUST"]).optional(),
+  notes: z.string().optional(),
+  /** Per–CRM-client default hourly rate (AUD or workspace currency). */
+  hourlyRate: z.string().optional(),
+  clientAlert: z.string().optional(),
   payg: z.string().optional(),
   incorporationDate: z.string().optional(),
   street: z.string().optional(),
@@ -155,6 +161,16 @@ export function buildEntityPayloadFromForm(values: EntityFormValues): AddClientW
     abn: emptyToUndefined(values.abn),
     acn: emptyToUndefined(values.acn),
     tfn: emptyToUndefined(values.tfn),
+    ausKey: emptyToUndefined(values.ausKey),
+    trustSubType: values.trustSubType,
+    notes: emptyToUndefined(values.notes),
+    hourlyRate: (() => {
+      const t = values.hourlyRate?.trim();
+      if (!t) return undefined;
+      const n = Number(t);
+      return Number.isFinite(n) && n >= 0 ? n : undefined;
+    })(),
+    clientAlert: emptyToUndefined(values.clientAlert),
     payg: emptyToUndefined(values.payg),
     incorporationDate: emptyToUndefined(values.incorporationDate),
     street: emptyToUndefined(values.street),
@@ -215,4 +231,20 @@ export function entityTypeFromApi(
 
 export function statusFromApi(s: string | undefined): "Active" | "Inactive" {
   return s === "INACTIVE" ? "Inactive" : "Active";
+}
+
+export const TRUST_SUBTYPE_LABELS: Record<string, string> = {
+  FAMILY_TRUST: "Family Trust",
+  UNIT_TRUST: "Unit Trust",
+  DISCRETIONARY_TRUST: "Discretionary Trust",
+  HYBRID_TRUST: "Hybrid Trust",
+  BARE_TRUST: "Bare Trust",
+  TESTAMENTARY_TRUST: "Testamentary Trust",
+};
+
+export function trustSubTypeFromApi(
+  v: string | null | undefined,
+): "FAMILY_TRUST" | "UNIT_TRUST" | "DISCRETIONARY_TRUST" | "HYBRID_TRUST" | "BARE_TRUST" | "TESTAMENTARY_TRUST" | undefined {
+  const valid = ["FAMILY_TRUST", "UNIT_TRUST", "DISCRETIONARY_TRUST", "HYBRID_TRUST", "BARE_TRUST", "TESTAMENTARY_TRUST"];
+  return v && valid.includes(v) ? v as ReturnType<typeof trustSubTypeFromApi> : undefined;
 }

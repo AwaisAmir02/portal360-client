@@ -19,17 +19,7 @@ import {
 import { ThemeToggle } from "@/components/theme-toggle";
 import { usePathname } from "next/navigation";
 import { apiPost, clearPortalTokens } from "@/lib/api-client";
-
-const navItems = [
-  { name: "Features", link: "#features" },
-  { name: "How it works", link: "#how-it-works" },
-  { name: "Integration", link: "#integration" },
-  { name: "Blog", link: "#blog" },
-  { name: "Pricing", link: "#pricing" },
-  { name: "Support", link: "#support" },
-  { name: "Contact", link: "#contact" },
-  { name: "Packages", link: "/packages" },
-];
+import { useLandingContent } from "@/hooks/use-landing-content";
 
 function PortalLogo() {
   return (
@@ -61,6 +51,8 @@ export function PortalHeader() {
   const router = useRouter();
   const [loggedIn, setLoggedIn] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
+  const { nav } = useLandingContent();
+  const navItems = nav.items;
 
   useEffect(() => {
     const read = () => {

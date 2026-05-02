@@ -110,7 +110,7 @@ function inferAiPageKey(pathname?: string | null): string {
   if (!pathname) return "workspace";
   if (pathname.startsWith("/tasks")) return "tasks";
   if (pathname.startsWith("/communicationcenter")) return "communication";
-  if (pathname.startsWith("/crm-v2") || pathname.startsWith("/crm")) return "crm";
+  if (pathname.startsWith("/crm")) return "crm";
   if (pathname.startsWith("/file-center")) return "file-center";
   if (pathname.startsWith("/reports")) return "reports";
   if (pathname.startsWith("/settings")) return "settings";
@@ -538,7 +538,7 @@ export function PortalAppShell({
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, match: (p: string) => p === "/dashboard" || p === "/" },
     { href: "/tasks", label: "Productivity Centre", icon: ListTodo, match: (p: string) => p.startsWith("/tasks") },
     { href: "/approvals", label: "Approvals", icon: ShieldCheck, match: (p: string) => p.startsWith("/approvals") },
-    { href: "/crm-v2", label: "CRM", icon: Users2, match: (p: string) => p.startsWith("/crm-v2") || p.startsWith("/crm") },
+    { href: "/crm", label: "CRM", icon: Users2, match: (p: string) => p.startsWith("/crm") },
     { href: "/communicationcenter", label: "Communication Centre", icon: MessageSquare, match: (p: string) => p.startsWith("/communicationcenter") },
     { href: "/file-center", label: "File Centre", icon: FolderOpen, match: (p: string) => p.startsWith("/file-center") },
     { href: "/automation", label: "AI Automation", icon: Bot, match: (p: string) => p.startsWith("/automation") },
@@ -556,7 +556,7 @@ export function PortalAppShell({
   const quickActionsFull = [
     { label: "Add Note", description: "Create a new note", href: "/communicationcenter?tab=notes" },
     { label: "Add Task", description: "Create a new task", href: "/tasks" },
-    { label: "Add Entity", description: "Create a new client entity", href: "/crm-v2" },
+    { label: "Add Entity", description: "Create a new client entity", href: "/crm" },
     { label: "Send Message", description: "Open communication center", href: "/communicationcenter?tab=chat" },
     { label: "AI Automation", description: "Open the automation studio", href: "/automation" },
     { label: "Reports", description: "Export workspace snapshot", href: "/reports" },

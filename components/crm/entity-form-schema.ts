@@ -1,12 +1,18 @@
 import type { FieldErrors } from "react-hook-form";
 import { z } from "zod";
-import type { AddClientWizardPayload } from "@/lib/crm-v2/types";
+import type { AddClientWizardPayload } from "@/lib/crm/types";
 
 export const entityFormSchema = z.object({
   entityName: z.string().min(1),
   tradingName: z.string().optional(),
   entityType: z.enum(["Company", "Individual", "Trust"]),
-  companyCategory: z.string().min(1),
+  companyCategory: z.preprocess(
+    (v) => {
+      const s = typeof v === "string" ? v.trim() : "";
+      return s.length > 0 ? s : "General";
+    },
+    z.string().min(1),
+  ),
   email: z.string().email(),
   phone: z.string().optional(),
   currency: z.string().default("AUD"),
@@ -16,7 +22,10 @@ export const entityFormSchema = z.object({
   acn: z.string().optional(),
   tfn: z.string().optional(),
   ausKey: z.string().optional(),
-  trustSubType: z.enum(["FAMILY_TRUST", "UNIT_TRUST", "DISCRETIONARY_TRUST", "HYBRID_TRUST", "BARE_TRUST", "TESTAMENTARY_TRUST"]).optional(),
+  trustSubType: z.preprocess(
+    (v) => (v === "" || v === null || v === undefined ? undefined : v),
+    z.enum(["FAMILY_TRUST", "UNIT_TRUST", "DISCRETIONARY_TRUST", "HYBRID_TRUST", "BARE_TRUST", "TESTAMENTARY_TRUST"]).optional(),
+  ),
   notes: z.string().optional(),
   /** Per–CRM-client default hourly rate (AUD or workspace currency). */
   hourlyRate: z.string().optional(),
@@ -109,6 +118,48 @@ export const entityFormSchema = z.object({
       message: "Paid up value must be a number.",
     });
   }
+  if (value.entityType === "Trust" && !value.trustSubType?.trim()) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["trustSubType"],
+      message: "Trust sub-type is required for a trust entity.",
+    });
+  }
+  const abn = value.abn?.trim();
+  if (abn && !/^\d{11}$/.test(abn)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["abn"],
+      message: "ABN must be exactly 11 digits (no spaces).",
+    });
+  }
+  const acn = value.acn?.trim();
+  if (acn && !/^\d{9}$/.test(acn)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["acn"],
+      message: "ACN must be exactly 9 digits.",
+    });
+  }
+  const pc = value.postcode?.trim();
+  if (pc && !/^\d{4}$/.test(pc)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["postcode"],
+      message: "Australian postcode must be 4 digits.",
+    });
+  }
+  const bsbRaw = value.bsb?.trim();
+  if (bsbRaw) {
+    const bsbDigits = bsbRaw.replace(/\D/g, "");
+    if (bsbDigits.length !== 6) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["bsb"],
+        message: "BSB must be 6 digits.",
+      });
+    }
+  }
 });
 
 export type EntityFormValues = z.input<typeof entityFormSchema>;
@@ -139,8 +190,9 @@ export function emptyToUndefined(value?: string): string | undefined {
   return t.length ? t : undefined;
 }
 
-/** Shared entity block for create wizard and PATCH update. */
-export function buildEntityPayloadFromForm(values: EntityFormValues): AddClientWizardPayload["entity"] {
+/** Shared entity block for create wizard and PATCH update (validates with {@link entityFormSchema}). */
+export function buildEntityPayloadFromForm(raw: z.input<typeof entityFormSchema>): AddClientWizardPayload["entity"] {
+  const values = entityFormSchema.parse(raw);
   const freqRaw = values.basFrequency?.trim();
   const basFrequency =
     freqRaw && ["Monthly", "Quarterly", "Yearly"].includes(freqRaw)
@@ -183,7 +235,12 @@ export function buildEntityPayloadFromForm(values: EntityFormValues): AddClientW
     financialYearType: emptyToUndefined(values.financialYearType) ?? "Standard (1 Jul – 30 Jun)",
     bankName: emptyToUndefined(values.bankName),
     accountName: emptyToUndefined(values.accountName),
-    bsb: emptyToUndefined(values.bsb),
+    bsb: (() => {
+      const raw = values.bsb?.trim();
+      if (!raw) return undefined;
+      const digits = raw.replace(/\D/g, "");
+      return digits.length === 6 ? digits : undefined;
+    })(),
     accountNumber: emptyToUndefined(values.accountNumber),
     basEnabled: Boolean(values.basEnabled),
     basRegistrationDate: emptyToUndefined(values.basRegistrationDate),

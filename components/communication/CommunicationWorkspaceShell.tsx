@@ -4,7 +4,7 @@ import * as React from "react";
 import { AccountSetupModal } from "@/components/communication/email-center/AccountSetupModal";
 import { ClientSidebar } from "@/components/communication/ClientSidebar";
 import { useCommunicationState } from "@/components/communication/CommunicationStateContext";
-import type { CrmEntityV2ListRow } from "@/lib/crm-v2/types";
+import type { CrmEntityV2ListRow } from "@/lib/crm/types";
 import {
   useEmailAccountsQuery,
   useSharedMailboxesQuery,

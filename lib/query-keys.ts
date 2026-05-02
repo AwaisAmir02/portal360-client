@@ -26,13 +26,18 @@ export const qk = {
     ["communication", "folders", entityId ?? "all"] as const,
   userPersonalWorkspace: ["user-personal", "workspace"] as const,
   chatMessages: (cursor?: string) => ["chat", "messages", cursor ?? ""] as const,
-  crmV2Entities: (q?: string, pageSize?: number) =>
-    ["crm-v2", "entities", q ?? "", pageSize ?? "default"] as const,
-  crmV2EntityDetail: (id: string) => ["crm-v2", "entity-detail", id] as const,
-  crmV2Hierarchy: ["crm-v2", "hierarchy"] as const,
-  crmV2Timeline: (entityId: string) => ["crm-v2", "timeline", entityId] as const,
-  crmV2CustomFields: ["crm-v2", "custom-fields"] as const,
-  crmV2SavedFilters: ["crm-v2", "saved-filters"] as const,
+  /** CRM entities module (Nest `/api/crm-v2/entities` — keys are UI cache namespace only). */
+  crmEntities: (q?: string, pageSize?: number) =>
+    ["crm", "entities", q ?? "", pageSize ?? "default"] as const,
+  crmEntityDetail: (id: string) => ["crm", "entity-detail", id] as const,
+  crmHierarchy: ["crm", "hierarchy"] as const,
+  crmTimeline: (entityId: string) => ["crm", "timeline", entityId] as const,
+  crmCustomFields: ["crm", "custom-fields"] as const,
+  crmSavedFilters: ["crm", "saved-filters"] as const,
+  crmDirectoryContacts: ["crm", "contacts-directory"] as const,
+  crmContactProfile: (contactId: string) => ["crm", "contact-profile", contactId] as const,
+  crmHubPreferences: ["crm", "hub-preferences"] as const,
+  crmEntityBilling: (entityId: string) => ["crm", "entity-billing", entityId] as const,
   emailInbox: (provider: string) => ["integrations", "email", "inbox", provider] as const,
   emailMessage: (provider: string, messageId: string) =>
     ["integrations", "email", "message", provider, messageId] as const,

@@ -5,8 +5,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import type { CrmEntityV2ListRow } from "@/lib/crm-v2/types";
-import { resolveEntityPrimaryEmail } from "@/lib/crm-v2/entity-email";
+import type { CrmEntityV2ListRow } from "@/lib/crm/types";
+import { resolveEntityPrimaryEmail } from "@/lib/crm/entity-email";
 import type { TeamMemberRow } from "@/hooks/use-team-members";
 import { Loader2, Search, Store, Users } from "lucide-react";
 

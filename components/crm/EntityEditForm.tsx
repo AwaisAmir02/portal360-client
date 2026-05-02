@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect } from "react";
+import type { Resolver } from "react-hook-form";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Building2, FileText, Landmark, MapPin } from "lucide-react";
-import { useCrmV2Entities, useCrmV2EntityDetail } from "@/hooks/crm-v2/use-crm-v2";
-import { useCrmV2Mutations } from "@/hooks/crm-v2/use-crm-v2";
+import { useCrmEntities, useCrmEntityDetail } from "@/hooks/crm/use-crm";
+import { useCrmMutations } from "@/hooks/crm/use-crm";
 import { apiErrorMessage } from "@/lib/api-client";
 import {
   basFrequencyFromApi,
@@ -15,8 +16,10 @@ import {
   isoDateToInput,
   entityTypeFromApi,
   statusFromApi,
+  TRUST_SUBTYPE_LABELS,
+  trustSubTypeFromApi,
   type EntityFormValues,
-} from "@/components/crm-v2/entity-form-schema";
+} from "@/components/crm/entity-form-schema";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
@@ -68,6 +71,9 @@ type DetailRow = {
   parentEntityId?: string | null;
   hourlyRate?: unknown;
   clientAlert?: string | null;
+  trustSubType?: string | null;
+  ausKey?: string | null;
+  notes?: string | null;
 };
 
 function detailToFormValues(d: DetailRow): EntityFormValues {
@@ -124,6 +130,9 @@ function detailToFormValues(d: DetailRow): EntityFormValues {
     parentEntityId: d.parentEntityId ?? "",
     hourlyRate: hr,
     clientAlert: d.clientAlert ?? "",
+    trustSubType: trustSubTypeFromApi(d.trustSubType),
+    ausKey: (d.ausKey ?? "").trim(),
+    notes: d.notes ?? "",
   };
 }
 
@@ -133,16 +142,17 @@ export function EntityEditForm(props: {
   onSaved?: () => void;
   onError?: (msg: string) => void;
 }) {
-  const { data: raw, isLoading } = useCrmV2EntityDetail(props.entityId);
-  const { data: entitiesData } = useCrmV2Entities();
+  const { data: raw, isLoading } = useCrmEntityDetail(props.entityId);
+  const { data: entitiesData } = useCrmEntities();
   const entityOptions = entitiesData?.rows ?? [];
-  const { updateEntity } = useCrmV2Mutations();
+  const { updateEntity } = useCrmMutations();
   const detail = raw as DetailRow | undefined;
 
   const form = useForm<EntityFormValues>({
-    resolver: zodResolver(entityFormSchema),
+    resolver: zodResolver(entityFormSchema) as Resolver<EntityFormValues>,
     defaultValues: undefined,
   });
+  const entityTypeWatched = form.watch("entityType");
 
   useEffect(() => {
     if (!detail?.id) return;
@@ -211,6 +221,18 @@ export function EntityEditForm(props: {
                 <option value="Trust">Trust</option>
               </SelectField>
             </div>
+            {entityTypeWatched === "Trust" ? (
+              <div>
+                <SelectField {...form.register("trustSubType")}>
+                  <option value="">Trust subtype</option>
+                  {Object.entries(TRUST_SUBTYPE_LABELS).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
+            ) : null}
             <div>
               <Input placeholder="Company Category (e.g. Pty Ltd)" {...form.register("companyCategory")} />
             </div>
@@ -227,19 +249,36 @@ export function EntityEditForm(props: {
               <option value="Inactive">Inactive</option>
             </SelectField>
             <Input className="md:col-span-2" placeholder="Description" {...form.register("description")} />
+            <label className="md:col-span-2 block">
+              <span className="mb-1 block text-[11px] font-medium text-muted-foreground">Notes</span>
+              <textarea
+                className="flex min-h-[88px] w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] text-foreground shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100"
+                placeholder="Internal notes for this entity"
+                {...form.register("notes")}
+              />
+            </label>
           </CardContent>
         </Card>
 
         <Card className="rounded-2xl border-slate-200 shadow-sm">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <FileText className="size-4 text-indigo-600" /> Business Numbers
+              <FileText className="size-4 text-indigo-600" /> Company information
             </CardTitle>
+            <p className="text-xs text-muted-foreground">
+              ABN / ACN / TFN / AUSkey. Sensitive fields follow your CRM mask settings on the overview;
+              edits here save new values.
+            </p>
           </CardHeader>
           <CardContent className="grid gap-3 md:grid-cols-2">
             <Input inputMode="numeric" placeholder="ABN" {...form.register("abn")} />
             <Input inputMode="numeric" placeholder="ACN" {...form.register("acn")} />
-            <Input inputMode="numeric" placeholder="TFN" {...form.register("tfn")} />
+            <Input inputMode="numeric" placeholder="TFN (masked on overview when protected)" {...form.register("tfn")} />
+            <Input
+              autoComplete="off"
+              placeholder="AUSkey (masked / reveal with password on overview)"
+              {...form.register("ausKey")}
+            />
             <Input inputMode="decimal" placeholder="Hourly rate (this client)" {...form.register("hourlyRate")} />
             <Input className="md:col-span-2" placeholder="Client alert" {...form.register("clientAlert")} />
             <Input inputMode="numeric" placeholder="PAYG" {...form.register("payg")} />

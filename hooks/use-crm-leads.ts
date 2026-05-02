@@ -19,6 +19,17 @@ export type CrmLeadStatus =
   | "CLOSED_WON"
   | "CLOSED_LOST";
 
+/** Default pipeline order (Kanban columns). Hub prefs may reorder via `leadStageOrder`. */
+export const CRM_LEAD_STATUSES: CrmLeadStatus[] = [
+  "NEW",
+  "CONTACTED",
+  "QUALIFIED",
+  "PROPOSAL",
+  "NEGOTIATION",
+  "CLOSED_WON",
+  "CLOSED_LOST",
+];
+
 export type CrmLeadRecord = {
   id: string;
   title: string;

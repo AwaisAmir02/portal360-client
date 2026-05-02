@@ -37,7 +37,7 @@ import {
 import { apiErrorMessage } from "@/lib/api-client";
 import { COMM_META } from "@/lib/comm-activity-meta";
 import { parseDatetimeLocalToIso } from "@/lib/comm-datetime";
-import { useCrmV2Mutations } from "@/hooks/crm-v2/use-crm-v2";
+import { useCrmMutations } from "@/hooks/crm/use-crm";
 import {
   useEmailMessageDetailQuery,
   useUpdateMessageMutation,
@@ -70,7 +70,7 @@ export function EmailDetail({ messageId, onClose, onReply }: EmailDetailProps) {
     isFetching,
   } = useEmailMessageDetailQuery(messageId);
   const { data: allTags = [] } = useEmailTagsQuery();
-  const { createTimelineItem } = useCrmV2Mutations();
+  const { createTimelineItem } = useCrmMutations();
   const updateMsg = useUpdateMessageMutation();
   const trashMsg = useTrashMessageMutation();
   const addTag = useAddTagToMessageMutation();

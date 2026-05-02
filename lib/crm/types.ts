@@ -92,6 +92,7 @@ export type AddClientWizardPayload = {
     role: "Director" | "Shareholder" | "Employee" | "Accountant" | "Other";
     tfn?: string;
     din?: string;
+    notes?: string;
     isPrimaryContact?: boolean;
     hasPortalAccess?: boolean;
     portalPassword?: string;
@@ -140,13 +141,13 @@ export type CrmTimelineItem = {
   metadata?: unknown;
 };
 
-/** GET `/crm-v2/entities/hierarchy` */
-export type CrmV2HierarchyResponse = {
+/** GET `/api/crm-v2/entities/hierarchy` */
+export type CrmHierarchyResponse = {
   ownerships: unknown[];
   tree: unknown[];
 };
 
-export type CreateCrmV2ContactPayload = {
+export type CreateCrmContactPayload = {
   firstName: string;
   lastName?: string;
   email?: string;
@@ -161,4 +162,4 @@ export type CreateCrmV2ContactPayload = {
 };
 
 /** PATCH contact — all fields optional (matches Nest `UpdateCrmV2ContactDto`). */
-export type UpdateCrmV2ContactPayload = Partial<CreateCrmV2ContactPayload>;
+export type UpdateCrmContactPayload = Partial<CreateCrmContactPayload>;

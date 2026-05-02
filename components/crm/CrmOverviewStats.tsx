@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { useCrmV2Entities, useCrmV2Hierarchy } from "@/hooks/crm-v2/use-crm-v2";
+import { useCrmEntities, useCrmHierarchy } from "@/hooks/crm/use-crm";
 
 function StatCard({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
@@ -14,8 +14,8 @@ function StatCard({ label, value, hint }: { label: string; value: string; hint: 
 }
 
 export function CrmOverviewStats() {
-  const { data: entitiesData } = useCrmV2Entities();
-  const { data: hierarchy } = useCrmV2Hierarchy();
+  const { data: entitiesData } = useCrmEntities();
+  const { data: hierarchy } = useCrmHierarchy();
   const rows = entitiesData?.rows ?? [];
 
   const stats = useMemo(() => {

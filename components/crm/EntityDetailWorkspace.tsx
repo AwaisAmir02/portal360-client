@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useCrmV2EntityDetail, useCrmV2Timeline } from "@/hooks/crm-v2/use-crm-v2";
-import { useCrmV2Entities } from "@/hooks/crm-v2/use-crm-v2";
-import { useCrmV2Mutations } from "@/hooks/crm-v2/use-crm-v2";
+import {
+  useCrmEntityBillingSummary,
+  useCrmEntityDetail,
+  useCrmEntities,
+  useCrmMutations,
+  useCrmTimeline,
+} from "@/hooks/crm/use-crm";
 import { apiErrorMessage } from "@/lib/api-client";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
@@ -11,27 +15,30 @@ import { useCreateWorksheetMutation } from "@/hooks/use-create-worksheet";
 import { useCreateTaskMutation } from "@/hooks/use-create-task";
 import { useTasksListQuery, type ApiTaskRow } from "@/hooks/use-tasks-list";
 import { getApiTaskPriorityPresentation, getApiTaskStatusPresentation } from "@/lib/api-task-display";
-import type { CrmTimelineItem } from "@/lib/crm-v2/types";
+import type { CrmTimelineItem } from "@/lib/crm/types";
 import { cn } from "@/lib/utils";
-import { useCrmV2Store } from "@/lib/crm-v2/store";
+import { useCrmStore } from "@/lib/crm/store";
+import { AddClientWizard } from "@/components/crm/AddClientWizard";
+import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
+import { CrmProtectedFieldInline } from "@/components/crm/CrmProtectedFieldInline";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
 import { Button } from "@/components/ui/button";
 import {
   Building2,
-  Calendar,
-  CheckSquare,
   ChevronDown,
-  FileText,
   Globe,
   KeyRound,
   Landmark,
   Loader2,
   Mail,
   MapPin,
+  Phone,
   Plus,
+  Shield,
   StickyNote,
+  User,
   Users,
 } from "lucide-react";
 
@@ -63,19 +70,35 @@ function activityTypeMeta(type: "TASK" | "MEETING" | "NOTE" | "EMAIL_LOG") {
   return { label: "Note", dot: "bg-slate-500" };
 }
 
+function formatBillingAmount(n: number | null | undefined, currency: string) {
+  if (n == null || Number.isNaN(n)) return "—";
+  try {
+    return new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency: (currency || "AUD").length === 3 ? currency : "AUD",
+    }).format(n);
+  } catch {
+    return String(n);
+  }
+}
+
 export function EntityDetailWorkspace() {
-  const { selectedEntityId, setSelectedEntityId } = useCrmV2Store();
+  const { selectedEntityId, setSelectedEntityId } = useCrmStore();
   const { data: session } = usePortalSession();
   const { role } = derivePortalLabels(session);
   const isStaff = role === "USER";
-  const { data: entitiesData } = useCrmV2Entities();
+  const { data: entitiesData, refetch: refetchEntities } = useCrmEntities();
   const { data: worksheets = [] } = useWorksheetsListQuery();
   const { data: allTasks = [], isLoading: tasksLoading } = useTasksListQuery();
   const createWorksheet = useCreateWorksheetMutation();
   const createTask = useCreateTaskMutation();
   const entities = useMemo(() => entitiesData?.rows ?? [], [entitiesData]);
-  const { data: entityRaw, isLoading: detailLoading } = useCrmV2EntityDetail(selectedEntityId ?? undefined);
-  const { data: timeline, isLoading: timelineLoading } = useCrmV2Timeline(selectedEntityId ?? undefined);
+  const { data: entityRaw, isLoading: detailLoading } = useCrmEntityDetail(selectedEntityId ?? undefined);
+  const { data: billing, isLoading: billingLoading } = useCrmEntityBillingSummary(
+    selectedEntityId ?? undefined,
+    isStaff,
+  );
+  const { data: timeline, isLoading: timelineLoading } = useCrmTimeline(selectedEntityId ?? undefined);
   const entity = (entityRaw ?? {}) as {
     entityName?: string;
     tradingName?: string | null;
@@ -126,7 +149,8 @@ export function EntityDetailWorkspace() {
     updateEntityContact,
     syncPortalLoginFromContact,
     sendPortalInvite,
-  } = useCrmV2Mutations();
+    revealProtectedField,
+  } = useCrmMutations();
   const [activityTitle, setActivityTitle] = useState("");
   const [activityType, setActivityType] = useState<"TASK" | "MEETING" | "NOTE" | "EMAIL_LOG">("NOTE");
   const [timelineFilter, setTimelineFilter] = useState<"ALL" | "TASK" | "MEETING" | "NOTE" | "EMAIL_LOG">("ALL");
@@ -141,6 +165,14 @@ export function EntityDetailWorkspace() {
   const [portalPass2, setPortalPass2] = useState("");
   const [portalEnableAccess, setPortalEnableAccess] = useState(true);
   const [portalSendInvite, setPortalSendInvite] = useState(false);
+  const [openAddEntityModal, setOpenAddEntityModal] = useState(false);
+
+  const entityListPosition = useMemo(() => {
+    if (!selectedEntityId || entities.length <= 1) return null;
+    const idx = entities.findIndex((e) => e.id === selectedEntityId);
+    if (idx < 0) return null;
+    return { index: idx + 1, total: entities.length };
+  }, [entities, selectedEntityId]);
 
   useEffect(() => {
     if (!selectedEntityId && entities.length > 0) {
@@ -161,6 +193,35 @@ export function EntityDetailWorkspace() {
     return allTasks.filter((t) => ids.has(t.worksheetId));
   }, [allTasks, entityWorksheets]);
   const entityOpenTasks = entityTasks.filter((t) => t.status !== "COMPLETED");
+  const overdueTaskCount = entityTasks.filter((t) => {
+    if (!t.dueDate || t.status === "COMPLETED") return false;
+    return new Date(t.dueDate) < new Date();
+  }).length;
+  const activeTasksOpen = entityTasks.filter((t) => {
+    if (t.status === "COMPLETED") return false;
+    if (t.dueDate && new Date(t.dueDate) < new Date()) return false;
+    return true;
+  }).length;
+  const pendingClientApprovals = entityTasks.filter(
+    (t) => t.status !== "COMPLETED" && t.clientApproval === false,
+  ).length;
+  const protEntity = useMemo(
+    () =>
+      new Set((entity as { protectionMeta?: { entityKeys: string[] } }).protectionMeta?.entityKeys ?? []),
+    [entity],
+  );
+
+  const revealEntityField = async (fieldKey: string, password: string) => {
+    if (!selectedEntityId) return null;
+    const res = (await revealProtectedField.mutateAsync({
+      attachTo: "ENTITY",
+      fieldKey,
+      password,
+      entityId: selectedEntityId,
+    })) as { value?: string | null };
+    return res?.value ?? null;
+  };
+
   const entityTasksSorted = useMemo(() => {
     return [...entityTasks].sort((a, b) => {
       const da = a.dueDate ? new Date(a.dueDate).getTime() : Number.POSITIVE_INFINITY;
@@ -232,93 +293,225 @@ export function EntityDetailWorkspace() {
   const crmTimelineTaskCount = (timeline ?? []).filter((t) => t.type === "TASK").length;
   const totalTaskItemsShown = crmTimelineTaskCount + entityTasks.length;
 
+  const EntityGlyph = useMemo(() => {
+    const t = entity.entityType;
+    if (t === "INDIVIDUAL") return User;
+    if (t === "TRUST") return Shield;
+    return Building2;
+  }, [entity.entityType]);
+
   if (!selectedEntityId && entities.length === 0) {
     return (
-      <section className="rounded-2xl border bg-white p-6 text-sm text-muted-foreground dark:border-white/10 dark:bg-slate-900">
-        No entities found yet. Add one from Clients tab, then open detail workspace.
+      <section className="rounded-2xl border border-dashed border-border/80 bg-muted/20 px-8 py-12 text-center dark:border-white/[0.12] dark:bg-white/[0.02]">
+        <Building2 className="mx-auto size-9 text-muted-foreground/70" strokeWidth={1.25} />
+        <p className="mt-5 font-medium text-foreground">Nothing to show yet</p>
+        <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
+          Add a client under Clients, then come back here.
+        </p>
       </section>
     );
   }
 
   return (
-    <section className="space-y-4 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-slate-950">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/60 p-3 dark:border-white/10 dark:bg-white/[0.03]">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">Entity profile</p>
-          <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+    <>
+    <section className="crm-detail-shell space-y-6">
+      <div className="crm-hero-sheen" aria-hidden />
+      <div className="relative z-[1] space-y-6">
+      {!detailLoading && (entity as { clientAlert?: string | null }).clientAlert?.trim() ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-900 shadow-sm dark:border-red-500/40 dark:bg-red-950/40 dark:text-red-100"
+        >
+          <span className="font-semibold">Client alert: </span>
+          {(entity as { clientAlert?: string | null }).clientAlert}
+        </div>
+      ) : null}
+      <div className="flex flex-wrap items-start justify-between gap-5 rounded-xl border border-border/70 bg-muted/20 px-4 py-5 dark:border-white/[0.09] dark:bg-white/[0.02]">
+        <div className="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-start">
+          {!detailLoading ? (
+            <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl border border-border/80 bg-background shadow-inner dark:border-white/[0.1] dark:bg-slate-900/80">
+              <EntityGlyph className="size-7 text-foreground/80" strokeWidth={1.4} />
+            </div>
+          ) : (
+            <div className="size-14 shrink-0 animate-pulse rounded-2xl bg-muted dark:bg-slate-800" aria-hidden />
+          )}
+          <div className="min-w-0 flex-1">
+          <p className="crm-section-title">Profile</p>
+          <h3 className="mt-1.5 text-2xl font-semibold tracking-tight text-foreground md:text-[1.65rem] md:leading-snug">
             {detailLoading ? "…" : entity.entityName ?? "—"}
           </h3>
+          {!detailLoading && (entity.currency || entity.financialYearType) ? (
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              {[entity.currency, entity.financialYearType?.replaceAll("_", " ")]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          ) : null}
+          {!detailLoading && entity.tradingName?.trim() && entity.tradingName.trim() !== (entity.entityName ?? "").trim() ? (
+            <p className="mt-1 text-sm text-muted-foreground">
+              Trading as <span className="font-medium text-foreground">{entity.tradingName}</span>
+            </p>
+          ) : null}
+          {!detailLoading && entityListPosition ? (
+            <p className="mt-2 max-w-lg text-xs text-muted-foreground">
+              {entityListPosition.index} of {entityListPosition.total} in this workspace.
+            </p>
+          ) : !detailLoading && entities.length > 1 ? (
+            <p className="mt-2 max-w-lg text-xs text-muted-foreground">{entities.length} entities — choose one above.</p>
+          ) : null}
           {!detailLoading ? (
-            <div className="mt-2 flex flex-wrap gap-2">
-              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-800 ring-1 ring-emerald-200">
+            <div className="mt-3 flex flex-wrap gap-2">
+              <span className="rounded-md border border-border/80 bg-background px-2 py-0.5 text-[11px] text-muted-foreground dark:border-white/[0.1] dark:bg-slate-900">
                 {entity.status === "INACTIVE" ? "Inactive" : "Active"}
               </span>
-              <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-900 ring-1 ring-amber-200">
+              <span className="rounded-md border border-border/80 bg-background px-2 py-0.5 text-[11px] text-muted-foreground dark:border-white/[0.1] dark:bg-slate-900">
                 {entity.entityType === "INDIVIDUAL"
                   ? "Individual"
                   : entity.entityType === "TRUST"
                     ? "Trust"
-                    : "Primary Company"}
+                    : "Company"}
               </span>
             </div>
           ) : null}
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full min-w-[min(100%,280px)] flex-col gap-2 sm:w-auto sm:items-end">
           <span className="text-xs text-muted-foreground">Switch entity</span>
-          <SelectField
-            className="h-9 min-w-[260px] text-xs"
-            value={selectedEntityId ?? ""}
-            onChange={(e) => setSelectedEntityId(e.target.value || null)}
-          >
-            <option value="">Select entity</option>
-            {entities.map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.entityName}
-              </option>
-            ))}
-          </SelectField>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <SelectField
+              className="h-10 min-w-[min(100%,280px)] rounded-lg border-border/70 bg-background text-sm dark:border-white/[0.1] dark:bg-slate-950"
+              value={selectedEntityId ?? ""}
+              onChange={(e) => setSelectedEntityId(e.target.value || null)}
+              aria-label="Switch entity"
+            >
+              <option value="">Select entity</option>
+              {entities.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.entityName}
+                </option>
+              ))}
+            </SelectField>
+            {isStaff ? (
+              <Button
+                type="button"
+                size="sm"
+                className="h-10 shrink-0 gap-1.5 whitespace-nowrap bg-foreground px-4 text-background hover:bg-foreground/90 dark:bg-foreground dark:text-background"
+                onClick={() => setOpenAddEntityModal(true)}
+              >
+                <Plus className="size-4" />
+                Add entity
+              </Button>
+            ) : null}
+          </div>
+          {isStaff ? (
+            <p className="max-w-[260px] text-[11px] leading-snug text-muted-foreground sm:text-right">
+              More legal entities: <span className="text-foreground">Add entity</span> → structure step.
+            </p>
+          ) : null}
         </div>
       </div>
 
       {!detailLoading && selectedEntityId && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <>
+      <div className="flex items-center gap-3 pt-0.5">
+        <span className="crm-section-title shrink-0">At a glance</span>
+        <div className="h-px min-w-[2rem] flex-1 bg-border/80 dark:bg-white/[0.08]" aria-hidden />
+      </div>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           {[
             {
               label: "Status",
               value: entity.status === "INACTIVE" ? "Inactive" : "Active",
               colorClass: entity.status === "INACTIVE"
-                ? "bg-slate-500/15 text-slate-600 dark:text-slate-300"
-                : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+                ? "text-muted-foreground"
+                : "text-foreground",
             },
             {
-              label: "Active Tasks",
-              value: String(entityOpenTasks.filter((t) => t.status !== "COMPLETED" && !["OVERDUE"].includes(t.status as string)).length),
-              colorClass: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-400",
+              label: "Active tasks",
+              value: String(activeTasksOpen),
+              colorClass: "text-foreground",
             },
             {
-              label: "Overdue Tasks",
-              value: String(entityOpenTasks.filter((t) => {
-                if (!t.dueDate) return false;
-                return new Date(t.dueDate) < new Date() && t.status !== "COMPLETED";
-              }).length),
-              colorClass: "bg-red-500/15 text-red-700 dark:text-red-400",
+              label: "Overdue",
+              value: String(overdueTaskCount),
+              colorClass: overdueTaskCount > 0 ? "text-red-600 dark:text-red-400" : "text-muted-foreground",
+            },
+            {
+              label: "Pending approvals",
+              value: String(pendingClientApprovals),
+              colorClass: "text-foreground",
+            },
+            {
+              label: "Worksheets",
+              value: String(entityWorksheets.length),
+              colorClass: "text-foreground",
             },
             {
               label: "Contacts",
               value: String((entity.contacts ?? []).length),
-              colorClass: "bg-violet-500/15 text-violet-700 dark:text-violet-400",
+              colorClass: "text-foreground",
             },
           ].map((card) => (
-            <div
-              key={card.label}
-              className="rounded-2xl border border-border/60 bg-white p-4 shadow-sm dark:border-white/10 dark:bg-slate-900"
-            >
-              <p className="text-xs font-medium text-muted-foreground">{card.label}</p>
-              <p className={`mt-1 text-2xl font-bold tabular-nums ${card.colorClass}`}>{card.value}</p>
+            <div key={card.label} className="crm-entity-stat">
+              <p className="crm-section-title">{card.label}</p>
+              <p
+                className={cn(
+                  "mt-2 text-2xl font-semibold tabular-nums tracking-tight xl:text-3xl",
+                  card.colorClass,
+                )}
+              >
+                {card.value}
+              </p>
             </div>
           ))}
         </div>
+        </>
       )}
+
+      {!detailLoading && selectedEntityId && isStaff ? (
+        <div className="rounded-xl border border-border/70 bg-card dark:border-white/[0.08]">
+          <div className="border-b border-border/50 px-4 py-3 dark:border-white/[0.06]">
+            <p className="text-sm font-medium text-foreground">Billing</p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">Xero-linked totals when connected.</p>
+          </div>
+          <div className="p-4 pt-3">
+          {billingLoading ? (
+            <p className="text-sm text-muted-foreground">Loading billing…</p>
+          ) : !billing ? (
+            <p className="text-sm text-muted-foreground">—</p>
+          ) : !billing.linked ? (
+            <p className="text-sm text-muted-foreground">
+              {billing.message?.trim() || "Link this entity to a Xero contact to see invoice totals."}
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="crm-entity-stat">
+                <p className="crm-section-title">Billed YTD</p>
+                <p className="mt-2 text-xl font-semibold tabular-nums text-foreground">
+                  {formatBillingAmount(billing.billedYtd, billing.currency)}
+                </p>
+              </div>
+              <div className="crm-entity-stat">
+                <p className="crm-section-title">Unpaid</p>
+                <p className="mt-2 text-xl font-semibold tabular-nums text-amber-700 dark:text-amber-400">
+                  {formatBillingAmount(billing.unpaidTotal, billing.currency)}
+                </p>
+              </div>
+              <div className="crm-entity-stat">
+                <p className="crm-section-title">Lifetime billed</p>
+                <p className="mt-2 text-xl font-semibold tabular-nums text-foreground">
+                  {formatBillingAmount(billing.billedLifetime, billing.currency)}
+                </p>
+              </div>
+              <div className="crm-entity-stat">
+                <p className="crm-section-title">Invoices</p>
+                <p className="mt-2 text-xl font-semibold tabular-nums text-foreground">{billing.matchedInvoiceCount}</p>
+              </div>
+            </div>
+          )}
+          </div>
+        </div>
+      ) : null}
 
       {!detailLoading && (entity as { notes?: string | null }).notes && (
         <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-900/20 dark:text-amber-300">
@@ -326,20 +519,20 @@ export function EntityDetailWorkspace() {
         </div>
       )}
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(280px,340px)_minmax(0,1fr)_300px]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(240px,280px)_minmax(0,1fr)]">
         <div className="space-y-3 xl:sticky xl:top-20 xl:h-fit">
-          <Card className="border-slate-200/80 bg-slate-50/60 dark:bg-slate-900">
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Building2 className="size-4 text-indigo-600" />
+          <Card className="border-border/70 bg-card shadow-sm dark:border-white/[0.08] dark:bg-slate-950">
+            <CardHeader className="border-b border-border/50 pb-3 dark:border-white/[0.06]">
+              <CardTitle className="flex items-center gap-2 text-base font-medium">
+                <Building2 className="size-4 text-muted-foreground" strokeWidth={1.5} />
                 Overview
               </CardTitle>
             </CardHeader>
-            <CardContent className="space-y-3 text-sm">
+            <CardContent className="space-y-3 pt-4 text-sm">
               {detailLoading ? (
                 <div className="space-y-2">
-                  <div className="h-4 w-2/3 animate-pulse rounded bg-slate-200" />
-                  <div className="h-3 w-full animate-pulse rounded bg-slate-200" />
+                  <div className="h-4 w-2/3 animate-pulse rounded bg-muted" />
+                  <div className="h-3 w-full animate-pulse rounded bg-muted" />
                 </div>
               ) : (
                 <>
@@ -349,7 +542,10 @@ export function EntityDetailWorkspace() {
                   <p className="text-xs text-muted-foreground">
                     Email{" "}
                     {entity.email ? (
-                      <a className="text-indigo-600 hover:underline" href={`mailto:${entity.email}`}>
+                      <a
+                        className="font-medium text-foreground underline-offset-4 hover:underline"
+                        href={`mailto:${entity.email}`}
+                      >
                         {entity.email}
                       </a>
                     ) : (
@@ -362,17 +558,40 @@ export function EntityDetailWorkspace() {
             </CardContent>
           </Card>
 
-          <details open className="group rounded-xl border border-slate-200/80 bg-white dark:border-white/10 dark:bg-slate-900">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold">
-              Registration & compliance
-              <ChevronDown className="size-4 shrink-0 transition group-open:rotate-180" />
+          <details open className="group crm-detail-panel">
+            <summary>
+              <span>Registration &amp; compliance</span>
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground transition group-open:rotate-180" />
             </summary>
-            <div className="space-y-2 border-t px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
+            <div className="space-y-2 text-slate-600 dark:text-slate-400">
               <Row icon={<Landmark className="size-3.5" />} label="ABN" value={entity.abn || "—"} />
               <Row icon={<Landmark className="size-3.5" />} label="ACN" value={entity.acn || "—"} />
-              <Row icon={<Landmark className="size-3.5" />} label="TFN" value={entity.tfn ? "••••••• (protected)" : "—"} />
-              {entity.ausKey && (
-                <Row icon={<KeyRound className="size-3.5" />} label="AUSkey" value="••••••• (protected)" />
+              {(entity.tfn || protEntity.has("tfn")) && (
+                <CrmProtectedFieldInline
+                  label="TFN"
+                  icon={<Landmark className="size-3.5" />}
+                  displayValue={entity.tfn}
+                  isProtected={protEntity.has("tfn")}
+                  onReveal={(pw) => revealEntityField("tfn", pw)}
+                />
+              )}
+              {(entity as { accountNumber?: string | null }).accountNumber || protEntity.has("accountNumber") ? (
+                <CrmProtectedFieldInline
+                  label="Account number"
+                  icon={<Landmark className="size-3.5" />}
+                  displayValue={(entity as { accountNumber?: string | null }).accountNumber}
+                  isProtected={protEntity.has("accountNumber")}
+                  onReveal={(pw) => revealEntityField("accountNumber", pw)}
+                />
+              ) : null}
+              {(entity.ausKey || protEntity.has("ausKey")) && (
+                <CrmProtectedFieldInline
+                  label="AUSkey"
+                  icon={<KeyRound className="size-3.5" />}
+                  displayValue={entity.ausKey}
+                  isProtected={protEntity.has("ausKey")}
+                  onReveal={(pw) => revealEntityField("ausKey", pw)}
+                />
               )}
               {entity.trustSubType && (
                 <Row icon={<Building2 className="size-3.5" />} label="Trust Sub-Type" value={entity.trustSubType.replaceAll("_", " ")} />
@@ -402,12 +621,12 @@ export function EntityDetailWorkspace() {
             </div>
           </details>
 
-          <details open className="group rounded-xl border border-slate-200/80 bg-white dark:border-white/10 dark:bg-slate-900">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold">
-              Address & financials
-              <ChevronDown className="size-4 shrink-0 transition group-open:rotate-180" />
+          <details open className="group crm-detail-panel">
+            <summary>
+              <span>Address &amp; financials</span>
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground transition group-open:rotate-180" />
             </summary>
-            <div className="space-y-2 border-t px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
+            <div className="space-y-2 text-slate-600 dark:text-slate-400">
               <Row icon={<Globe className="size-3.5" />} label="Registered address" value={addressLine || "—"} />
               <Row icon={<MapPin className="size-3.5" />} label="Country" value={entity.country || "—"} />
               <p>
@@ -420,12 +639,12 @@ export function EntityDetailWorkspace() {
             </div>
           </details>
 
-          <details className="group rounded-xl border border-slate-200/80 bg-white dark:border-white/10 dark:bg-slate-900">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold">
-              Ownership
-              <ChevronDown className="size-4 shrink-0 transition group-open:rotate-180" />
+          <details className="group crm-detail-panel">
+            <summary>
+              <span>Ownership</span>
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground transition group-open:rotate-180" />
             </summary>
-            <div className="space-y-2 border-t px-4 py-3 text-xs">
+            <div className="space-y-2 text-xs">
               {(entity.ownerships ?? []).length === 0 ? (
                 <p className="text-muted-foreground">No ownership rows.</p>
               ) : (
@@ -451,11 +670,14 @@ export function EntityDetailWorkspace() {
             </div>
           </details>
 
-          <Card className="border-dashed border-indigo-200 bg-indigo-50/40">
-            <CardHeader className="pb-1">
-              <CardTitle className="text-sm">Worksheets</CardTitle>
+          <Card className="border-border/70 bg-card shadow-sm dark:border-white/[0.08] dark:bg-slate-950">
+            <CardHeader className="border-b border-border/50 pb-3 dark:border-white/[0.06]">
+              <CardTitle className="text-sm font-medium">Worksheets</CardTitle>
+              <p className="mt-1 text-[11px] font-normal text-muted-foreground">
+                Linked to this entity name prefix.
+              </p>
             </CardHeader>
-            <CardContent className="text-xs text-slate-600 dark:text-slate-400">
+            <CardContent className="pt-4 text-xs text-slate-600 dark:text-slate-400">
               <p className="mb-2">{entityWorksheets.length} worksheet(s) linked with this entity.</p>
               <div className="space-y-2">
                 {entityWorksheets.slice(0, 4).map((w) => (
@@ -470,10 +692,8 @@ export function EntityDetailWorkspace() {
                   <p className="text-muted-foreground">No worksheet yet.</p>
                 ) : null}
               </div>
-              <div className="mt-2 overflow-hidden rounded-2xl border border-border/60 bg-white/95 p-2 shadow-sm dark:border-white/10 dark:bg-neutral-900/95">
-                <p className="px-1.5 pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  Tasks in these worksheets
-                </p>
+              <div className="mt-2 overflow-hidden rounded-xl border border-border/70 bg-muted/15 p-2 dark:border-white/[0.08] dark:bg-white/[0.02]">
+                <p className="crm-section-title px-1.5 pb-2">Tasks in worksheets</p>
                 {entityTasks.length === 0 ? (
                   <p className="px-1.5 pb-1 text-xs text-muted-foreground">No tasks yet.</p>
                 ) : (
@@ -570,9 +790,9 @@ export function EntityDetailWorkspace() {
         </div>
 
         <div className="min-w-0 space-y-4">
-          <Card className="border-slate-200/80 dark:border-white/10">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">Workspaces & worksheet tasks</CardTitle>
+          <Card className="border-border/70 shadow-sm dark:border-white/[0.08] dark:bg-slate-950">
+            <CardHeader className="border-b border-border/50 pb-3 dark:border-white/[0.06]">
+              <CardTitle className="text-base font-medium">Workspaces &amp; tasks</CardTitle>
               <p className="text-xs text-muted-foreground">
                 Worksheets whose name starts with{" "}
                 <span className="font-medium text-slate-700 dark:text-slate-200">
@@ -581,16 +801,14 @@ export function EntityDetailWorkspace() {
                 — tasks from the Tasks module for those worksheets.
               </p>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="space-y-4 pt-4">
               <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Workspaces
-                </p>
-                <div className="overflow-hidden rounded-2xl border border-border/60 bg-white/95 shadow-sm dark:border-white/10 dark:bg-neutral-900/95">
+                <p className="crm-section-title mb-2 block">Workspaces</p>
+                <div className="overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm dark:border-white/[0.08] dark:bg-slate-950">
                   <div className="overflow-x-auto">
                   <table className="w-full min-w-[520px] text-left text-sm">
                     <thead>
-                      <tr className="border-b border-border/60 bg-muted/30 text-[11px] font-bold uppercase tracking-wide text-muted-foreground dark:border-white/10">
+                      <tr className="border-b border-border/60 bg-muted/40 text-[11px] font-medium text-muted-foreground dark:border-white/10">
                         <th className="px-4 py-3">Workspace</th>
                         <th className="px-4 py-3">Created</th>
                       </tr>
@@ -625,14 +843,12 @@ export function EntityDetailWorkspace() {
                 </div>
               </div>
               <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Tasks in these worksheets
-                </p>
-                <div className="max-h-[min(48vh,420px)] overflow-hidden rounded-2xl border border-border/60 bg-white/95 shadow-sm dark:border-white/10 dark:bg-neutral-900/95">
+                <p className="crm-section-title mb-2 block">Tasks in these worksheets</p>
+                <div className="max-h-[min(48vh,420px)] overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm dark:border-white/[0.08] dark:bg-slate-950">
                   <div className="max-h-[min(48vh,420px)] overflow-x-auto overflow-y-auto">
                   <table className="w-full min-w-[860px] text-left text-sm">
                     <thead>
-                      <tr className="sticky top-0 z-10 border-b border-border/60 bg-muted/30 text-[11px] font-bold uppercase tracking-wide text-muted-foreground dark:border-white/10">
+                      <tr className="sticky top-0 z-10 border-b border-border/60 bg-muted/40 text-[11px] font-medium text-muted-foreground dark:border-white/10">
                         <th className="px-4 py-3">Task</th>
                         <th className="px-4 py-3">Status</th>
                         <th className="px-4 py-3">Priority</th>
@@ -885,34 +1101,71 @@ export function EntityDetailWorkspace() {
               </div>
             </CardContent>
           </Card>
-        </div>
 
-        <div className="space-y-4">
-          <Card className="bg-slate-50/60 dark:bg-slate-900">
-            <CardHeader>
+          <Card className="border-border/60 bg-gradient-to-b from-card to-muted/20 shadow-sm dark:border-white/10 dark:from-slate-950 dark:to-slate-950/80">
+            <CardHeader className="space-y-1 pb-2">
               <CardTitle className="flex items-center gap-2 text-base">
-                <Users className="size-4 text-indigo-600" />
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-500/15 text-indigo-700 dark:text-indigo-300">
+                  <Users className="size-4" />
+                </span>
                 Contacts
               </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <p className="text-[11px] text-muted-foreground">
-                Client portal sign-in uses the <strong>contact email</strong> and the portal password you set — not the company entity email alone.
+              <p className="text-xs text-muted-foreground">
+                Portal login uses the <span className="font-medium text-foreground">contact email</span> + password you set (not the entity email alone).
               </p>
-              <div className="rounded-xl border border-border/60 bg-background/70 p-3 text-xs text-muted-foreground dark:border-white/10 dark:bg-white/[0.03]">
-                <p className="font-semibold text-foreground">Client portal access includes</p>
-                <ul className="mt-1 space-y-1">
-                  <li>- View only their own worksheets</li>
-                  <li>- Create tasks for their own workspace</li>
-                  <li>- Update their profile details in portal settings</li>
-                </ul>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex items-start gap-2 rounded-xl border border-border/50 bg-muted/20 p-3 text-xs text-muted-foreground dark:border-white/5">
+                <Shield className="mt-0.5 size-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                <div>
+                  <p className="font-medium text-foreground">What contacts can do in the portal</p>
+                  <ul className="mt-1.5 list-inside list-disc space-y-0.5">
+                    <li>View worksheets shared with them</li>
+                    <li>Create tasks in their workspace</li>
+                    <li>Update their profile in portal settings</li>
+                  </ul>
+                </div>
               </div>
-              {(entity.contacts ?? []).slice(0, 6).map((c) => (
-                <div key={c.id} className="rounded-lg border bg-white p-2 text-sm dark:border-white/10 dark:bg-slate-900">
-                  <p className="font-medium">{c.firstName} {c.lastName || ""}</p>
-                  <p className="text-xs text-muted-foreground">{c.email || ""}</p>
+              <div className="max-h-[min(52vh,480px)] space-y-2 overflow-y-auto pr-0.5">
+              {(entity.contacts ?? []).map((c) => {
+                const initials =
+                  `${c.firstName?.[0] ?? ""}${(c.lastName?.[0] ?? c.firstName?.[1]) ?? ""}`.toUpperCase() || "?";
+                return (
+                <div
+                  key={c.id}
+                  className="flex gap-3 rounded-xl border border-border/50 bg-background/90 p-3 text-sm shadow-sm dark:border-white/10 dark:bg-slate-900/80"
+                >
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-xs font-bold text-white shadow-inner">
+                    {initials}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-foreground">
+                    {`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "—"}
+                  </p>
+                  {c.role ? (
+                    <span className="mt-0.5 inline-block rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                      {c.role}
+                    </span>
+                  ) : null}
+                  {c.email ? (
+                    <a
+                      className="mt-1 flex items-center gap-1.5 truncate text-xs text-indigo-600 hover:underline dark:text-indigo-400"
+                      href={`mailto:${c.email}`}
+                    >
+                      <Mail className="size-3.5 shrink-0" />
+                      {c.email}
+                    </a>
+                  ) : (
+                    <p className="mt-1 text-xs text-muted-foreground">No email</p>
+                  )}
+                  {c.phone ? (
+                    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <Phone className="size-3.5 shrink-0" />
+                      {c.phone}
+                    </p>
+                  ) : null}
                   {isStaff && c.email?.trim() ? (
-                    <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2 dark:border-slate-800">
+                    <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border/50 pt-2">
                       <span
                         className={cn(
                           "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase",
@@ -1007,73 +1260,40 @@ export function EntityDetailWorkspace() {
                       ) : null}
                     </div>
                   ) : null}
+                  </div>
                 </div>
-              ))}
+                );
+              })}
               {(entity.contacts ?? []).length === 0 ? (
-                <p className="text-xs text-muted-foreground">No contacts linked.</p>
+                <p className="rounded-lg border border-dashed border-border/60 py-8 text-center text-xs text-muted-foreground">
+                  No contacts linked yet — add them from the wizard or Contacts tab.
+                </p>
               ) : null}
+              </div>
             </CardContent>
           </Card>
 
-          <Card className="bg-slate-50/60 dark:bg-slate-900">
-            <CardHeader>
-              <CardTitle className="text-base">Quick Actions</CardTitle>
-            </CardHeader>
-            <CardContent className="grid grid-cols-2 gap-2">
-              <Button size="sm" variant="outline"><CheckSquare className="mr-1 size-4" />Task</Button>
-              <Button size="sm" variant="outline"><Calendar className="mr-1 size-4" />Meeting</Button>
-              <Button size="sm" variant="outline"><StickyNote className="mr-1 size-4" />Note</Button>
-              <Button size="sm" variant="outline"><Mail className="mr-1 size-4" />Email</Button>
-              <Button size="sm" variant="outline" className="col-span-2"><FileText className="mr-1 size-4" />Files & Integrations</Button>
-            </CardContent>
-          </Card>
         </div>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-3">
-        <Card className="border-slate-200/80">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-sm">Activity summary</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-4 text-sm">
-            <div>
-              <p className="text-2xl font-bold text-indigo-600">{entityWorksheets.length}</p>
-              <p className="text-xs text-muted-foreground">Worksheets</p>
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-emerald-600">{totalTaskItemsShown}</p>
-              <p className="text-xs text-muted-foreground">Tasks (CRM + worksheets)</p>
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-violet-600">{entityOpenTasks.length}</p>
-              <p className="text-xs text-muted-foreground">Open worksheet tasks</p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-slate-200/80">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-sm">Dates</CardTitle>
-          </CardHeader>
-          <CardContent className="text-xs text-muted-foreground">
-            <p>
-              Created:{" "}
-              {entity.createdAt ? new Date(entity.createdAt).toLocaleDateString() : "—"}
-            </p>
-            <p className="mt-1">
-              Updated:{" "}
-              {entity.updatedAt ? new Date(entity.updatedAt).toLocaleDateString() : "—"}
-            </p>
-          </CardContent>
-        </Card>
-        <Card className="border-slate-200/80">
-          <CardHeader className="pb-1">
-            <CardTitle className="text-sm">Next steps</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 text-xs text-muted-foreground">
-            <p>Use the Clients tab to return to the full list. Edit opens the complete entity form.</p>
-            <p>Worksheets and their tasks now reflect from Tasks module for this entity.</p>
-          </CardContent>
-        </Card>
+      <div className="rounded-xl border border-border/70 bg-muted/20 px-4 py-3 dark:border-white/[0.08] dark:bg-white/[0.02]">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between sm:gap-x-6">
+          <p className="text-xs text-muted-foreground">
+            Created {entity.createdAt ? new Date(entity.createdAt).toLocaleDateString() : "—"}
+            <span className="text-border"> · </span>
+            Updated {entity.updatedAt ? new Date(entity.updatedAt).toLocaleDateString() : "—"}
+          </p>
+          <p className="text-sm tabular-nums text-foreground">
+            <span className="font-medium">{entityWorksheets.length}</span>
+            <span className="text-muted-foreground"> worksheets</span>
+            <span className="mx-2 text-border">·</span>
+            <span className="font-medium">{totalTaskItemsShown}</span>
+            <span className="text-muted-foreground"> tasks</span>
+            <span className="mx-2 text-border">·</span>
+            <span className="font-medium">{entityOpenTasks.length}</span>
+            <span className="text-muted-foreground"> open</span>
+          </p>
+        </div>
       </div>
 
       {portalModal ? (
@@ -1090,12 +1310,12 @@ export function EntityDetailWorkspace() {
             <p className="mt-1 text-xs text-muted-foreground">
               Email for login: <span className="font-medium text-foreground">{portalModal.email}</span>
             </p>
-            <div className="mt-3 rounded-xl border border-border/60 bg-background/70 p-3 text-xs text-muted-foreground dark:border-white/10 dark:bg-white/[0.03]">
-              <p className="font-semibold text-foreground">Portal permissions for this contact</p>
-              <ul className="mt-1 space-y-1">
-                <li>- Can open own worksheets and files shared with them</li>
-                <li>- Can create tasks in their own workspace context</li>
-                <li>- Can manage personal profile details</li>
+            <div className="mt-3 rounded-lg border border-border/70 bg-muted/30 p-3 text-xs text-muted-foreground dark:border-white/10 dark:bg-white/[0.03]">
+              <p className="font-medium text-foreground">What they can do</p>
+              <ul className="mt-2 list-inside list-disc space-y-1">
+                <li>Worksheets and files shared with them</li>
+                <li>Tasks in their workspace</li>
+                <li>Own profile details</li>
               </ul>
             </div>
             <label className="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
@@ -1221,6 +1441,31 @@ export function EntityDetailWorkspace() {
           {toast.text}
         </div>
       ) : null}
+      </div>
     </section>
+
+    {isStaff ? (
+      <CrmModalShell
+        open={openAddEntityModal}
+        onClose={() => setOpenAddEntityModal(false)}
+        title="Add entity"
+        subtitle="Adds another legal entity in this workspace (company, trust, individual). Contacts can be shared or new."
+        maxWidth="max-w-5xl"
+        bodyClassName="max-h-[85vh] space-y-3"
+        panelClassName="shadow-[0_25px_80px_-20px_rgba(67,56,202,0.35)] ring-1 ring-indigo-500/10 dark:shadow-[0_25px_80px_-20px_rgba(0,0,0,0.65)]"
+      >
+        {openAddEntityModal ? (
+          <AddClientWizard
+            key="detail-add-entity"
+            onCreated={(opts) => {
+              if (!opts?.keepOpen) setOpenAddEntityModal(false);
+              void refetchEntities();
+              if (opts?.lastEntityId) setSelectedEntityId(opts.lastEntityId);
+            }}
+          />
+        ) : null}
+      </CrmModalShell>
+    ) : null}
+    </>
   );
 }

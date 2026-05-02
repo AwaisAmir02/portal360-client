@@ -4,8 +4,8 @@ import * as React from "react";
 import { Paperclip, Send, Trash2, X } from "lucide-react";
 import { addToast } from "@heroui/react";
 import { cn } from "@/lib/utils";
-import { collectEntityEmails } from "@/lib/crm-v2/entity-email";
-import type { CrmEntityV2ListRow } from "@/lib/crm-v2/types";
+import { collectEntityEmails } from "@/lib/crm/entity-email";
+import type { CrmEntityV2ListRow } from "@/lib/crm/types";
 import {
   useEmailMessageDetailQuery,
   useSendEmailMutation,
@@ -18,6 +18,8 @@ type ComposeDrawerProps = {
   clients: CrmEntityV2ListRow[];
   selectedClientId: string | null;
   replyToMessageId?: string;
+  /** Comma/semicolon-separated addresses from URL (?to=) or CRM bulk actions. */
+  prefillTo?: string;
   onClose: () => void;
 };
 
@@ -27,6 +29,7 @@ export function ComposeDrawer({
   clients,
   selectedClientId,
   replyToMessageId,
+  prefillTo,
   onClose,
 }: ComposeDrawerProps) {
   const sendEmail = useSendEmailMutation();
@@ -70,6 +73,13 @@ export function ComposeDrawer({
     setManualTo(replyMsg.fromAddress);
     setSubject(replyMsg.subject.startsWith("Re:") ? replyMsg.subject : `Re: ${replyMsg.subject}`);
   }, [replyMsg]);
+
+  React.useEffect(() => {
+    if (!open || replyToMessageId) return;
+    const raw = prefillTo?.trim();
+    if (!raw) return;
+    setManualTo(raw);
+  }, [open, prefillTo, replyToMessageId]);
 
   const clientRecipient = clients.find((client) => client.id === clientRecipientId);
   const clientEmails = clientRecipient ? collectEntityEmails(clientRecipient) : [];

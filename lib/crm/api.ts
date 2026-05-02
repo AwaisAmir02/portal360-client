@@ -2,12 +2,12 @@ import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api-client";
 import { unwrapApiData } from "@/lib/api-envelope";
 import type {
   AddClientWizardPayload,
-  CreateCrmV2ContactPayload,
+  CreateCrmContactPayload,
   CrmEntityUpdatePayload,
   CrmEntityV2,
+  CrmHierarchyResponse,
   CrmTimelineItem,
-  CrmV2HierarchyResponse,
-  UpdateCrmV2ContactPayload,
+  UpdateCrmContactPayload,
   UpdateTimelinePayload,
 } from "./types";
 
@@ -37,7 +37,7 @@ export async function fetchEntities(q?: string, listOpts?: { pageSize?: number }
 
 export async function fetchHierarchy() {
   const res = await apiGet("/api/crm-v2/entities/hierarchy");
-  return unwrapApiData<CrmV2HierarchyResponse>(res);
+  return unwrapApiData<CrmHierarchyResponse>(res);
 }
 
 export async function fetchEntityDetail(id: string) {
@@ -45,14 +45,93 @@ export async function fetchEntityDetail(id: string) {
   return unwrapApiData(res);
 }
 
-export async function createEntityContact(entityId: string, payload: CreateCrmV2ContactPayload) {
+export async function fetchEntityBillingSummary(entityId: string) {
+  const res = await apiGet(`/api/crm-v2/entities/${encodeURIComponent(entityId)}/billing-summary`);
+  return unwrapApiData<{
+    linked: boolean;
+    currency: string;
+    billedYtd: number | null;
+    billedLifetime: number | null;
+    unpaidTotal: number | null;
+    matchedInvoiceCount: number;
+    message?: string | null;
+  }>(res);
+}
+
+export async function fetchHubPreferences() {
+  const res = await apiGet("/api/crm-settings-v2/hub-preferences");
+  return unwrapApiData<Record<string, unknown>>(res);
+}
+
+export async function patchHubPreferences(patch: Record<string, unknown>) {
+  const res = await apiPatch("/api/crm-settings-v2/hub-preferences", patch);
+  return unwrapApiData<Record<string, unknown>>(res);
+}
+
+export async function createEntityContact(entityId: string, payload: CreateCrmContactPayload) {
   const res = await apiPost(`/api/crm-v2/entities/${entityId}/contacts`, payload);
+  return unwrapApiData(res);
+}
+
+/** Firm directory contacts — not linked to a CRM entity (`entityId` null). */
+export async function fetchContactProfile(contactId: string) {
+  const res = await apiGet(`/api/crm-v2/contacts/${encodeURIComponent(contactId)}/profile`);
+  return unwrapApiData<{
+    memberships: Array<{
+      id: string;
+      isAnchor: boolean;
+      firstName: string;
+      lastName: string;
+      email: string;
+      phone: string;
+      role: string | null;
+      notes: string | null;
+      tfn?: string | null;
+      din?: string | null;
+      isPrimaryContact: boolean;
+      hasPortalAccess: boolean;
+      entityId: string | null;
+      entity: {
+        id: string;
+        entityName: string;
+        status: string;
+        entityType: string;
+      } | null;
+      createdAt: string;
+      updatedAt: string;
+    }>;
+  }>(res);
+}
+
+export async function fetchDirectoryContacts() {
+  const res = await apiGet("/api/crm-v2/contacts/directory");
+  return unwrapApiData<
+    Array<{
+      id: string;
+      firstName: string;
+      lastName: string;
+      email: string;
+      phone: string;
+      role?: string | null;
+      tfn?: string | null;
+      din?: string | null;
+      notes?: string | null;
+      isPrimaryContact?: boolean;
+      hasPortalAccess?: boolean;
+      createdAt?: string;
+      updatedAt?: string;
+    }>
+  >(res);
+}
+
+export async function createStandaloneContact(payload: CreateCrmContactPayload) {
+  const res = await apiPost("/api/crm-v2/contacts", payload);
   return unwrapApiData(res);
 }
 
 export async function updateEntityContact(
   contactId: string,
-  payload: UpdateCrmV2ContactPayload,
+  payload: UpdateCrmContactPayload,
 ) {
   const res = await apiPatch(`/api/crm-v2/contacts/${contactId}`, payload);
   return unwrapApiData(res);

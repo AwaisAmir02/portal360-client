@@ -10,8 +10,8 @@ import {
   Share2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { CrmEntityV2ListRow } from "@/lib/crm-v2/types";
-import { resolveEntityPrimaryEmail } from "@/lib/crm-v2/entity-email";
+import type { CrmEntityV2ListRow } from "@/lib/crm/types";
+import { resolveEntityPrimaryEmail } from "@/lib/crm/entity-email";
 import type {
   EmailAccountRow,
   SharedMailboxRow,

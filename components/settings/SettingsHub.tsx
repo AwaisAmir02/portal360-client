@@ -1667,7 +1667,7 @@ function CrmPanel() {
         </div>
       </div>
       <Link
-        href="/crm-v2"
+        href="/crm"
         className="inline-flex h-10 items-center justify-center rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white hover:bg-[#5558E3]"
       >
         Open CRM & portal settings

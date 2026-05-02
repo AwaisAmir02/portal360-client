@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { XeroSyncedRecordsTable } from "@/components/marketplace/XeroSyncedRecordsTable";
-import { useCrmV2Entities, useCrmV2Mutations } from "@/hooks/crm-v2/use-crm-v2";
+import { useCrmEntities, useCrmMutations } from "@/hooks/crm/use-crm";
 import { useIntegrationsQuery, useXeroSyncedRecordsQuery } from "@/hooks/use-integrations-catalog";
 import type { SyncedDataItemRow } from "@/hooks/use-integrations-catalog";
 import { apiErrorMessage } from "@/lib/api-client";
@@ -30,8 +30,8 @@ export default function MarketplaceXeroContactsPage() {
     sortDir: sort === "A_Z" ? "asc" : "desc",
   });
 
-  const { data: entitiesData } = useCrmV2Entities(undefined, { pageSize: 500 });
-  const { createEntityFromXeroSyncedContact } = useCrmV2Mutations();
+  const { data: entitiesData } = useCrmEntities(undefined, { pageSize: 500 });
+  const { createEntityFromXeroSyncedContact } = useCrmMutations();
 
   const entityIdByXeroExternalId = React.useMemo(() => {
     const m = new Map<string, string>();
@@ -49,7 +49,7 @@ export default function MarketplaceXeroContactsPage() {
         {
           onSuccess: (res) => {
             if (res.entityId) {
-              router.push(`/crm-v2?entity=${encodeURIComponent(res.entityId)}`);
+              router.push(`/crm?entity=${encodeURIComponent(res.entityId)}`);
             }
           },
         },

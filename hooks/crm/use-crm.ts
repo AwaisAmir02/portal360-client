@@ -7,6 +7,12 @@ import {
   createCustomField,
   deleteEntity,
   createEntityContact,
+  createStandaloneContact,
+  fetchContactProfile,
+  fetchDirectoryContacts,
+  fetchEntityBillingSummary,
+  fetchHubPreferences,
+  patchHubPreferences,
   updateEntityContact,
   createEntityFromXeroSyncedContact,
   createEntityWizard,
@@ -25,63 +31,94 @@ import {
   updateEntity,
   updateTimelineItem,
   upsertProtectedFieldPolicy,
-} from "@/lib/crm-v2/api";
+} from "@/lib/crm/api";
 import type {
-  CreateCrmV2ContactPayload,
+  CreateCrmContactPayload,
   CrmEntityUpdatePayload,
-  UpdateCrmV2ContactPayload,
+  UpdateCrmContactPayload,
   UpdateTimelinePayload,
-} from "@/lib/crm-v2/types";
+} from "@/lib/crm/types";
 
-export function useCrmV2Entities(q?: string, listOpts?: { pageSize?: number }) {
+export function useCrmEntities(q?: string, listOpts?: { pageSize?: number }) {
   return useQuery({
-    queryKey: qk.crmV2Entities(q, listOpts?.pageSize),
+    queryKey: qk.crmEntities(q, listOpts?.pageSize),
     queryFn: () => fetchEntities(q, listOpts),
   });
 }
 
-export function useCrmV2Hierarchy() {
+export function useCrmDirectoryContacts(enabled = true) {
   return useQuery({
-    queryKey: qk.crmV2Hierarchy,
+    queryKey: qk.crmDirectoryContacts,
+    queryFn: fetchDirectoryContacts,
+    enabled,
+  });
+}
+
+export function useCrmContactProfile(contactId: string | undefined) {
+  return useQuery({
+    queryKey: qk.crmContactProfile(contactId ?? ""),
+    queryFn: () => fetchContactProfile(contactId!),
+    enabled: Boolean(contactId),
+  });
+}
+
+export function useCrmHubPreferences() {
+  return useQuery({
+    queryKey: qk.crmHubPreferences,
+    queryFn: fetchHubPreferences,
+  });
+}
+
+export function useCrmEntityBillingSummary(entityId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: qk.crmEntityBilling(entityId ?? ""),
+    queryFn: () => fetchEntityBillingSummary(entityId!),
+    enabled: Boolean(entityId) && enabled,
+  });
+}
+
+export function useCrmHierarchy() {
+  return useQuery({
+    queryKey: qk.crmHierarchy,
     queryFn: fetchHierarchy,
   });
 }
 
-export function useCrmV2EntityDetail(id?: string) {
+export function useCrmEntityDetail(id?: string) {
   return useQuery({
-    queryKey: qk.crmV2EntityDetail(id ?? ""),
+    queryKey: qk.crmEntityDetail(id ?? ""),
     queryFn: () => fetchEntityDetail(id!),
     enabled: Boolean(id),
   });
 }
 
-export function useCrmV2Timeline(entityId?: string) {
+export function useCrmTimeline(entityId?: string) {
   return useQuery({
-    queryKey: qk.crmV2Timeline(entityId ?? ""),
+    queryKey: qk.crmTimeline(entityId ?? ""),
     queryFn: () => fetchTimeline(entityId!),
     enabled: Boolean(entityId),
   });
 }
 
-export function useCrmV2Settings() {
+export function useCrmSettings() {
   const customFields = useQuery({
-    queryKey: qk.crmV2CustomFields,
+    queryKey: qk.crmCustomFields,
     queryFn: fetchCustomFields,
   });
   const savedFilters = useQuery({
-    queryKey: qk.crmV2SavedFilters,
+    queryKey: qk.crmSavedFilters,
     queryFn: fetchSavedFilters,
   });
   return { customFields, savedFilters };
 }
 
-export function useCrmV2Mutations() {
+export function useCrmMutations() {
   const qc = useQueryClient();
   const invalidateCore = async () => {
     await Promise.all([
-      qc.invalidateQueries({ queryKey: ["crm-v2"] }),
-      qc.invalidateQueries({ queryKey: qk.crmV2CustomFields }),
-      qc.invalidateQueries({ queryKey: qk.crmV2SavedFilters }),
+      qc.invalidateQueries({ queryKey: ["crm"] }),
+      qc.invalidateQueries({ queryKey: qk.crmCustomFields }),
+      qc.invalidateQueries({ queryKey: qk.crmSavedFilters }),
       qc.invalidateQueries({ queryKey: qk.tenantUsage }),
     ]);
   };
@@ -101,8 +138,12 @@ export function useCrmV2Mutations() {
         payload,
       }: {
         entityId: string;
-        payload: CreateCrmV2ContactPayload;
+        payload: CreateCrmContactPayload;
       }) => createEntityContact(entityId, payload),
+      onSuccess: invalidateCore,
+    }),
+    createStandaloneContact: useMutation({
+      mutationFn: (payload: CreateCrmContactPayload) => createStandaloneContact(payload),
       onSuccess: invalidateCore,
     }),
     updateEntityContact: useMutation({
@@ -111,7 +152,7 @@ export function useCrmV2Mutations() {
         payload,
       }: {
         contactId: string;
-        payload: UpdateCrmV2ContactPayload;
+        payload: UpdateCrmContactPayload;
       }) => updateEntityContact(contactId, payload),
       onSuccess: invalidateCore,
     }),
@@ -164,10 +205,19 @@ export function useCrmV2Mutations() {
     }),
     revealProtectedField: useMutation({
       mutationFn: revealProtectedField,
+      onSuccess: async () => {
+        await qc.invalidateQueries({ queryKey: ["crm", "entity-detail"] });
+      },
     }),
     convertLeadToClient: useMutation({
       mutationFn: (leadId: string) => convertLeadToClient(leadId),
       onSuccess: invalidateCore,
+    }),
+    patchHubPreferences: useMutation({
+      mutationFn: (patch: Record<string, unknown>) => patchHubPreferences(patch),
+      onSuccess: async () => {
+        await qc.invalidateQueries({ queryKey: qk.crmHubPreferences });
+      },
     }),
   };
 }

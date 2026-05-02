@@ -16,7 +16,7 @@ import {
   YAxis,
 } from "recharts";
 import { cn } from "@/lib/utils";
-import type { CrmEntityV2 } from "@/lib/crm-v2/types";
+import type { CrmEntityV2 } from "@/lib/crm/types";
 import type { CrmLeadRecord, CrmLeadStatus } from "@/hooks/use-crm-leads";
 import { BarChart3, PieChart as PieIcon, TrendingUp } from "lucide-react";
 

@@ -14,6 +14,7 @@ export function CrmModalShell({
   footer,
   maxWidth = "max-w-2xl",
   bodyClassName,
+  panelClassName,
 }: {
   open: boolean;
   title: string;
@@ -24,6 +25,8 @@ export function CrmModalShell({
   maxWidth?: string;
   /** Override scroll area (e.g. tall wizards). */
   bodyClassName?: string;
+  /** Extra classes on the modal panel (border, shadow). */
+  panelClassName?: string;
 }) {
   React.useEffect(() => {
     if (!open) return;
@@ -52,9 +55,10 @@ export function CrmModalShell({
             className={cn(
               "relative w-full overflow-hidden rounded-[20px] border border-border/70 bg-card shadow-2xl dark:border-white/10 dark:bg-neutral-950",
               maxWidth,
+              panelClassName,
             )}
           >
-            <div className="flex items-start justify-between gap-4 border-b border-border/60 px-5 py-4 dark:border-white/10">
+            <div className="flex items-start justify-between gap-4 border-b border-border/60 bg-gradient-to-r from-indigo-500/[0.07] via-transparent to-violet-500/[0.06] px-5 py-4 dark:border-white/10 dark:from-indigo-500/10 dark:to-violet-500/10">
               <div>
                 <p className="text-xl font-semibold tracking-tight">{title}</p>
                 {subtitle ? <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p> : null}

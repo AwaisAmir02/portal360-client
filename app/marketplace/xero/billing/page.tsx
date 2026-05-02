@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { XeroSyncedRecordsTable } from "@/components/marketplace/XeroSyncedRecordsTable";
-import { useCrmV2Entities } from "@/hooks/crm-v2/use-crm-v2";
+import { useCrmEntities } from "@/hooks/crm/use-crm";
 import {
   useCreateXeroInvoiceMutation,
   useIntegrationsQuery,
@@ -55,7 +55,7 @@ export default function MarketplaceXeroBillingPage() {
     sortDir: "asc",
   });
 
-  const { data: entitiesData } = useCrmV2Entities(undefined, { pageSize: 500 });
+  const { data: entitiesData } = useCrmEntities(undefined, { pageSize: 500 });
   const xeroLinkedEntities = React.useMemo(() => {
     const rows = entitiesData?.rows ?? [];
     return rows.filter((e) => Boolean((e as { xeroContactId?: string | null }).xeroContactId));

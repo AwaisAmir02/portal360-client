@@ -1,20 +1,34 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useCrmV2Entities, useCrmV2Hierarchy } from "@/hooks/crm-v2/use-crm-v2";
-import { useCrmV2Mutations } from "@/hooks/crm-v2/use-crm-v2";
-import { useCrmV2Store } from "@/lib/crm-v2/store";
-import type { CrmEntityV2 } from "@/lib/crm-v2/types";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCrmEntities, useCrmHierarchy } from "@/hooks/crm/use-crm";
+import { useCrmMutations } from "@/hooks/crm/use-crm";
+import { useCrmStore } from "@/lib/crm/store";
+import type { CrmEntityV2 } from "@/lib/crm/types";
 import { apiErrorMessage } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 import { ConfirmDialog } from "@/components/common/AppDialog";
-import { EntityEditForm } from "@/components/crm-v2/EntityEditForm";
+import { AddClientWizard } from "@/components/crm/AddClientWizard";
+import { EntityEditForm } from "@/components/crm/EntityEditForm";
 import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
 import { useTasksListQuery } from "@/hooks/use-tasks-list";
-import { Download, Eye, GitFork, Grid2X2, KanbanSquare, LayoutList, Pencil, RefreshCw, Star, Table2, Trash2 } from "lucide-react";
+import {
+  Download,
+  Eye,
+  GitFork,
+  Grid2X2,
+  KanbanSquare,
+  LayoutList,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Star,
+  Table2,
+  Trash2,
+} from "lucide-react";
 
 const STAR_KEY = "crm_v2_entity_stars_v1";
 const WORKSPACE_KEY = "crm_v2_entity_workspace_v1";
@@ -101,15 +115,21 @@ function exportEntitiesCsv(rows: CrmEntityV2[]) {
 type Props = {
   /** Opens entity detail tab (e.g. set selected id + switch tab). */
   onViewEntity?: (entityId: string) => void;
+  /** Staff: show Add entity from toolbar / rows (default false). */
+  allowAddEntity?: boolean;
 };
 
 export function EntityManager(props: Props) {
-  const { viewMode, setViewMode, setSelectedEntityId } = useCrmV2Store();
+  const allowAddEntity = props.allowAddEntity === true;
+  const { viewMode, setViewMode, setSelectedEntityId } = useCrmStore();
   const [q, setQ] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">("ALL");
   const [typeFilter, setTypeFilter] = useState<"ALL" | "COMPANY" | "INDIVIDUAL" | "TRUST">("ALL");
   const [editId, setEditId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [addWizardOpen, setAddWizardOpen] = useState(false);
+  const [addWizardParentId, setAddWizardParentId] = useState<string | null>(null);
+  const tableBodyRef = useRef<HTMLTableSectionElement>(null);
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [stars, setStars] = useState<Set<string>>(() => readJsonSet(STAR_KEY));
   const [workspaceOn, setWorkspaceOn] = useState<Record<string, boolean>>(() => readWorkspaceMap());
@@ -139,10 +159,10 @@ export function EntityManager(props: Props) {
     });
   }, []);
 
-  const { data, refetch } = useCrmV2Entities(q.trim() || undefined);
+  const { data, refetch } = useCrmEntities(q.trim() || undefined);
   const { data: worksheets = [] } = useWorksheetsListQuery();
   const { data: allTasks = [] } = useTasksListQuery();
-  const { data: hierarchy } = useCrmV2Hierarchy();
+  const { data: hierarchy } = useCrmHierarchy();
   const hierarchyData = hierarchy as
     | {
         tree?: Array<{ id: string; entityName: string; children?: unknown[] }>;
@@ -153,7 +173,7 @@ export function EntityManager(props: Props) {
         }>;
       }
     | undefined;
-  const { deleteEntity } = useCrmV2Mutations();
+  const { deleteEntity } = useCrmMutations();
   const entities = useMemo(
     () =>
       (data?.rows ?? []).filter((e) => {
@@ -167,6 +187,34 @@ export function EntityManager(props: Props) {
     () => new Map(entities.map((e) => [e.id, { status: e.status, type: e.entityType }])),
     [entities],
   );
+  const entityIdsKey = entities.map((e) => e.id).join(",");
+
+  useEffect(() => {
+    if (viewMode !== "table" || typeof window === "undefined") return;
+    const el = tableBodyRef.current;
+    if (!el) return;
+    const rows = el.querySelectorAll("tr");
+    if (rows.length === 0) return;
+    let cancelled = false;
+    void import("gsap").then(({ gsap }) => {
+      if (cancelled) return;
+      gsap.fromTo(
+        rows,
+        { opacity: 0, y: 10 },
+        {
+          opacity: 1,
+          y: 0,
+          duration: 0.38,
+          stagger: 0.04,
+          ease: "power2.out",
+          clearProps: "transform",
+        },
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [viewMode, entityIdsKey, q, statusFilter, typeFilter]);
   /** Worksheets named `{EntityName} / …` match this CRM entity (same rule as entity detail). */
   const worksheetStatsByEntityId = useMemo(() => {
     const map = new Map<string, { worksheetIds: Set<string>; openTasks: number }>();
@@ -248,13 +296,11 @@ export function EntityManager(props: Props) {
   }
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border/70 bg-background dark:border-white/10">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/60 px-4 py-3 dark:border-white/10">
+    <div className="crm-surface overflow-hidden">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3.5 dark:border-white/[0.08]">
         <div>
-          <h2 className="text-base font-semibold text-foreground">Clients</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Search, filter, export, open detail. Workspace toggle is stored locally.
-          </p>
+          <h2 className="text-base font-medium text-foreground">Clients</h2>
+          <p className="mt-1 text-xs text-muted-foreground">Search, export, open detail. Workspace flag is local.</p>
         </div>
       </div>
       <div className="space-y-3 p-4">
@@ -303,8 +349,21 @@ export function EntityManager(props: Props) {
               <Download className="size-3.5" />
               Export CSV
             </Button>
+            {allowAddEntity ? (
+              <Button
+                size="sm"
+                className="h-9 gap-1 bg-indigo-600 text-xs text-white shadow-sm hover:bg-indigo-700"
+                onClick={() => {
+                  setAddWizardParentId(null);
+                  setAddWizardOpen(true);
+                }}
+              >
+                <Plus className="size-3.5" />
+                Add entity
+              </Button>
+            ) : null}
           </div>
-          <div className="flex items-center gap-1 rounded-lg border border-border/60 p-1">
+          <div className="flex items-center gap-0.5 rounded-lg border border-border bg-muted/40 p-0.5 dark:border-white/[0.09] dark:bg-slate-900/80">
             {(
               [
                 { mode: "table", icon: Table2, label: "Table" },
@@ -344,7 +403,7 @@ export function EntityManager(props: Props) {
                   <th className="px-3 py-3 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody ref={tableBodyRef}>
                 {entities.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="py-8 text-center text-muted-foreground">
@@ -447,6 +506,20 @@ export function EntityManager(props: Props) {
                         </td>
                         <td className="px-3 py-2.5">
                           <div className="flex justify-end gap-1">
+                            {allowAddEntity ? (
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="size-8 text-indigo-600 hover:bg-indigo-500/10 dark:text-indigo-400"
+                                title="Add another entity (parent optional)"
+                                onClick={() => {
+                                  setAddWizardParentId(e.id);
+                                  setAddWizardOpen(true);
+                                }}
+                              >
+                                <Plus className="size-4" />
+                              </Button>
+                            ) : null}
                             <Button
                               size="icon"
                               variant="ghost"
@@ -463,7 +536,7 @@ export function EntityManager(props: Props) {
                               size="icon"
                               variant="ghost"
                               className="size-8"
-                              title="Edit"
+                              title="Edit (full form)"
                               onClick={() => setEditId(e.id)}
                             >
                               <Pencil className="size-4" />
@@ -504,6 +577,19 @@ export function EntityManager(props: Props) {
                   </p>
                 </button>
                 <div className="mt-3 flex flex-wrap gap-2">
+                  {allowAddEntity ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/30 dark:text-indigo-300"
+                      onClick={() => {
+                        setAddWizardParentId(e.id);
+                        setAddWizardOpen(true);
+                      }}
+                    >
+                      <Plus className="mr-1 size-3.5" /> Add entity
+                    </Button>
+                  ) : null}
                   <Button
                     size="sm"
                     variant="outline"
@@ -672,9 +758,9 @@ export function EntityManager(props: Props) {
         open={Boolean(editId)}
         onClose={() => setEditId(null)}
         title="Edit entity"
-        subtitle="All registration, address, compliance and banking fields"
-        maxWidth="max-w-5xl"
-        bodyClassName="max-h-[85vh]"
+        subtitle="All registration, address, compliance, banking, BAS, payroll & share fields — same as the add wizard"
+        maxWidth="max-w-6xl"
+        bodyClassName="max-h-[min(90vh,920px)] min-h-0 overflow-y-auto"
       >
         {editId ? (
           <EntityEditForm
@@ -692,6 +778,38 @@ export function EntityManager(props: Props) {
           />
         ) : null}
       </CrmModalShell>
+      {allowAddEntity ? (
+        <CrmModalShell
+          open={addWizardOpen}
+          onClose={() => {
+            setAddWizardOpen(false);
+            setAddWizardParentId(null);
+          }}
+          title="Add entity"
+          subtitle={
+            addWizardParentId
+              ? "Parent entity is pre-filled under Company information — change if you don’t need a link."
+              : "New legal entity in your workspace (use tabs in step 1 for several at once)."
+          }
+          maxWidth="max-w-5xl"
+          bodyClassName="max-h-[85vh] space-y-3"
+          panelClassName="shadow-[0_25px_80px_-20px_rgba(67,56,202,0.35)] ring-1 ring-indigo-500/10 dark:shadow-[0_25px_80px_-20px_rgba(0,0,0,0.65)]"
+        >
+          {addWizardOpen ? (
+            <AddClientWizard
+              key={addWizardParentId ?? "new-entity"}
+              seedParentEntityId={addWizardParentId}
+              onCreated={(opts) => {
+                if (!opts?.keepOpen) {
+                  setAddWizardOpen(false);
+                  setAddWizardParentId(null);
+                }
+                void refetch();
+              }}
+            />
+          ) : null}
+        </CrmModalShell>
+      ) : null}
       <ConfirmDialog
         open={Boolean(deleteId)}
         onOpenChange={(open) => {

@@ -1,8 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useCreateCrmLeadMutation, useCrmLeadsQuery, useUpdateCrmLeadMutation } from "@/hooks/use-crm-leads";
-import { useCrmV2Mutations } from "@/hooks/crm-v2/use-crm-v2";
+import {
+  CRM_LEAD_STATUSES,
+  type CrmLeadStatus,
+  useCreateCrmLeadMutation,
+  useCrmLeadsQuery,
+  useUpdateCrmLeadMutation,
+} from "@/hooks/use-crm-leads";
+import { useCrmHubPreferences, useCrmMutations } from "@/hooks/crm/use-crm";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
@@ -18,9 +24,12 @@ import {
   PenSquare,
   Phone,
   Plus,
+  Search,
   Sparkles,
   UserRound,
+  X,
 } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 export function CrmLeadSection() {
   const [q, setQ] = useState("");
@@ -47,10 +56,42 @@ export function CrmLeadSection() {
     "NEW" | "CONTACTED" | "QUALIFIED" | "PROPOSAL" | "NEGOTIATION" | "CLOSED_WON" | "CLOSED_LOST"
   >("NEW");
   const { data: leads = [] } = useCrmLeadsQuery(q);
+  const { data: hubPrefs } = useCrmHubPreferences();
   const createLead = useCreateCrmLeadMutation();
   const updateLead = useUpdateCrmLeadMutation();
-  const { convertLeadToClient } = useCrmV2Mutations();
-  const columns: Array<typeof status> = ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL", "NEGOTIATION", "CLOSED_WON", "CLOSED_LOST"];
+  const { convertLeadToClient } = useCrmMutations();
+
+  const columns = useMemo((): CrmLeadStatus[] => {
+    const prefs = hubPrefs as Record<string, unknown> | undefined;
+    const raw = prefs?.leadStageOrder;
+    let ordered: CrmLeadStatus[] = [];
+    if (Array.isArray(raw)) {
+      ordered = raw.filter((x): x is CrmLeadStatus =>
+        CRM_LEAD_STATUSES.includes(x as CrmLeadStatus),
+      ) as CrmLeadStatus[];
+    } else if (typeof raw === "string") {
+      ordered = raw
+        .split(",")
+        .map((s) => s.trim().toUpperCase())
+        .filter((x): x is CrmLeadStatus => CRM_LEAD_STATUSES.includes(x as CrmLeadStatus));
+    }
+    const seen = new Set(ordered);
+    return [...ordered, ...CRM_LEAD_STATUSES.filter((s) => !seen.has(s))];
+  }, [hubPrefs]);
+
+  const columnLabels = useMemo((): Partial<Record<CrmLeadStatus, string>> | undefined => {
+    const prefs = hubPrefs as Record<string, unknown> | undefined;
+    const raw = prefs?.leadStageLabels;
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      const out: Partial<Record<CrmLeadStatus, string>> = {};
+      for (const k of CRM_LEAD_STATUSES) {
+        const v = (raw as Record<string, unknown>)[k];
+        if (typeof v === "string" && v.trim()) out[k] = v.trim();
+      }
+      return Object.keys(out).length ? out : undefined;
+    }
+    return undefined;
+  }, [hubPrefs]);
   const visibleLeads = leads.filter((x) => (statusFilter === "ALL" ? true : x.status === statusFilter));
   const leadMetrics = useMemo(
     () => ({
@@ -104,16 +145,14 @@ export function CrmLeadSection() {
 
   return (
     <>
-    <div className="overflow-hidden rounded-lg border border-border/70 bg-background dark:border-white/10">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/60 px-4 py-3 dark:border-white/10">
+    <div className="crm-surface overflow-hidden">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3.5 dark:border-white/[0.08]">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-base font-semibold text-foreground">
-            <Sparkles className="size-4 shrink-0 text-indigo-500" />
-            Lead pipeline
+          <h2 className="flex items-center gap-2 text-base font-medium text-foreground">
+            <Sparkles className="size-4 shrink-0 opacity-60" />
+            Leads
           </h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Search, filter, and move leads. Convert won-ready leads to CRM clients.
-          </p>
+          <p className="mt-1 text-xs text-muted-foreground">Pipeline and stages. Grid or list to convert to a client.</p>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground sm:justify-end">
           <span>
@@ -133,50 +172,126 @@ export function CrmLeadSection() {
           </span>
         </div>
       </div>
-      <div className="space-y-4 p-4">
-          <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
-            <Input
-              className="lg:flex-1 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100"
-              placeholder="Search leads by name, title, company"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
-            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/60 p-2 dark:border-white/10 dark:bg-slate-900">
-              <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Filters:</span>
-              <Button
-                size="sm"
-                variant={statusFilter === "ALL" ? "default" : "outline"}
-                onClick={() => setStatusFilter("ALL")}
-              >
-                All
-              </Button>
-              {columns.map((x) => (
-                <Button
-                  key={x}
-                  size="sm"
-                  variant={statusFilter === x ? "default" : "outline"}
-                  onClick={() => setStatusFilter(x)}
+      <div className="space-y-5 p-4 sm:p-5">
+          <div className="space-y-4">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
+              <div className="relative min-w-0 flex-1">
+                <Search
+                  className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground/80"
+                  aria-hidden
+                />
+                <Input
+                  className={cn(
+                    "h-11 border-border/70 bg-background/95 pl-10 shadow-sm transition-[box-shadow,border-color]",
+                    "pr-10 placeholder:text-muted-foreground/70",
+                    "focus-visible:border-indigo-500/40 focus-visible:ring-indigo-500/20",
+                    "dark:border-white/10 dark:bg-slate-950/80 dark:text-slate-100",
+                  )}
+                  placeholder="Search name, title, company…"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  aria-label="Search leads"
+                />
+                {q.trim() ? (
+                  <button
+                    type="button"
+                    className="absolute right-2 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                    onClick={() => setQ("")}
+                    aria-label="Clear search"
+                  >
+                    <X className="size-4" />
+                  </button>
+                ) : null}
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-nowrap">
+                <div
+                  className="inline-flex items-center gap-0.5 rounded-xl border border-border/70 bg-muted/30 p-1 dark:border-white/10 dark:bg-white/[0.04]"
+                  role="group"
+                  aria-label="View mode"
                 >
-                  {x.replaceAll("_", " ")}
-                </Button>
-              ))}
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1 rounded-lg border border-slate-200 p-1 dark:border-white/10">
-                <Button size="sm" variant={view === "kanban" ? "default" : "ghost"} onClick={() => setView("kanban")}>
-                  <LayoutGrid className="mr-1 size-3.5" /> Kanban
-                </Button>
-                <Button size="sm" variant={view === "grid" ? "default" : "ghost"} onClick={() => setView("grid")}>
-                  <Grid2X2 className="mr-1 size-3.5" /> Grid
-                </Button>
-                <Button size="sm" variant={view === "list" ? "default" : "ghost"} onClick={() => setView("list")}>
-                  <List className="mr-1 size-3.5" /> List
+                  <Button
+                    size="sm"
+                    variant={view === "kanban" ? "default" : "ghost"}
+                    className={cn("rounded-lg px-3", view !== "kanban" && "text-muted-foreground")}
+                    onClick={() => setView("kanban")}
+                  >
+                    <LayoutGrid className="mr-1.5 size-3.5 shrink-0" />
+                    <span className="hidden sm:inline">Kanban</span>
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={view === "grid" ? "default" : "ghost"}
+                    className={cn("rounded-lg px-3", view !== "grid" && "text-muted-foreground")}
+                    onClick={() => setView("grid")}
+                  >
+                    <Grid2X2 className="mr-1.5 size-3.5 shrink-0" />
+                    <span className="hidden sm:inline">Grid</span>
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={view === "list" ? "default" : "ghost"}
+                    className={cn("rounded-lg px-3", view !== "list" && "text-muted-foreground")}
+                    onClick={() => setView("list")}
+                  >
+                    <List className="mr-1.5 size-3.5 shrink-0" />
+                    <span className="hidden sm:inline">List</span>
+                  </Button>
+                </div>
+                <Button
+                  size="sm"
+                  className="h-9 shrink-0 bg-indigo-600 px-4 text-white shadow-sm shadow-indigo-500/20 hover:bg-indigo-700"
+                  onClick={() => setOpenCreate(true)}
+                >
+                  <Plus className="mr-1.5 size-4" />
+                  Add Lead
                 </Button>
               </div>
-              <Button size="sm" className="bg-indigo-600 text-white hover:bg-indigo-700" onClick={() => setOpenCreate(true)}>
-                <Plus className="mr-1 size-4" />
-                Add Lead
-              </Button>
+            </div>
+
+            <div className="rounded-2xl border border-border/50 bg-gradient-to-b from-muted/40 to-transparent px-3 py-3 dark:border-white/[0.07] dark:from-white/[0.03]">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  Stage filter
+                </span>
+                {statusFilter !== "ALL" ? (
+                  <button
+                    type="button"
+                    className="text-[11px] font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                    onClick={() => setStatusFilter("ALL")}
+                  >
+                    Clear
+                  </button>
+                ) : null}
+              </div>
+              <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 pt-0.5 [scrollbar-width:thin] md:flex-wrap md:overflow-visible">
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter("ALL")}
+                  className={cn(
+                    "shrink-0 snap-start rounded-full border px-3 py-1.5 text-xs font-medium transition",
+                    statusFilter === "ALL"
+                      ? "border-indigo-500/50 bg-indigo-600 text-white shadow-sm dark:bg-indigo-600"
+                      : "border-border/60 bg-background/90 text-muted-foreground hover:border-indigo-400/40 hover:text-foreground dark:border-white/10 dark:bg-slate-950/80",
+                  )}
+                >
+                  All stages
+                </button>
+                {columns.map((x) => (
+                  <button
+                    key={x}
+                    type="button"
+                    onClick={() => setStatusFilter(x)}
+                    className={cn(
+                      "shrink-0 snap-start rounded-full border px-3 py-1.5 text-xs font-medium capitalize transition",
+                      statusFilter === x
+                        ? "border-indigo-500/50 bg-indigo-600 text-white shadow-sm dark:bg-indigo-600"
+                        : "border-border/60 bg-background/90 text-muted-foreground hover:border-indigo-400/40 hover:text-foreground dark:border-white/10 dark:bg-slate-950/80",
+                    )}
+                  >
+                    {x.replaceAll("_", " ").toLowerCase()}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
           {view === "list" ? (
@@ -248,20 +363,36 @@ export function CrmLeadSection() {
             </div>
           ) : null}
           {view === "kanban" ? (
-            <CrmKanbanBoard
-              leads={visibleLeads}
-              disabled={updateLead.isPending}
-              onMoveToColumn={async (leadId, newStatus) => {
-                try {
-                  await updateLead.mutateAsync({ id: leadId, patch: { status: newStatus } });
-                  setToast({ type: "success", text: `Lead moved to ${newStatus.replaceAll("_", " ")}.` });
-                } catch {
-                  setToast({ type: "error", text: "Lead move failed." });
-                } finally {
-                  setTimeout(() => setToast(null), 1600);
-                }
-              }}
-            />
+            <div className="rounded-2xl border border-border/45 bg-gradient-to-b from-indigo-500/[0.04] via-transparent to-transparent p-2 sm:p-3 dark:border-white/[0.07] dark:from-indigo-500/[0.07]">
+              {visibleLeads.length === 0 && q.trim() ? (
+                <p className="mb-3 rounded-xl border border-dashed border-amber-500/35 bg-amber-500/[0.06] px-3 py-2.5 text-center text-sm text-amber-900/90 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-200/90">
+                  No leads match this search.{" "}
+                  <button
+                    type="button"
+                    className="font-semibold text-indigo-600 underline-offset-2 hover:underline dark:text-indigo-400"
+                    onClick={() => setQ("")}
+                  >
+                    Clear search
+                  </button>
+                </p>
+              ) : null}
+              <CrmKanbanBoard
+                leads={visibleLeads}
+                columnOrder={columns}
+                columnLabels={columnLabels}
+                disabled={updateLead.isPending}
+                onMoveToColumn={async (leadId, newStatus) => {
+                  try {
+                    await updateLead.mutateAsync({ id: leadId, patch: { status: newStatus } });
+                    setToast({ type: "success", text: `Lead moved to ${newStatus.replaceAll("_", " ")}.` });
+                  } catch {
+                    setToast({ type: "error", text: "Lead move failed." });
+                  } finally {
+                    setTimeout(() => setToast(null), 1600);
+                  }
+                }}
+              />
+            </div>
           ) : (
             <div className="space-y-2">
               {visibleLeads.length === 0 ? (

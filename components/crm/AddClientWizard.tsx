@@ -1,35 +1,43 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { Resolver } from "react-hook-form";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Building2,
+  ChevronDown,
+  Copy,
   Eye,
   EyeOff,
   FileText,
   Landmark,
   MapPin,
+  Plus,
   StickyNote,
   ShieldCheck,
+  Star,
+  Trash2,
   UserRound,
   UsersRound,
+  X,
 } from "lucide-react";
-import { useCrmV2Mutations } from "@/hooks/crm-v2/use-crm-v2";
-import { useCrmV2Entities } from "@/hooks/crm-v2/use-crm-v2";
+import { cn } from "@/lib/utils";
+import { useCrmMutations } from "@/hooks/crm/use-crm";
+import { useCrmEntities } from "@/hooks/crm/use-crm";
 import { apiErrorMessage } from "@/lib/api-client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
 import { Button } from "@/components/ui/button";
-import type { AddClientWizardPayload } from "@/lib/crm-v2/types";
+import type { AddClientWizardPayload } from "@/lib/crm/types";
 import {
   buildEntityPayloadFromForm,
   emptyToUndefined,
   entityFormSchema,
   formatEntityValidationErrors,
   type EntityFormValues,
-} from "@/components/crm-v2/entity-form-schema";
+} from "@/components/crm/entity-form-schema";
 type Contact = {
   firstName: string;
   lastName: string;
@@ -57,10 +65,62 @@ const DRAFT_DEBOUNCE_MS = 400;
 type DraftShape = {
   v: 1;
   step: number;
-  entity: Partial<EntityFormValues>;
+  /** Full entity form per slot (tab). Preferred over legacy `entity` + `extraEntities`. */
+  entitySlots?: EntityFormValues[];
+  activeSlot?: number;
+  primarySlotIndex?: number;
+  /** Legacy single-entity draft */
+  entity?: Partial<EntityFormValues>;
   contacts: Contact[];
   ownerships: Ownership[];
 };
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function mergeActiveIntoSlots(
+  slots: EntityFormValues[],
+  activeIndex: number,
+  values: EntityFormValues,
+): EntityFormValues[] {
+  const next = [...slots];
+  next[activeIndex] = values;
+  return next;
+}
+
+/** Rows with a valid email; portal users must set password. Names/phone can be filled later (API gets placeholders). */
+function filterCompleteContacts(rows: Contact[]): Contact[] {
+  return rows.filter(
+    (c) => EMAIL_RE.test((c.email ?? "").trim()) && (!c.hasPortalAccess || Boolean(c.portalPassword?.trim())),
+  );
+}
+
+/** Valid email + portal on but missing password (would be dropped by filterCompleteContacts). */
+function contactsPortalIncomplete(rows: Contact[]): boolean {
+  return rows.some(
+    (c) =>
+      EMAIL_RE.test((c.email ?? "").trim()) &&
+      Boolean(c.hasPortalAccess) &&
+      !(c.portalPassword ?? "").trim(),
+  );
+}
+
+function normalizeContactForApi(c: Contact): AddClientWizardPayload["contacts"][number] {
+  const hasPortalAccess = Boolean(c.hasPortalAccess);
+  const portalPassword = hasPortalAccess ? emptyToUndefined(c.portalPassword) : undefined;
+  return {
+    firstName: c.firstName.trim() || "-",
+    lastName: c.lastName.trim() || "-",
+    email: c.email.trim(),
+    phone: c.phone.trim() || "-",
+    role: c.role,
+    tfn: emptyToUndefined(c.tfn),
+    din: emptyToUndefined(c.din),
+    notes: emptyToUndefined(c.notes),
+    isPrimaryContact: Boolean(c.isPrimaryContact),
+    hasPortalAccess,
+    portalPassword,
+  };
+}
 
 function stripPasswordsForStorage(contacts: Contact[]): Contact[] {
   return contacts.map((c) => {
@@ -74,7 +134,12 @@ function mergeContactsFromStorage(contacts: Contact[]): Contact[] {
   return contacts.map((c) => ({ ...c, portalPassword: undefined }));
 }
 
-export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolean }) => void }) {
+export function AddClientWizard(props: {
+  /** `lastEntityId` is the last created entity when one or more payloads ran successfully (multi-entity save included). */
+  onCreated?: (opts?: { keepOpen?: boolean; lastEntityId?: string }) => void;
+  /** Pre-fill parent entity (e.g. when adding from clients table). Optional — user can change. */
+  seedParentEntityId?: string | null;
+}) {
   const [step, setStep] = useState(1);
   const [stepError, setStepError] = useState<string | null>(null);
   const submitModeRef = useRef<"close" | "next">("close");
@@ -85,8 +150,8 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
   const [ownerships, setOwnerships] = useState<Ownership[]>([
     { ownerType: "CONTACT", ownerId: "", ownershipPercentage: undefined, shares: undefined, shareClass: "Ordinary" },
   ]);
-  const { createEntityWizard } = useCrmV2Mutations();
-  const { data: entitiesData } = useCrmV2Entities();
+  const { createEntityWizard } = useCrmMutations();
+  const { data: entitiesData } = useCrmEntities();
   const entityOptions = useMemo(() => entitiesData?.rows ?? [], [entitiesData?.rows]);
   const contactOptions = useMemo(() => {
     const out: Array<{ id: string; label: string }> = [];
@@ -115,7 +180,8 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
   const defaultFormValues: EntityFormValues = {
     entityName: "",
     entityType: "Company",
-    companyCategory: "Pty Ltd",
+    companyCategory: "General",
+    trustSubType: undefined,
     email: "",
     currency: "AUD",
     status: "Active",
@@ -132,10 +198,24 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
     clientAlert: "",
   };
 
+  const [entitySlots, setEntitySlots] = useState<EntityFormValues[]>(() => [{ ...defaultFormValues }]);
+  const [activeSlot, setActiveSlot] = useState(0);
+  const [primarySlotIndex, setPrimarySlotIndex] = useState(0);
+  const activeSlotRef = useRef(0);
+  useEffect(() => {
+    activeSlotRef.current = activeSlot;
+  }, [activeSlot]);
+
   const form = useForm<EntityFormValues>({
-    resolver: zodResolver(entityFormSchema),
+    resolver: zodResolver(entityFormSchema) as Resolver<EntityFormValues>,
     defaultValues: defaultFormValues,
   });
+
+  useEffect(() => {
+    const id = props.seedParentEntityId?.trim();
+    if (!id) return;
+    form.setValue("parentEntityId", id);
+  }, [props.seedParentEntityId, form]);
 
   const watchedEntity = useWatch({ control: form.control });
   const [draftRestored, setDraftRestored] = useState(false);
@@ -150,11 +230,31 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
         return;
       }
       const parsed = JSON.parse(raw) as DraftShape;
-      if (parsed?.v !== 1 || !parsed.entity) {
+      if (parsed?.v !== 1) {
         setDraftRestored(true);
         return;
       }
-      form.reset({ ...defaultFormValues, ...parsed.entity } as EntityFormValues);
+      if (Array.isArray(parsed.entitySlots) && parsed.entitySlots.length > 0) {
+        setEntitySlots(parsed.entitySlots);
+        const a = typeof parsed.activeSlot === "number" ? parsed.activeSlot : 0;
+        const safeA = Math.max(0, Math.min(a, parsed.entitySlots.length - 1));
+        setActiveSlot(safeA);
+        const p =
+          typeof parsed.primarySlotIndex === "number"
+            ? Math.max(0, Math.min(parsed.primarySlotIndex, parsed.entitySlots.length - 1))
+            : 0;
+        setPrimarySlotIndex(p);
+        form.reset(parsed.entitySlots[safeA]!);
+      } else if (parsed.entity && typeof parsed.entity === "object") {
+        const base = { ...defaultFormValues, ...parsed.entity } as EntityFormValues;
+        setEntitySlots([base]);
+        setActiveSlot(0);
+        setPrimarySlotIndex(0);
+        form.reset(base);
+      } else {
+        setDraftRestored(true);
+        return;
+      }
       if (Array.isArray(parsed.contacts) && parsed.contacts.length > 0) {
         setContacts(mergeContactsFromStorage(parsed.contacts));
       }
@@ -175,11 +275,13 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
     if (!draftRestored || typeof window === "undefined") return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
-      const entity = form.getValues();
+      const merged = mergeActiveIntoSlots(entitySlots, activeSlot, form.getValues());
       const draft: DraftShape = {
         v: 1,
         step,
-        entity,
+        entitySlots: merged,
+        activeSlot,
+        primarySlotIndex,
         contacts: stripPasswordsForStorage(contacts),
         ownerships,
       };
@@ -192,7 +294,7 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
     return () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
-  }, [draftRestored, form, step, contacts, ownerships, watchedEntity]);
+  }, [draftRestored, form, step, contacts, ownerships, entitySlots, activeSlot, primarySlotIndex, watchedEntity]);
 
   const clearLocalDraft = () => {
     try {
@@ -204,98 +306,223 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
 
   const resetDraft = () => {
     form.reset(defaultFormValues);
+    setEntitySlots([{ ...defaultFormValues }]);
+    setActiveSlot(0);
+    setPrimarySlotIndex(0);
     setContacts([{ firstName: "", lastName: "", email: "", phone: "", role: "Director", isPrimaryContact: true }]);
     setOwnerships([{ ownerType: "CONTACT", ownerId: "", ownershipPercentage: undefined, shares: undefined, shareClass: "Ordinary" }]);
     setStep(1);
     clearLocalDraft();
   };
 
-  const ownershipRowsForApi = (rows: Ownership[]) =>
-    rows.filter((o) => Boolean(o.ownerId?.trim()));
+  const showToast = (next: { type: "success" | "error"; text: string }, ms = 3200) => {
+    setToast(next);
+    setTimeout(() => setToast(null), ms);
+  };
 
-  const buildPayload = (values: EntityFormValues): AddClientWizardPayload => {
-    const sanitizedContacts = contacts.map((c) => {
-      const hasPortalAccess = Boolean(c.hasPortalAccess);
-      const portalPassword = hasPortalAccess ? emptyToUndefined(c.portalPassword) : undefined;
-      return {
-        firstName: c.firstName.trim(),
-        lastName: c.lastName.trim(),
-        email: c.email.trim(),
-        phone: c.phone.trim(),
-        role: c.role,
-        tfn: emptyToUndefined(c.tfn),
-        din: emptyToUndefined(c.din),
-        notes: emptyToUndefined(c.notes),
-        isPrimaryContact: Boolean(c.isPrimaryContact),
-        hasPortalAccess,
-        portalPassword,
-      };
+  const goToSlot = (idx: number) => {
+    setEntitySlots((prev) => {
+      if (idx < 0 || idx >= prev.length) return prev;
+      const copy = mergeActiveIntoSlots(prev, activeSlotRef.current, form.getValues());
+      form.reset(copy[idx]!);
+      return copy;
     });
+    setActiveSlot(idx);
+  };
+
+  const addEntitySlot = () => {
+    const cur = form.getValues();
+    if (cur.entityType === "Individual") {
+      showToast(
+        { type: "error", text: "Switch this tab to Company or Trust before adding another entity." },
+        5000,
+      );
+      return;
+    }
+    setEntitySlots((prev) => {
+      const copy = mergeActiveIntoSlots(prev, activeSlotRef.current, form.getValues());
+      copy.push({ ...defaultFormValues });
+      const newIdx = copy.length - 1;
+      queueMicrotask(() => {
+        form.reset(copy[newIdx]!);
+        setActiveSlot(newIdx);
+      });
+      return copy;
+    });
+  };
+
+  const duplicateActiveSlot = () => {
+    setEntitySlots((prev) => {
+      const copy = mergeActiveIntoSlots(prev, activeSlotRef.current, form.getValues());
+      const src = copy[activeSlotRef.current]!;
+      const dup: EntityFormValues = {
+        ...src,
+        entityName: `${(src.entityName || "Entity").trim()} (copy)`,
+        email: "",
+      };
+      copy.push(dup);
+      const newIdx = copy.length - 1;
+      queueMicrotask(() => {
+        form.reset(copy[newIdx]!);
+        setActiveSlot(newIdx);
+      });
+      return copy;
+    });
+  };
+
+  const removeSlotAt = (idx: number) => {
+    setEntitySlots((prev) => {
+      if (prev.length <= 1) return prev;
+      const copy = mergeActiveIntoSlots(prev, activeSlotRef.current, form.getValues());
+      copy.splice(idx, 1);
+      const oldActive = activeSlotRef.current;
+      let newActive = oldActive;
+      if (idx === oldActive) newActive = Math.min(idx, copy.length - 1);
+      else if (idx < oldActive) newActive = oldActive - 1;
+      setPrimarySlotIndex((p) => {
+        if (p === idx) return 0;
+        if (p > idx) return p - 1;
+        return p;
+      });
+      queueMicrotask(() => {
+        form.reset(copy[newActive]!);
+        setActiveSlot(newActive);
+      });
+      return copy;
+    });
+  };
+
+  /** Drop rows without owner; drop `new:N` refs when fewer than N+1 contacts are submitted (avoids API 400). */
+  const ownershipRowsForApi = (rows: Ownership[], submittedContactCount: number) =>
+    rows.filter((o) => {
+      if (!o.ownerId?.trim()) return false;
+      if (o.ownerType === "CONTACT" && o.ownerId.startsWith("new:")) {
+        const idx = Number.parseInt(o.ownerId.slice("new:".length), 10);
+        if (Number.isNaN(idx) || idx >= submittedContactCount) return false;
+      }
+      return true;
+    });
+
+  const buildPayload = (values: EntityFormValues, contactRows: Contact[]): AddClientWizardPayload => {
+    const complete = filterCompleteContacts(contactRows);
+    const sanitizedContacts = complete.map((c) => normalizeContactForApi(c));
     return {
-      entity: buildEntityPayloadFromForm(entityFormSchema.parse(values)),
+      entity: buildEntityPayloadFromForm(values),
       contacts: sanitizedContacts,
-      ownerships: ownershipRowsForApi(ownerships),
+      ownerships: ownershipRowsForApi(ownerships, sanitizedContacts.length),
     };
   };
 
   const submit = form.handleSubmit(async (values) => {
+    if (contactsPortalIncomplete(contacts)) {
+      showToast({ type: "error", text: "Turn off portal access or set a password for that contact." }, 7000);
+      return;
+    }
+    const mergedSlots = mergeActiveIntoSlots(entitySlots, activeSlot, values);
+    /** Create marked-primary entity first (workflow-friendly); keeps relative order for the rest. */
+    let slotsOrdered = [...mergedSlots];
+    if (primarySlotIndex > 0 && primarySlotIndex < slotsOrdered.length) {
+      const [primaryVals] = slotsOrdered.splice(primarySlotIndex, 1);
+      if (primaryVals) slotsOrdered.unshift(primaryVals);
+    }
+    const payloads: AddClientWizardPayload[] = slotsOrdered.map((slotValues) => buildPayload(slotValues, contacts));
+
     try {
-      await createEntityWizard.mutateAsync(buildPayload(values));
+      let lastEntityId: string | undefined;
+      for (let i = 0; i < payloads.length; i++) {
+        const res = (await createEntityWizard.mutateAsync(payloads[i])) as { entity?: { id: string } };
+        if (res?.entity?.id) lastEntityId = res.entity.id;
+      }
       const keepOpen = submitModeRef.current === "next";
-      setToast({ type: "success", text: keepOpen ? "Entity saved. Add next entity." : "Entity created successfully." });
-      setTimeout(() => setToast(null), 2400);
+      const n = payloads.length;
+      const successMsg =
+        n > 1
+          ? `${n} entities created.`
+          : keepOpen
+            ? "Entity saved. Add the next one."
+            : "Entity created successfully.";
+      showToast({ type: "success", text: successMsg }, 2800);
       clearLocalDraft();
       form.reset(defaultFormValues);
+      setEntitySlots([{ ...defaultFormValues }]);
+      setActiveSlot(0);
+      setPrimarySlotIndex(0);
       setContacts([{ firstName: "", lastName: "", email: "", phone: "", role: "Director", isPrimaryContact: true }]);
       setOwnerships([{ ownerType: "CONTACT", ownerId: "", ownershipPercentage: undefined, shares: undefined, shareClass: "Ordinary" }]);
       setStep(1);
-      props.onCreated?.({ keepOpen });
+      props.onCreated?.({ keepOpen, lastEntityId });
     } catch (error) {
-      setToast({ type: "error", text: apiErrorMessage(error) || "Create failed. Please check required fields and try again." });
-      setTimeout(() => setToast(null), 2800);
+      showToast(
+        { type: "error", text: apiErrorMessage(error) || "Create failed. Fix fields or try again." },
+        10000,
+      );
     }
   }, (errors) => {
     const detail = formatEntityValidationErrors(errors);
-    setToast({ type: "error", text: detail });
-    setTimeout(() => setToast(null), 8000);
+    showToast({ type: "error", text: detail || "Fix the highlighted fields." }, 9000);
   });
 
   const goNext = async () => {
     if (step === 1) {
       setStepError(null);
-      const values = form.getValues();
-      const requiredOk =
-        Boolean(values.entityName?.trim()) &&
-        Boolean(values.companyCategory?.trim()) &&
-        Boolean(values.email?.trim()) &&
-        Boolean(values.entityType);
-      const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email ?? "");
-      if (requiredOk && emailOk) {
-        setStep(2);
-      } else {
-        setStepError(
-          "Step 1 incomplete: Entity Name, Company Category, valid Email, and Entity Type are required.",
-        );
+      const merged = mergeActiveIntoSlots(entitySlots, activeSlot, form.getValues());
+      setEntitySlots(merged);
+
+      for (let i = 0; i < merged.length; i++) {
+        const slotVals = merged[i]!;
+        const parsed = entityFormSchema.safeParse(slotVals);
+        if (!parsed.success) {
+          form.reset(slotVals);
+          setActiveSlot(i);
+          const msg =
+            parsed.error.issues[0]?.message ?? parsed.error.flatten().formErrors[0] ?? "Check fields";
+          showToast({ type: "error", text: `Entity ${i + 1}: ${msg}` }, 8000);
+          return;
+        }
+        if (!slotVals.entityName?.trim() || !slotVals.email?.trim() || !slotVals.entityType) {
+          form.reset(slotVals);
+          setActiveSlot(i);
+          const msg = "Entity name, valid email, and entity type are required.";
+          setStepError(msg);
+          showToast({ type: "error", text: `Entity ${i + 1}: ${msg}` }, 6000);
+          return;
+        }
+        if (!EMAIL_RE.test((slotVals.email ?? "").trim())) {
+          form.reset(slotVals);
+          setActiveSlot(i);
+          showToast({ type: "error", text: `Entity ${i + 1}: Enter a valid email.` }, 6000);
+          return;
+        }
+        if (slotVals.entityType === "Trust" && !String(slotVals.trustSubType ?? "").trim()) {
+          form.reset(slotVals);
+          setActiveSlot(i);
+          showToast({ type: "error", text: `Entity ${i + 1}: Select a trust sub-type.` }, 5000);
+          return;
+        }
       }
+
+      form.reset(merged[activeSlot]!);
+      setStep(2);
       return;
     }
     if (step === 2) {
       setStepError(null);
-      const hasValidContact = contacts.some(
-        (c) =>
-          c.firstName.trim() &&
-          c.lastName.trim() &&
-          c.phone.trim() &&
-          /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email.trim()) &&
-          (!c.hasPortalAccess || Boolean(c.portalPassword?.trim())),
+      const partialEmail = contacts.some(
+        (c) => (c.email ?? "").trim() && !EMAIL_RE.test((c.email ?? "").trim()),
       );
-      if (hasValidContact) {
-        setStep(3);
-      } else {
-        setStepError(
-          "Step 2 incomplete: Add at least one valid contact (first name, last name, email, phone).",
-        );
+      if (partialEmail) {
+        const msg = "Fix invalid email(s) or clear those rows — or leave contacts empty and add them later.";
+        setStepError(msg);
+        showToast({ type: "error", text: msg }, 7000);
+        return;
       }
+      if (contactsPortalIncomplete(contacts)) {
+        const msg = "Turn off portal access or set a password for that contact.";
+        setStepError(msg);
+        showToast({ type: "error", text: msg }, 7000);
+        return;
+      }
+      setStep(3);
       return;
     }
   };
@@ -316,52 +543,153 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
   return (
     <form
       onSubmit={submit}
-      className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-slate-950 [&_input]:h-10 [&_input]:rounded-xl [&_input]:border-slate-200 [&_input]:bg-white [&_input]:text-[13px] [&_input]:shadow-none [&_input]:placeholder:text-slate-400 dark:[&_input]:border-white/10 dark:[&_input]:bg-slate-900 dark:[&_input]:text-slate-100 dark:[&_input]:placeholder:text-slate-500 [&_select]:h-10 [&_select]:rounded-xl [&_select]:border-slate-200 [&_select]:bg-white [&_select]:text-[13px] dark:[&_select]:border-white/10 dark:[&_select]:bg-slate-900 dark:[&_select]:text-slate-100 [&_label]:text-[12px] [&_label]:font-medium [&_label]:text-slate-600 dark:[&_label]:text-slate-300"
+      className="space-y-4 [&_input]:h-10 [&_input]:rounded-lg [&_input]:border-border/60 [&_input]:bg-background [&_input]:text-[13px] [&_input]:shadow-sm dark:[&_input]:border-white/10 dark:[&_input]:bg-neutral-950 [&_select]:h-10 [&_select]:rounded-lg [&_select]:border-border/60 [&_select]:bg-background dark:[&_select]:border-white/10 dark:[&_select]:bg-neutral-950 [&_label]:text-[11px] [&_label]:font-medium [&_label]:text-muted-foreground"
     >
-      <Card className="border-indigo-100 bg-gradient-to-r from-indigo-50/70 to-violet-50/70 shadow-sm dark:border-indigo-500/20 dark:from-indigo-950/30 dark:to-violet-950/20">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Building2 className="size-4 text-indigo-600" />
-            Add Client
-          </CardTitle>
-          <p className="text-sm text-slate-600 dark:text-slate-300">Step {step} of 3</p>
-          <div className="mt-2 h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800">
+      <div className="rounded-xl border border-border/50 bg-muted/20 px-4 py-3 dark:bg-white/[0.03]">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Progress</p>
+            <p className="text-sm text-muted-foreground">Step {step} of 3 · only name, type &amp; email required — rest later</p>
+          </div>
+          <div className="h-2 w-32 max-w-full overflow-hidden rounded-full bg-muted">
             <div
-              className="h-2 rounded-full bg-indigo-600 transition-all"
+              className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-600 transition-all duration-300"
               style={{ width: `${(step / 3) * 100}%` }}
             />
           </div>
-        </CardHeader>
-      </Card>
-      <div className="grid gap-2 md:grid-cols-3">
-        {["Entity Profile", "Contacts", "Ownership"].map((label, idx) => {
-          const stepNo = idx + 1;
-          const active = stepNo === step;
-          const done = stepNo < step;
-          return (
-            <div
-              key={label}
-              className={`rounded-lg border px-3 py-2 text-xs ${active
-                ? "border-indigo-300 bg-indigo-50 text-indigo-700"
-                : done
-                  ? "border-emerald-300 bg-emerald-50 text-emerald-700"
-                  : "bg-white text-muted-foreground dark:bg-slate-900"
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {(["Entity", "Contacts", "Ownership"] as const).map((label, idx) => {
+            const stepNo = idx + 1;
+            const active = step === stepNo;
+            const done = step > stepNo;
+            return (
+              <span
+                key={label}
+                className={`rounded-full border px-3 py-1 text-[11px] font-medium transition ${
+                  active
+                    ? "border-indigo-500/50 bg-indigo-500/12 text-indigo-900 dark:border-indigo-400/35 dark:bg-indigo-500/15 dark:text-indigo-100"
+                    : done
+                      ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-900 dark:border-emerald-400/30 dark:text-emerald-200"
+                      : "border-border/40 text-muted-foreground"
                 }`}
-            >
-              <span className="font-semibold">Step {stepNo}:</span> {label}
-            </div>
-          );
-        })}
+              >
+                {stepNo}. {label}
+              </span>
+            );
+          })}
+        </div>
       </div>
 
       {step === 1 && (
-        <div className="grid gap-4 xl:grid-cols-2">
-          <Card className="rounded-2xl border-slate-200 shadow-sm dark:border-white/10 dark:bg-slate-950"><CardHeader><CardTitle className="flex items-center gap-2 text-base"><Building2 className="size-4 text-indigo-600" /> Basic Information</CardTitle></CardHeader><CardContent className="grid gap-3 md:grid-cols-2">
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-indigo-200/55 bg-gradient-to-br from-indigo-500/[0.06] via-card to-card p-4 shadow-sm dark:border-indigo-500/25 dark:from-indigo-950/35">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                  Entity structure
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  Managing{" "}
+                  <span className="font-semibold text-foreground">{entitySlots.length}</span>{" "}
+                  {entitySlots.length === 1 ? "entity" : "entities"} — switch tabs for full details each (same contacts &
+                  ownership in steps 2–3).
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                className="shrink-0 gap-1.5 bg-indigo-600 text-white shadow-sm hover:bg-indigo-700"
+                onClick={addEntitySlot}
+              >
+                <Plus className="size-4" />
+                Add entity
+              </Button>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {entitySlots.map((slot, i) => {
+                const label = slot.entityName?.trim() || `Entity ${i + 1}`;
+                const isActive = i === activeSlot;
+                return (
+                  <div
+                    key={i}
+                    className={cn(
+                      "flex max-w-full items-stretch overflow-hidden rounded-xl border shadow-sm transition",
+                      isActive
+                        ? "border-indigo-500 ring-2 ring-indigo-500/25 dark:border-indigo-400"
+                        : "border-border/60 bg-muted/20 dark:border-white/10",
+                    )}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => goToSlot(i)}
+                      className={cn(
+                        "flex min-w-[100px] max-w-[220px] flex-1 items-center gap-2 px-3 py-2.5 text-left text-sm font-medium transition",
+                        isActive ? "bg-indigo-600 text-white" : "hover:bg-muted/60",
+                      )}
+                    >
+                      <Building2 className="size-4 shrink-0 opacity-80" />
+                      <span className="min-w-0 truncate">{label}</span>
+                      {primarySlotIndex === i ? (
+                        <span
+                          className={cn(
+                            "shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase",
+                            isActive ? "bg-white/25 text-white" : "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",
+                          )}
+                        >
+                          Primary
+                        </span>
+                      ) : null}
+                    </button>
+                    {entitySlots.length > 1 ? (
+                      <button
+                        type="button"
+                        className="border-l border-border/50 px-2.5 text-red-600 transition hover:bg-red-500/10 dark:border-white/10 dark:text-red-400"
+                        aria-label={`Remove ${label}`}
+                        onClick={() => removeSlotAt(i)}
+                      >
+                        <Trash2 className="mx-auto size-4" />
+                      </button>
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2 border-t border-border/40 pt-4 dark:border-white/10">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                onClick={() => {
+                  setPrimarySlotIndex(activeSlotRef.current);
+                  showToast({ type: "success", text: "Marked as primary entity for this setup." }, 2200);
+                }}
+              >
+                <Star className="size-4 text-amber-500" />
+                Set as primary
+              </Button>
+              <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={duplicateActiveSlot}>
+                <Copy className="size-4" />
+                Duplicate
+              </Button>
+            </div>
+          </div>
+
+          <Card className="rounded-xl border-border/60 shadow-sm dark:border-white/10 dark:bg-neutral-950/80">
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-base font-semibold">
+                <Building2 className="size-4 text-indigo-600" />
+                Basic information
+              </CardTitle>
+              <p className="text-xs font-normal text-muted-foreground">Defaults apply — expand sections below when you have time.</p>
+            </CardHeader>
+            <CardContent className="grid gap-3 md:grid-cols-2">
             <div>
-              <Input placeholder="Entity Name (required)" {...form.register("entityName")} />
+              <Input placeholder="Legal / trading name (required)" {...form.register("entityName")} />
               {form.formState.errors.entityName ? <p className="mt-1 text-[11px] text-red-600">Entity name is required.</p> : null}
             </div>
-            <Input placeholder="Trading Name (optional)" {...form.register("tradingName")} />
+            <Input placeholder="Trading name (optional)" {...form.register("tradingName")} />
             <div>
               <SelectField {...form.register("entityType")}>
                 <option value="Company">Company</option>
@@ -372,7 +700,7 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
             </div>
             {watchedEntityType === "Trust" && (
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Trust Sub-Type</label>
+                <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Trust sub-type</label>
                 <SelectField {...form.register("trustSubType")}>
                   <option value="">Select sub-type</option>
                   <option value="FAMILY_TRUST">Family Trust</option>
@@ -382,23 +710,36 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
                   <option value="BARE_TRUST">Bare Trust</option>
                   <option value="TESTAMENTARY_TRUST">Testamentary Trust</option>
                 </SelectField>
+                {form.formState.errors.trustSubType ? (
+                  <p className="mt-1 text-[11px] text-red-600">{form.formState.errors.trustSubType.message}</p>
+                ) : null}
               </div>
             )}
             <div>
-              <Input placeholder="Company Category (e.g. Pty Ltd)" {...form.register("companyCategory")} />
-              {form.formState.errors.companyCategory ? <p className="mt-1 text-[11px] text-red-600">Company category is required.</p> : null}
+              <label className="mb-1 block text-[11px] font-medium text-muted-foreground">Structure</label>
+              <Input placeholder="e.g. Pty Ltd — empty defaults to General" {...form.register("companyCategory")} />
             </div>
             <div>
-              <Input placeholder="Email (required)" {...form.register("email")} />
+              <Input placeholder="Work email (required)" type="email" autoComplete="email" {...form.register("email")} />
               {form.formState.errors.email ? <p className="mt-1 text-[11px] text-red-600">Valid email is required.</p> : null}
             </div>
             <Input placeholder="Phone (optional)" {...form.register("phone")} />
-            <Input placeholder="Currency (default AUD)" {...form.register("currency")} />
+            <Input placeholder="Currency (AUD)" {...form.register("currency")} />
             <SelectField {...form.register("status")}><option value="Active">Active</option><option value="Inactive">Inactive</option></SelectField>
-            <Input className="md:col-span-2" placeholder="Description" {...form.register("description")} />
+            <Input className="md:col-span-2" placeholder="Short description (optional)" {...form.register("description")} />
           </CardContent></Card>
 
-          <Card className="rounded-2xl border-slate-200 shadow-sm dark:border-white/10 dark:bg-slate-950"><CardHeader><CardTitle className="flex items-center gap-2 text-base"><FileText className="size-4 text-indigo-600" /> Business Numbers</CardTitle></CardHeader><CardContent className="grid gap-3 md:grid-cols-2">
+          <details className="group rounded-xl border border-border/60 bg-card shadow-sm open:ring-1 open:ring-indigo-500/15 dark:border-white/10 dark:bg-neutral-950">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2">
+                <FileText className="size-4 text-indigo-600" />
+                Business numbers
+                <span className="text-[10px] font-normal text-muted-foreground">(optional)</span>
+              </span>
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
+            </summary>
+            <div className="border-t border-border/50 px-4 pb-4 pt-1">
+            <div className="grid gap-3 md:grid-cols-2 pt-2">
             <Input inputMode="numeric" placeholder="ABN" {...form.register("abn")} />
             <Input inputMode="numeric" placeholder="ACN" {...form.register("acn")} />
             <div className="relative">
@@ -448,49 +789,79 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
                 </option>
               ))}
             </SelectField>
-          </CardContent></Card>
+            </div>
+            </div>
+          </details>
 
-          <Card className="md:col-span-2 rounded-2xl border-slate-200 shadow-sm dark:border-white/10 dark:bg-slate-950"><CardHeader><CardTitle className="flex items-center gap-2 text-base"><StickyNote className="size-4 text-indigo-600" /> Notes & billing</CardTitle></CardHeader><CardContent className="grid gap-3 md:grid-cols-2">
+          <details className="group rounded-xl border border-border/60 bg-card shadow-sm open:ring-1 open:ring-indigo-500/15 dark:border-white/10 dark:bg-neutral-950">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2">
+                <StickyNote className="size-4 text-indigo-600" />
+                Notes &amp; billing
+                <span className="text-[10px] font-normal text-muted-foreground">(optional)</span>
+              </span>
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
+            </summary>
+            <div className="border-t border-border/50 px-4 pb-4">
+            <div className="grid gap-3 pt-3 md:grid-cols-2">
             <div className="md:col-span-2">
             <textarea
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100"
+              className="w-full rounded-lg border border-border/60 bg-background px-3 py-2 text-[13px] placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-indigo-500/30 dark:border-white/10 dark:bg-neutral-950"
               rows={3}
-              placeholder="Internal notes about this client..."
+              placeholder="Internal notes…"
               {...form.register("notes")}
             />
             </div>
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Hourly rate (this client)</label>
+              <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Hourly rate</label>
               <Input
                 inputMode="decimal"
-                placeholder="e.g. 185.00"
+                placeholder="e.g. 185"
                 {...form.register("hourlyRate")}
               />
             </div>
             <div>
               <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Client alert</label>
-              <Input placeholder="Firm-visible flag / reminder" {...form.register("clientAlert")} />
+              <Input placeholder="Reminder for your team" {...form.register("clientAlert")} />
             </div>
-          </CardContent></Card>
+            </div>
+            </div>
+          </details>
 
-          <Card className="rounded-2xl border-slate-200 shadow-sm dark:border-white/10 dark:bg-slate-950"><CardHeader><CardTitle className="flex items-center gap-2 text-base"><MapPin className="size-4 text-indigo-600" /> Address & Financial Year</CardTitle></CardHeader><CardContent className="grid gap-3 md:grid-cols-2">
+          <details className="group rounded-xl border border-border/60 bg-card shadow-sm open:ring-1 open:ring-indigo-500/15 dark:border-white/10 dark:bg-neutral-950">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2">
+                <MapPin className="size-4 text-indigo-600" />
+                Address &amp; financial year
+                <span className="text-[10px] font-normal text-muted-foreground">(optional)</span>
+              </span>
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
+            </summary>
+            <div className="border-t border-border/50 px-4 pb-4">
+            <div className="grid gap-3 pt-3 md:grid-cols-2">
             <Input placeholder="Street" {...form.register("street")} />
             <Input placeholder="Suburb" {...form.register("suburb")} />
             <Input placeholder="State" {...form.register("state")} />
             <Input inputMode="numeric" placeholder="Postcode" {...form.register("postcode")} />
-            <Input placeholder="Country (default Australia)" {...form.register("country")} />
-            <Input type="date" placeholder="Financial Year Start" {...form.register("financialYearStart")} />
-            <Input type="date" placeholder="Financial Year End" {...form.register("financialYearEnd")} />
-            <Input className="md:col-span-2" placeholder="Financial Year Type" {...form.register("financialYearType")} />
-          </CardContent></Card>
+            <Input placeholder="Country" {...form.register("country")} />
+            <Input type="date" {...form.register("financialYearStart")} />
+            <Input type="date" {...form.register("financialYearEnd")} />
+            <Input className="md:col-span-2" placeholder="Financial year type" {...form.register("financialYearType")} />
+            </div>
+            </div>
+          </details>
 
-          <Card className="rounded-2xl border-slate-200 shadow-sm dark:border-white/10 dark:bg-slate-950">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Landmark className="size-4 text-indigo-600" /> Compliance, Bank & Share
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-4 md:grid-cols-2">
+          <details className="group rounded-xl border border-border/60 bg-card shadow-sm open:ring-1 open:ring-indigo-500/15 dark:border-white/10 dark:bg-neutral-950">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2">
+                <Landmark className="size-4 text-indigo-600" />
+                Bank, BAS, payroll &amp; shares
+                <span className="text-[10px] font-normal text-muted-foreground">(optional)</span>
+              </span>
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
+            </summary>
+            <div className="border-t border-border/50 px-4 pb-4">
+            <div className="grid gap-4 pt-3 md:grid-cols-2">
 
               {/* --- Bank Details with Proper Labels --- */}
               <div className="space-y-1">
@@ -610,16 +981,18 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
                 </div>
               </div>
 
-            </CardContent>
-          </Card>
+            </div>
+            </div>
+          </details>
         </div>
       )}
 
       {step === 2 && (
         <div className="space-y-3">
           {watchedEntityType === "Individual" && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-900/20 dark:text-amber-300">
-              Individual entity — exactly one contact allowed. This contact will be the individual themselves.
+            <div className="rounded-lg border border-amber-200/80 bg-amber-50/90 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/25 dark:bg-amber-950/40 dark:text-amber-200/90">
+              Individual — only one contact is allowed for this entity. If you skip contacts here, we create one from the
+              entity name and email automatically. You can refine it later on the entity screen.
             </div>
           )}
           {contacts.map((c, i) => (
@@ -633,10 +1006,10 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
                 )}
               </CardHeader>
               <CardContent className="grid gap-3 md:grid-cols-3">
-                <Input placeholder="First Name (required)" value={c.firstName} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, firstName: e.target.value } : x))} />
-                <Input placeholder="Last Name (required)" value={c.lastName} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, lastName: e.target.value } : x))} />
-                <Input placeholder="Email (required)" value={c.email} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, email: e.target.value } : x))} />
-                <Input placeholder="Phone (required)" value={c.phone} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, phone: e.target.value } : x))} />
+                <Input placeholder="First name (optional)" value={c.firstName} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, firstName: e.target.value } : x))} />
+                <Input placeholder="Last name (optional)" value={c.lastName} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, lastName: e.target.value } : x))} />
+                <Input placeholder="Email (required for this contact)" type="email" value={c.email} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, email: e.target.value } : x))} />
+                <Input placeholder="Phone (optional)" value={c.phone} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, phone: e.target.value } : x))} />
                 <SelectField value={c.role} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, role: e.target.value as Contact["role"] } : x))}>
                   <option value="Director">Director</option><option value="Shareholder">Shareholder</option><option value="Employee">Employee</option><option value="Accountant">Accountant</option><option value="Other">Other</option>
                 </SelectField>
@@ -769,7 +1142,11 @@ export function AddClientWizard(props: { onCreated?: (opts?: { keepOpen?: boolea
                 submitModeRef.current = "close";
               }}
             >
-              {createEntityWizard.isPending ? "Saving..." : "Save Entity"}
+              {createEntityWizard.isPending
+                ? "Saving..."
+                : entitySlots.length > 1
+                  ? `Save ${entitySlots.length} entities`
+                  : "Save entity"}
             </Button>
           </>
         )}

@@ -280,4 +280,7 @@ export type CreateCrmContactPayload = {
 };
 
 /** PATCH contact — all fields optional (matches Nest `UpdateCrmV2ContactDto`). */
-export type UpdateCrmContactPayload = Partial<CreateCrmContactPayload>;
+export type UpdateCrmContactPayload = Partial<CreateCrmContactPayload> & {
+  /** Link to this entity id, or `null` to move row to directory-only. */
+  entityId?: string | null;
+};

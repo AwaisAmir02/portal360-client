@@ -14,6 +14,7 @@ import { useCrmContactProfile, useCrmDirectoryContacts, useCrmEntities } from "@
 import { useCrmLeadsQuery } from "@/hooks/use-crm-leads";
 import { useCrmMutations } from "@/hooks/crm/use-crm";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
+import { apiErrorMessage } from "@/lib/api-client";
 import { useCrmStore } from "@/lib/crm/store";
 import {
   CRM_HUB_DEFAULT_PREFS,
@@ -87,6 +88,8 @@ export function CrmHub() {
   } | null>(null);
   const [editContactId, setEditContactId] = useState<string | null>(null);
   const [viewContactId, setViewContactId] = useState<string | null>(null);
+  const [linkContactId, setLinkContactId] = useState<string | null>(null);
+  const [linkToEntityId, setLinkToEntityId] = useState("");
   const [editContactRole, setEditContactRole] = useState("");
   const [editContactFirstName, setEditContactFirstName] = useState("");
   const [editContactLastName, setEditContactLastName] = useState("");
@@ -947,14 +950,14 @@ export function CrmHub() {
                         </p>
                       ) : null}
                     </div>
-                    <div className="relative mt-4 flex gap-2">
-                      <Button size="sm" variant="outline" className="flex-1" type="button" onClick={() => setViewContactId(c.id)}>
+                    <div className="relative mt-4 flex flex-wrap gap-2">
+                      <Button size="sm" variant="outline" className="min-w-[4rem] flex-1" type="button" onClick={() => setViewContactId(c.id)}>
                         View
                       </Button>
                       <Button
                         size="sm"
                         variant="secondary"
-                        className="flex-1"
+                        className="min-w-[4rem] flex-1"
                         type="button"
                         onClick={() => {
                           setEditContactId(c.id);
@@ -967,6 +970,20 @@ export function CrmHub() {
                       >
                         Edit
                       </Button>
+                      {isStaff && isDir ? (
+                        <Button
+                          size="sm"
+                          variant="default"
+                          className="w-full"
+                          type="button"
+                          onClick={() => {
+                            setLinkContactId(c.id);
+                            setLinkToEntityId("");
+                          }}
+                        >
+                          Link to entity
+                        </Button>
+                      ) : null}
                     </div>
                   </div>
                 );
@@ -1008,7 +1025,10 @@ export function CrmHub() {
                     </summary>
                     <div className="border-t border-border/50 bg-muted/10 p-3 dark:border-white/5">
                       <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                        {entityContacts.map((c) => (
+                        {entityContacts.map((c) => {
+                          const isDirRow =
+                            (c as { contactSource?: string }).contactSource === "directory";
+                          return (
                           <div
                             key={c.id}
                             className="flex flex-col gap-2 rounded-xl border border-border/50 bg-background/90 p-3 text-xs shadow-sm sm:flex-row sm:items-center sm:justify-between dark:bg-slate-950/50"
@@ -1026,7 +1046,7 @@ export function CrmHub() {
                                 </p>
                               ) : null}
                             </div>
-                            <div className="flex shrink-0 gap-2">
+                            <div className="flex shrink-0 flex-wrap gap-2">
                               <Button size="sm" variant="outline" onClick={() => setViewContactId(c.id)}>
                                 View
                               </Button>
@@ -1044,9 +1064,22 @@ export function CrmHub() {
                               >
                                 Edit
                               </Button>
+                              {isStaff && isDirRow ? (
+                                <Button
+                                  size="sm"
+                                  variant="default"
+                                  onClick={() => {
+                                    setLinkContactId(c.id);
+                                    setLinkToEntityId("");
+                                  }}
+                                >
+                                  Link
+                                </Button>
+                              ) : null}
                             </div>
                           </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   </details>
@@ -1280,6 +1313,19 @@ export function CrmHub() {
                             >
                               Edit
                             </Button>
+                            {isStaff &&
+                            (c as { contactSource?: string }).contactSource === "directory" ? (
+                              <Button
+                                size="sm"
+                                variant="default"
+                                onClick={() => {
+                                  setLinkContactId(c.id);
+                                  setLinkToEntityId("");
+                                }}
+                              >
+                                Link
+                              </Button>
+                            ) : null}
                           </div>
                         </td>
                       </tr>
@@ -1391,6 +1437,20 @@ export function CrmHub() {
                         >
                           Open detail
                         </Button>
+                      ) : isStaff ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="default"
+                          className="shrink-0 text-xs"
+                          onClick={() => {
+                            setLinkContactId(m.id);
+                            setLinkToEntityId("");
+                            setViewContactId(null);
+                          }}
+                        >
+                          Link to entity
+                        </Button>
                       ) : null}
                     </div>
                   </li>
@@ -1409,6 +1469,70 @@ export function CrmHub() {
         ) : (
           <p className="text-sm text-muted-foreground">Contact not found.</p>
         )}
+      </CrmModalShell>
+      <CrmModalShell
+        open={Boolean(linkContactId)}
+        onClose={() => {
+          setLinkContactId(null);
+          setLinkToEntityId("");
+        }}
+        title="Link contact to entity"
+        subtitle="Assign this CRM contact row to a client entity. Individual entities allow only one linked contact."
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4 p-1">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Entity</label>
+            <SelectField
+              className="dark:border-white/10 dark:bg-slate-950 dark:text-slate-100"
+              value={linkToEntityId}
+              onChange={(e) => setLinkToEntityId(e.target.value)}
+            >
+              <option value="">Select entity…</option>
+              {entities.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢"}{" "}
+                  {e.entityName}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+          <div className="flex flex-wrap justify-end gap-2 border-t border-border/50 pt-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setLinkContactId(null);
+                setLinkToEntityId("");
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={!linkToEntityId.trim() || updateEntityContact.isPending}
+              onClick={async () => {
+                if (!linkContactId || !linkToEntityId.trim()) return;
+                try {
+                  await updateEntityContact.mutateAsync({
+                    contactId: linkContactId,
+                    payload: { entityId: linkToEntityId.trim() },
+                  });
+                  setToast({ type: "success", text: "Contact linked to entity." });
+                  setTimeout(() => setToast(null), 2200);
+                  setLinkContactId(null);
+                  setLinkToEntityId("");
+                  void refetchEntities();
+                } catch (e) {
+                  setToast({ type: "error", text: apiErrorMessage(e) || "Could not link contact." });
+                  setTimeout(() => setToast(null), 4500);
+                }
+              }}
+            >
+              {updateEntityContact.isPending ? "Linking…" : "Link"}
+            </Button>
+          </div>
+        </div>
       </CrmModalShell>
       <ContactEditModal 
         open={Boolean(editContactId)} 
@@ -1460,7 +1584,8 @@ export function CrmHub() {
           </div>
           ) : (
           <div className="md:col-span-2 rounded-lg border border-dashed border-amber-500/30 bg-amber-500/[0.06] px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
-            Saved to your firm directory — not tied to a CRM entity. You can link to an entity later from the API or a future edit screen.
+            Saved to your firm directory — not tied to a CRM entity. Link to a client from the CRM Contacts tab
+            (Link to entity) or Entity Manager → Edit.
           </div>
           )}
           <div>

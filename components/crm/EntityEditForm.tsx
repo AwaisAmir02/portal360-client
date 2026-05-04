@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { Resolver } from "react-hook-form";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Building2, FileText, Landmark, MapPin, User, Plus } from "lucide-react";
-import { useCrmEntities, useCrmEntityDetail } from "@/hooks/crm/use-crm";
+import { useCrmEntities, useCrmDirectoryContacts, useCrmEntityDetail } from "@/hooks/crm/use-crm";
 import { useCrmMutations } from "@/hooks/crm/use-crm";
 import {
   Dialog,
@@ -174,11 +174,13 @@ export function EntityEditForm(props: {
   const entityOptions = entitiesData?.rows ?? [];
   const {
     updateEntity,
+    updateEntityContact,
     createEntityContact,
     deleteEntityContact,
     addEntityOwnership,
     deleteEntityOwnership,
   } = useCrmMutations();
+  const { data: directoryContacts = [] } = useCrmDirectoryContacts();
   // `raw` actually includes contacts and ownerships from API
   const detailRaw = raw as any;
   const detail = raw as DetailRow | undefined;
@@ -204,6 +206,26 @@ export function EntityEditForm(props: {
     .toUpperCase();
   const isIndividualEntity = entityTypeUpper === "INDIVIDUAL";
   const atContactLimit = isIndividualEntity && (detailRaw?.contacts?.length ?? 0) >= 1;
+
+  const [linkDirectoryId, setLinkDirectoryId] = useState("");
+
+  const ownershipContactOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const out: { id: string; label: string }[] = [];
+    for (const c of detailRaw?.contacts ?? []) {
+      if (seen.has(c.id)) continue;
+      seen.add(c.id);
+      const name = `${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || c.email || c.id;
+      out.push({ id: c.id, label: `${name} (on this entity)` });
+    }
+    for (const c of directoryContacts) {
+      if (seen.has(c.id)) continue;
+      seen.add(c.id);
+      const name = `${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || c.email || c.id;
+      out.push({ id: c.id, label: `${name} (directory)` });
+    }
+    return out;
+  }, [detailRaw?.contacts, directoryContacts]);
 
   const form = useForm<EntityFormValues>({
     resolver: zodResolver(entityFormSchema) as Resolver<EntityFormValues>,
@@ -520,9 +542,56 @@ export function EntityEditForm(props: {
             <CardTitle className="flex items-center gap-2 text-base">
               <User className="size-4 text-indigo-600" /> Linked Contacts
             </CardTitle>
-            <CardDescription>Directory of contacts linked to this entity</CardDescription>
+            <CardDescription>
+              Link people from the firm directory, add new, or move back to directory-only.
+            </CardDescription>
           </CardHeader>
           <CardContent>
+            {directoryContacts.length > 0 ? (
+              <div className="mb-4 flex flex-col gap-2 rounded-xl border border-dashed border-slate-200/90 bg-slate-50/40 p-3 dark:border-white/10 dark:bg-slate-900/30 sm:flex-row sm:items-end sm:gap-3">
+                <div className="min-w-0 flex-1">
+                  <label className="text-xs font-medium text-muted-foreground">Link from firm directory</label>
+                  <SelectField
+                    className="mt-1"
+                    value={linkDirectoryId}
+                    onChange={(e) => setLinkDirectoryId(e.target.value)}
+                    disabled={atContactLimit}
+                  >
+                    <option value="">Choose directory contact…</option>
+                    {directoryContacts.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {`${c.firstName} ${c.lastName ?? ""}`.trim() || c.email} — {c.email}
+                      </option>
+                    ))}
+                  </SelectField>
+                  {atContactLimit ? (
+                    <p className="mt-1 text-[11px] text-amber-800 dark:text-amber-200/90">
+                      This entity type already has its contact. Move one to the directory or remove it before linking another.
+                    </p>
+                  ) : null}
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="shrink-0"
+                  disabled={!linkDirectoryId || updateEntityContact.isPending || atContactLimit}
+                  onClick={async () => {
+                    if (!linkDirectoryId) return;
+                    try {
+                      await updateEntityContact.mutateAsync({
+                        contactId: linkDirectoryId,
+                        payload: { entityId: props.entityId },
+                      });
+                      setLinkDirectoryId("");
+                    } catch (e) {
+                      props.onError?.(apiErrorMessage(e) || "Could not link contact.");
+                    }
+                  }}
+                >
+                  {updateEntityContact.isPending ? "Linking…" : "Link to entity"}
+                </Button>
+              </div>
+            ) : null}
             {detailRaw?.contacts?.length > 0 ? (
               <div className="space-y-3">
                 {detailRaw.contacts.map((c: any) => (
@@ -541,9 +610,33 @@ export function EntityEditForm(props: {
                         </p>
                       </div>
                     </div>
-                    <div className="flex shrink-0 gap-1">
+                    <div className="flex shrink-0 flex-wrap justify-end gap-1">
                       <Button variant="outline" size="sm" onClick={() => setEditContactId(c.id)}>
                         Edit
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        title="Unlink from this entity and keep the person in the firm directory"
+                        disabled={updateEntityContact.isPending}
+                        onClick={async () => {
+                          if (
+                            !window.confirm(
+                              "Move this contact to firm directory only (unlink from this entity)? Their CRM row stays; ownership rows may need review.",
+                            )
+                          )
+                            return;
+                          try {
+                            await updateEntityContact.mutateAsync({
+                              contactId: c.id,
+                              payload: { entityId: null },
+                            });
+                          } catch (e) {
+                            props.onError?.(apiErrorMessage(e) || "Could not update contact.");
+                          }
+                        }}
+                      >
+                        To directory
                       </Button>
                       <Button
                         variant="ghost"
@@ -553,14 +646,14 @@ export function EntityEditForm(props: {
                         onClick={() => {
                           if (
                             !window.confirm(
-                              "Remove this contact from CRM? This deletes the contact row for this link (same email may exist on other entities).",
+                              "Permanently delete this contact record from CRM? This cannot be undone. Same email may exist on other entities.",
                             )
                           )
                             return;
                           void deleteEntityContact.mutateAsync(c.id).catch(() => {});
                         }}
                       >
-                        Remove
+                        Delete
                       </Button>
                     </div>
                   </div>
@@ -781,22 +874,24 @@ export function EntityEditForm(props: {
             </div>
             {ownType === "CONTACT" ? (
               <div>
-                <label className="text-xs font-medium text-muted-foreground">Contact on this entity</label>
+                <label className="text-xs font-medium text-muted-foreground">
+                  Contact (this entity or firm directory)
+                </label>
                 <SelectField
                   className="mt-1"
                   value={ownContactId}
                   onChange={(e) => setOwnContactId(e.target.value)}
                 >
                   <option value="">Select contact…</option>
-                  {(detailRaw?.contacts ?? []).map((c: { id: string; firstName?: string; lastName?: string }) => (
-                    <option key={c.id} value={c.id}>
-                      {`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || c.id}
+                  {ownershipContactOptions.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.label}
                     </option>
                   ))}
                 </SelectField>
-                {(detailRaw?.contacts ?? []).length === 0 ? (
+                {ownershipContactOptions.length === 0 ? (
                   <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
-                    Add a contact to this entity first, or use a firm contact (not supported in this form yet).
+                    Add a contact to this entity or the firm directory first.
                   </p>
                 ) : null}
               </div>

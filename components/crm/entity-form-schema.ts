@@ -5,7 +5,7 @@ import type { AddClientWizardPayload } from "@/lib/crm/types";
 export const entityFormSchema = z.object({
   entityName: z.string().min(1),
   tradingName: z.string().optional(),
-  entityType: z.enum(["Company", "Individual", "Trust"]),
+  entityType: z.enum(["Company", "Individual", "SoleTrader", "Partnership", "Trust", "SuperannuationFund", "Association", "GovernmentEntity", "JointVenture"]),
   companyCategory: z.preprocess(
     (v) => {
       const s = typeof v === "string" ? v.trim() : "";
@@ -66,6 +66,60 @@ export const entityFormSchema = z.object({
     z.coerce.number(),
   ),
   parentEntityId: z.string().optional(),
+
+  entitySubType: z.string().optional(),
+  gstRegistered: z.coerce.boolean(),
+  gstEffectiveDate: z.string().optional(),
+  gstAccountingMethod: z.string().optional(),
+  paygWithholdingRegDate: z.string().optional(),
+  paygInstalmentRegistered: z.coerce.boolean(),
+  paygInstalmentAmount: z.string().optional(),
+  fbtRegistered: z.coerce.boolean(),
+  fbtYearEnd: z.string().optional(),
+  fuelTaxCreditsRegistered: z.coerce.boolean(),
+  exciseRegistered: z.coerce.boolean(),
+  tparIndustry: z.coerce.boolean(),
+  div7aExposure: z.coerce.boolean(),
+  taxReturnType: z.string().optional(),
+  lodgementDueDate: z.string().optional(),
+  taxAgentLodgementStatus: z.string().optional(),
+  taxYearEnd: z.string().optional(),
+  priorYearReturnStatus: z.string().optional(),
+  atoPaymentPlanActive: z.coerce.boolean(),
+  atoPaymentPlanAmount: z.string().optional(),
+  atoPaymentPlanFrequency: z.string().optional(),
+  atoDebtFlag: z.coerce.boolean(),
+  trusteeType: z.string().optional(),
+  trustDeedDate: z.string().optional(),
+  fteMade: z.coerce.boolean(),
+  fteYearMade: z.string().optional(),
+  interposedEntityElection: z.coerce.boolean(),
+  vestingDate: z.string().optional(),
+  registeredOfficeAddress: z.string().optional(),
+  principalPlaceOfBusiness: z.string().optional(),
+  companySecretary: z.string().optional(),
+  shareholderAgreementsFlag: z.coerce.boolean(),
+  corporateTrusteeFlag: z.coerce.boolean(),
+  smsfTrusteeStructure: z.string().optional(),
+  auditorName: z.string().optional(),
+  auditorRegNumber: z.string().optional(),
+  investmentStrategyDate: z.string().optional(),
+  pensionPhaseFlag: z.coerce.boolean(),
+  tbaCapTrackingFlag: z.coerce.boolean(),
+  smsfAnnualReturnDueDate: z.string().optional(),
+  partnershipAgreementDate: z.string().optional(),
+  clientSinceDate: z.string().optional(),
+  responsiblePartnerId: z.string().optional(),
+  responsibleManagerId: z.string().optional(),
+  billingContactId: z.string().optional(),
+  feeArrangement: z.string().optional(),
+  riskRating: z.string().optional(),
+  sourceOfFundsDate: z.string().optional(),
+  kycVerifiedDate: z.string().optional(),
+  kycMethod: z.string().optional(),
+  countryOfTaxResidence: z.string().optional(),
+  doubleTaxTreatyFlag: z.coerce.boolean(),
+
 }).superRefine((value, ctx) => {
   const freq = value.basFrequency?.trim();
   if (freq && freq !== "" && !["Monthly", "Quarterly", "Yearly"].includes(freq)) {
@@ -258,6 +312,60 @@ export function buildEntityPayloadFromForm(raw: z.input<typeof entityFormSchema>
     shareClass: emptyToUndefined(values.shareClass) ?? "Ordinary",
     totalShares: Number(values.totalShares),
     paidUpValue: Number(values.paidUpValue),
+
+    entitySubType: emptyToUndefined(values.entitySubType),
+    gstRegistered: Boolean(values.gstRegistered),
+    gstEffectiveDate: emptyToUndefined(values.gstEffectiveDate),
+    gstAccountingMethod: emptyToUndefined(values.gstAccountingMethod),
+    paygWithholdingRegDate: emptyToUndefined(values.paygWithholdingRegDate),
+    paygInstalmentRegistered: Boolean(values.paygInstalmentRegistered),
+    paygInstalmentAmount: values.paygInstalmentAmount ? Number(values.paygInstalmentAmount) : undefined,
+    fbtRegistered: Boolean(values.fbtRegistered),
+    fbtYearEnd: emptyToUndefined(values.fbtYearEnd),
+    fuelTaxCreditsRegistered: Boolean(values.fuelTaxCreditsRegistered),
+    exciseRegistered: Boolean(values.exciseRegistered),
+    tparIndustry: Boolean(values.tparIndustry),
+    div7aExposure: Boolean(values.div7aExposure),
+    taxReturnType: emptyToUndefined(values.taxReturnType),
+    lodgementDueDate: emptyToUndefined(values.lodgementDueDate),
+    taxAgentLodgementStatus: emptyToUndefined(values.taxAgentLodgementStatus),
+    taxYearEnd: emptyToUndefined(values.taxYearEnd),
+    priorYearReturnStatus: emptyToUndefined(values.priorYearReturnStatus),
+    atoPaymentPlanActive: Boolean(values.atoPaymentPlanActive),
+    atoPaymentPlanAmount: values.atoPaymentPlanAmount ? Number(values.atoPaymentPlanAmount) : undefined,
+    atoPaymentPlanFrequency: emptyToUndefined(values.atoPaymentPlanFrequency),
+    atoDebtFlag: Boolean(values.atoDebtFlag),
+    trusteeType: emptyToUndefined(values.trusteeType),
+    trustDeedDate: emptyToUndefined(values.trustDeedDate),
+    fteMade: Boolean(values.fteMade),
+    fteYearMade: emptyToUndefined(values.fteYearMade),
+    interposedEntityElection: Boolean(values.interposedEntityElection),
+    vestingDate: emptyToUndefined(values.vestingDate),
+    registeredOfficeAddress: emptyToUndefined(values.registeredOfficeAddress),
+    principalPlaceOfBusiness: emptyToUndefined(values.principalPlaceOfBusiness),
+    companySecretary: emptyToUndefined(values.companySecretary),
+    shareholderAgreementsFlag: Boolean(values.shareholderAgreementsFlag),
+    corporateTrusteeFlag: Boolean(values.corporateTrusteeFlag),
+    smsfTrusteeStructure: emptyToUndefined(values.smsfTrusteeStructure),
+    auditorName: emptyToUndefined(values.auditorName),
+    auditorRegNumber: emptyToUndefined(values.auditorRegNumber),
+    investmentStrategyDate: emptyToUndefined(values.investmentStrategyDate),
+    pensionPhaseFlag: Boolean(values.pensionPhaseFlag),
+    tbaCapTrackingFlag: Boolean(values.tbaCapTrackingFlag),
+    smsfAnnualReturnDueDate: emptyToUndefined(values.smsfAnnualReturnDueDate),
+    partnershipAgreementDate: emptyToUndefined(values.partnershipAgreementDate),
+    clientSinceDate: emptyToUndefined(values.clientSinceDate),
+    responsiblePartnerId: emptyToUndefined(values.responsiblePartnerId),
+    responsibleManagerId: emptyToUndefined(values.responsibleManagerId),
+    billingContactId: emptyToUndefined(values.billingContactId),
+    feeArrangement: emptyToUndefined(values.feeArrangement),
+    riskRating: emptyToUndefined(values.riskRating),
+    sourceOfFundsDate: emptyToUndefined(values.sourceOfFundsDate),
+    kycVerifiedDate: emptyToUndefined(values.kycVerifiedDate),
+    kycMethod: emptyToUndefined(values.kycMethod),
+    countryOfTaxResidence: emptyToUndefined(values.countryOfTaxResidence),
+    doubleTaxTreatyFlag: Boolean(values.doubleTaxTreatyFlag),
+
   };
 }
 
@@ -280,9 +388,15 @@ export function basFrequencyFromApi(
 
 export function entityTypeFromApi(
   t: string | undefined,
-): "Company" | "Individual" | "Trust" {
+): "Company" | "Individual" | "SoleTrader" | "Partnership" | "Trust" | "SuperannuationFund" | "Association" | "GovernmentEntity" | "JointVenture" {
   if (t === "INDIVIDUAL") return "Individual";
+  if (t === "SOLE_TRADER") return "SoleTrader";
+  if (t === "PARTNERSHIP") return "Partnership";
   if (t === "TRUST") return "Trust";
+  if (t === "SUPERANNUATION_FUND") return "SuperannuationFund";
+  if (t === "ASSOCIATION") return "Association";
+  if (t === "GOVERNMENT_ENTITY") return "GovernmentEntity";
+  if (t === "JOINT_VENTURE") return "JointVenture";
   return "Company";
 }
 

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
+import { CrmVisualHierarchy } from "@/components/crm/CrmVisualHierarchy";
 import { ConfirmDialog } from "@/components/common/AppDialog";
 import { AddClientWizard } from "@/components/crm/AddClientWizard";
 import { EntityEditForm } from "@/components/crm/EntityEditForm";
@@ -117,6 +118,8 @@ type Props = {
   onViewEntity?: (entityId: string) => void;
   /** Staff: show Add entity from toolbar / rows (default false). */
   allowAddEntity?: boolean;
+  /** Limit entities shown to the specified parent ID and its children. */
+  filterByParentId?: string;
 };
 
 export function EntityManager(props: Props) {
@@ -160,6 +163,11 @@ export function EntityManager(props: Props) {
   }, []);
 
   const { data, refetch } = useCrmEntities(q.trim() || undefined);
+  const rawEntities = data?.rows ?? [];
+  const entitiesToUse = useMemo(() => {
+    if (!props.filterByParentId) return rawEntities;
+    return rawEntities.filter((e) => e.id === props.filterByParentId || e.parentEntityId === props.filterByParentId);
+  }, [rawEntities, props.filterByParentId]);
   const { data: worksheets = [] } = useWorksheetsListQuery();
   const { data: allTasks = [] } = useTasksListQuery();
   const { data: hierarchy } = useCrmHierarchy();
@@ -176,12 +184,12 @@ export function EntityManager(props: Props) {
   const { deleteEntity } = useCrmMutations();
   const entities = useMemo(
     () =>
-      (data?.rows ?? []).filter((e) => {
+      entitiesToUse.filter((e) => {
         if (statusFilter !== "ALL" && e.status !== statusFilter) return false;
         if (typeFilter !== "ALL" && e.entityType !== typeFilter) return false;
         return true;
       }),
-    [data?.rows, statusFilter, typeFilter],
+    [entitiesToUse, statusFilter, typeFilter],
   );
   const entityMeta = useMemo(
     () => new Map(entities.map((e) => [e.id, { status: e.status, type: e.entityType }])),
@@ -746,8 +754,8 @@ export function EntityManager(props: Props) {
           </div>
         )}
         {viewMode === "hierarchy" && (
-          <div className="rounded-xl border border-border/60 bg-muted/20 p-3 text-sm dark:border-white/10 dark:bg-neutral-950/50">
-            {renderTree((hierarchyData?.tree ?? []) as TreeNode[])}
+          <div className="rounded-xl border border-border/60 bg-muted/20 p-1 text-sm dark:border-white/10 dark:bg-neutral-950/50">
+            <CrmVisualHierarchy data={hierarchyData} />
           </div>
         )}
         <p className="text-xs text-muted-foreground">

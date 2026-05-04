@@ -24,10 +24,16 @@ import { CrmProtectedFieldInline } from "@/components/crm/CrmProtectedFieldInlin
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { EntityManager } from "@/components/crm/EntityManager";
 import { Button } from "@/components/ui/button";
 import {
+  AlertTriangle,
+  BadgeDollarSign,
   Building2,
   ChevronDown,
+  Clock,
+  DollarSign,
   Globe,
   KeyRound,
   Landmark,
@@ -36,8 +42,10 @@ import {
   MapPin,
   Phone,
   Plus,
+  Receipt,
   Shield,
   StickyNote,
+  TrendingUp,
   User,
   Users,
 } from "lucide-react";
@@ -313,19 +321,28 @@ export function EntityDetailWorkspace() {
   }
 
   return (
-    <>
-    <section className="crm-detail-shell space-y-6">
-      <div className="crm-hero-sheen" aria-hidden />
+    <Tabs defaultValue="overview" className="w-full">
+      <div className="flex items-center justify-between border-b border-border/40 px-4 md:px-6">
+        <TabsList className="h-14 bg-transparent p-0">
+          <TabsTrigger
+            value="overview"
+            className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-indigo-600 rounded-none px-4 font-medium"
+          >
+            Dashboard
+          </TabsTrigger>
+          <TabsTrigger
+            value="entity-manager"
+            className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-indigo-600 rounded-none px-4 font-medium"
+          >
+            Entity Manager
+          </TabsTrigger>
+        </TabsList>
+      </div>
+
+      <TabsContent value="overview" className="mt-0">
+        <section className="crm-detail-shell space-y-6">
+          <div className="crm-hero-sheen" aria-hidden />
       <div className="relative z-[1] space-y-6">
-      {!detailLoading && (entity as { clientAlert?: string | null }).clientAlert?.trim() ? (
-        <div
-          role="alert"
-          className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-900 shadow-sm dark:border-red-500/40 dark:bg-red-950/40 dark:text-red-100"
-        >
-          <span className="font-semibold">Client alert: </span>
-          {(entity as { clientAlert?: string | null }).clientAlert}
-        </div>
-      ) : null}
       <div className="flex flex-wrap items-start justify-between gap-5 rounded-xl border border-border/70 bg-muted/20 px-4 py-5 dark:border-white/[0.09] dark:bg-white/[0.02]">
         <div className="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-start">
           {!detailLoading ? (
@@ -382,12 +399,12 @@ export function EntityDetailWorkspace() {
               className="h-10 min-w-[min(100%,280px)] rounded-lg border-border/70 bg-background text-sm dark:border-white/[0.1] dark:bg-slate-950"
               value={selectedEntityId ?? ""}
               onChange={(e) => setSelectedEntityId(e.target.value || null)}
-              aria-label="Switch entity"
+              aria-label="Select client entity"
             >
-              <option value="">Select entity</option>
+              <option value="">Select entity...</option>
               {entities.map((e) => (
                 <option key={e.id} value={e.id}>
-                  {e.entityName}
+                  {e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢"} {e.entityName}
                 </option>
               ))}
             </SelectField>
@@ -409,114 +426,110 @@ export function EntityDetailWorkspace() {
             </p>
           ) : null}
         </div>
+        
       </div>
 
       {!detailLoading && selectedEntityId && (
         <>
-      <div className="flex items-center gap-3 pt-0.5">
-        <span className="crm-section-title shrink-0">At a glance</span>
-        <div className="h-px min-w-[2rem] flex-1 bg-border/80 dark:bg-white/[0.08]" aria-hidden />
-      </div>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-          {[
-            {
-              label: "Status",
-              value: entity.status === "INACTIVE" ? "Inactive" : "Active",
-              colorClass: entity.status === "INACTIVE"
-                ? "text-muted-foreground"
-                : "text-foreground",
-            },
-            {
-              label: "Active tasks",
-              value: String(activeTasksOpen),
-              colorClass: "text-foreground",
-            },
-            {
-              label: "Overdue",
-              value: String(overdueTaskCount),
-              colorClass: overdueTaskCount > 0 ? "text-red-600 dark:text-red-400" : "text-muted-foreground",
-            },
-            {
-              label: "Pending approvals",
-              value: String(pendingClientApprovals),
-              colorClass: "text-foreground",
-            },
-            {
-              label: "Worksheets",
-              value: String(entityWorksheets.length),
-              colorClass: "text-foreground",
-            },
-            {
-              label: "Contacts",
-              value: String((entity.contacts ?? []).length),
-              colorClass: "text-foreground",
-            },
-          ].map((card) => (
-            <div key={card.label} className="crm-entity-stat">
-              <p className="crm-section-title">{card.label}</p>
-              <p
-                className={cn(
-                  "mt-2 text-2xl font-semibold tabular-nums tracking-tight xl:text-3xl",
-                  card.colorClass,
-                )}
-              >
-                {card.value}
-              </p>
-            </div>
-          ))}
-        </div>
-        </>
-      )}
-
-      {!detailLoading && selectedEntityId && isStaff ? (
-        <div className="rounded-xl border border-border/70 bg-card dark:border-white/[0.08]">
-          <div className="border-b border-border/50 px-4 py-3 dark:border-white/[0.06]">
-            <p className="text-sm font-medium text-foreground">Billing</p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">Xero-linked totals when connected.</p>
-          </div>
-          <div className="p-4 pt-3">
-          {billingLoading ? (
-            <p className="text-sm text-muted-foreground">Loading billing…</p>
-          ) : !billing ? (
-            <p className="text-sm text-muted-foreground">—</p>
-          ) : !billing.linked ? (
-            <p className="text-sm text-muted-foreground">
-              {billing.message?.trim() || "Link this entity to a Xero contact to see invoice totals."}
-            </p>
-          ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="crm-entity-stat">
-                <p className="crm-section-title">Billed YTD</p>
-                <p className="mt-2 text-xl font-semibold tabular-nums text-foreground">
-                  {formatBillingAmount(billing.billedYtd, billing.currency)}
+          {/* Team-visible alert (entity.clientAlert), distinct from internal notes */}
+          {(entity as { clientAlert?: string | null }).clientAlert?.trim() && (
+            <div className="flex items-start gap-3 rounded-xl border border-amber-300/70 bg-gradient-to-r from-amber-50 to-amber-50/60 px-4 py-3 text-sm text-amber-900 shadow-sm dark:border-amber-500/30 dark:from-amber-900/20 dark:to-transparent dark:text-amber-300">
+              <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-500" />
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-800/90 dark:text-amber-200/90">Alert</p>
+                <p className="mt-1 whitespace-pre-wrap break-words">
+                  {(entity as { clientAlert?: string | null }).clientAlert}
                 </p>
-              </div>
-              <div className="crm-entity-stat">
-                <p className="crm-section-title">Unpaid</p>
-                <p className="mt-2 text-xl font-semibold tabular-nums text-amber-700 dark:text-amber-400">
-                  {formatBillingAmount(billing.unpaidTotal, billing.currency)}
-                </p>
-              </div>
-              <div className="crm-entity-stat">
-                <p className="crm-section-title">Lifetime billed</p>
-                <p className="mt-2 text-xl font-semibold tabular-nums text-foreground">
-                  {formatBillingAmount(billing.billedLifetime, billing.currency)}
-                </p>
-              </div>
-              <div className="crm-entity-stat">
-                <p className="crm-section-title">Invoices</p>
-                <p className="mt-2 text-xl font-semibold tabular-nums text-foreground">{billing.matchedInvoiceCount}</p>
               </div>
             </div>
           )}
-          </div>
-        </div>
-      ) : null}
 
-      {!detailLoading && (entity as { notes?: string | null }).notes && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-900/20 dark:text-amber-300">
-          <span className="font-semibold">Notes: </span>{(entity as { notes?: string | null }).notes}
-        </div>
+          {/* At a Glance — unified card row including billing */}
+          <div className="flex items-center gap-3 pt-0.5">
+            <span className="crm-section-title shrink-0">At a glance</span>
+            <div className="h-px min-w-[2rem] flex-1 bg-border/80 dark:bg-white/[0.08]" aria-hidden />
+            {billingLoading && isStaff && (
+              <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
+            {/* Billing YTD */}
+            {isStaff && (
+              <div className="crm-entity-stat group relative overflow-hidden">
+                <div className="mb-2 flex size-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
+                  <BadgeDollarSign className="size-4" />
+                </div>
+                <p className="crm-section-title">Billed YTD</p>
+                <p className="mt-1.5 text-xl font-bold tabular-nums tracking-tight text-foreground xl:text-2xl">
+                  {billingLoading ? <span className="text-muted-foreground text-sm">…</span>
+                    : billing?.linked ? formatBillingAmount(billing.billedYtd, billing.currency)
+                    : <span className="text-xs text-muted-foreground">Not linked</span>}
+                </p>
+              </div>
+            )}
+            {/* Lifetime billed */}
+            {isStaff && (
+              <div className="crm-entity-stat group relative overflow-hidden">
+                <div className="mb-2 flex size-8 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400">
+                  <TrendingUp className="size-4" />
+                </div>
+                <p className="crm-section-title">Lifetime billed</p>
+                <p className="mt-1.5 text-xl font-bold tabular-nums tracking-tight text-foreground xl:text-2xl">
+                  {billingLoading ? <span className="text-muted-foreground text-sm">…</span>
+                    : billing?.linked ? formatBillingAmount(billing.billedLifetime, billing.currency)
+                    : <span className="text-xs text-muted-foreground">—</span>}
+                </p>
+              </div>
+            )}
+            {/* Unpaid invoices */}
+            {isStaff && (
+              <div className="crm-entity-stat group relative overflow-hidden">
+                <div className="mb-2 flex size-8 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600 dark:bg-amber-500/15 dark:text-amber-400">
+                  <Receipt className="size-4" />
+                </div>
+                <p className="crm-section-title">Unpaid invoices</p>
+                <p className={cn(
+                  "mt-1.5 text-xl font-bold tabular-nums tracking-tight xl:text-2xl",
+                  billing?.linked && (billing.unpaidTotal ?? 0) > 0
+                    ? "text-amber-600 dark:text-amber-400"
+                    : "text-foreground"
+                )}>
+                  {billingLoading ? <span className="text-muted-foreground text-sm">…</span>
+                    : billing?.linked ? formatBillingAmount(billing.unpaidTotal, billing.currency)
+                    : <span className="text-xs text-muted-foreground">—</span>}
+                </p>
+              </div>
+            )}
+            {/* Active tasks */}
+            <div className="crm-entity-stat group relative overflow-hidden">
+              <div className="mb-2 flex size-8 items-center justify-center rounded-lg bg-sky-500/10 text-sky-600 dark:bg-sky-500/15 dark:text-sky-400">
+                <StickyNote className="size-4" />
+              </div>
+              <p className="crm-section-title">Active tasks</p>
+              <p className="mt-1.5 text-xl font-bold tabular-nums tracking-tight text-foreground xl:text-2xl">
+                {activeTasksOpen}
+              </p>
+            </div>
+            {/* Overdue tasks */}
+            <div className="crm-entity-stat group relative overflow-hidden">
+              <div className={cn(
+                "mb-2 flex size-8 items-center justify-center rounded-lg",
+                overdueTaskCount > 0
+                  ? "bg-red-500/10 text-red-600 dark:bg-red-500/15 dark:text-red-400"
+                  : "bg-muted/60 text-muted-foreground"
+              )}>
+                <Clock className="size-4" />
+              </div>
+              <p className="crm-section-title">Overdue tasks</p>
+              <p className={cn(
+                "mt-1.5 text-xl font-bold tabular-nums tracking-tight xl:text-2xl",
+                overdueTaskCount > 0 ? "text-red-600 dark:text-red-400" : "text-foreground"
+              )}>
+                {overdueTaskCount}
+              </p>
+            </div>
+          </div>
+        </>
       )}
 
       <div className="grid gap-4 xl:grid-cols-[minmax(240px,280px)_minmax(0,1fr)]">
@@ -558,6 +571,54 @@ export function EntityDetailWorkspace() {
             </CardContent>
           </Card>
 
+          {((entity as any).parentEntityId || entities.some(e => e.parentEntityId === selectedEntityId)) ? (
+            <Card className="border-border/70 bg-card shadow-sm dark:border-white/[0.08] dark:bg-slate-950">
+              <CardHeader className="border-b border-border/50 pb-3 dark:border-white/[0.06]">
+                <CardTitle className="flex items-center gap-2 text-base font-medium">
+                  <Users className="size-4 text-muted-foreground" strokeWidth={1.5} />
+                  Client Group / Structure
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3 pt-4 text-[13px]">
+                {(() => {
+                  const parentId = (entity as any).parentEntityId || selectedEntityId;
+                  const parent = entities.find(e => e.id === parentId);
+                  const children = entities.filter(e => e.parentEntityId === parentId);
+                  
+                  return (
+                    <div className="space-y-2">
+                      {parent && (
+                        <div 
+                          className="flex items-center gap-2 cursor-pointer transition-colors hover:text-foreground"
+                          onClick={() => setSelectedEntityId(parentId)}
+                        >
+                          <Building2 className={selectedEntityId === parentId ? "size-3.5 text-indigo-600" : "size-3.5 text-muted-foreground"} />
+                          <span className={selectedEntityId === parentId ? "font-bold text-foreground" : "text-muted-foreground"}>
+                            {parent.entityName} (Parent)
+                          </span>
+                        </div>
+                      )}
+                      <div className="ml-1.5 space-y-2 border-l border-border/60 pl-3.5 pt-1 dark:border-white/10">
+                        {children.map(child => (
+                          <div 
+                            key={child.id} 
+                            className="flex items-center gap-2 cursor-pointer transition-colors hover:text-foreground relative"
+                            onClick={() => setSelectedEntityId(child.id)}
+                          >
+                            <div className="absolute -left-3.5 top-1/2 h-px w-2.5 bg-border/60 dark:bg-white/10" />
+                            <span className={selectedEntityId === child.id ? "font-bold text-foreground" : "text-muted-foreground"}>
+                              {child.entityName}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </CardContent>
+            </Card>
+          ) : null}
+
           <details open className="group crm-detail-panel">
             <summary>
               <span>Registration &amp; compliance</span>
@@ -565,7 +626,7 @@ export function EntityDetailWorkspace() {
             </summary>
             <div className="space-y-2 text-slate-600 dark:text-slate-400">
               <Row icon={<Landmark className="size-3.5" />} label="ABN" value={entity.abn || "—"} />
-              <Row icon={<Landmark className="size-3.5" />} label="ACN" value={entity.acn || "—"} />
+              <Row icon={<Building2 className="size-3.5" />} label="ACN" value={entity.acn || "—"} />
               {(entity.tfn || protEntity.has("tfn")) && (
                 <CrmProtectedFieldInline
                   label="TFN"
@@ -603,8 +664,8 @@ export function EntityDetailWorkspace() {
                   value={String(entity.hourlyRate)}
                 />
               ) : null}
-              {entity.clientAlert?.trim() ? (
-                <Row icon={<StickyNote className="size-3.5" />} label="Client alert" value={entity.clientAlert} />
+              {entity.notes?.trim() ? (
+                <Row icon={<StickyNote className="size-3.5" />} label="Internal notes" value={entity.notes} />
               ) : null}
               <p>
                 <span className="text-muted-foreground">GST / BAS:</span>{" "}
@@ -629,11 +690,13 @@ export function EntityDetailWorkspace() {
             <div className="space-y-2 text-slate-600 dark:text-slate-400">
               <Row icon={<Globe className="size-3.5" />} label="Registered address" value={addressLine || "—"} />
               <Row icon={<MapPin className="size-3.5" />} label="Country" value={entity.country || "—"} />
-              <p>
+              <p className="flex items-center gap-2">
+                <span className="text-muted-foreground"><Clock className="size-3.5" /></span>
                 <span className="text-muted-foreground">Financial year:</span>{" "}
                 {entity.financialYearType || "—"}
               </p>
-              <p>
+              <p className="flex items-center gap-2">
+                <span className="text-muted-foreground"><DollarSign className="size-3.5" /></span>
                 <span className="text-muted-foreground">Currency:</span> {entity.currency || "AUD"}
               </p>
             </div>
@@ -1466,6 +1529,11 @@ export function EntityDetailWorkspace() {
         ) : null}
       </CrmModalShell>
     ) : null}
-    </>
+    </TabsContent>
+
+    <TabsContent value="entity-manager" className="mt-0 p-4 md:p-6">
+      <EntityManager filterByParentId={selectedEntityId || undefined} allowAddEntity={isStaff} />
+    </TabsContent>
+    </Tabs>
   );
 }

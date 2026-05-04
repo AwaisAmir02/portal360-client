@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import type { Resolver } from "react-hook-form";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Building2, FileText, Landmark, MapPin } from "lucide-react";
+import { Building2, FileText, Landmark, MapPin, User, Plus } from "lucide-react";
 import { useCrmEntities, useCrmEntityDetail } from "@/hooks/crm/use-crm";
 import { useCrmMutations } from "@/hooks/crm/use-crm";
 import { apiErrorMessage } from "@/lib/api-client";
@@ -20,10 +20,12 @@ import {
   trustSubTypeFromApi,
   type EntityFormValues,
 } from "@/components/crm/entity-form-schema";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { ContactEditModal } from "@/components/crm/modals/ContactEditModal";
 
 type DetailRow = {
   id: string;
@@ -133,6 +135,23 @@ function detailToFormValues(d: DetailRow): EntityFormValues {
     trustSubType: trustSubTypeFromApi(d.trustSubType),
     ausKey: (d.ausKey ?? "").trim(),
     notes: d.notes ?? "",
+    // New Australian accounting fields
+    gstRegistered: Boolean((d as any).gstRegistered),
+    paygInstalmentRegistered: Boolean((d as any).paygInstalmentRegistered),
+    fbtRegistered: Boolean((d as any).fbtRegistered),
+    fuelTaxCreditsRegistered: Boolean((d as any).fuelTaxCreditsRegistered),
+    exciseRegistered: Boolean((d as any).exciseRegistered),
+    tparIndustry: Boolean((d as any).tparIndustry),
+    div7aExposure: Boolean((d as any).div7aExposure),
+    atoPaymentPlanActive: Boolean((d as any).atoPaymentPlanActive),
+    atoDebtFlag: Boolean((d as any).atoDebtFlag),
+    fteMade: Boolean((d as any).fteMade),
+    interposedEntityElection: Boolean((d as any).interposedEntityElection),
+    shareholderAgreementsFlag: Boolean((d as any).shareholderAgreementsFlag),
+    corporateTrusteeFlag: Boolean((d as any).corporateTrusteeFlag),
+    pensionPhaseFlag: Boolean((d as any).pensionPhaseFlag),
+    tbaCapTrackingFlag: Boolean((d as any).tbaCapTrackingFlag),
+    doubleTaxTreatyFlag: Boolean((d as any).doubleTaxTreatyFlag),
   };
 }
 
@@ -146,7 +165,11 @@ export function EntityEditForm(props: {
   const { data: entitiesData } = useCrmEntities();
   const entityOptions = entitiesData?.rows ?? [];
   const { updateEntity } = useCrmMutations();
+  // `raw` actually includes contacts and ownerships from API
+  const detailRaw = raw as any;
   const detail = raw as DetailRow | undefined;
+
+  const [editContactId, setEditContactId] = useState<string | null>(null);
 
   const form = useForm<EntityFormValues>({
     resolver: zodResolver(entityFormSchema) as Resolver<EntityFormValues>,
@@ -218,7 +241,13 @@ export function EntityEditForm(props: {
               <SelectField {...form.register("entityType")}>
                 <option value="Company">Company</option>
                 <option value="Individual">Individual</option>
+                <option value="SoleTrader">Sole Trader</option>
+                <option value="Partnership">Partnership</option>
                 <option value="Trust">Trust</option>
+                <option value="SuperannuationFund">Superannuation Fund</option>
+                <option value="Association">Association</option>
+                <option value="GovernmentEntity">Government Entity</option>
+                <option value="JointVenture">Joint Venture</option>
               </SelectField>
             </div>
             {entityTypeWatched === "Trust" ? (
@@ -280,11 +309,11 @@ export function EntityEditForm(props: {
               {...form.register("ausKey")}
             />
             <Input inputMode="decimal" placeholder="Hourly rate (this client)" {...form.register("hourlyRate")} />
-            <Input className="md:col-span-2" placeholder="Client alert" {...form.register("clientAlert")} />
+            <Input className="md:col-span-2" placeholder="Alert (visible to team)" {...form.register("clientAlert")} />
             <Input inputMode="numeric" placeholder="PAYG" {...form.register("payg")} />
             <Input type="date" placeholder="Incorporation Date" {...form.register("incorporationDate")} />
             <SelectField {...form.register("parentEntityId")}>
-              <option value="">Parent Entity (optional)</option>
+              <option value="">Assign to Client Group / Parent (optional)</option>
               {parentOptions.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.entityName}
@@ -351,7 +380,204 @@ export function EntityEditForm(props: {
             <Input type="number" placeholder="Paid Up Value" {...form.register("paidUpValue")} />
           </CardContent>
         </Card>
-      </div>
+      
+        <Card className="rounded-2xl border-slate-200 shadow-sm md:col-span-2 xl:col-span-1">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <FileText className="size-4 text-indigo-600" /> Tax & Regulatory
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3 md:grid-cols-2">
+            <label className="flex items-center gap-2 rounded-md border p-2 text-xs">
+              <input type="checkbox" {...form.register("gstRegistered")} /> GST Registered
+            </label>
+            <Input type="date" placeholder="GST Effective Date" {...form.register("gstEffectiveDate")} />
+            <Input placeholder="Accounting Method" {...form.register("gstAccountingMethod")} />
+            <Input type="date" placeholder="PAYGW Reg Date" {...form.register("paygWithholdingRegDate")} />
+            <label className="flex items-center gap-2 rounded-md border p-2 text-xs">
+              <input type="checkbox" {...form.register("paygInstalmentRegistered")} /> PAYG Instalment
+            </label>
+            <Input placeholder="Instalment Amount" {...form.register("paygInstalmentAmount")} />
+            <label className="flex items-center gap-2 rounded-md border p-2 text-xs">
+              <input type="checkbox" {...form.register("fbtRegistered")} /> FBT Registered
+            </label>
+            <Input placeholder="FBT Year End" {...form.register("fbtYearEnd")} />
+            <label className="flex items-center gap-2 rounded-md border p-2 text-xs">
+              <input type="checkbox" {...form.register("fuelTaxCreditsRegistered")} /> Fuel Tax Credits
+            </label>
+            <label className="flex items-center gap-2 rounded-md border p-2 text-xs">
+              <input type="checkbox" {...form.register("exciseRegistered")} /> Excise Registered
+            </label>
+            <label className="flex items-center gap-2 rounded-md border p-2 text-xs">
+              <input type="checkbox" {...form.register("tparIndustry")} /> TPAR Industry
+            </label>
+            <label className="flex items-center gap-2 rounded-md border p-2 text-xs">
+              <input type="checkbox" {...form.register("div7aExposure")} /> Div7a Exposure
+            </label>
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-2xl border-slate-200 shadow-sm md:col-span-2 xl:col-span-1">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <FileText className="size-4 text-indigo-600" /> Compliance & Practice Management
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3 md:grid-cols-2">
+            <Input placeholder="Tax Return Type" {...form.register("taxReturnType")} />
+            <Input type="date" placeholder="Lodgement Due Date" {...form.register("lodgementDueDate")} />
+            <Input placeholder="Tax Agent Status" {...form.register("taxAgentLodgementStatus")} />
+            <Input placeholder="Tax Year End" {...form.register("taxYearEnd")} />
+            <Input placeholder="Prior Year Return Status" {...form.register("priorYearReturnStatus")} />
+            <label className="flex items-center gap-2 rounded-md border p-2 text-xs">
+              <input type="checkbox" {...form.register("atoPaymentPlanActive")} /> ATO Payment Plan Active
+            </label>
+            <Input placeholder="ATO Payment Plan Amount" {...form.register("atoPaymentPlanAmount")} />
+            <Input placeholder="ATO Payment Plan Freq" {...form.register("atoPaymentPlanFrequency")} />
+            <label className="flex items-center gap-2 rounded-md border p-2 text-xs">
+              <input type="checkbox" {...form.register("atoDebtFlag")} /> ATO Debt Flag
+            </label>
+            <Input type="date" placeholder="Client Since Date" {...form.register("clientSinceDate")} />
+            <Input type="date" placeholder="KYC Verified Date" {...form.register("kycVerifiedDate")} />
+            <Input placeholder="KYC Method" {...form.register("kycMethod")} />
+            <Input type="date" placeholder="Source of Funds Date" {...form.register("sourceOfFundsDate")} />
+            <Input placeholder="Risk Rating" {...form.register("riskRating")} />
+            <Input placeholder="Country of Tax Residence" {...form.register("countryOfTaxResidence")} />
+            <label className="flex items-center gap-2 rounded-md border p-2 text-xs">
+              <input type="checkbox" {...form.register("doubleTaxTreatyFlag")} /> Double Tax Treaty
+            </label>
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-2xl border-slate-200 shadow-sm md:col-span-2 xl:col-span-2">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <FileText className="size-4 text-indigo-600" /> Trust & SMSF Specific
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3 md:grid-cols-4">
+            <Input placeholder="Trustee Type" {...form.register("trusteeType")} />
+            <Input type="date" placeholder="Trust Deed Date" {...form.register("trustDeedDate")} />
+            <Input type="date" placeholder="Vesting Date" {...form.register("vestingDate")} />
+            <label className="flex items-center gap-2 rounded-md border p-2 text-xs">
+              <input type="checkbox" {...form.register("fteMade")} /> FTE Made
+            </label>
+            <Input placeholder="FTE Year Made" {...form.register("fteYearMade")} />
+            <label className="flex items-center gap-2 rounded-md border p-2 text-xs">
+              <input type="checkbox" {...form.register("interposedEntityElection")} /> Interposed Entity Election
+            </label>
+            <Input placeholder="SMSF Trustee Structure" {...form.register("smsfTrusteeStructure")} />
+            <Input placeholder="Auditor Name" {...form.register("auditorName")} />
+            <Input placeholder="Auditor Reg Number" {...form.register("auditorRegNumber")} />
+            <Input type="date" placeholder="Investment Strategy Date" {...form.register("investmentStrategyDate")} />
+            <Input type="date" placeholder="SMSF Annual Return Due" {...form.register("smsfAnnualReturnDueDate")} />
+            <label className="flex items-center gap-2 rounded-md border p-2 text-xs">
+              <input type="checkbox" {...form.register("pensionPhaseFlag")} /> Pension Phase
+            </label>
+            <label className="flex items-center gap-2 rounded-md border p-2 text-xs">
+              <input type="checkbox" {...form.register("tbaCapTrackingFlag")} /> TBA Cap Tracking
+            </label>
+          </CardContent>
+        </Card>
+        
+        {/* Contacts Section */}
+        <Card className="rounded-2xl border-slate-200 shadow-sm md:col-span-2 xl:col-span-2">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <User className="size-4 text-indigo-600" /> Linked Contacts
+            </CardTitle>
+            <CardDescription>Directory of contacts linked to this entity</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {detailRaw?.contacts?.length > 0 ? (
+              <div className="space-y-3">
+                {detailRaw.contacts.map((c: any) => (
+                  <div key={c.id} className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/50 p-3 dark:border-white/10 dark:bg-slate-900/50">
+                    <div className="flex items-center gap-3">
+                      <div className="flex size-8 items-center justify-center rounded-full bg-indigo-100 text-xs font-semibold text-indigo-700 dark:bg-indigo-900 dark:text-indigo-300">
+                        {c.firstName?.charAt(0) || "U"}
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium">
+                          {c.firstName} {c.lastName}
+                          {c.isPrimaryContact ? <Badge variant="secondary" className="ml-2 text-[10px]">Primary</Badge> : null}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {c.role || "No role"} • {c.email || "No email"} • {c.phone || "No phone"}
+                        </p>
+                      </div>
+                    </div>
+                    <Button variant="outline" size="sm" onClick={() => setEditContactId(c.id)}>
+                      Edit
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground p-4 text-center border rounded-xl border-dashed">
+                No contacts linked yet.
+              </p>
+            )}
+            <Button variant="outline" className="mt-4 w-full" onClick={() => {
+              // Add a new contact logic here (could open AddContact modal or pass empty to EditContact)
+            }}>
+              <Plus className="mr-2 size-4" /> Add new contact
+            </Button>
+          </CardContent>
+        </Card>
+
+        {/* Ownership Section */}
+        <Card className="rounded-2xl border-slate-200 shadow-sm md:col-span-2 xl:col-span-2">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Landmark className="size-4 text-indigo-600" /> Ownership Structure
+            </CardTitle>
+            <CardDescription>Manage who owns shares or interests in this entity</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {detailRaw?.ownerships?.length > 0 ? (
+              <div className="space-y-3">
+                {detailRaw.ownerships.map((o: any) => (
+                  <div key={o.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/50 p-3 dark:border-white/10 dark:bg-slate-900/50">
+                    <div>
+                      <p className="text-sm font-medium">
+                        {o.ownerContact ? `${o.ownerContact.firstName} ${o.ownerContact.lastName || ""}` : o.ownerEntity?.entityName}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {o.ownerContact ? "Individual Owner" : "Entity Owner"}
+                      </p>
+                    </div>
+                    <div className="flex gap-4 text-xs tabular-nums text-muted-foreground">
+                      <div><span className="font-medium text-foreground">{o.percentage || 0}%</span> Ownership</div>
+                      {o.sharesHeld ? <div><span className="font-medium text-foreground">{o.sharesHeld}</span> Shares</div> : null}
+                    </div>
+                    <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10">
+                      Remove
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground p-4 text-center border rounded-xl border-dashed">
+                No ownership records.
+              </p>
+            )}
+            <Button variant="outline" className="mt-4 w-full">
+              <Plus className="mr-2 size-4" /> Add owner
+            </Button>
+          </CardContent>
+        </Card>
+
+</div>
+
+      <ContactEditModal 
+        open={Boolean(editContactId)} 
+        onClose={() => {
+          setEditContactId(null);
+          // Assuming the form stays open, we rely on react query cache to refresh when modal closes
+        }} 
+        contactId={editContactId} 
+      />
 
       <div className="flex flex-wrap justify-end gap-2 border-t pt-3">
         <Button type="button" variant="outline" onClick={props.onClose}>

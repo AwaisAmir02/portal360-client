@@ -19,7 +19,7 @@ import {
   type CrmLeadStatus,
   CRM_LEAD_STATUSES,
 } from "@/hooks/use-crm-leads";
-import { GripVertical } from "lucide-react";
+import { GripVertical, DollarSign, TrendingUp } from "lucide-react";
 
 function normalizeColumnOrder(order?: CrmLeadStatus[] | null): CrmLeadStatus[] {
   const base = [...CRM_LEAD_STATUSES];
@@ -121,9 +121,11 @@ function KanbanColumn({
 function DraggableLeadCard({
   lead,
   contactLine,
+  onClick,
 }: {
   lead: CrmLeadRecord;
   contactLine: string;
+  onClick?: () => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: lead.id,
@@ -139,7 +141,9 @@ function DraggableLeadCard({
       className={cn(
         "rounded-xl border border-border/50 bg-card p-2.5 shadow-sm transition-[box-shadow,transform] hover:border-indigo-400/25 hover:shadow-md dark:border-white/[0.08] dark:bg-slate-950/90 dark:hover:border-indigo-400/20",
         isDragging && "opacity-45 shadow-lg ring-2 ring-indigo-400/30",
+        onClick && "cursor-pointer"
       )}
+      onClick={onClick}
     >
       <div className="flex gap-1">
         <button
@@ -148,6 +152,7 @@ function DraggableLeadCard({
           aria-label="Drag"
           {...listeners}
           {...attributes}
+          onClick={(e) => e.stopPropagation()}
         >
           <GripVertical className="size-4" />
         </button>
@@ -155,6 +160,22 @@ function DraggableLeadCard({
           <p className="text-sm font-semibold leading-snug text-foreground">{lead.title}</p>
           <p className="text-xs text-muted-foreground">{lead.companyName || "—"}</p>
           <p className="mt-1 text-[11px] text-muted-foreground line-clamp-1">{contactLine}</p>
+          {(lead.pipelineValue != null || lead.winProbability != null) && (
+            <div className="mt-2 flex items-center gap-3 border-t border-border/40 pt-2 text-[10px] font-medium">
+              {lead.pipelineValue != null && (
+                <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                  <DollarSign className="size-3" />
+                  {new Intl.NumberFormat(undefined, { style: 'currency', currency: 'AUD', maximumFractionDigits: 0 }).format(lead.pipelineValue)}
+                </span>
+              )}
+              {lead.winProbability != null && (
+                <span className="flex items-center gap-1 text-indigo-600 dark:text-indigo-400">
+                  <TrendingUp className="size-3" />
+                  {lead.winProbability}%
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -164,12 +185,14 @@ function DraggableLeadCard({
 export function CrmKanbanBoard({
   leads,
   onMoveToColumn,
+  onLeadClick,
   disabled,
   columnOrder,
   columnLabels,
 }: {
   leads: CrmLeadRecord[];
   onMoveToColumn: (leadId: string, newStatus: CrmLeadStatus) => void | Promise<void>;
+  onLeadClick?: (lead: CrmLeadRecord) => void;
   disabled?: boolean;
   /** Tenant CRM hub preference; merged with defaults so every stage still has a column. */
   columnOrder?: CrmLeadStatus[];
@@ -237,8 +260,11 @@ export function CrmKanbanBoard({
     void onMoveToColumn(leadId, targetStatus);
   }
 
+  const columnOrderKey = statuses.join("|");
+
   return (
     <DndContext
+      key={columnOrderKey}
       sensors={sensors}
       collisionDetection={closestCorners}
       onDragStart={handleDragStart}
@@ -254,6 +280,7 @@ export function CrmKanbanBoard({
                   key={lead.id}
                   lead={lead}
                   contactLine={contactLine(lead)}
+                  onClick={() => onLeadClick?.(lead)}
                 />
               ))}
             </KanbanColumn>

@@ -46,6 +46,8 @@ export type CrmLeadRecord = {
   companyName?: string | null;
   source?: string | null;
   notes?: string | null;
+  /** Set when lead was converted to a CRM entity (idempotent convert). */
+  convertedToEntityId?: string | null;
   assignedToUserId?: string | null;
   industry?: string | null;
   leadScore?: number | null;
@@ -67,6 +69,34 @@ export type CrmLeadRecord = {
   }>;
   createdAt: string;
   updatedAt: string;
+
+  // Expanded fields
+  referredBy?: string | null;
+  referralFeeApplicable?: boolean;
+  provisionalEntityTypes?: Record<string, unknown> | null;
+  estimatedAnnualRevenue?: number | null;
+  numberOfEmployees?: number | null;
+  currentAccountant?: string | null;
+  reasonForLeaving?: string | null;
+  currentSoftware?: string | null;
+  outstandingLodgements?: boolean;
+  outstandingDebt?: boolean;
+  servicesRequested?: Record<string, unknown> | null;
+  engagementFrequency?: string | null;
+  priorityService?: string | null;
+  urgency?: string | null;
+  estimatedFee?: number | null;
+  feeSensitivity?: string | null;
+  complexityRating?: string | null;
+  ddStatus?: string | null;
+  idVerificationStatus?: string | null;
+  amlCheckStatus?: string | null;
+  conflictCheckStatus?: string | null;
+  professionalClearanceStatus?: string | null;
+  expectedCloseDate?: string | null;
+  winProbability?: number | null;
+  pipelineValue?: number | null;
+  lostReason?: string | null;
 };
 
 export type CreateCrmLeadInput = {
@@ -91,6 +121,34 @@ export type CreateCrmLeadInput = {
     valueNumber?: number;
     valueBoolean?: boolean;
   }>;
+
+  // Expanded fields
+  referredBy?: string;
+  referralFeeApplicable?: boolean;
+  provisionalEntityTypes?: Record<string, unknown>;
+  estimatedAnnualRevenue?: number;
+  numberOfEmployees?: number;
+  currentAccountant?: string;
+  reasonForLeaving?: string;
+  currentSoftware?: string;
+  outstandingLodgements?: boolean;
+  outstandingDebt?: boolean;
+  servicesRequested?: Record<string, unknown>;
+  engagementFrequency?: string;
+  priorityService?: string;
+  urgency?: string;
+  estimatedFee?: number;
+  feeSensitivity?: string;
+  complexityRating?: string;
+  ddStatus?: string;
+  idVerificationStatus?: string;
+  amlCheckStatus?: string;
+  conflictCheckStatus?: string;
+  professionalClearanceStatus?: string;
+  expectedCloseDate?: string;
+  winProbability?: number;
+  pipelineValue?: number;
+  lostReason?: string;
 };
 
 export type UpdateCrmLeadInput = Partial<{
@@ -117,6 +175,34 @@ export type UpdateCrmLeadInput = Partial<{
     valueNumber?: number;
     valueBoolean?: boolean;
   }>;
+
+  // Expanded fields
+  referredBy?: string;
+  referralFeeApplicable?: boolean;
+  provisionalEntityTypes?: Record<string, unknown>;
+  estimatedAnnualRevenue?: number;
+  numberOfEmployees?: number;
+  currentAccountant?: string;
+  reasonForLeaving?: string;
+  currentSoftware?: string;
+  outstandingLodgements?: boolean;
+  outstandingDebt?: boolean;
+  servicesRequested?: Record<string, unknown>;
+  engagementFrequency?: string;
+  priorityService?: string;
+  urgency?: string;
+  estimatedFee?: number;
+  feeSensitivity?: string;
+  complexityRating?: string;
+  ddStatus?: string;
+  idVerificationStatus?: string;
+  amlCheckStatus?: string;
+  conflictCheckStatus?: string;
+  professionalClearanceStatus?: string;
+  expectedCloseDate?: string;
+  winProbability?: number;
+  pipelineValue?: number;
+  lostReason?: string;
 }>;
 
 async function fetchLeads(search?: string) {

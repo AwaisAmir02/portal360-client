@@ -16,6 +16,7 @@ import {
   Plus,
   StickyNote,
   ShieldCheck,
+  Search,
   Star,
   Trash2,
   UserRound,
@@ -25,7 +26,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useCrmMutations } from "@/hooks/crm/use-crm";
 import { useCrmEntities } from "@/hooks/crm/use-crm";
-import { apiErrorMessage } from "@/lib/api-client";
+import { apiGet, apiErrorMessage } from "@/lib/api-client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
@@ -196,6 +197,23 @@ export function AddClientWizard(props: {
     paidUpValue: 1,
     hourlyRate: "",
     clientAlert: "",
+    // New Australian accounting fields
+    gstRegistered: false,
+    paygInstalmentRegistered: false,
+    fbtRegistered: false,
+    fuelTaxCreditsRegistered: false,
+    exciseRegistered: false,
+    tparIndustry: false,
+    div7aExposure: false,
+    atoPaymentPlanActive: false,
+    atoDebtFlag: false,
+    fteMade: false,
+    interposedEntityElection: false,
+    shareholderAgreementsFlag: false,
+    corporateTrusteeFlag: false,
+    pensionPhaseFlag: false,
+    tbaCapTrackingFlag: false,
+    doubleTaxTreatyFlag: false,
   };
 
   const [entitySlots, setEntitySlots] = useState<EntityFormValues[]>(() => [{ ...defaultFormValues }]);
@@ -539,6 +557,39 @@ export function AddClientWizard(props: {
   }, [watchedEntityType, contacts.length]);
   const [showTfn, setShowTfn] = useState(false);
   const [showAusKey, setShowAusKey] = useState(false);
+  const [isLookupPending, setIsLookupPending] = useState(false);
+
+  const handleAbnLookup = async () => {
+    const abnVal = form.getValues("abn");
+    if (!abnVal) {
+      showToast({ type: "error", text: "Please enter an ABN to look up." }, 3000);
+      return;
+    }
+    const cleanAbn = abnVal.replace(/\D/g, "");
+    if (cleanAbn.length !== 11) {
+      showToast({ type: "error", text: "ABN must be 11 digits." }, 3000);
+      return;
+    }
+    setIsLookupPending(true);
+    try {
+      const res = await apiGet(`/crm-v2/abn-lookup/${cleanAbn}`) as any;
+      const data = res?.data ?? res;
+      if (data) {
+        form.setValue("entityName", data.entityName, { shouldValidate: true, shouldDirty: true });
+        form.setValue("entityType", data.entityType, { shouldValidate: true, shouldDirty: true });
+        if (data.state) form.setValue("state", data.state);
+        if (data.postcode) form.setValue("postcode", data.postcode);
+        if (data.gstRegistered) form.setValue("gstRegistered", true);
+        
+        showToast({ type: "success", text: "ABN Lookup successful! Fields auto-filled." }, 3000);
+      }
+    } catch (err) {
+      showToast({ type: "error", text: apiErrorMessage(err) || "ABN lookup failed." }, 4000);
+    } finally {
+      setIsLookupPending(false);
+    }
+  };
+
 
   return (
     <form
@@ -692,12 +743,30 @@ export function AddClientWizard(props: {
             <Input placeholder="Trading name (optional)" {...form.register("tradingName")} />
             <div>
               <SelectField {...form.register("entityType")}>
-                <option value="Company">Company</option>
+                <option value="Company">Company (Ltd / Pty Ltd)</option>
                 <option value="Individual">Individual</option>
+                <option value="SoleTrader">Sole Trader</option>
+                <option value="Partnership">Partnership</option>
                 <option value="Trust">Trust</option>
+                <option value="SuperannuationFund">Superannuation Fund (SMSF)</option>
+                <option value="Association">Association</option>
+                <option value="GovernmentEntity">Government Entity</option>
+                <option value="JointVenture">Joint Venture</option>
               </SelectField>
               {form.formState.errors.entityType ? <p className="mt-1 text-[11px] text-red-600">Entity type is required.</p> : null}
             </div>
+            {watchedEntityType === "Company" && (
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Company structure</label>
+                <SelectField {...form.register("companyCategory")}>
+                  <option value="Pty Ltd">Pty Ltd (Proprietary Limited)</option>
+                  <option value="Ltd">Ltd (Public Limited)</option>
+                  <option value="NL">NL (No Liability)</option>
+                  <option value="Proprietary">Proprietary</option>
+                  <option value="General">General</option>
+                </SelectField>
+              </div>
+            )}
             {watchedEntityType === "Trust" && (
               <div>
                 <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Trust sub-type</label>
@@ -716,8 +785,8 @@ export function AddClientWizard(props: {
               </div>
             )}
             <div>
-              <label className="mb-1 block text-[11px] font-medium text-muted-foreground">Structure</label>
-              <Input placeholder="e.g. Pty Ltd — empty defaults to General" {...form.register("companyCategory")} />
+              <label className="mb-1 block text-[11px] font-medium text-muted-foreground">Structure Note</label>
+              <Input placeholder="e.g. Family Group — empty defaults to General" {...form.register("companyCategory")} disabled={watchedEntityType === "Company"} />
             </div>
             <div>
               <Input placeholder="Work email (required)" type="email" autoComplete="email" {...form.register("email")} />
@@ -740,7 +809,12 @@ export function AddClientWizard(props: {
             </summary>
             <div className="border-t border-border/50 px-4 pb-4 pt-1">
             <div className="grid gap-3 md:grid-cols-2 pt-2">
-            <Input inputMode="numeric" placeholder="ABN" {...form.register("abn")} />
+            <div className="flex items-center gap-2">
+              <Input inputMode="numeric" placeholder="ABN" {...form.register("abn")} className="flex-1" />
+              <Button type="button" variant="outline" size="sm" onClick={handleAbnLookup} disabled={isLookupPending}>
+                {isLookupPending ? <div className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Search className="size-4" />}
+              </Button>
+            </div>
             <Input inputMode="numeric" placeholder="ACN" {...form.register("acn")} />
             <div className="relative">
               <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">TFN <span className="text-amber-600">(protected)</span></label>
@@ -782,7 +856,7 @@ export function AddClientWizard(props: {
             <Input inputMode="numeric" placeholder="PAYG" {...form.register("payg")} />
             <Input type="date" placeholder="Incorporation Date" {...form.register("incorporationDate")} />
             <SelectField {...form.register("parentEntityId")}>
-              <option value="">Parent Entity (optional)</option>
+              <option value="">Assign to Client Group / Parent (optional)</option>
               {entityOptions.map((e: { id: string; entityName: string }) => (
                 <option key={e.id} value={e.id}>
                   {e.entityName}
@@ -1070,9 +1144,9 @@ export function AddClientWizard(props: {
                     }
                   >
                     <option value="">Select Owner Entity</option>
-                    {entityOptions.map((e: { id: string; entityName: string }) => (
+                    {entityOptions.map((e: { id: string; entityName: string; entityType?: string }) => (
                       <option key={e.id} value={e.id}>
-                        {e.entityName}
+                        {e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢"} {e.entityName}
                       </option>
                     ))}
                   </SelectField>
@@ -1115,7 +1189,162 @@ export function AddClientWizard(props: {
           <Button type="button" variant="outline" size="sm" onClick={() => setOwnerships((arr) => [...arr, { ownerType: "CONTACT", ownerId: "", ownershipPercentage: undefined, shares: undefined, shareClass: "Ordinary" }])}>
             + Add ownership
           </Button>
-        </div>
+                  <details className="group rounded-xl border border-border/60 bg-card shadow-sm open:ring-1 open:ring-indigo-500/15 dark:border-white/10 dark:bg-neutral-950">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2">
+                <FileText className="size-4 text-indigo-600" />
+                Tax &amp; Regulatory
+                <span className="text-[10px] font-normal text-muted-foreground">(optional)</span>
+              </span>
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
+            </summary>
+            <div className="border-t border-border/50 px-4 pb-4">
+              <div className="grid gap-3 pt-3 md:grid-cols-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-muted-foreground uppercase flex items-center gap-2">
+                    <input type="checkbox" {...form.register("gstRegistered")} /> GST Registered
+                  </label>
+                  <Input type="date" placeholder="GST Effective Date" {...form.register("gstEffectiveDate")} />
+                  <Input placeholder="Accounting Method" {...form.register("gstAccountingMethod")} />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-muted-foreground uppercase flex items-center gap-2">
+                    <input type="checkbox" {...form.register("paygInstalmentRegistered")} /> PAYG Instalment
+                  </label>
+                  <Input type="date" placeholder="PAYGW Reg Date" {...form.register("paygWithholdingRegDate")} />
+                  <Input placeholder="Instalment Amount" {...form.register("paygInstalmentAmount")} />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-muted-foreground uppercase flex items-center gap-2">
+                    <input type="checkbox" {...form.register("fbtRegistered")} /> FBT Registered
+                  </label>
+                  <Input placeholder="FBT Year End" {...form.register("fbtYearEnd")} />
+                </div>
+                
+                <div className="md:col-span-3 grid gap-3 md:grid-cols-4 pt-2 border-t mt-2">
+                  <label className="text-[11px] font-medium text-muted-foreground flex items-center gap-2">
+                    <input type="checkbox" {...form.register("fuelTaxCreditsRegistered")} /> Fuel Tax Credits
+                  </label>
+                  <label className="text-[11px] font-medium text-muted-foreground flex items-center gap-2">
+                    <input type="checkbox" {...form.register("exciseRegistered")} /> Excise Registered
+                  </label>
+                  <label className="text-[11px] font-medium text-muted-foreground flex items-center gap-2">
+                    <input type="checkbox" {...form.register("tparIndustry")} /> TPAR Industry
+                  </label>
+                  <label className="text-[11px] font-medium text-muted-foreground flex items-center gap-2">
+                    <input type="checkbox" {...form.register("div7aExposure")} /> Div7a Exposure
+                  </label>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <details className="group rounded-xl border border-border/60 bg-card shadow-sm open:ring-1 open:ring-indigo-500/15 dark:border-white/10 dark:bg-neutral-950">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2">
+                <FileText className="size-4 text-indigo-600" />
+                Compliance &amp; Lodgement
+                <span className="text-[10px] font-normal text-muted-foreground">(optional)</span>
+              </span>
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
+            </summary>
+            <div className="border-t border-border/50 px-4 pb-4">
+              <div className="grid gap-3 pt-3 md:grid-cols-3">
+                <Input placeholder="Tax Return Type" {...form.register("taxReturnType")} />
+                <Input type="date" placeholder="Lodgement Due Date" {...form.register("lodgementDueDate")} />
+                <Input placeholder="Tax Agent Status" {...form.register("taxAgentLodgementStatus")} />
+                <Input placeholder="Tax Year End" {...form.register("taxYearEnd")} />
+                <Input placeholder="Prior Year Return Status" {...form.register("priorYearReturnStatus")} />
+              </div>
+              <div className="md:col-span-3 grid gap-3 md:grid-cols-3 pt-4 border-t mt-4">
+                <label className="text-[11px] font-medium text-muted-foreground uppercase flex items-center gap-2">
+                  <input type="checkbox" {...form.register("atoPaymentPlanActive")} /> ATO Payment Plan Active
+                </label>
+                <Input placeholder="ATO Payment Plan Amount" {...form.register("atoPaymentPlanAmount")} />
+                <Input placeholder="ATO Payment Plan Freq" {...form.register("atoPaymentPlanFrequency")} />
+                <label className="text-[11px] font-medium text-muted-foreground uppercase flex items-center gap-2 md:col-span-3">
+                  <input type="checkbox" {...form.register("atoDebtFlag")} /> ATO Debt Flag
+                </label>
+              </div>
+            </div>
+          </details>
+
+          <details className="group rounded-xl border border-border/60 bg-card shadow-sm open:ring-1 open:ring-indigo-500/15 dark:border-white/10 dark:bg-neutral-950">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2">
+                <ShieldCheck className="size-4 text-indigo-600" />
+                Trust &amp; SMSF Specific
+                <span className="text-[10px] font-normal text-muted-foreground">(optional)</span>
+              </span>
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
+            </summary>
+            <div className="border-t border-border/50 px-4 pb-4">
+              <div className="grid gap-3 pt-3 md:grid-cols-2">
+                <div className="space-y-3">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-muted-foreground">Trust Details</p>
+                  <Input placeholder="Trustee Type" {...form.register("trusteeType")} />
+                  <Input type="date" placeholder="Trust Deed Date" {...form.register("trustDeedDate")} />
+                  <Input type="date" placeholder="Vesting Date" {...form.register("vestingDate")} />
+                  <label className="text-[11px] font-medium text-muted-foreground flex items-center gap-2">
+                    <input type="checkbox" {...form.register("fteMade")} /> FTE Made
+                  </label>
+                  <Input placeholder="FTE Year Made" {...form.register("fteYearMade")} />
+                  <label className="text-[11px] font-medium text-muted-foreground flex items-center gap-2">
+                    <input type="checkbox" {...form.register("interposedEntityElection")} /> Interposed Entity Election
+                  </label>
+                </div>
+                <div className="space-y-3">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-muted-foreground">SMSF Details</p>
+                  <Input placeholder="SMSF Trustee Structure" {...form.register("smsfTrusteeStructure")} />
+                  <Input placeholder="Auditor Name" {...form.register("auditorName")} />
+                  <Input placeholder="Auditor Reg Number" {...form.register("auditorRegNumber")} />
+                  <Input type="date" placeholder="Investment Strategy Date" {...form.register("investmentStrategyDate")} />
+                  <Input type="date" placeholder="SMSF Annual Return Due" {...form.register("smsfAnnualReturnDueDate")} />
+                  <label className="text-[11px] font-medium text-muted-foreground flex items-center gap-2">
+                    <input type="checkbox" {...form.register("pensionPhaseFlag")} /> Pension Phase Flag
+                  </label>
+                  <label className="text-[11px] font-medium text-muted-foreground flex items-center gap-2">
+                    <input type="checkbox" {...form.register("tbaCapTrackingFlag")} /> TBA Cap Tracking Flag
+                  </label>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <details className="group rounded-xl border border-border/60 bg-card shadow-sm open:ring-1 open:ring-indigo-500/15 dark:border-white/10 dark:bg-neutral-950">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+              <span className="flex items-center gap-2">
+                <UsersRound className="size-4 text-indigo-600" />
+                Practice Management &amp; KYC
+                <span className="text-[10px] font-normal text-muted-foreground">(optional)</span>
+              </span>
+              <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
+            </summary>
+            <div className="border-t border-border/50 px-4 pb-4">
+              <div className="grid gap-3 pt-3 md:grid-cols-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-muted-foreground uppercase">Client Since</label>
+                  <Input type="date" {...form.register("clientSinceDate")} />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-muted-foreground uppercase">KYC Verified Date</label>
+                  <Input type="date" {...form.register("kycVerifiedDate")} />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-medium text-muted-foreground uppercase">Source of Funds Date</label>
+                  <Input type="date" {...form.register("sourceOfFundsDate")} />
+                </div>
+                <Input placeholder="KYC Method" {...form.register("kycMethod")} />
+                <Input placeholder="Risk Rating" {...form.register("riskRating")} />
+                <Input placeholder="Fee Arrangement" {...form.register("feeArrangement")} />
+                <Input placeholder="Country of Tax Residence" {...form.register("countryOfTaxResidence")} />
+                <label className="text-[11px] font-medium text-muted-foreground flex items-center gap-2">
+                  <input type="checkbox" {...form.register("doubleTaxTreatyFlag")} /> Double Tax Treaty Flag
+                </label>
+              </div>
+            </div>
+          </details>
+</div>
       )}
 
       <div className="sticky bottom-2 z-10 flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white/95 p-3 backdrop-blur dark:border-white/10 dark:bg-slate-950/95">

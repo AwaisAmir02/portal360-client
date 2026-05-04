@@ -127,7 +127,7 @@ export function ESignCreateView() {
 
             <div className="bg-background border-b border-default-200 sticky top-0 z-40 flex-shrink-0">
                 <div className="max-w-screen-2xl mx-auto px-6 h-16 flex items-center gap-4">
-                    <button onClick={() => router.push("/esign")}
+                    <button onClick={() => router.push("/approvals")}
                         className="h-9 w-9 flex items-center justify-center rounded-xl text-default-500 hover:bg-default-100 transition-colors flex-shrink-0">
                         <ArrowLeft className="h-4 w-4" />
                     </button>
@@ -185,7 +185,7 @@ export function ESignCreateView() {
 
                 {step === 0 && (
                     <div className="max-w-2xl mx-auto w-full px-6 py-10 space-y-6">
-                        <div><h2 className="text-xl font-bold text-foreground">Document Details</h2><p className="text-sm text-default-500 mt-1">Upload your PDF and set the basic details</p></div>
+                        <div><h2 className="text-xl font-bold text-foreground">Document Details</h2><p className="text-sm text-default-500 mt-1">Upload your PDF and set the basic </p></div>
                         <div className="space-y-4">
                             <div className="space-y-2">
                                 <label className="text-sm font-semibold text-foreground">Document Title <span className="text-danger">*</span></label>

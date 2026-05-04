@@ -1329,7 +1329,9 @@ export function EntityDetailWorkspace() {
               })}
               {(entity.contacts ?? []).length === 0 ? (
                 <p className="rounded-lg border border-dashed border-border/60 py-8 text-center text-xs text-muted-foreground">
-                  No contacts linked yet — add them from the wizard or Contacts tab.
+                  No contacts linked yet — add via Add Client wizard, CRM Contacts tab, or{" "}
+                  <span className="font-medium text-foreground">Entity Manager → Edit</span> to create, link from
+                  directory, or set ownership.
                 </p>
               ) : null}
               </div>

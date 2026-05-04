@@ -6,8 +6,11 @@ import {
   convertLeadToClient,
   createCustomField,
   deleteEntity,
+  addEntityOwnership,
   createEntityContact,
   createStandaloneContact,
+  deleteEntityContact,
+  deleteEntityOwnership,
   fetchContactProfile,
   fetchDirectoryContacts,
   fetchEntityBillingSummary,
@@ -31,6 +34,7 @@ import {
   updateEntity,
   updateTimelineItem,
   upsertProtectedFieldPolicy,
+  type AddEntityOwnershipBody,
 } from "@/lib/crm/api";
 import type {
   CreateCrmContactPayload,
@@ -154,6 +158,24 @@ export function useCrmMutations() {
         contactId: string;
         payload: UpdateCrmContactPayload;
       }) => updateEntityContact(contactId, payload),
+      onSuccess: invalidateCore,
+    }),
+    deleteEntityContact: useMutation({
+      mutationFn: (contactId: string) => deleteEntityContact(contactId),
+      onSuccess: invalidateCore,
+    }),
+    addEntityOwnership: useMutation({
+      mutationFn: ({
+        entityId,
+        body,
+      }: {
+        entityId: string;
+        body: AddEntityOwnershipBody;
+      }) => addEntityOwnership(entityId, body),
+      onSuccess: invalidateCore,
+    }),
+    deleteEntityOwnership: useMutation({
+      mutationFn: (ownershipId: string) => deleteEntityOwnership(ownershipId),
       onSuccess: invalidateCore,
     }),
     syncPortalLoginFromContact: useMutation({

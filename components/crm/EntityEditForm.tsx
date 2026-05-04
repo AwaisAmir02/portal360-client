@@ -7,6 +7,14 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Building2, FileText, Landmark, MapPin, User, Plus } from "lucide-react";
 import { useCrmEntities, useCrmEntityDetail } from "@/hooks/crm/use-crm";
 import { useCrmMutations } from "@/hooks/crm/use-crm";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { apiErrorMessage } from "@/lib/api-client";
 import {
   basFrequencyFromApi,
@@ -164,12 +172,38 @@ export function EntityEditForm(props: {
   const { data: raw, isLoading } = useCrmEntityDetail(props.entityId);
   const { data: entitiesData } = useCrmEntities();
   const entityOptions = entitiesData?.rows ?? [];
-  const { updateEntity } = useCrmMutations();
+  const {
+    updateEntity,
+    createEntityContact,
+    deleteEntityContact,
+    addEntityOwnership,
+    deleteEntityOwnership,
+  } = useCrmMutations();
   // `raw` actually includes contacts and ownerships from API
   const detailRaw = raw as any;
   const detail = raw as DetailRow | undefined;
 
   const [editContactId, setEditContactId] = useState<string | null>(null);
+  const [openAddContact, setOpenAddContact] = useState(false);
+  const [addFirstName, setAddFirstName] = useState("");
+  const [addLastName, setAddLastName] = useState("");
+  const [addEmail, setAddEmail] = useState("");
+  const [addPhone, setAddPhone] = useState("");
+  const [addRole, setAddRole] = useState("Director");
+  const [openAddOwnership, setOpenAddOwnership] = useState(false);
+  const [ownType, setOwnType] = useState<"CONTACT" | "ENTITY">("CONTACT");
+  const [ownContactId, setOwnContactId] = useState("");
+  const [ownEntityId, setOwnEntityId] = useState("");
+  const [ownPct, setOwnPct] = useState("");
+
+  const entityTypeUpper = String(
+    (detail as { entityType?: string } | undefined)?.entityType ??
+      (detailRaw as { entityType?: string } | undefined)?.entityType ??
+      "",
+  )
+    .toUpperCase();
+  const isIndividualEntity = entityTypeUpper === "INDIVIDUAL";
+  const atContactLimit = isIndividualEntity && (detailRaw?.contacts?.length ?? 0) >= 1;
 
   const form = useForm<EntityFormValues>({
     resolver: zodResolver(entityFormSchema) as Resolver<EntityFormValues>,
@@ -507,9 +541,28 @@ export function EntityEditForm(props: {
                         </p>
                       </div>
                     </div>
-                    <Button variant="outline" size="sm" onClick={() => setEditContactId(c.id)}>
-                      Edit
-                    </Button>
+                    <div className="flex shrink-0 gap-1">
+                      <Button variant="outline" size="sm" onClick={() => setEditContactId(c.id)}>
+                        Edit
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-destructive hover:bg-destructive/10"
+                        disabled={deleteEntityContact.isPending}
+                        onClick={() => {
+                          if (
+                            !window.confirm(
+                              "Remove this contact from CRM? This deletes the contact row for this link (same email may exist on other entities).",
+                            )
+                          )
+                            return;
+                          void deleteEntityContact.mutateAsync(c.id).catch(() => {});
+                        }}
+                      >
+                        Remove
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -518,9 +571,24 @@ export function EntityEditForm(props: {
                 No contacts linked yet.
               </p>
             )}
-            <Button variant="outline" className="mt-4 w-full" onClick={() => {
-              // Add a new contact logic here (could open AddContact modal or pass empty to EditContact)
-            }}>
+            <Button
+              variant="outline"
+              className="mt-4 w-full"
+              disabled={atContactLimit || createEntityContact.isPending}
+              title={
+                atContactLimit
+                  ? "Individual entities support only one contact — edit or remove the existing one."
+                  : undefined
+              }
+              onClick={() => {
+                setAddFirstName("");
+                setAddLastName("");
+                setAddEmail("");
+                setAddPhone("");
+                setAddRole("Director");
+                setOpenAddContact(true);
+              }}
+            >
               <Plus className="mr-2 size-4" /> Add new contact
             </Button>
           </CardContent>
@@ -548,10 +616,31 @@ export function EntityEditForm(props: {
                       </p>
                     </div>
                     <div className="flex gap-4 text-xs tabular-nums text-muted-foreground">
-                      <div><span className="font-medium text-foreground">{o.percentage || 0}%</span> Ownership</div>
-                      {o.sharesHeld ? <div><span className="font-medium text-foreground">{o.sharesHeld}</span> Shares</div> : null}
+                      <div>
+                        <span className="font-medium text-foreground">
+                          {o.percentage != null || o.ownershipPercentage != null
+                            ? String(o.percentage ?? o.ownershipPercentage)
+                            : "—"}
+                          %
+                        </span>{" "}
+                        Ownership
+                      </div>
+                      {o.sharesHeld != null ? (
+                        <div>
+                          <span className="font-medium text-foreground">{o.sharesHeld}</span> Shares
+                        </div>
+                      ) : null}
                     </div>
-                    <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-destructive hover:bg-destructive/10"
+                      disabled={deleteEntityOwnership.isPending}
+                      onClick={() => {
+                        if (!window.confirm("Remove this ownership record?")) return;
+                        void deleteEntityOwnership.mutateAsync(o.id).catch(() => {});
+                      }}
+                    >
                       Remove
                     </Button>
                   </div>
@@ -562,7 +651,17 @@ export function EntityEditForm(props: {
                 No ownership records.
               </p>
             )}
-            <Button variant="outline" className="mt-4 w-full">
+            <Button
+              variant="outline"
+              className="mt-4 w-full"
+              onClick={() => {
+                setOwnType("CONTACT");
+                setOwnContactId("");
+                setOwnEntityId("");
+                setOwnPct("");
+                setOpenAddOwnership(true);
+              }}
+            >
               <Plus className="mr-2 size-4" /> Add owner
             </Button>
           </CardContent>
@@ -570,13 +669,208 @@ export function EntityEditForm(props: {
 
 </div>
 
-      <ContactEditModal 
-        open={Boolean(editContactId)} 
-        onClose={() => {
-          setEditContactId(null);
-          // Assuming the form stays open, we rely on react query cache to refresh when modal closes
-        }} 
-        contactId={editContactId} 
+      <Dialog open={openAddContact} onOpenChange={setOpenAddContact}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add contact to this entity</DialogTitle>
+            <DialogDescription>
+              Creates a contact row linked to this entity. For directory-only people, use the CRM Contacts tab.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 py-2">
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">First name *</label>
+              <Input
+                className="mt-1"
+                value={addFirstName}
+                onChange={(e) => setAddFirstName(e.target.value)}
+                placeholder="First name"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Last name</label>
+              <Input
+                className="mt-1"
+                value={addLastName}
+                onChange={(e) => setAddLastName(e.target.value)}
+                placeholder="Last name"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Email</label>
+              <Input
+                className="mt-1"
+                type="email"
+                value={addEmail}
+                onChange={(e) => setAddEmail(e.target.value)}
+                placeholder="email@example.com"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Phone</label>
+              <Input
+                className="mt-1"
+                value={addPhone}
+                onChange={(e) => setAddPhone(e.target.value)}
+                placeholder="Phone"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Role</label>
+              <SelectField className="mt-1" value={addRole} onChange={(e) => setAddRole(e.target.value)}>
+                <option value="Director">Director</option>
+                <option value="Shareholder">Shareholder</option>
+                <option value="Secretary">Secretary</option>
+                <option value="Public Officer">Public Officer</option>
+                <option value="Trustee">Trustee</option>
+                <option value="Beneficiary">Beneficiary</option>
+                <option value="Employee">Employee</option>
+                <option value="Accountant">Accountant</option>
+                <option value="Other">Other</option>
+              </SelectField>
+            </div>
+          </div>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button type="button" variant="outline" onClick={() => setOpenAddContact(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={!addFirstName.trim() || createEntityContact.isPending}
+              onClick={async () => {
+                try {
+                  await createEntityContact.mutateAsync({
+                    entityId: props.entityId,
+                    payload: {
+                      firstName: addFirstName.trim(),
+                      lastName: addLastName.trim() || undefined,
+                      email: addEmail.trim() || undefined,
+                      phone: addPhone.trim() || undefined,
+                      role: addRole,
+                    },
+                  });
+                  setOpenAddContact(false);
+                } catch {
+                  props.onError?.("Could not add contact. For individual entities, only one contact is allowed.");
+                }
+              }}
+            >
+              {createEntityContact.isPending ? "Adding…" : "Add contact"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={openAddOwnership} onOpenChange={setOpenAddOwnership}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add ownership</DialogTitle>
+            <DialogDescription>Link a contact or another entity as an owner of this entity.</DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3 py-2">
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Owner type</label>
+              <SelectField
+                className="mt-1"
+                value={ownType}
+                onChange={(e) => setOwnType(e.target.value as "CONTACT" | "ENTITY")}
+              >
+                <option value="CONTACT">Contact (person)</option>
+                <option value="ENTITY">Entity (company / trust)</option>
+              </SelectField>
+            </div>
+            {ownType === "CONTACT" ? (
+              <div>
+                <label className="text-xs font-medium text-muted-foreground">Contact on this entity</label>
+                <SelectField
+                  className="mt-1"
+                  value={ownContactId}
+                  onChange={(e) => setOwnContactId(e.target.value)}
+                >
+                  <option value="">Select contact…</option>
+                  {(detailRaw?.contacts ?? []).map((c: { id: string; firstName?: string; lastName?: string }) => (
+                    <option key={c.id} value={c.id}>
+                      {`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || c.id}
+                    </option>
+                  ))}
+                </SelectField>
+                {(detailRaw?.contacts ?? []).length === 0 ? (
+                  <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+                    Add a contact to this entity first, or use a firm contact (not supported in this form yet).
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <div>
+                <label className="text-xs font-medium text-muted-foreground">Entity</label>
+                <SelectField
+                  className="mt-1"
+                  value={ownEntityId}
+                  onChange={(e) => setOwnEntityId(e.target.value)}
+                >
+                  <option value="">Select entity…</option>
+                  {entityOptions
+                    .filter((e: { id: string }) => e.id !== props.entityId)
+                    .map((e: { id: string; entityName?: string }) => (
+                      <option key={e.id} value={e.id}>
+                        {e.entityName ?? e.id}
+                      </option>
+                    ))}
+                </SelectField>
+              </div>
+            )}
+            <div>
+              <label className="text-xs font-medium text-muted-foreground">Ownership % (optional)</label>
+              <Input
+                className="mt-1"
+                inputMode="decimal"
+                value={ownPct}
+                onChange={(e) => setOwnPct(e.target.value)}
+                placeholder="e.g. 50"
+              />
+            </div>
+          </div>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button type="button" variant="outline" onClick={() => setOpenAddOwnership(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={
+                addEntityOwnership.isPending ||
+                (ownType === "CONTACT" && !ownContactId) ||
+                (ownType === "ENTITY" && !ownEntityId)
+              }
+              onClick={async () => {
+                const pct = ownPct.trim() ? Number.parseFloat(ownPct.replace(",", ".")) : undefined;
+                try {
+                  await addEntityOwnership.mutateAsync({
+                    entityId: props.entityId,
+                    body: {
+                      ownerType: ownType,
+                      ...(ownType === "CONTACT"
+                        ? { ownerContactId: ownContactId }
+                        : { ownerEntityId: ownEntityId }),
+                      ...(pct != null && !Number.isNaN(pct) ? { percentage: pct } : {}),
+                    },
+                  });
+                  setOpenAddOwnership(false);
+                } catch {
+                  props.onError?.("Could not add ownership.");
+                }
+              }}
+            >
+              {addEntityOwnership.isPending ? "Saving…" : "Add ownership"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <ContactEditModal
+        open={Boolean(editContactId)}
+        onClose={() => setEditContactId(null)}
+        contactId={editContactId}
+        entityContextId={props.entityId}
       />
 
       <div className="flex flex-wrap justify-end gap-2 border-t pt-3">

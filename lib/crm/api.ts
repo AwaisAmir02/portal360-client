@@ -137,6 +137,33 @@ export async function updateEntityContact(
   return unwrapApiData(res);
 }
 
+export async function deleteEntityContact(contactId: string) {
+  const res = await apiDelete(`/api/crm-v2/contacts/${encodeURIComponent(contactId)}`);
+  return unwrapApiData<{ ok: boolean; deletedId: string }>(res);
+}
+
+export type AddEntityOwnershipBody = {
+  ownerType: string;
+  ownerContactId?: string;
+  ownerEntityId?: string;
+  percentage?: number;
+  shares?: number;
+  shareClass?: string;
+};
+
+export async function addEntityOwnership(entityId: string, body: AddEntityOwnershipBody) {
+  const res = await apiPost(
+    `/api/crm-v2/entities/${encodeURIComponent(entityId)}/ownerships`,
+    body,
+  );
+  return unwrapApiData(res);
+}
+
+export async function deleteEntityOwnership(ownershipId: string) {
+  const res = await apiDelete(`/api/crm-v2/ownerships/${encodeURIComponent(ownershipId)}`);
+  return unwrapApiData<{ ok: boolean; deletedId?: string }>(res);
+}
+
 /** Recreates `User` from CRM contact (use if login fails but portal password exists on contact). */
 export async function syncPortalLoginFromContact(contactId: string) {
   const res = await apiPost(`/api/crm-v2/contacts/${contactId}/sync-portal-login`, {});

@@ -7,7 +7,9 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { SelectField } from "@/components/ui/select-field";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { useCrmEntities, useCrmMutations } from "@/hooks/crm/use-crm";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCrmEntities, useCrmContactProfile, useCrmMutations } from "@/hooks/crm/use-crm";
+import { qk } from "@/lib/query-keys";
 import { Loader2, ShieldCheck, User2, MapPin, Briefcase, FileBadge, LockKeyhole } from "lucide-react";
 import { type CrmContactV2 } from "@/lib/crm/types";
 
@@ -15,22 +17,52 @@ interface ContactEditModalProps {
   open: boolean;
   onClose: () => void;
   contactId: string | null;
+  /** When editing from an entity screen, refetch that entity after save. */
+  entityContextId?: string | null;
 }
 
-export function ContactEditModal({ open, onClose, contactId }: ContactEditModalProps) {
+export function ContactEditModal({ open, onClose, contactId, entityContextId }: ContactEditModalProps) {
+  const qc = useQueryClient();
   const { data: entitiesData } = useCrmEntities();
   const entities = entitiesData?.rows ?? [];
   const { updateEntityContact } = useCrmMutations();
-  
-  // Find the contact across all entities
-  const contact = React.useMemo(() => {
+  const needProfile =
+    Boolean(open && contactId) &&
+    !entities.some((e: any) => e.contacts?.some((x: any) => x.id === contactId));
+  const { data: profileData, isLoading: profileLoading } = useCrmContactProfile(
+    needProfile ? contactId ?? undefined : undefined,
+  );
+
+  // Prefer list cache; fallback to GET profile so edit works from entity detail alone.
+  const contactFromList = React.useMemo(() => {
     if (!contactId) return null;
     for (const e of entities as any[]) {
       const c = e.contacts?.find((x: any) => x.id === contactId);
-      if (c) return c;
+      if (c) return c as Partial<CrmContactV2>;
     }
     return null;
   }, [entities, contactId]);
+
+  const contactFromProfile = React.useMemo(() => {
+    if (!contactId || !profileData?.memberships?.length) return null;
+    const row = profileData.memberships.find((m) => m.id === contactId);
+    if (!row) return null;
+    return {
+      id: row.id,
+      firstName: row.firstName,
+      lastName: row.lastName,
+      email: row.email,
+      phone: row.phone,
+      role: row.role,
+      notes: row.notes,
+      tfn: row.tfn,
+      din: row.din,
+      isPrimaryContact: row.isPrimaryContact,
+      hasPortalAccess: row.hasPortalAccess,
+    } as Partial<CrmContactV2>;
+  }, [contactId, profileData]);
+
+  const contact = contactFromList ?? contactFromProfile;
 
   const [formData, setFormData] = React.useState<Partial<CrmContactV2>>({});
 
@@ -53,6 +85,9 @@ export function ContactEditModal({ open, onClose, contactId }: ContactEditModalP
         contactId,
         payload: formData as any,
       });
+      if (entityContextId) {
+        await qc.invalidateQueries({ queryKey: qk.crmEntityDetail(entityContextId) });
+      }
       onClose();
     } catch (err) {
       console.error("Failed to update contact", err);
@@ -64,7 +99,11 @@ export function ContactEditModal({ open, onClose, contactId }: ContactEditModalP
       <DialogContent className="max-w-4xl h-[85vh] flex flex-col p-0 gap-0 overflow-hidden bg-background">
         <DialogHeader className="px-6 py-4 border-b border-border/60 bg-muted/20">
           <DialogTitle className="text-xl">
-            {contact ? `Edit Contact: ${contact.firstName} ${contact.lastName || ""}` : "Edit Contact"}
+            {profileLoading && needProfile
+              ? "Loading contact…"
+              : contact
+                ? `Edit Contact: ${contact.firstName} ${contact.lastName || ""}`
+                : "Edit Contact"}
           </DialogTitle>
           <DialogDescription>
             Manage full identity, tax, employment, and KYC compliance records.
@@ -328,7 +367,11 @@ export function ContactEditModal({ open, onClose, contactId }: ContactEditModalP
           <Button 
             className="bg-indigo-600 text-white hover:bg-indigo-700 min-w-[100px]" 
             onClick={handleSave}
-            disabled={updateEntityContact.isPending}
+            disabled={
+              updateEntityContact.isPending ||
+              (needProfile && profileLoading) ||
+              !contact
+            }
           >
             {updateEntityContact.isPending ? <Loader2 className="size-4 animate-spin" /> : "Save Changes"}
           </Button>

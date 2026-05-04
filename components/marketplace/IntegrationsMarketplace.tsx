@@ -24,6 +24,7 @@ import {
   Mail,
   RefreshCw,
   Search,
+  Settings,
   Unplug,
   X,
   Zap,
@@ -66,7 +67,6 @@ const CATALOG: CatalogItem[] = [
     searchBlob: "myob accountright essentials business ledger tax supplier customer australia",
     category: "accounting",
     supportsSync: true,
-    comingSoon: true,
   },
   {
     id: "QUICKBOOKS",
@@ -78,7 +78,6 @@ const CATALOG: CatalogItem[] = [
     searchBlob: "quickbooks qbo intuit online financials customer supplier gst australia",
     category: "accounting",
     supportsSync: true,
-    comingSoon: true,
   },
   {
     id: "GMAIL",
@@ -192,17 +191,24 @@ export function IntegrationsMarketplace() {
     if (!cr) return;
     oauthReturnHandled.current = true;
     void refetch();
-    if (cr === "XERO" || cr === "GMAIL" || cr === "OUTLOOK") {
+    if (cr === "XERO" || cr === "GMAIL" || cr === "OUTLOOK" || cr === "QUICKBOOKS" || cr === "MYOB") {
       const rs = searchParams.get("result");
       if (rs === "success") {
         void qc.invalidateQueries({ queryKey: ["integrations", "synced"] });
-        setOauthBanner({
-          kind: "ok",
-          message:
-            cr === "XERO"
-              ? "Xero connected. Open Marketplace → Xero hub and click Run full sync — new data is not shown until sync completes."
-              : `${cr === "GMAIL" ? "Gmail" : "Outlook"} connected. You can now send mail from Communication → Inbox.`,
-        });
+        void qc.invalidateQueries({ queryKey: ["integrations", "quickbooks", "status"] });
+        void qc.invalidateQueries({ queryKey: ["integrations", "myob", "status"] });
+        const needsCompany = searchParams.get("needs_company") === "true";
+        const successMessage =
+          cr === "XERO"
+            ? "Xero connected. Open Marketplace → Xero hub and click Run full sync — new data is not shown until sync completes."
+            : cr === "QUICKBOOKS"
+              ? "QuickBooks connected. Open the QuickBooks hub and click Run full sync to import your data."
+              : cr === "MYOB"
+                ? needsCompany
+                  ? "MYOB connected. Open the MYOB hub to select your company file, then run a full sync."
+                  : "MYOB connected. Open the MYOB hub and click Run full sync to import your data."
+                : `${cr === "GMAIL" ? "Gmail" : "Outlook"} connected. You can now send mail from Communication → Inbox.`;
+        setOauthBanner({ kind: "ok", message: successMessage });
       } else if (rs === "error") {
         const er = searchParams.get("error");
         const ec = searchParams.get("error_code");
@@ -341,13 +347,17 @@ export function IntegrationsMarketplace() {
                   Sync now
                 </Button>
               )}
-              {app.id === "XERO" && (
+              {(app.id === "XERO" || app.id === "QUICKBOOKS" || app.id === "MYOB") && (
                 <Link
-                  href="/marketplace/xero"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border/60 bg-background px-3 text-xs font-medium text-foreground transition hover:bg-muted"
+                  href={
+                    app.id === "XERO" ? "/marketplace/xero"
+                    : app.id === "QUICKBOOKS" ? "/marketplace/quickbooks"
+                    : "/marketplace/myob"
+                  }
+                  title="Integration settings & overview"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border/60 bg-background text-muted-foreground transition hover:bg-muted hover:text-foreground"
                 >
-                  <ExternalLink className="size-3.5" />
-                  Xero hub
+                  <Settings className="size-4" />
                 </Link>
               )}
               <Button
@@ -573,9 +583,17 @@ export function IntegrationsMarketplace() {
                             <RefreshCw className="mr-1.5 size-3.5" /> Run sync
                           </Button>
                         )}
-                        {detailItem.id === "XERO" && (
-                          <Link href="/marketplace/xero" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border/60 bg-background px-3 text-xs font-medium text-foreground transition hover:bg-muted" onClick={() => setDetailItem(null)}>
-                            <ArrowRight className="size-3.5" /> Xero hub
+                        {(detailItem.id === "XERO" || detailItem.id === "QUICKBOOKS" || detailItem.id === "MYOB") && (
+                          <Link
+                            href={
+                              detailItem.id === "XERO" ? "/marketplace/xero"
+                              : detailItem.id === "QUICKBOOKS" ? "/marketplace/quickbooks"
+                              : "/marketplace/myob"
+                            }
+                            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border/60 bg-background px-3 text-xs font-medium text-foreground transition hover:bg-muted"
+                            onClick={() => setDetailItem(null)}
+                          >
+                            <Settings className="size-3.5" /> Settings
                           </Link>
                         )}
                         <Button size="sm" variant="destructive" onClick={() => { setDisconnectTarget(detailItem); setDetailItem(null); }}>

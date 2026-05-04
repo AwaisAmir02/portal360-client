@@ -39,7 +39,7 @@ import { useChecklistTemplatesQuery } from "@/hooks/use-checklist-templates";
 import { useTaskTemplatesQuery } from "@/hooks/use-task-templates";
 import { useTeamMembersQuery, type TeamMemberRow } from "@/hooks/use-team-members";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
-import { useCrmV2Entities } from "@/hooks/crm-v2/use-crm-v2";
+import { useCrmEntities } from "@/hooks/crm/use-crm";
 import { mapApiTaskToPortal } from "@/lib/map-api-task";
 import { canReceiveTaskAssignment } from "@/lib/task-assignees";
 import { Input } from "@/components/ui/input";
@@ -159,7 +159,7 @@ export function TaskManagementView({
   }, [assigned, userId]);
   const { data: apiTasks, isLoading, isError, refetch } = useTasksListQuery(tasksListFilters);
   const { data: worksheets = [], isLoading: wsLoading } = useWorksheetsListQuery();
-  const { data: crmEntitiesData } = useCrmV2Entities();
+  const { data: crmEntitiesData } = useCrmEntities();
   const createWs = useCreateWorksheetMutation();
   const updateWs = useUpdateWorksheetMutation();
   const createTask = useCreateTaskMutation();
@@ -1175,7 +1175,7 @@ export function TaskManagementView({
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.2 }}
-                className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"
+                className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3"
               >
                 {filtered.map((task, i) => (
                   <TaskCard

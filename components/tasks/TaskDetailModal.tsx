@@ -15,6 +15,8 @@ import type { TaskModalTabId } from "@/components/tasks/task-modal-types";
 import {
   CheckSquare,
   Cloud,
+  Download,
+  Eye,
   FileText,
   Grid3x3,
   Layers,
@@ -90,7 +92,7 @@ function headerPriorityLabel(p: PortalTask["priority"]) {
 }
 
 type ChecklistRow = { id: string; text: string; done: boolean };
-type SubtaskRow = { id: string; text: string; endDate: string };
+type SubtaskRow = { id: string; text: string; endDate: string; done?: boolean };
 type TimeEntryRow = {
   id: string;
   user: string;
@@ -216,6 +218,22 @@ export function TaskDetailModal({
   teamMembers?: TeamMemberRow[];
 }) {
   const [tab, setTab] = React.useState<TaskModalTabId>(initialTab);
+  const canEdit = role === "USER";
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
+  const qcTop = useQueryClient();
+  const deleteTaskMutTop = useMutation({
+    mutationFn: async () => {
+      if (!task) return;
+      const raw = await apiDelete<ApiSuccessEnvelope<unknown>>(`/api/tasks/${task.id}`);
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qcTop.invalidateQueries({ queryKey: ["tasks"] });
+      void qcTop.invalidateQueries({ queryKey: qk.tasks() });
+      void qcTop.invalidateQueries({ queryKey: ["dashboard"] });
+      onClose();
+    },
+  });
   const [checklist, setChecklist] = React.useState<ChecklistRow[]>([]);
   const [subtasks, setSubtasks] = React.useState<SubtaskRow[]>([]);
   const [checklistDraft, setChecklistDraft] = React.useState("");
@@ -533,14 +551,28 @@ export function TaskDetailModal({
                           </p>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={requestClose}
-                        className="flex size-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                        aria-label="Close"
-                      >
-                        <X className="size-5" />
-                      </button>
+                      <div className="flex items-center gap-1">
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteOpen(true)}
+                            disabled={deleteTaskMutTop.isPending}
+                            className="flex size-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10 dark:hover:text-red-400"
+                            aria-label="Delete task"
+                            title="Delete task"
+                          >
+                            <Trash2 className="size-4" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={requestClose}
+                          className="flex size-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                          aria-label="Close"
+                        >
+                          <X className="size-5" />
+                        </button>
+                      </div>
                     </div>
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       <Badge
@@ -632,11 +664,6 @@ export function TaskDetailModal({
                         </Button>
                       )}
                     </div>
-                    {displayDescription ? (
-                      <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                        {displayDescription}
-                      </p>
-                    ) : null}
                   </header>
 
                   <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
@@ -694,6 +721,13 @@ export function TaskDetailModal({
                             }}
                             onRemoveSubtask={(id) =>
                               setSubtasks((s) => s.filter((x) => x.id !== id))
+                            }
+                            onToggleSubtask={(id) =>
+                              setSubtasks((s) =>
+                                s.map((x) =>
+                                  x.id === id ? { ...x, done: !x.done } : x,
+                                ),
+                              )
                             }
                           />
                         )}
@@ -779,6 +813,24 @@ export function TaskDetailModal({
             stopAndLogLocal();
             queueMicrotask(() => onClose());
           }
+        }}
+      />
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Delete this task?"
+        description={
+          <div className="space-y-2 text-sm text-muted-foreground">
+            <p>This task will be permanently deleted from your workspace.</p>
+          </div>
+        }
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={deleteTaskMutTop.isPending}
+        onConfirm={async () => {
+          await deleteTaskMutTop.mutateAsync();
+          setDeleteOpen(false);
         }}
       />
     </>
@@ -905,6 +957,20 @@ function TaskMetaSidebar({
       descDirty
     );
   })();
+
+  // ── Auto-save: debounce 800ms after any change ──
+  const autoSaveTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  React.useEffect(() => {
+    if (!isDirty) return;
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+    autoSaveTimer.current = setTimeout(() => {
+      updateTaskMut.mutate();
+    }, 800);
+    return () => {
+      if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftStatus, draftPriority, draftDueDate, draftStartDate, draftEndDate, draftAssigneeIds, draftDescription]);
 
   const updateTaskMut = useMutation({
     mutationFn: async () => {
@@ -1185,28 +1251,12 @@ function TaskMetaSidebar({
               {apiErrorMessage(updateTaskMut.error)}
             </p>
           ) : null}
-          <Button
-            type="button"
-            className="w-full rounded-xl bg-[#6366F1] py-2.5 text-sm font-semibold text-white shadow-md shadow-[#6366F1]/25 hover:bg-[#5558E3]"
-            disabled={detailLoading || !isDirty || updateTaskMut.isPending}
-            onClick={() => updateTaskMut.mutate()}
-          >
-            {updateTaskMut.isPending ? "Saving…" : "Save changes"}
-          </Button>
-
-          {canEdit ? (
-            <div className="pt-1">
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full border-red-500/40 text-red-600 hover:bg-red-500/10 dark:text-red-400"
-                disabled={deleteTaskMut.isPending}
-                onClick={() => setDeleteOpen(true)}
-              >
-                <Trash2 className="mr-2 size-4" />
-                Delete task
-              </Button>
-            </div>
+          {updateTaskMut.isPending ? (
+            <p className="text-center text-xs text-muted-foreground">Saving…</p>
+          ) : isDirty ? (
+            <p className="text-center text-xs text-muted-foreground">Unsaved changes…</p>
+          ) : updateTaskMut.isSuccess ? (
+            <p className="text-center text-xs text-emerald-600 dark:text-emerald-400">✓ Saved</p>
           ) : null}
         </div>
       </aside>
@@ -1255,6 +1305,7 @@ function DetailsTab({
   onSubtaskEndDate,
   onAddSubtask,
   onRemoveSubtask,
+  onToggleSubtask,
 }: {
   descriptionText: string;
   checklist: ChecklistRow[];
@@ -1270,6 +1321,7 @@ function DetailsTab({
   onSubtaskEndDate: (v: string) => void;
   onAddSubtask: () => void;
   onRemoveSubtask: (id: string) => void;
+  onToggleSubtask: (id: string) => void;
 }) {
   return (
     <div className="space-y-6">
@@ -1403,16 +1455,22 @@ function DetailsTab({
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, height: 0 }}
                   transition={{ duration: 0.2 }}
-                  className="grid grid-cols-[1fr_auto_auto] items-center gap-2 rounded-lg border border-border/50 bg-background/80 px-3 py-2 text-sm dark:border-white/10"
+                  className="flex items-center gap-2 rounded-lg border border-border/50 bg-background/80 px-2 py-1.5 text-sm dark:border-white/10"
                 >
-                  <span className="min-w-0 truncate font-medium">{t.text}</span>
+                  <input
+                    type="checkbox"
+                    checked={t.done ?? false}
+                    onChange={() => onToggleSubtask(t.id)}
+                    className="size-4 shrink-0 accent-[#6366F1]"
+                  />
+                  <span className={cn("min-w-0 flex-1 truncate font-medium", t.done && "text-muted-foreground line-through")}>{t.text}</span>
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
                     {t.endDate}
                   </span>
                   <button
                     type="button"
                     onClick={() => onRemoveSubtask(t.id)}
-                    className="shrink-0 justify-self-end rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
+                    className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
                     aria-label="Remove subtask"
                   >
                     <Trash2 className="size-3.5" />
@@ -1432,6 +1490,26 @@ function DetailsTab({
   );
 }
 
+function CommentBody({ text }: { text: string }) {
+  const [expanded, setExpanded] = React.useState(false);
+  const LIMIT = 160;
+  const isLong = text.length > LIMIT;
+  return (
+    <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">
+      {isLong && !expanded ? `${text.slice(0, LIMIT).trimEnd()}…` : text}
+      {isLong && (
+        <button
+          type="button"
+          onClick={() => setExpanded((v) => !v)}
+          className="ml-1.5 text-xs font-semibold text-[#6366F1] hover:underline"
+        >
+          {expanded ? "Show less" : "Read more"}
+        </button>
+      )}
+    </p>
+  );
+}
+
 function CommentsTab({
   comments,
   isLoading,
@@ -1446,6 +1524,8 @@ function CommentsTab({
   onPost: (body: string) => void | Promise<void>;
 }) {
   const [draft, setDraft] = React.useState("");
+  const [showSuccess, setShowSuccess] = React.useState(false);
+
   const submit = () => {
     void (async () => {
       const t = draft.trim();
@@ -1453,6 +1533,8 @@ function CommentsTab({
       try {
         await Promise.resolve(onPost(t));
         setDraft("");
+        setShowSuccess(true);
+        setTimeout(() => setShowSuccess(false), 3000);
       } catch {
         // Keep draft; error surfaces via postError from mutation
       }
@@ -1464,6 +1546,11 @@ function CommentsTab({
         <span className="size-2 rounded-full bg-[#6366F1]" />
         Comments ({comments.length})
       </div>
+      {showSuccess ? (
+        <p className="mb-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+          ✓ Comment added successfully.
+        </p>
+      ) : null}
       {postError ? (
         <p className="mb-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
           {postError}
@@ -1488,9 +1575,7 @@ function CommentsTab({
               <p className="text-xs font-semibold text-foreground">
                 {commentAuthorLabel(c.user)}
               </p>
-              <p className="mt-1 whitespace-pre-wrap text-muted-foreground">
-                {c.content}
-              </p>
+              <CommentBody text={c.content} />
               <p className="mt-1 text-[10px] text-muted-foreground">
                 {new Date(c.createdAt).toLocaleString()}
               </p>
@@ -1635,26 +1720,22 @@ function AttachmentsTab({
                 </div>
                 <Paperclip className="size-4 shrink-0 text-muted-foreground" />
               </div>
-              <div className="mt-4 flex gap-2">
+              <div className="mt-3 flex items-center gap-1.5">
                 <a
                   href={attachment.fileUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className={cn(
-                    buttonVariants({ variant: "default", size: "sm" }),
-                    "rounded-lg bg-[#6366F1] text-white hover:bg-[#5558E3]",
-                  )}
+                  title="Open / View"
+                  className="flex size-8 items-center justify-center rounded-lg border border-border/60 text-muted-foreground transition hover:border-[#6366F1]/40 hover:bg-[#6366F1]/10 hover:text-[#6366F1] dark:border-white/10"
                 >
-                  Open
+                  <Eye className="size-4" />
                 </a>
                 <a
                   href={`${attachment.fileUrl}${attachment.fileUrl.includes("?") ? "&" : "?"}download=1`}
-                  className={cn(
-                    buttonVariants({ variant: "outline", size: "sm" }),
-                    "rounded-lg",
-                  )}
+                  title="Download"
+                  className="flex size-8 items-center justify-center rounded-lg border border-border/60 text-muted-foreground transition hover:border-emerald-500/40 hover:bg-emerald-500/10 hover:text-emerald-600 dark:border-white/10"
                 >
-                  Download
+                  <Download className="size-4" />
                 </a>
               </div>
             </div>

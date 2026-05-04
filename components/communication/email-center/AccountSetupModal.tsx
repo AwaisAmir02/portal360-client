@@ -26,9 +26,9 @@ import {
   type EmailSyncTimeframe,
 } from "@/hooks/email-center/use-email-center";
 import { apiGet } from "@/lib/api-client";
-import { useCrmV2Entities } from "@/hooks/crm-v2/use-crm-v2";
+import { useCrmEntities } from "@/hooks/crm/use-crm";
 import { useTeamMembersQuery, type TeamMemberRow } from "@/hooks/use-team-members";
-import type { CrmEntityV2ListRow } from "@/lib/crm-v2/types";
+import type { CrmEntityV2ListRow } from "@/lib/crm/types";
 
 interface AccountSetupModalProps {
   onClose: () => void;
@@ -76,7 +76,7 @@ const PROVIDER_CONFIG: {
 
 export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
   const { data: accounts = [] } = useEmailAccountsQuery();
-  const { data: crmList } = useCrmV2Entities(undefined, { pageSize: 100 });
+  const { data: crmList } = useCrmEntities(undefined, { pageSize: 100 });
   const { data: teamMembers = [] } = useTeamMembersQuery();
   const connectMutation = useConnectEmailAccountMutation();
   const createSharedMailbox = useCreateSharedMailboxMutation();

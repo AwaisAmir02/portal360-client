@@ -16,7 +16,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/common/AppDialog";
 import { cn } from "@/lib/utils";
 import { formatBytes } from "@/lib/format-bytes";
-import { apiDelete, apiErrorMessage, apiGet, apiPatch, apiPostForm, clearPortalTokens } from "@/lib/api-client";
+import { apiDelete, apiErrorMessage, apiGet, apiPatch, apiPost, apiPostForm, clearPortalTokens } from "@/lib/api-client";
 import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
 import { IntegrationsMarketplace } from "@/components/marketplace/IntegrationsMarketplace";
@@ -87,7 +87,7 @@ export function SettingsHub() {
   const tabDescriptions: Record<SettingsTabId, string> = {
     usage: "Plan health, capacity watchlists, and upgrade decisions.",
     profile: "Identity, personal details, and account preferences.",
-    security: "Password and session controls.",
+    security: "Password, multi-factor authentication, and session controls.",
     notifications: "Alerts, live communication, and workspace prompts.",
     appearance: "Theme mode, eye comfort, and font preferences.",
     integrations: "Connected products and marketplace access.",
@@ -804,44 +804,641 @@ function ProfilePlaceholderPanel() {
   );
 }
 
+type MfaMethod = "email" | "sms" | null;
+
 function SecurityPlaceholderPanel() {
+  // ── password state ──────────────────────────────────────────────────────────
+  const [pwForm, setPwForm] = React.useState({ current: "", next: "", confirm: "" });
+  const [pwMsg, setPwMsg] = React.useState<{ text: string; ok: boolean } | null>(null);
+  const [pwLoading, setPwLoading] = React.useState(false);
+
+  // ── MFA state — each method is independent ──────────────────────────────────
+  const [emailEnabled, setEmailEnabled] = React.useState(false);
+  const [smsEnabled, setSmsEnabled] = React.useState(false);
+  const [totpEnabled, setTotpEnabled] = React.useState(false);
+  const [passkeysEnabled, setPasskeysEnabled] = React.useState(false);
+  const [passkeyCount, setPasskeyCount] = React.useState(0);
+  const [mfaStatusLoading, setMfaStatusLoading] = React.useState(true);
+
+  // email setup
+  const [emailExpanded, setEmailExpanded] = React.useState(false);
+  const [emailCodeSent, setEmailCodeSent] = React.useState(false);
+  const [emailSending, setEmailSending] = React.useState(false);
+  const [emailCode, setEmailCode] = React.useState("");
+
+  // sms setup
+  const [smsExpanded, setSmsExpanded] = React.useState(false);
+  const [smsPhone, setSmsPhone] = React.useState("");
+  const [smsCodeSent, setSmsCodeSent] = React.useState(false);
+  const [smsSending, setSmsSending] = React.useState(false);
+  const [smsCode, setSmsCode] = React.useState("");
+
+  // totp setup
+  const [totpExpanded, setTotpExpanded] = React.useState(false);
+  const [totpSecret, setTotpSecret] = React.useState("");
+  const [totpQr, setTotpQr] = React.useState("");
+  const [totpCode, setTotpCode] = React.useState("");
+  const [totpInitLoading, setTotpInitLoading] = React.useState(false);
+
+  // passkey setup
+  const [passkeyExpanded, setPasskeyExpanded] = React.useState(false);
+  const [passkeyName, setPasskeyName] = React.useState("My Passkey");
+  const [passkeyRegistering, setPasskeyRegistering] = React.useState(false);
+  const [passkeyList, setPasskeyList] = React.useState<{ id: string; name: string; createdAt: string }[]>([]);
+
+  const [mfaMsg, setMfaMsg] = React.useState<{ text: string; ok: boolean } | null>(null);
+
+  const { data: session } = usePortalSession();
+  const userEmail = React.useMemo(() => {
+    const user = (session?.userRes?.data ?? {}) as Record<string, unknown>;
+    return typeof user.email === "string" ? user.email : "";
+  }, [session]);
+
+  // Fetch MFA status on mount
+  React.useEffect(() => {
+    let cancelled = false;
+    apiPost<unknown>("/api/auth/mfa/status", {})
+      .then((res) => {
+        if (cancelled) return;
+        const d = ((res as Record<string, unknown>).data ?? res) as {
+          emailEnabled?: boolean; smsEnabled?: boolean; totpEnabled?: boolean;
+          passkeysEnabled?: boolean; passkeyCount?: number; phone?: string | null;
+        };
+        setEmailEnabled(!!d.emailEnabled);
+        setSmsEnabled(!!d.smsEnabled);
+        setTotpEnabled(!!d.totpEnabled);
+        setPasskeysEnabled(!!d.passkeysEnabled);
+        setPasskeyCount(d.passkeyCount ?? 0);
+        if (d.phone) setSmsPhone(d.phone);
+        setMfaStatusLoading(false);
+      })
+      .catch(() => { if (!cancelled) setMfaStatusLoading(false); });
+    // Also load passkey list
+    apiGet<unknown>("/api/auth/passkey/list")
+      .then((res) => {
+        if (cancelled) return;
+        const d = ((res as Record<string, unknown>).data ?? res) as { passkeys?: { id: string; name: string; createdAt: string }[] };
+        setPasskeyList(d.passkeys ?? []);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  function showMfaMsg(text: string, ok: boolean) {
+    setMfaMsg({ text, ok });
+    window.setTimeout(() => setMfaMsg(null), 3500);
+  }
+
+  // ── password submit ─────────────────────────────────────────────────────────
+  async function handlePasswordSave() {
+    if (!pwForm.current || !pwForm.next || !pwForm.confirm) {
+      setPwMsg({ text: "All fields are required.", ok: false }); return;
+    }
+    if (pwForm.next !== pwForm.confirm) {
+      setPwMsg({ text: "New passwords do not match.", ok: false }); return;
+    }
+    setPwLoading(true);
+    try {
+      await apiPost("/api/auth/change-password", { currentPassword: pwForm.current, newPassword: pwForm.next });
+      setPwMsg({ text: "Password updated successfully.", ok: true });
+      setPwForm({ current: "", next: "", confirm: "" });
+    } catch (err) {
+      setPwMsg({ text: apiErrorMessage(err) || "Could not update password.", ok: false });
+    } finally {
+      setPwLoading(false);
+      window.setTimeout(() => setPwMsg(null), 3500);
+    }
+  }
+
+  // ── email MFA ───────────────────────────────────────────────────────────────
+  async function handleSendEmailCode() {
+    setEmailSending(true);
+    try {
+      await apiPost("/api/auth/mfa/email/send", {});
+      setEmailCodeSent(true);
+      showMfaMsg("Verification code sent to your email.", true);
+    } catch (err) {
+      showMfaMsg(apiErrorMessage(err) || "Could not send code.", false);
+    } finally { setEmailSending(false); }
+  }
+
+  async function handleVerifyEmailCode() {
+    if (emailCode.length !== 6) { showMfaMsg("Enter the 6-digit code from your email.", false); return; }
+    try {
+      await apiPost("/api/auth/mfa/email/verify", { code: emailCode });
+      setEmailEnabled(true);
+      setEmailExpanded(false);
+      setEmailCodeSent(false);
+      setEmailCode("");
+      showMfaMsg("Email MFA enabled.", true);
+    } catch (err) {
+      showMfaMsg(apiErrorMessage(err) || "Invalid code.", false);
+    }
+  }
+
+  async function handleDisableEmail() {
+    try {
+      await apiPost("/api/auth/mfa/email/disable", {});
+      setEmailEnabled(false);
+      showMfaMsg("Email MFA disabled.", true);
+    } catch (err) {
+      showMfaMsg(apiErrorMessage(err) || "Could not disable.", false);
+    }
+  }
+
+  // ── SMS MFA ─────────────────────────────────────────────────────────────────
+  async function handleSendSmsCode() {
+    if (!smsPhone.trim()) { showMfaMsg("Enter a phone number first.", false); return; }
+    // Always send as E.164 with Australian +61 prefix
+    const digits = smsPhone.replace(/\D/g, "");
+    const e164 = `+61${digits.startsWith("0") ? digits.slice(1) : digits}`;
+    setSmsSending(true);
+    try {
+      await apiPost("/api/auth/mfa/sms/send", { phone: e164 });
+      setSmsPhone(e164);
+      setSmsCodeSent(true);
+      showMfaMsg("Verification code sent via SMS.", true);
+    } catch (err) {
+      showMfaMsg(apiErrorMessage(err) || "Could not send SMS.", false);
+    } finally { setSmsSending(false); }
+  }
+
+  async function handleVerifySmsCode() {
+    if (smsCode.length !== 6) { showMfaMsg("Enter the 6-digit code from your SMS.", false); return; }
+    try {
+      await apiPost("/api/auth/mfa/sms/verify", { code: smsCode, phone: smsPhone.trim() });
+      setSmsEnabled(true);
+      setSmsExpanded(false);
+      setSmsCodeSent(false);
+      setSmsCode("");
+      showMfaMsg("SMS MFA enabled.", true);
+    } catch (err) {
+      showMfaMsg(apiErrorMessage(err) || "Invalid code.", false);
+    }
+  }
+
+  async function handleDisableSms() {
+    try {
+      await apiPost("/api/auth/mfa/sms/disable", {});
+      setSmsEnabled(false);
+      showMfaMsg("SMS MFA disabled.", true);
+    } catch (err) {
+      showMfaMsg(apiErrorMessage(err) || "Could not disable.", false);
+    }
+  }
+
+  // ── TOTP (Google Authenticator) ─────────────────────────────────────────────
+  async function handleInitTotp() {
+    setTotpInitLoading(true);
+    try {
+      const raw = await apiPost<unknown>("/api/auth/2fa/enable", {});
+      const d = ((raw as Record<string, unknown>).data ?? raw) as { secret?: string; otpAuthUrl?: string };
+      setTotpSecret(d.secret ?? "");
+      setTotpQr(d.otpAuthUrl ?? "");
+    } catch (err) {
+      showMfaMsg(apiErrorMessage(err) || "Could not initialize TOTP.", false);
+    } finally {
+      setTotpInitLoading(false);
+    }
+  }
+
+  async function handleEnableTotp() {
+    if (totpCode.length !== 6) { showMfaMsg("Enter the 6-digit code from your authenticator app.", false); return; }
+    try {
+      await apiPost("/api/auth/mfa/totp/enable", { code: totpCode });
+      setTotpEnabled(true);
+      setTotpExpanded(false);
+      setTotpCode("");
+      setTotpSecret("");
+      setTotpQr("");
+      showMfaMsg("Google Authenticator MFA enabled.", true);
+    } catch (err) {
+      showMfaMsg(apiErrorMessage(err) || "Invalid code.", false);
+    }
+  }
+
+  async function handleDisableTotp() {
+    try {
+      await apiPost("/api/auth/mfa/totp/disable", {});
+      setTotpEnabled(false);
+      showMfaMsg("Google Authenticator MFA disabled.", true);
+    } catch (err) {
+      showMfaMsg(apiErrorMessage(err) || "Could not disable.", false);
+    }
+  }
+
+  // ── Passkeys ────────────────────────────────────────────────────────────────
+  async function handleRegisterPasskey() {
+    if (typeof window === "undefined" || !window.PublicKeyCredential) {
+      showMfaMsg("Your browser does not support passkeys.", false); return;
+    }
+    setPasskeyRegistering(true);
+    try {
+      // Step 1: get options
+      const optRaw = await apiPost<unknown>("/api/auth/passkey/register/options", {});
+      const options = ((optRaw as Record<string, unknown>).data ?? optRaw) as PublicKeyCredentialCreationOptions & { challenge: string };
+
+      // Step 2: create credential
+      const { startRegistration } = await import("@simplewebauthn/browser");
+      const credential = await startRegistration({ optionsJSON: options as unknown as Parameters<typeof startRegistration>[0]["optionsJSON"] });
+
+      // Step 3: verify
+      const verifyRaw = await apiPost<unknown>("/api/auth/passkey/register/verify", { credential, name: passkeyName.trim() || "My Passkey" });
+      const result = ((verifyRaw as Record<string, unknown>).data ?? verifyRaw) as { registered?: boolean };
+      if (result.registered) {
+        setPasskeysEnabled(true);
+        setPasskeyCount((c) => c + 1);
+        setPasskeyExpanded(false);
+        // Refresh list
+        const listRaw = await apiGet<unknown>("/api/auth/passkey/list");
+        const ld = ((listRaw as Record<string, unknown>).data ?? listRaw) as { passkeys?: { id: string; name: string; createdAt: string }[] };
+        setPasskeyList(ld.passkeys ?? []);
+        showMfaMsg("Passkey registered successfully.", true);
+      }
+    } catch (err) {
+      showMfaMsg(apiErrorMessage(err) || "Passkey registration failed.", false);
+    } finally {
+      setPasskeyRegistering(false);
+    }
+  }
+
+  async function handleDeletePasskey(id: string) {
+    try {
+      await apiDelete(`/api/auth/passkey/${id}`);
+      const updated = passkeyList.filter((p) => p.id !== id);
+      setPasskeyList(updated);
+      setPasskeyCount(updated.length);
+      if (updated.length === 0) setPasskeysEnabled(false);
+      showMfaMsg("Passkey removed.", true);
+    } catch (err) {
+      showMfaMsg(apiErrorMessage(err) || "Could not remove passkey.", false);
+    }
+  }
+
+  const anyEnabled = emailEnabled || smsEnabled || totpEnabled || passkeysEnabled;
+
   return (
     <section className="space-y-6">
       <div>
         <h2 className="text-xl font-bold text-foreground dark:text-white">Security & Access</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Manage your passwords and two-factor authentication.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Manage your password and multi-factor authentication.</p>
       </div>
+
+      {/* ── Change Password ── */}
       <Card className="border-border/60 shadow-sm rounded-2xl dark:border-white/10">
         <CardHeader className="space-y-1 pb-4">
           <CardTitle className="text-base">Change Password</CardTitle>
-          <p className="text-xs text-muted-foreground">Ensure your account is using a long, random password to stay secure.</p>
+          <p className="text-xs text-muted-foreground">Use a long, random password to keep your account secure.</p>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 sm:max-w-md">
             <label className="space-y-1">
               <span className="text-xs font-medium text-muted-foreground">Current password</span>
-              <Input type="password" placeholder="••••••••" />
+              <Input type="password" placeholder="••••••••" value={pwForm.current}
+                onChange={(e) => setPwForm((f) => ({ ...f, current: (e.target as HTMLInputElement).value }))} />
             </label>
             <label className="space-y-1">
               <span className="text-xs font-medium text-muted-foreground">New password</span>
-              <Input type="password" placeholder="••••••••" />
+              <Input type="password" placeholder="••••••••" value={pwForm.next}
+                onChange={(e) => setPwForm((f) => ({ ...f, next: (e.target as HTMLInputElement).value }))} />
             </label>
             <label className="space-y-1">
               <span className="text-xs font-medium text-muted-foreground">Confirm new password</span>
-              <Input type="password" placeholder="••••••••" />
+              <Input type="password" placeholder="••••••••" value={pwForm.confirm}
+                onChange={(e) => setPwForm((f) => ({ ...f, confirm: (e.target as HTMLInputElement).value }))} />
             </label>
           </div>
+          {pwMsg ? <p className={cn("text-xs font-medium", pwMsg.ok ? "text-emerald-600" : "text-destructive")}>{pwMsg.text}</p> : null}
           <div className="pt-2">
-            <Button
-              type="button"
-              className="rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
-            >
+            <Button type="button" disabled={pwLoading} onClick={handlePasswordSave}
+              className="rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]">
+              {pwLoading ? <Loader2 className="size-4 animate-spin" /> : null}
               Update password
             </Button>
           </div>
         </CardContent>
       </Card>
-      
+
+      {/* ── Multi-Factor Authentication ── */}
+      <Card className="border-border/60 shadow-sm rounded-2xl dark:border-white/10">
+        <CardHeader className="space-y-1 pb-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <CardTitle className="text-base">Multi-Factor Authentication</CardTitle>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Enable one or both methods. Each adds an independent verification step at sign-in.
+              </p>
+            </div>
+            {anyEnabled ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                <span className="size-1.5 rounded-full bg-emerald-500" />
+                Active
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1 text-[11px] font-semibold text-muted-foreground">
+                <span className="size-1.5 rounded-full bg-muted-foreground/50" />
+                Off
+              </span>
+            )}
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {mfaStatusLoading ? (
+            <div className="h-16 animate-pulse rounded-2xl bg-muted/50" />
+          ) : (
+            <div className="space-y-3">
+
+              {/* ── Email method ── */}
+              <div className={cn(
+                "rounded-2xl border transition-all duration-200",
+                emailEnabled ? "border-emerald-500/30 bg-emerald-500/5 dark:bg-emerald-500/8" : "border-border/60 bg-background/70 dark:border-white/10",
+              )}>
+                <div className="flex items-start gap-3 p-4">
+                  <span className={cn(
+                    "flex size-10 shrink-0 items-center justify-center rounded-xl",
+                    emailEnabled ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-muted text-muted-foreground dark:bg-white/5",
+                  )}>
+                    <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <rect width="20" height="16" x="2" y="4" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                    </svg>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-foreground dark:text-white">Email authentication</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {emailEnabled ? `Active · codes sent to ${userEmail || "your email"}` : "6-digit code sent to your email."}
+                    </p>
+                  </div>
+                  {emailEnabled ? (
+                    <Button type="button" variant="outline" size="sm" onClick={handleDisableEmail}
+                      className="shrink-0 rounded-xl border-red-500/40 text-red-600 hover:bg-red-500/10 dark:text-red-400">
+                      Disable
+                    </Button>
+                  ) : (
+                    <Button type="button" size="sm" onClick={() => { setEmailExpanded((v) => !v); setSmsExpanded(false); }}
+                      className="shrink-0 rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]">
+                      {emailExpanded ? "Cancel" : "Enable"}
+                    </Button>
+                  )}
+                </div>
+
+                {/* email setup panel */}
+                {emailExpanded && !emailEnabled ? (
+                  <div className="border-t border-border/40 px-4 pb-4 pt-3 space-y-3 dark:border-white/8">
+                    {!emailCodeSent ? (
+                      <>
+                        <p className="text-xs text-muted-foreground">
+                          A 6-digit code will be sent to <span className="font-medium text-foreground">{userEmail || "your email"}</span>.
+                        </p>
+                        <Button type="button" disabled={emailSending} onClick={handleSendEmailCode}
+                          className="rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]">
+                          {emailSending ? <Loader2 className="size-4 animate-spin" /> : null}
+                          Send code to email
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-xs text-muted-foreground">Enter the 6-digit code sent to your email.</p>
+                        <div className="flex gap-2 sm:max-w-xs">
+                          <Input type="text" inputMode="numeric" maxLength={6} placeholder="000000"
+                            value={emailCode}
+                            onChange={(e) => setEmailCode((e.target as HTMLInputElement).value.replace(/\D/g, "").slice(0, 6))}
+                            className="tracking-[0.35em] text-center font-mono text-base" />
+                          <Button type="button" onClick={handleVerifyEmailCode}
+                            className="shrink-0 rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]">Verify</Button>
+                        </div>
+                        <button type="button" onClick={handleSendEmailCode} className="text-xs text-[#6366F1] hover:underline">
+                          Resend code
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+
+              {/* ── SMS method ── */}
+              <div className={cn(
+                "rounded-2xl border transition-all duration-200",
+                smsEnabled ? "border-emerald-500/30 bg-emerald-500/5 dark:bg-emerald-500/8" : "border-border/60 bg-background/70 dark:border-white/10",
+              )}>
+                <div className="flex items-start gap-3 p-4">
+                  <span className={cn(
+                    "flex size-10 shrink-0 items-center justify-center rounded-xl",
+                    smsEnabled ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-muted text-muted-foreground dark:bg-white/5",
+                  )}>
+                    <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <rect width="14" height="20" x="5" y="2" rx="2" /><path d="M12 18h.01" />
+                    </svg>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-foreground dark:text-white">SMS authentication</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {smsEnabled ? `Active · codes sent to ${smsPhone || "your phone"}` : "6-digit code sent via text message."}
+                    </p>
+                  </div>
+                  {smsEnabled ? (
+                    <Button type="button" variant="outline" size="sm" onClick={handleDisableSms}
+                      className="shrink-0 rounded-xl border-red-500/40 text-red-600 hover:bg-red-500/10 dark:text-red-400">
+                      Disable
+                    </Button>
+                  ) : (
+                    <Button type="button" size="sm" onClick={() => { setSmsExpanded((v) => !v); setEmailExpanded(false); }}
+                      className="shrink-0 rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]">
+                      {smsExpanded ? "Cancel" : "Enable"}
+                    </Button>
+                  )}
+                </div>
+
+                {/* sms setup panel */}
+                {smsExpanded && !smsEnabled ? (
+                  <div className="border-t border-border/40 px-4 pb-4 pt-3 space-y-3 dark:border-white/8">
+                    {!smsCodeSent ? (
+                      <>
+                        <label className="block space-y-1 sm:max-w-xs">
+                          <span className="text-xs font-medium text-muted-foreground">Australian mobile number</span>
+                          <div className="flex items-center gap-2">
+                            <span className="inline-flex h-10 items-center rounded-xl border border-input/85 bg-muted/60 px-3 text-sm font-medium text-foreground dark:bg-input/30 select-none whitespace-nowrap">
+                              🇦🇺 +61
+                            </span>
+                            <Input
+                              type="tel"
+                              placeholder="4XX XXX XXX"
+                              value={smsPhone}
+                              onChange={(e) => {
+                                const raw = (e.target as HTMLInputElement).value.replace(/[^\d\s]/g, "");
+                                setSmsPhone(raw);
+                              }}
+                            />
+                          </div>
+                          <p className="text-[11px] text-muted-foreground">Enter your number without the country code, e.g. 412 345 678</p>
+                        </label>
+                        <Button type="button" disabled={smsSending || !smsPhone.trim()} onClick={handleSendSmsCode}
+                          className="rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]">
+                          {smsSending ? <Loader2 className="size-4 animate-spin" /> : null}
+                          Send code via SMS
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-xs text-muted-foreground">
+                          Enter the 6-digit code sent to <span className="font-medium text-foreground">{smsPhone}</span>.
+                        </p>
+                        <div className="flex gap-2 sm:max-w-xs">
+                          <Input type="text" inputMode="numeric" maxLength={6} placeholder="000000"
+                            value={smsCode}
+                            onChange={(e) => setSmsCode((e.target as HTMLInputElement).value.replace(/\D/g, "").slice(0, 6))}
+                            className="tracking-[0.35em] text-center font-mono text-base" />
+                          <Button type="button" onClick={handleVerifySmsCode}
+                            className="shrink-0 rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]">Verify</Button>
+                        </div>
+                        <button type="button" onClick={handleSendSmsCode} className="text-xs text-[#6366F1] hover:underline">
+                          Resend code
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+
+            {/* TOTP Google Authenticator */}
+            <div className={cn(
+              "rounded-2xl border transition-all duration-200",
+              totpEnabled ? "border-emerald-500/30 bg-emerald-500/5" : "border-border/60 bg-background/70 dark:border-white/10",
+            )}>
+              <div className="flex items-start gap-3 p-4">
+                <span className={cn(
+                  "flex size-10 shrink-0 items-center justify-center rounded-xl",
+                  totpEnabled ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-muted text-muted-foreground dark:bg-white/5",
+                )}>
+                  <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d={"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"} />
+                  </svg>
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-foreground dark:text-white">Google Authenticator</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {totpEnabled ? "Active · scan QR in your authenticator app" : "Time-based one-time codes via Google Authenticator or similar."}
+                  </p>
+                </div>
+                {totpEnabled ? (
+                  <Button type="button" variant="outline" size="sm" onClick={handleDisableTotp}
+                    className="shrink-0 rounded-xl border-red-500/40 text-red-600 hover:bg-red-500/10 dark:text-red-400">
+                    Disable
+                  </Button>
+                ) : (
+                  <Button type="button" size="sm" onClick={() => { setTotpExpanded((v) => !v); setEmailExpanded(false); setSmsExpanded(false); setPasskeyExpanded(false); if (!totpSecret) handleInitTotp(); }}
+                    className="shrink-0 rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]">
+                    {totpExpanded ? "Cancel" : "Enable"}
+                  </Button>
+                )}
+              </div>
+
+              {totpExpanded && !totpEnabled ? (
+                <div className="border-t border-border/40 px-4 pb-4 pt-3 space-y-3 dark:border-white/8">
+                  {totpInitLoading ? (
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <Loader2 className="size-3.5 animate-spin" /> Generating QR code…
+                    </div>
+                  ) : totpQr ? (
+                    <>
+                      <p className="text-xs text-muted-foreground">
+                        Scan this QR code with <span className="font-medium text-foreground">Google Authenticator</span>, Authy, or any TOTP app.
+                      </p>
+                      {/* QR code rendered via Google Charts API */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(totpQr)}`}
+                        alt="TOTP QR code"
+                        className="rounded-xl border border-border/40"
+                        width={160}
+                        height={160}
+                      />
+                      <p className="text-[11px] text-muted-foreground break-all">
+                        Manual key: <span className="font-mono font-medium text-foreground">{totpSecret}</span>
+                      </p>
+                      <div className="flex gap-2 sm:max-w-xs">
+                        <Input type="text" inputMode="numeric" maxLength={6} placeholder="000000"
+                          value={totpCode}
+                          onChange={(e) => setTotpCode((e.target as HTMLInputElement).value.replace(/\D/g, "").slice(0, 6))}
+                          className="tracking-[0.35em] text-center font-mono text-base" />
+                        <Button type="button" onClick={handleEnableTotp} disabled={totpCode.length !== 6}
+                          className="shrink-0 rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]">Verify</Button>
+                      </div>
+                    </>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+
+            {/* ── Passkeys ── */}
+            <div className={cn(
+              "rounded-2xl border transition-all duration-200",
+              passkeysEnabled ? "border-emerald-500/30 bg-emerald-500/5 dark:bg-emerald-500/8" : "border-border/60 bg-background/70 dark:border-white/10",
+            )}>
+              <div className="flex items-start gap-3 p-4">
+                <span className={cn(
+                  "flex size-10 shrink-0 items-center justify-center rounded-xl",
+                  passkeysEnabled ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-muted text-muted-foreground dark:bg-white/5",
+                )}>
+                  <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4" />
+                  </svg>
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-foreground dark:text-white">Passkeys</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {passkeysEnabled ? `Active · ${passkeyCount} passkey${passkeyCount !== 1 ? "s" : ""} registered` : "Sign in with Face ID, Touch ID, or a hardware security key."}
+                  </p>
+                </div>
+                <Button type="button" size="sm" onClick={() => { setPasskeyExpanded((v) => !v); setEmailExpanded(false); setSmsExpanded(false); setTotpExpanded(false); }}
+                  className="shrink-0 rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]">
+                  {passkeyExpanded ? "Close" : passkeysEnabled ? "Manage" : "Add"}
+                </Button>
+              </div>
+
+              {passkeyExpanded ? (
+                <div className="border-t border-border/40 px-4 pb-4 pt-3 space-y-3 dark:border-white/8">
+                  {passkeyList.length > 0 ? (
+                    <div className="space-y-2">
+                      {passkeyList.map((pk) => (
+                        <div key={pk.id} className="flex items-center justify-between gap-2 rounded-xl border border-border/40 bg-background/60 px-3 py-2 dark:border-white/8">
+                          <div>
+                            <p className="text-xs font-medium text-foreground">{pk.name}</p>
+                            <p className="text-[11px] text-muted-foreground">Added {new Date(pk.createdAt).toLocaleDateString()}</p>
+                          </div>
+                          <button type="button" onClick={() => handleDeletePasskey(pk.id)}
+                            className="text-[11px] text-red-500 hover:underline">Remove</button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                  <label className="block space-y-1 sm:max-w-xs">
+                    <span className="text-xs font-medium text-muted-foreground">Passkey name (optional)</span>
+                    <Input
+                      type="text"
+                      placeholder="e.g. MacBook Touch ID"
+                      value={passkeyName}
+                      onChange={(e) => setPasskeyName((e.target as HTMLInputElement).value)}
+                    />
+                  </label>
+                  <Button type="button" disabled={passkeyRegistering} onClick={handleRegisterPasskey}
+                    className="rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]">
+                    {passkeyRegistering ? <><Loader2 className="size-4 animate-spin" /> Registering…</> : "Register new passkey"}
+                  </Button>
+                  <p className="text-[11px] text-muted-foreground">Your browser will prompt you to use Face ID, Touch ID, or a security key.</p>
+                </div>
+              ) : null}
+            </div>
+
+          </div>
+          )}
+
+          {mfaMsg ? (
+            <p className={cn("text-xs font-medium", mfaMsg.ok ? "text-emerald-600" : "text-destructive")}>{mfaMsg.text}</p>
+          ) : null}
+        </CardContent>
+      </Card>
+
+      {/* ── Danger Zone ── */}
       <Card className="border-border/60 shadow-sm rounded-2xl dark:border-white/10">
         <CardHeader className="space-y-1 pb-4">
           <CardTitle className="text-base text-destructive">Danger Zone</CardTitle>
@@ -1070,7 +1667,7 @@ function CrmPanel() {
         </div>
       </div>
       <Link
-        href="/crm-v2"
+        href="/crm"
         className="inline-flex h-10 items-center justify-center rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white hover:bg-[#5558E3]"
       >
         Open CRM & portal settings

@@ -1,50 +1,26 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { useRouter } from "next/navigation";
-import { OnboardingGate } from "@/components/auth/OnboardingGate";
-import { PortalAppShell } from "@/components/portal/PortalAppShell";
-import { CrmV2Hub } from "@/components/crm-v2/CrmV2Hub";
+import { useRouter, useSearchParams } from "next/navigation";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 import { PortalPageLoader } from "@/components/common/PortalPageLoader";
 
-export default function CrmV2Page() {
+/** Legacy URL — forwards to `/crm` (same UI). */
+export default function CrmLegacyRouteRedirect() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { data, isPending } = usePortalSession();
-  const { displayName, companyName, isClientPortalUser } = useMemo(
-    () => derivePortalLabels(data),
-    [data],
-  );
+  const { isClientPortalUser } = useMemo(() => derivePortalLabels(data), [data]);
 
   useEffect(() => {
     if (isPending || !data) return;
     if (isClientPortalUser) {
       router.replace("/dashboard");
+      return;
     }
-  }, [isPending, data, isClientPortalUser, router]);
+    const q = searchParams.toString();
+    router.replace(`/crm${q ? `?${q}` : ""}`);
+  }, [isPending, data, isClientPortalUser, router, searchParams]);
 
-  if (isClientPortalUser) {
-    return (
-      <OnboardingGate>
-        <PortalAppShell displayName={displayName} companyName={companyName}>
-          <PortalPageLoader label="Redirecting…" />
-        </PortalAppShell>
-      </OnboardingGate>
-    );
-  }
-
-  return (
-    <OnboardingGate>
-      <PortalAppShell
-        displayName={displayName}
-        companyName={companyName}
-        aiContext={{
-          pageKey: "crm",
-          pageTitle: "CRM",
-        }}
-      >
-        <CrmV2Hub />
-      </PortalAppShell>
-    </OnboardingGate>
-  );
+  return <PortalPageLoader label="Opening CRM…" />;
 }

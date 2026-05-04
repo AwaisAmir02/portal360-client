@@ -4,7 +4,7 @@ import { useMemo } from "react";
 
 import { OnboardingGate } from "@/components/auth/OnboardingGate";
 import { PortalAppShell } from "@/components/portal/PortalAppShell";
-import { CrmV2Hub } from "@/components/crm-v2/CrmV2Hub";
+import { CrmHub } from "@/components/crm/CrmHub";
 import {
   derivePortalLabels,
   usePortalSession,
@@ -19,8 +19,15 @@ export default function CrmPage() {
 
   return (
     <OnboardingGate>
-      <PortalAppShell displayName={displayName} companyName={companyName}>
-        <CrmV2Hub />
+      <PortalAppShell
+        displayName={displayName}
+        companyName={companyName}
+        aiContext={{
+          pageKey: "crm",
+          pageTitle: "CRM",
+        }}
+      >
+        <CrmHub />
       </PortalAppShell>
     </OnboardingGate>
   );

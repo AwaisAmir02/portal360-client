@@ -45,6 +45,13 @@ type LoginTwoFactorPayload = {
   expiresInSec?: number;
 };
 
+type LoginMfaPayload = {
+  mfaRequired: true;
+  mfaToken: string;
+  availableMethods: string[];
+  expiresInSec?: number;
+};
+
 function isLoginSuccess(v: unknown): v is LoginSuccess {
   return (
     typeof v === "object" &&
@@ -63,6 +70,17 @@ function isTwoFactorRequired(v: unknown): v is LoginTwoFactorPayload {
     (v as LoginTwoFactorPayload).requiresTwoFactor === true &&
     "twoFactorToken" in v &&
     typeof (v as LoginTwoFactorPayload).twoFactorToken === "string"
+  );
+}
+
+function isMfaRequired(v: unknown): v is LoginMfaPayload {
+  return (
+    typeof v === "object" &&
+    v !== null &&
+    "mfaRequired" in v &&
+    (v as LoginMfaPayload).mfaRequired === true &&
+    "mfaToken" in v &&
+    Array.isArray((v as LoginMfaPayload).availableMethods)
   );
 }
 
@@ -116,6 +134,15 @@ export function SignInClient() {
   const [twoFactorToken, setTwoFactorToken] = useState<string | null>(null);
   const [totpCode, setTotpCode] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+
+  // ── Email/SMS MFA challenge state ──────────────────────────────────────────
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [mfaMethods, setMfaMethods] = useState<string[]>([]);
+  const [mfaStep, setMfaStep] = useState<"pick" | "code">("pick");
+  const [mfaMethod, setMfaMethod] = useState<"email" | "sms" | "totp" | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaHint, setMfaHint] = useState("");
+  const [mfaSending, setMfaSending] = useState(false);
 
   const googleAuthEnabled =
     process.env.NEXT_PUBLIC_ENABLE_GOOGLE_AUTH !== "false" &&
@@ -248,6 +275,16 @@ export function SignInClient() {
         return;
       }
 
+      if (isMfaRequired(data)) {
+        setMfaToken(data.mfaToken);
+        setMfaMethods(data.availableMethods);
+        setMfaStep("pick");
+        setMfaMethod(null);
+        setMfaCode("");
+        setLoading(false);
+        return;
+      }
+
       if (isLoginSuccess(data)) {
         persistToken(data.accessToken, data.refreshToken);
         afterTokensStored();
@@ -296,6 +333,89 @@ export function SignInClient() {
     }
   };
 
+  const onMfaSend = async (method: "email" | "sms") => {
+    if (!mfaToken) return;
+    setMfaSending(true);
+    setError(null);
+    try {
+      const raw = await apiPost<ApiSuccessEnvelope<{ sent: boolean; hint: string }>, unknown>(
+        "/api/auth/mfa/challenge/send",
+        { mfaToken, method },
+      );
+      const d = unwrapApiData(raw);
+      setMfaMethod(method);
+      setMfaHint(d.hint ?? "");
+      setMfaStep("code");
+      setMfaCode("");
+    } catch (err) {
+      setError(getSignInErrorMessage(err));
+    } finally {
+      setMfaSending(false);
+    }
+  };
+
+  const onMfaVerify = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!mfaToken || !mfaMethod || mfaCode.length !== 6) {
+      setError("Enter the 6-digit code.");
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const raw = await apiPost<ApiSuccessEnvelope<unknown>, unknown>(
+        "/api/auth/mfa/challenge/verify",
+        { mfaToken, method: mfaMethod, code: mfaCode },
+      );
+      const data = unwrapApiData(raw);
+      if (isLoginSuccess(data)) {
+        persistToken(data.accessToken, data.refreshToken);
+        afterTokensStored();
+        afterAuthRedirect();
+        return;
+      }
+      setError("Unexpected response after MFA verification.");
+    } catch (err) {
+      setError(getSignInErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const onPasskeyAuth = async () => {
+    if (!mfaToken) return;
+    setLoading(true);
+    setError(null);
+    try {
+      // Step 1: get options
+      const optRaw = await apiPost<ApiSuccessEnvelope<unknown>, unknown>(
+        "/api/auth/passkey/auth/options",
+        { mfaToken },
+      );
+      const options = unwrapApiData(optRaw);
+      // Step 2: get assertion
+      const { startAuthentication } = await import("@simplewebauthn/browser");
+      const credential = await startAuthentication({ optionsJSON: options as Parameters<typeof startAuthentication>[0]["optionsJSON"] });
+      // Step 3: verify
+      const verifyRaw = await apiPost<ApiSuccessEnvelope<unknown>, unknown>(
+        "/api/auth/passkey/auth/verify",
+        { mfaToken, credential },
+      );
+      const data = unwrapApiData(verifyRaw);
+      if (isLoginSuccess(data)) {
+        persistToken(data.accessToken, data.refreshToken);
+        afterTokensStored();
+        afterAuthRedirect();
+        return;
+      }
+      setError("Passkey authentication failed.");
+    } catch (err) {
+      setError(getSignInErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const onContinueWithXero = () => {
     router.push("/sign-in?next=/marketplace%3Fconnect%3DXERO");
   };
@@ -327,6 +447,7 @@ export function SignInClient() {
     <Card className="mt-0 overflow-hidden border-border/60 bg-card/90 shadow-lg shadow-black/[0.04] ring-1 ring-black/[0.04] dark:bg-neutral-900/80 dark:ring-white/10">
       <CardContent className="p-6 sm:p-8">
         {twoFactorToken ? (
+          /* ── TOTP 2FA (Google Authenticator) ── */
           <form className="grid gap-5" onSubmit={onSubmit2fa}>
             <div className="rounded-2xl border border-[#6366F1]/30 bg-gradient-to-br from-[#6366F1]/10 to-transparent px-4 py-3.5 dark:border-[#6366F1]/25">
               <p className="text-sm font-semibold text-foreground">Two-factor authentication</p>
@@ -351,28 +472,180 @@ export function SignInClient() {
             </div>
             {errorBanner}
             <div className="flex flex-wrap gap-2 pt-1">
-              <Button
-                type="button"
-                variant="outline"
-                className="rounded-xl"
-                disabled={loading}
-                onClick={() => {
-                  setTwoFactorToken(null);
-                  setTotpCode("");
-                  setError(null);
-                }}
-              >
+              <Button type="button" variant="outline" className="rounded-xl" disabled={loading}
+                onClick={() => { setTwoFactorToken(null); setTotpCode(""); setError(null); }}>
                 Back
               </Button>
-              <Button
-                type="submit"
-                disabled={loading || totpCode.length !== 6}
-                className="rounded-xl bg-[#6366F1] px-6 text-white hover:bg-[#5558E3]"
-              >
+              <Button type="submit" disabled={loading || totpCode.length !== 6}
+                className="rounded-xl bg-[#6366F1] px-6 text-white hover:bg-[#5558E3]">
                 {loading ? "Verifying…" : "Verify & continue"}
               </Button>
             </div>
           </form>
+
+        ) : mfaToken ? (
+          /* ── Email / SMS MFA challenge ── */
+          <div className="grid gap-5">
+            {/* header */}
+            <div className="rounded-2xl border border-[#6366F1]/30 bg-gradient-to-br from-[#6366F1]/10 to-transparent px-4 py-3.5 dark:border-[#6366F1]/25">
+              <p className="text-sm font-semibold text-foreground">Verification required</p>
+              <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                Your account is protected with multi-factor authentication. Choose a method to receive your code.
+              </p>
+            </div>
+
+            {mfaStep === "pick" ? (
+              /* method picker */
+              <div className="grid gap-3">
+                {mfaMethods.includes("email") ? (
+                  <button
+                    type="button"
+                    disabled={mfaSending}
+                    onClick={() => onMfaSend("email")}
+                    className="flex items-center gap-3 rounded-2xl border border-border/60 bg-background/70 p-4 text-left transition-all hover:border-[#6366F1]/40 hover:bg-[#6366F1]/5 disabled:opacity-60 dark:border-white/10"
+                  >
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground dark:bg-white/5">
+                      <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <rect width="20" height="16" x="2" y="4" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                      </svg>
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-foreground">Email code</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">Send a 6-digit code to your email</p>
+                    </div>
+                    {mfaSending ? <Loader2 className="size-4 animate-spin text-muted-foreground" /> : (
+                      <svg className="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m9 18 6-6-6-6" /></svg>
+                    )}
+                  </button>
+                ) : null}
+
+                {mfaMethods.includes("sms") ? (
+                  <button
+                    type="button"
+                    disabled={mfaSending}
+                    onClick={() => onMfaSend("sms")}
+                    className="flex items-center gap-3 rounded-2xl border border-border/60 bg-background/70 p-4 text-left transition-all hover:border-[#6366F1]/40 hover:bg-[#6366F1]/5 disabled:opacity-60 dark:border-white/10"
+                  >
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground dark:bg-white/5">
+                      <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <rect width="14" height="20" x="5" y="2" rx="2" /><path d="M12 18h.01" />
+                      </svg>
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-foreground">SMS code</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">Send a 6-digit code via text message</p>
+                    </div>
+                    {mfaSending ? <Loader2 className="size-4 animate-spin text-muted-foreground" /> : (
+                      <svg className="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m9 18 6-6-6-6" /></svg>
+                    )}
+                  </button>
+                ) : null}
+
+                {mfaMethods.includes("totp") ? (
+                  <button
+                    type="button"
+                    onClick={() => { setMfaMethod("totp"); setMfaStep("code"); setMfaCode(""); setMfaHint("your authenticator app"); }}
+                    className="flex items-center gap-3 rounded-2xl border border-border/60 bg-background/70 p-4 text-left transition-all hover:border-[#6366F1]/40 hover:bg-[#6366F1]/5 dark:border-white/10"
+                  >
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground dark:bg-white/5">
+                      <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                      </svg>
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-foreground">Authenticator app</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">Use Google Authenticator or Authy</p>
+                    </div>
+                    <svg className="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m9 18 6-6-6-6" /></svg>
+                  </button>
+                ) : null}
+
+                {mfaMethods.includes("passkey") ? (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={onPasskeyAuth}
+                    className="flex items-center gap-3 rounded-2xl border border-border/60 bg-background/70 p-4 text-left transition-all hover:border-[#6366F1]/40 hover:bg-[#6366F1]/5 disabled:opacity-60 dark:border-white/10"
+                  >
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground dark:bg-white/5">
+                      <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4" />
+                      </svg>
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-foreground">Passkey</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">Use Face ID, Touch ID, or a security key</p>
+                    </div>
+                    {loading ? <Loader2 className="size-4 animate-spin text-muted-foreground" /> : (
+                      <svg className="size-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m9 18 6-6-6-6" /></svg>
+                    )}
+                  </button>
+                ) : null}
+
+                {errorBanner}
+
+                <Button type="button" variant="outline" className="rounded-xl"
+                  onClick={() => { setMfaToken(null); setMfaMethods([]); setError(null); }}>
+                  Back to sign in
+                </Button>
+              </div>
+            ) : (
+              /* code entry */
+              <form className="grid gap-4" onSubmit={onMfaVerify}>
+                <div className="flex items-center gap-2 rounded-xl border border-border/50 bg-muted/30 px-3 py-2.5 dark:border-white/10">
+                  {mfaMethod === "email" ? (
+                    <svg className="size-4 shrink-0 text-[#6366F1]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <rect width="20" height="16" x="2" y="4" rx="2" /><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
+                    </svg>
+                  ) : (
+                    <svg className="size-4 shrink-0 text-[#6366F1]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <rect width="14" height="20" x="5" y="2" rx="2" /><path d="M12 18h.01" />
+                    </svg>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    Code sent to <span className="font-medium text-foreground">{mfaHint}</span>
+                  </p>
+                </div>
+
+                <div className="grid gap-2">
+                  <label htmlFor="mfa-code" className="text-sm font-medium text-foreground">
+                    Verification code
+                  </label>
+                  <Input
+                    id="mfa-code"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    maxLength={6}
+                    value={mfaCode}
+                    onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="• • • • • •"
+                    className="h-12 rounded-xl border-border/70 text-center font-mono text-xl tracking-[0.35em] placeholder:tracking-normal dark:border-white/10"
+                  />
+                </div>
+
+                {errorBanner}
+
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Button type="button" variant="outline" className="rounded-xl" disabled={loading}
+                    onClick={() => { setMfaStep("pick"); setMfaCode(""); setError(null); }}>
+                    Try another method
+                  </Button>
+                  <Button type="submit" disabled={loading || mfaCode.length !== 6}
+                    className="flex-1 rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]">
+                    {loading ? <><Loader2 className="size-4 animate-spin" /> Verifying…</> : "Verify & sign in"}
+                  </Button>
+                </div>
+
+                <button type="button" disabled={mfaSending}
+                  onClick={() => (mfaMethod === "email" || mfaMethod === "sms") && onMfaSend(mfaMethod)}
+                  className="text-center text-xs text-[#6366F1] hover:underline disabled:opacity-50">
+                  {mfaSending ? "Sending…" : "Resend code"}
+                </button>
+              </form>
+            )}
+          </div>
+
         ) : (
           <>
             <div className="space-y-3">

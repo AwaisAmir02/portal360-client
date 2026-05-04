@@ -70,7 +70,7 @@ export function mapApiTaskToPortal(t: ApiTaskRow): PortalTask {
 
   return {
     id: t.id,
-    code: t.id.slice(0, 8).toUpperCase(),
+    code: `TSK-${t.id.slice(0, 4).toUpperCase()}`,
     title: t.title,
     description: t.description?.trim() || undefined,
     status,

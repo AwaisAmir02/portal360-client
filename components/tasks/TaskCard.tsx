@@ -74,8 +74,7 @@ export function TaskCard({
       className={cn(
         "group flex h-full flex-col rounded-2xl border border-border/60 bg-white/95 shadow-sm transition-shadow dark:border-white/10 dark:bg-neutral-900/95",
         compact ? "p-3 hover:border-[#6366F1]/30" : "p-4 hover:border-[#6366F1]/25 hover:shadow-lg",
-      )}
-    >
+      )}    >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <span
           className={cn(
@@ -94,14 +93,12 @@ export function TaskCard({
       <h3
         className={cn(
           "mt-1 line-clamp-2 font-semibold leading-snug text-foreground dark:text-white",
-          compact ? "min-h-0 text-[13px]" : "min-h-[2.5rem] text-sm",
+          compact ? "text-[13px]" : "text-sm",
         )}
       >
         {task.title}
       </h3>
-      {!compact && task.description ? (
-        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{task.description}</p>
-      ) : null}
+
 
       <div className={cn("space-y-1.5 text-[11px] text-muted-foreground", compact ? "mt-2" : "mt-3")}>
         <div className="flex items-center gap-1.5">

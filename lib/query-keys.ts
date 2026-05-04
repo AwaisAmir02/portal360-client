@@ -43,4 +43,7 @@ export const qk = {
     ["integrations", "email", "message", provider, messageId] as const,
   aiAssistantStatus: ["ai-assistant", "status"] as const,
   workflowAutomations: ["automation", "list"] as const,
+  serviceCatalogueItems: ["service-catalogue", "items"] as const,
+  serviceCataloguePackages: ["service-catalogue", "packages"] as const,
+  serviceCatalogueEngagements: ["service-catalogue", "engagements"] as const,
 };

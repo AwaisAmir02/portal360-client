@@ -4,7 +4,16 @@ export type CrmEntityV2 = {
   id: string;
   entityName: string;
   tradingName?: string | null;
-  entityType: "COMPANY" | "INDIVIDUAL" | "TRUST";
+  entityType:
+    | "COMPANY"
+    | "INDIVIDUAL"
+    | "TRUST"
+    | "SOLE_TRADER"
+    | "PARTNERSHIP"
+    | "SUPERANNUATION_FUND"
+    | "ASSOCIATION"
+    | "GOVERNMENT_ENTITY"
+    | "JOINT_VENTURE";
   trustSubType?: string | null;
   status: CrmEntityStatusV2;
   abn?: string | null;
@@ -16,8 +25,11 @@ export type CrmEntityV2 = {
   clientAlert?: string | null;
   email?: string | null;
   phone?: string | null;
+  parentEntityId?: string | null;
   /** Set when the entity was created from a synced Xero contact (Xero ContactID). */
   xeroContactId?: string | null;
+  primaryEmail?: string | null;
+  contacts?: CrmContactV2Row[];
 };
 
 /** Contact row returned on CRM entity list/detail from API. */
@@ -27,7 +39,45 @@ export type CrmContactV2Row = {
   firstName: string;
   lastName: string;
   role?: string | null;
+  phone?: string | null;
   isPrimaryContact?: boolean;
+};
+
+/** Full contact record for editing (matches Nest `UpdateCrmV2ContactDto`). */
+export type CrmContactV2 = CrmContactV2Row & {
+  middleName?: string | null;
+  preferredName?: string | null;
+  title?: string | null;
+  gender?: string | null;
+  dateOfBirth?: string | null;
+  placeOfBirth?: string | null;
+  abn?: string | null;
+  tfn?: string | null;
+  taxResidencyStatus?: string | null;
+  medicareLevyExemption?: string | null;
+  helpHecsFlag?: boolean;
+  emailSecondary?: string | null;
+  phoneHome?: string | null;
+  preferredContactMethod?: string | null;
+  residentialStreet?: string | null;
+  residentialSuburb?: string | null;
+  residentialState?: string | null;
+  residentialPostcode?: string | null;
+  residentialCountry?: string | null;
+  employmentStatus?: string | null;
+  employerName?: string | null;
+  occupation?: string | null;
+  anzscoCode?: string | null;
+  smsfMember?: boolean;
+  apraFundName?: string | null;
+  apraFundUsi?: string | null;
+  memberAccountNumber?: string | null;
+  idVerified?: boolean;
+  verificationDate?: string | null;
+  idDocumentType?: string | null;
+  idDocumentNumber?: string | null;
+  pepFlag?: boolean;
+  riskRating?: string | null;
 };
 
 export type CrmEntityV2ListRow = CrmEntityV2 & {
@@ -38,7 +88,16 @@ export type AddClientWizardPayload = {
   entity: {
     entityName: string;
     tradingName?: string;
-    entityType: "Company" | "Individual" | "Trust";
+    entityType:
+      | "Company"
+      | "Individual"
+      | "Trust"
+      | "SoleTrader"
+      | "Partnership"
+      | "SuperannuationFund"
+      | "Association"
+      | "GovernmentEntity"
+      | "JointVenture";
     companyCategory: string;
     email: string;
     phone?: string;
@@ -83,6 +142,59 @@ export type AddClientWizardPayload = {
     workcoverState?: string;
     workcoverPolicyNumber?: string;
     parentEntityId?: string;
+    // Australian accounting & compliance fields
+    entitySubType?: string;
+    gstRegistered?: boolean;
+    gstEffectiveDate?: string;
+    gstAccountingMethod?: string;
+    paygWithholdingRegDate?: string;
+    paygInstalmentRegistered?: boolean;
+    paygInstalmentAmount?: number;
+    fbtRegistered?: boolean;
+    fbtYearEnd?: string;
+    fuelTaxCreditsRegistered?: boolean;
+    exciseRegistered?: boolean;
+    tparIndustry?: boolean;
+    div7aExposure?: boolean;
+    taxReturnType?: string;
+    lodgementDueDate?: string;
+    taxAgentLodgementStatus?: string;
+    taxYearEnd?: string;
+    priorYearReturnStatus?: string;
+    atoPaymentPlanActive?: boolean;
+    atoPaymentPlanAmount?: number;
+    atoPaymentPlanFrequency?: string;
+    atoDebtFlag?: boolean;
+    trusteeType?: string;
+    trustDeedDate?: string;
+    fteMade?: boolean;
+    fteYearMade?: string;
+    interposedEntityElection?: boolean;
+    vestingDate?: string;
+    registeredOfficeAddress?: string;
+    principalPlaceOfBusiness?: string;
+    companySecretary?: string;
+    shareholderAgreementsFlag?: boolean;
+    corporateTrusteeFlag?: boolean;
+    smsfTrusteeStructure?: string;
+    auditorName?: string;
+    auditorRegNumber?: string;
+    investmentStrategyDate?: string;
+    pensionPhaseFlag?: boolean;
+    tbaCapTrackingFlag?: boolean;
+    smsfAnnualReturnDueDate?: string;
+    partnershipAgreementDate?: string;
+    clientSinceDate?: string;
+    responsiblePartnerId?: string;
+    responsibleManagerId?: string;
+    billingContactId?: string;
+    feeArrangement?: string;
+    riskRating?: string;
+    sourceOfFundsDate?: string;
+    kycVerifiedDate?: string;
+    kycMethod?: string;
+    countryOfTaxResidence?: string;
+    doubleTaxTreatyFlag?: boolean;
   };
   contacts: Array<{
     firstName: string;
@@ -143,7 +255,13 @@ export type CrmTimelineItem = {
 
 /** GET `/api/crm-v2/entities/hierarchy` */
 export type CrmHierarchyResponse = {
-  ownerships: unknown[];
+  entities: CrmEntityV2[];
+  ownerships: Array<{
+    entityId: string;
+    ownerEntityId?: string | null;
+    ownerContactId?: string | null;
+    percentage?: string | number | null;
+  }>;
   tree: unknown[];
 };
 

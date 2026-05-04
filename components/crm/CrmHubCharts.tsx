@@ -117,27 +117,34 @@ export function CrmHubCharts({
   }, [entities, filterEntityId]);
 
   const entityTypeData = useMemo(() => {
-    const m = { COMPANY: 0, INDIVIDUAL: 0, TRUST: 0 };
+    const m: Record<string, number> = {};
     for (const e of scopedEntities) {
-      m[e.entityType]++;
+      m[e.entityType] = (m[e.entityType] ?? 0) + 1;
     }
-    return [
-      { name: "Company", value: m.COMPANY },
-      { name: "Individual", value: m.INDIVIDUAL },
-      { name: "Trust", value: m.TRUST },
-    ].filter((d) => d.value > 0);
+    const labelMap: Record<string, string> = {
+      COMPANY: "Company", INDIVIDUAL: "Individual", TRUST: "Trust",
+      SOLE_TRADER: "Sole Trader", PARTNERSHIP: "Partnership",
+      SUPERANNUATION_FUND: "Super Fund", ASSOCIATION: "Association",
+      GOVERNMENT_ENTITY: "Government", JOINT_VENTURE: "Joint Venture",
+    };
+    return Object.entries(m)
+      .map(([type, value]) => ({ name: labelMap[type] ?? type, value }))
+      .filter((d) => d.value > 0);
   }, [scopedEntities]);
 
   const entityTypeBreakdown = useMemo(() => {
-    const m = { COMPANY: 0, INDIVIDUAL: 0, TRUST: 0 };
+    const m: Record<string, number> = {};
     for (const e of scopedEntities) {
-      m[e.entityType]++;
+      m[e.entityType] = (m[e.entityType] ?? 0) + 1;
     }
-    return [
-      { name: "Company", value: m.COMPANY },
-      { name: "Individual", value: m.INDIVIDUAL },
-      { name: "Trust", value: m.TRUST },
-    ];
+    const labelMap: Record<string, string> = {
+      COMPANY: "Company", INDIVIDUAL: "Individual", TRUST: "Trust",
+      SOLE_TRADER: "Sole Trader", PARTNERSHIP: "Partnership",
+      SUPERANNUATION_FUND: "Super Fund", ASSOCIATION: "Association",
+      GOVERNMENT_ENTITY: "Government", JOINT_VENTURE: "Joint Venture",
+    };
+    return Object.entries(m)
+      .map(([type, value]) => ({ name: labelMap[type] ?? type, value }));
   }, [scopedEntities]);
 
   const clientHealth = useMemo(() => {

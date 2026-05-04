@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
+import { LeadDetailModal } from "@/components/crm/modals/LeadDetailModal";
 import { CrmKanbanBoard } from "@/components/crm/CrmKanbanBoard";
 import {
   ArrowRightCircle,
@@ -55,6 +56,7 @@ export function CrmLeadSection() {
   const [status, setStatus] = useState<
     "NEW" | "CONTACTED" | "QUALIFIED" | "PROPOSAL" | "NEGOTIATION" | "CLOSED_WON" | "CLOSED_LOST"
   >("NEW");
+  const [selectedLead, setSelectedLead] = useState<any | null>(null);
   const { data: leads = [] } = useCrmLeadsQuery(q);
   const { data: hubPrefs } = useCrmHubPreferences();
   const createLead = useCreateCrmLeadMutation();
@@ -139,6 +141,23 @@ export function CrmLeadSection() {
       resetLeadForm();
     } catch {
       setToast({ type: "error", text: "Lead create failed." });
+      setTimeout(() => setToast(null), 2400);
+    }
+  };
+
+  const isLeadConverted = (lead: (typeof leads)[number]) =>
+    lead.status === "CLOSED_WON" || Boolean(lead.convertedToEntityId);
+
+  const handleConvert = async (leadId: string) => {
+    const lead = leads.find((l) => l.id === leadId);
+    if (!lead || isLeadConverted(lead)) return;
+    try {
+      await convertLeadToClient.mutateAsync(leadId);
+      setToast({ type: "success", text: `${lead.companyName || lead.firstName || lead.title} converted to client!` });
+      setSelectedLead(null);
+    } catch {
+      setToast({ type: "error", text: "Convert failed." });
+    } finally {
       setTimeout(() => setToast(null), 2400);
     }
   };
@@ -338,7 +357,7 @@ export function CrmLeadSection() {
                     <p className="mt-1.5 text-xs text-muted-foreground">{lead.email || lead.phone}</p>
                   )}
                   {lead.source && <p className="mt-1 text-[11px] text-muted-foreground">Source: {lead.source}</p>}
-                  {lead.status !== "CLOSED_WON" && lead.status !== "CLOSED_LOST" && (
+                  {lead.status !== "CLOSED_LOST" && !isLeadConverted(lead) ? (
                     <Button
                       size="sm"
                       variant="outline"
@@ -357,7 +376,9 @@ export function CrmLeadSection() {
                     >
                       <ArrowRightCircle className="size-3.5" /> Convert to Client
                     </Button>
-                  )}
+                  ) : lead.status === "CLOSED_WON" || isLeadConverted(lead) ? (
+                    <p className="mt-3 text-center text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">Converted to client</p>
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -381,6 +402,7 @@ export function CrmLeadSection() {
                 columnOrder={columns}
                 columnLabels={columnLabels}
                 disabled={updateLead.isPending}
+                onLeadClick={setSelectedLead}
                 onMoveToColumn={async (leadId, newStatus) => {
                   try {
                     await updateLead.mutateAsync({ id: leadId, patch: { status: newStatus } });
@@ -411,7 +433,11 @@ export function CrmLeadSection() {
                     </thead>
                     <tbody>
                       {visibleLeads.map((lead) => (
-                        <tr key={lead.id} className="border-t border-slate-200/70 transition hover:bg-indigo-50/40 dark:border-white/10 dark:hover:bg-slate-900">
+                        <tr 
+                          key={lead.id} 
+                          className="border-t border-slate-200/70 transition hover:bg-indigo-50/40 dark:border-white/10 dark:hover:bg-slate-900 cursor-pointer"
+                          onClick={() => setSelectedLead(lead)}
+                        >
                           {visibleCols.name ? (
                             <td className="px-3 py-2 font-medium">
                               {[lead.firstName, lead.lastName].filter(Boolean).join(" ") || lead.title}
@@ -421,25 +447,31 @@ export function CrmLeadSection() {
                           {visibleCols.company ? <td className="px-3 py-2">{lead.companyName || "-"}</td> : null}
                           {visibleCols.contact ? <td className="px-3 py-2">{lead.email || lead.phone || "-"}</td> : null}
                           {visibleCols.source ? <td className="px-3 py-2">{lead.source || "-"}</td> : null}
-                          <td className="px-3 py-2">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="gap-1 text-[11px] text-indigo-700 border-indigo-200 hover:bg-indigo-50 dark:text-indigo-300 dark:border-indigo-400/30"
-                              disabled={convertLeadToClient.isPending}
-                              onClick={async () => {
-                                try {
-                                  await convertLeadToClient.mutateAsync(lead.id);
-                                  setToast({ type: "success", text: `${lead.companyName || lead.firstName || lead.title} converted to client!` });
-                                } catch {
-                                  setToast({ type: "error", text: "Convert failed." });
-                                } finally {
-                                  setTimeout(() => setToast(null), 2400);
-                                }
-                              }}
-                            >
-                              <ArrowRightCircle className="size-3.5" /> Convert
-                            </Button>
+                          <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                            {lead.status !== "CLOSED_LOST" && !isLeadConverted(lead) ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="gap-1 text-[11px] text-indigo-700 border-indigo-200 hover:bg-indigo-50 dark:text-indigo-300 dark:border-indigo-400/30"
+                                disabled={convertLeadToClient.isPending}
+                                onClick={async () => {
+                                  try {
+                                    await convertLeadToClient.mutateAsync(lead.id);
+                                    setToast({ type: "success", text: `${lead.companyName || lead.firstName || lead.title} converted!` });
+                                  } catch {
+                                    setToast({ type: "error", text: "Convert failed." });
+                                  } finally {
+                                    setTimeout(() => setToast(null), 2400);
+                                  }
+                                }}
+                              >
+                                <ArrowRightCircle className="size-3.5" /> Convert
+                              </Button>
+                            ) : lead.status === "CLOSED_WON" || isLeadConverted(lead) ? (
+                              <span className="rounded-full bg-emerald-500/10 px-2 py-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">✓ Converted</span>
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            )}
                           </td>
                         </tr>
                       ))}
@@ -527,6 +559,14 @@ export function CrmLeadSection() {
           </div>
         </div>
       </CrmModalShell>
+
+      <LeadDetailModal
+        open={!!selectedLead}
+        lead={selectedLead}
+        onClose={() => setSelectedLead(null)}
+        onConvert={handleConvert}
+        isConverting={convertLeadToClient.isPending}
+      />
 
       {toast ? (
         <div

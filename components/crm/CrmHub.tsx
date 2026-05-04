@@ -7,6 +7,8 @@ import { EntityManager } from "./EntityManager";
 import { CrmLeadSection } from "./CrmLeadSection";
 import { EntityDetailWorkspace } from "./EntityDetailWorkspace";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
+import { ContactEditModal } from "@/components/crm/modals/ContactEditModal";
+import { ServiceCatalogueSection } from "./ServiceCatalogueSection";
 import Link from "next/link";
 import { useCrmContactProfile, useCrmDirectoryContacts, useCrmEntities } from "@/hooks/crm/use-crm";
 import { useCrmLeadsQuery } from "@/hooks/use-crm-leads";
@@ -629,7 +631,7 @@ export function CrmHub() {
           <option value="ALL">All clients</option>
           {entities.map((entity) => (
             <option key={entity.id} value={entity.id}>
-              {entity.entityName}
+              {entity.entityType === "INDIVIDUAL" ? "👤" : entity.entityType === "TRUST" ? "🛡️" : "🏢"} {entity.entityName}
             </option>
           ))}
         </SelectField>
@@ -729,30 +731,9 @@ export function CrmHub() {
       {tab === "detail" ? <EntityDetailWorkspace /> : null}
 
       {tab === "services" && isStaff ? (
-        <section className="crm-surface rounded-2xl border border-border/60 p-6 shadow-sm dark:border-white/10">
-          <h3 className="text-lg font-semibold text-foreground">Services &amp; billing items</h3>
-          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-            Assign fee codes and service lines per entity once your ledger is connected. Two-way sync with XPM, Xero,
-            MYOB, or QuickBooks will land here — use Marketplace to connect your primary system first.
-          </p>
-          <div className="mt-4 flex flex-wrap gap-3">
-            <Link
-              href="/marketplace/xero"
-              className="inline-flex h-9 items-center justify-center rounded-md bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-700"
-            >
-              Marketplace — integrations
-            </Link>
-            <Link
-              href="/communicationcenter"
-              className="inline-flex h-9 items-center justify-center rounded-md border border-border bg-background px-4 text-sm font-medium hover:bg-muted"
-            >
-              Communication centre
-            </Link>
-          </div>
-          <p className="mt-4 text-xs text-muted-foreground">
-            CRM Arc can extend this area with bulk messaging and advanced automation; base CRM keeps single-client flows.
-          </p>
-        </section>
+        <div className="mx-auto max-w-[1600px] animate-in fade-in slide-in-from-bottom-2 duration-300">
+          <ServiceCatalogueSection />
+        </div>
       ) : null}
 
       {tab === "contacts" ? (
@@ -1429,54 +1410,11 @@ export function CrmHub() {
           <p className="text-sm text-muted-foreground">Contact not found.</p>
         )}
       </CrmModalShell>
-      <CrmModalShell
-        open={Boolean(editContactId)}
-        onClose={() => setEditContactId(null)}
-        title="Edit Contact"
-        subtitle="Update contact details"
-        maxWidth="max-w-md"
-      >
-        <div className="space-y-3">
-          <Input value={editContactFirstName} onChange={(e) => setEditContactFirstName(e.target.value)} placeholder="" />
-          <Input value={editContactLastName} onChange={(e) => setEditContactLastName(e.target.value)} placeholder="Last name" />
-          <Input value={editContactEmail} onChange={(e) => setEditContactEmail(e.target.value)} placeholder="Email" />
-          <Input value={editContactPhone} onChange={(e) => setEditContactPhone(e.target.value)} placeholder="Phone" />
-          <Input value={editContactRole} onChange={(e) => setEditContactRole(e.target.value)} placeholder="Role" />
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setEditContactId(null)}>Cancel</Button>
-            <Button
-              disabled={updateEntityContact.isPending}
-              onClick={async () => {
-                if (!editContactId || !editContactFirstName.trim()) {
-                  setToast({ type: "error", text: "First name is required." });
-                  setTimeout(() => setToast(null), 1800);
-                  return;
-                }
-                try {
-                  await updateEntityContact.mutateAsync({
-                    contactId: editContactId,
-                    payload: {
-                      firstName: editContactFirstName.trim(),
-                      lastName: editContactLastName.trim() || undefined,
-                      email: editContactEmail.trim() || undefined,
-                      phone: editContactPhone.trim() || undefined,
-                      role: editContactRole.trim() || undefined,
-                    },
-                  });
-                  setToast({ type: "success", text: "Contact updated." });
-                  setTimeout(() => setToast(null), 1600);
-                  setEditContactId(null);
-                } catch {
-                  setToast({ type: "error", text: "Contact update failed." });
-                  setTimeout(() => setToast(null), 2000);
-                }
-              }}
-            >
-              {updateEntityContact.isPending ? "Saving..." : "Save"}
-            </Button>
-          </div>
-        </div>
-      </CrmModalShell>
+      <ContactEditModal 
+        open={Boolean(editContactId)} 
+        onClose={() => setEditContactId(null)} 
+        contactId={editContactId} 
+      />
       <CrmModalShell
         open={openAddContact}
         onClose={() => {
@@ -1515,7 +1453,7 @@ export function CrmHub() {
               <option value="">Select Entity</option>
               {entities.map((e) => (
                 <option key={e.id} value={e.id}>
-                  {e.entityName}
+                  {e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢"} {e.entityName}
                 </option>
               ))}
             </SelectField>

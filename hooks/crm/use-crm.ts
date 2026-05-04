@@ -211,7 +211,10 @@ export function useCrmMutations() {
     }),
     convertLeadToClient: useMutation({
       mutationFn: (leadId: string) => convertLeadToClient(leadId),
-      onSuccess: invalidateCore,
+      onSuccess: async () => {
+        await invalidateCore();
+        await qc.invalidateQueries({ queryKey: ["crm", "leads"] });
+      },
     }),
     patchHubPreferences: useMutation({
       mutationFn: (patch: Record<string, unknown>) => patchHubPreferences(patch),

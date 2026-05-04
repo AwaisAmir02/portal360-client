@@ -7,7 +7,7 @@ import { CRM_LEAD_STATUSES, type CrmLeadStatus } from "@/hooks/use-crm-leads";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
-import { Bookmark, Eye, Filter, GitBranch, KeyRound, Lock, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { Bookmark, ChevronDown, ChevronUp, Eye, Filter, GitBranch, GripVertical, KeyRound, Lock, ShieldCheck, SlidersHorizontal } from "lucide-react";
 
 export function CrmSettingsPanel() {
   const { data: session } = usePortalSession();
@@ -15,6 +15,28 @@ export function CrmSettingsPanel() {
   const isStaff = role === "USER";
   const [settingsTab, setSettingsTab] = useState<"fields" | "filters" | "masked" | "pipeline">("fields");
   const { customFields, savedFilters } = useCrmSettings();
+  const customFieldsRows = (customFields.data ?? []) as Array<{ id: string; label: string; attachTo: string }>;
+  const savedFilterRows = (savedFilters.data ?? []) as Array<{ id: string; name: string }>;
+
+  const DEFAULT_LABELS: Record<CrmLeadStatus, string> = {
+    NEW: "New",
+    CONTACTED: "Contacted",
+    QUALIFIED: "Qualified",
+    PROPOSAL: "Proposal",
+    NEGOTIATION: "Negotiation",
+    CLOSED_WON: "Closed Won",
+    CLOSED_LOST: "Closed Lost",
+  };
+
+  const moveStage = (idx: number, dir: -1 | 1) => {
+    setLeadOrderDraft((prev) => {
+      const next = [...prev];
+      const target = idx + dir;
+      if (target < 0 || target >= next.length) return prev;
+      [next[idx], next[target]] = [next[target], next[idx]];
+      return next;
+    });
+  };
   const { data: hubPrefs } = useCrmHubPreferences();
   const {
     createCustomField,
@@ -25,29 +47,43 @@ export function CrmSettingsPanel() {
   } = useCrmMutations();
   const [label, setLabel] = useState("");
   const [filterName, setFilterName] = useState("");
-  const [attachTo, setAttachTo] = useState<"ENTITY" | "CONTACT">("ENTITY");
+  const [attachTo, setAttachTo] = useState<"ENTITY" | "CONTACT" | "LEAD">("ENTITY");
   const [fieldType, setFieldType] = useState<"TEXT" | "NUMBER" | "DROPDOWN" | "BOOLEAN">("TEXT");
   const [protectedFieldKey, setProtectedFieldKey] = useState("tfn");
   const [revealPassword, setRevealPassword] = useState("");
   const [toast, setToast] = useState<string | null>(null);
-  const [leadOrderDraft, setLeadOrderDraft] = useState(() => CRM_LEAD_STATUSES.join(","));
-  const customFieldsRows = (customFields.data ?? []) as Array<{ id: string; label: string; attachTo: string }>;
-  const savedFilterRows = (savedFilters.data ?? []) as Array<{ id: string; name: string }>;
+  const [leadOrderDraft, setLeadOrderDraft] = useState<CrmLeadStatus[]>(() => [...CRM_LEAD_STATUSES]);
+  const [leadLabelsDraft, setLeadLabelsDraft] = useState<Partial<Record<CrmLeadStatus, string>>>({});
 
   useEffect(() => {
     const prefs = hubPrefs as Record<string, unknown> | undefined;
-    const raw = prefs?.leadStageOrder;
-    if (Array.isArray(raw) && raw.length) {
-      setLeadOrderDraft(raw.join(","));
-    } else if (typeof raw === "string" && raw.trim()) {
-      setLeadOrderDraft(raw.trim());
-    } else {
-      setLeadOrderDraft(CRM_LEAD_STATUSES.join(","));
+    const rawOrder = prefs?.leadStageOrder;
+    let ordered: CrmLeadStatus[] = [];
+    if (Array.isArray(rawOrder) && rawOrder.length) {
+      ordered = rawOrder.filter((x): x is CrmLeadStatus => CRM_LEAD_STATUSES.includes(x as CrmLeadStatus));
+    } else if (typeof rawOrder === "string" && rawOrder.trim()) {
+      ordered = rawOrder
+        .split(",")
+        .map((s) => s.trim().toUpperCase() as CrmLeadStatus)
+        .filter((x) => CRM_LEAD_STATUSES.includes(x));
+    }
+    const seen = new Set(ordered);
+    const full = [...ordered, ...CRM_LEAD_STATUSES.filter((s) => !seen.has(s))];
+    setLeadOrderDraft(full);
+
+    const rawLabels = prefs?.leadStageLabels;
+    if (rawLabels && typeof rawLabels === "object" && !Array.isArray(rawLabels)) {
+      const labels: Partial<Record<CrmLeadStatus, string>> = {};
+      for (const k of CRM_LEAD_STATUSES) {
+        const v = (rawLabels as Record<string, unknown>)[k];
+        if (typeof v === "string") labels[k] = v;
+      }
+      setLeadLabelsDraft(labels);
     }
   }, [hubPrefs]);
 
   const tabs = [
-    { id: "fields" as const, label: "Custom fields", desc: "Definitions for extra data on entities & contacts", icon: SlidersHorizontal },
+    { id: "fields" as const, label: "Custom fields", desc: "Definitions for extra data on entities, contacts & leads", icon: SlidersHorizontal },
     { id: "filters" as const, label: "Saved filters", desc: "Reusable list filters for your team", icon: Filter },
     ...(isStaff
       ? [
@@ -114,9 +150,10 @@ export function CrmSettingsPanel() {
                 className="min-w-[200px] flex-1"
                 placeholder="Field label (e.g. ASIC agent)"
               />
-              <SelectField className="lg:w-36" value={attachTo} onChange={(e) => setAttachTo(e.target.value as "ENTITY" | "CONTACT")}>
+              <SelectField className="lg:w-36" value={attachTo} onChange={(e) => setAttachTo(e.target.value as "ENTITY" | "CONTACT" | "LEAD")}>
                 <option value="ENTITY">Entity</option>
                 <option value="CONTACT">Contact</option>
+                <option value="LEAD">Lead</option>
               </SelectField>
               <SelectField className="lg:w-40" value={fieldType} onChange={(e) => setFieldType(e.target.value as typeof fieldType)}>
                 <option value="TEXT">Text</option>
@@ -226,60 +263,75 @@ export function CrmSettingsPanel() {
         ) : null}
 
         {settingsTab === "pipeline" && isStaff ? (
-          <div className="crm-surface space-y-4 p-5">
+          <div className="crm-surface space-y-5 p-5">
             <div>
-              <p className="text-sm font-semibold text-foreground">Kanban column order</p>
+              <p className="text-sm font-semibold text-foreground">Kanban column order &amp; labels</p>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Comma-separated stage keys. All seven stages are always shown; any omitted keys are appended in the
-                default order. Valid: {CRM_LEAD_STATUSES.join(", ")}.
+                Drag ↑↓ to reorder. Edit the label to rename a column heading on the Kanban board.
               </p>
             </div>
-            <textarea
-              className="w-full min-h-[100px] rounded-lg border border-border/60 bg-background px-3 py-2.5 text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30 dark:border-white/10 dark:bg-slate-950"
-              value={leadOrderDraft}
-              onChange={(e) => setLeadOrderDraft(e.target.value)}
-              spellCheck={false}
-              aria-label="Lead pipeline stage order"
-            />
+
+            <div className="divide-y divide-border/50 rounded-xl border border-border/60 dark:border-white/10">
+              {leadOrderDraft.map((stage, idx) => (
+                <div key={stage} className="flex items-center gap-3 px-3 py-2.5">
+                  <GripVertical className="size-4 shrink-0 text-muted-foreground/50" />
+                  <span className="w-36 shrink-0 font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">{stage}</span>
+                  <Input
+                    className="h-8 flex-1 text-sm"
+                    placeholder={DEFAULT_LABELS[stage] ?? stage}
+                    value={leadLabelsDraft[stage] ?? ""}
+                    onChange={(e) =>
+                      setLeadLabelsDraft((prev) => ({ ...prev, [stage]: e.target.value }))
+                    }
+                  />
+                  <div className="flex gap-0.5">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => moveStage(idx, -1)}
+                      className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition hover:bg-muted disabled:opacity-30"
+                    >
+                      <ChevronUp className="size-4" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === leadOrderDraft.length - 1}
+                      onClick={() => moveStage(idx, 1)}
+                      className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition hover:bg-muted disabled:opacity-30"
+                    >
+                      <ChevronDown className="size-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
             <Button
               size="sm"
               className="bg-indigo-600 hover:bg-indigo-700"
               disabled={patchHubPreferences.isPending}
               onClick={() => {
-                const parts = leadOrderDraft
-                  .split(/[,\s]+/)
-                  .map((s) => s.trim().toUpperCase())
-                  .filter(Boolean);
-                const valid = parts.filter((s): s is CrmLeadStatus =>
-                  CRM_LEAD_STATUSES.includes(s as CrmLeadStatus),
-                );
-                const deduped: CrmLeadStatus[] = [];
-                const seen = new Set<string>();
-                for (const s of valid) {
-                  if (!seen.has(s)) {
-                    seen.add(s);
-                    deduped.push(s);
-                  }
-                }
-                for (const s of CRM_LEAD_STATUSES) {
-                  if (!seen.has(s)) deduped.push(s);
+                const cleanLabels: Partial<Record<CrmLeadStatus, string>> = {};
+                for (const k of CRM_LEAD_STATUSES) {
+                  const v = leadLabelsDraft[k];
+                  if (v?.trim()) cleanLabels[k] = v.trim();
                 }
                 patchHubPreferences.mutate(
-                  { leadStageOrder: deduped },
+                  { leadStageOrder: leadOrderDraft, leadStageLabels: cleanLabels },
                   {
                     onSuccess: () => {
-                      setToast("Pipeline order saved.");
+                      setToast("Pipeline settings saved.");
                       setTimeout(() => setToast(null), 1800);
                     },
                     onError: () => {
-                      setToast("Could not save pipeline order.");
+                      setToast("Could not save pipeline settings.");
                       setTimeout(() => setToast(null), 2200);
                     },
                   },
                 );
               }}
             >
-              {patchHubPreferences.isPending ? "Saving…" : "Save pipeline order"}
+              {patchHubPreferences.isPending ? "Saving…" : "Save pipeline settings"}
             </Button>
           </div>
         ) : null}

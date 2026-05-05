@@ -106,7 +106,32 @@ function getSignInErrorMessage(err: unknown): string {
       ? (err as { status: number }).status
       : undefined;
 
+  const details =
+    typeof err === "object" && err !== null && "details" in err
+      ? (err as { details?: unknown }).details
+      : undefined;
+  const errPayload =
+    details &&
+    typeof details === "object" &&
+    details !== null &&
+    "error" in details
+      ? (details as { error?: { type?: string; code?: string } }).error
+      : undefined;
+  const isDbSchemaDrift =
+    errPayload?.type === "database" &&
+    (errPayload?.code === "P2021" || errPayload?.code === "P2022");
+
   if (/temporarily unavailable/i.test(message)) {
+    return message;
+  }
+
+  // Backend uses 503 + actionable copy for Prisma P2021/P2022; don't replace with a generic line.
+  if (
+    isDbSchemaDrift ||
+    /Database schema is missing|prisma:migrate:deploy|column .* does not exist/i.test(
+      message,
+    )
+  ) {
     return message;
   }
 

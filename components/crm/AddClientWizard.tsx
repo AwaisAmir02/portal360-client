@@ -727,6 +727,38 @@ export function AddClientWizard(props: {
             </div>
           </div>
 
+          {/* ABN Quick Start — at top so fields auto-fill before manual entry */}
+          <div className="rounded-xl border border-indigo-200/60 bg-indigo-500/[0.04] px-4 py-3 shadow-sm dark:border-indigo-500/25 dark:bg-indigo-950/20">
+            <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">
+              Start with ABN Lookup — auto-fills name, type &amp; GST status
+            </p>
+            <div className="flex items-center gap-2">
+              <Input
+                inputMode="numeric"
+                placeholder="Enter ABN (11 digits) to pre-fill this form"
+                {...form.register("abn")}
+                className="flex-1"
+              />
+              <Button
+                type="button"
+                size="sm"
+                className="shrink-0 gap-1.5 bg-indigo-600 text-white hover:bg-indigo-700"
+                onClick={handleAbnLookup}
+                disabled={isLookupPending}
+              >
+                {isLookupPending ? (
+                  <div className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                ) : (
+                  <Search className="size-4" />
+                )}
+                {isLookupPending ? "Looking up…" : "Look up ABN"}
+              </Button>
+            </div>
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
+              Pulls from ABR — entity name, type, GST registration &amp; address pre-filled automatically.
+            </p>
+          </div>
+
           <Card className="rounded-xl border-border/60 shadow-sm dark:border-white/10 dark:bg-neutral-950/80">
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-base font-semibold">
@@ -760,10 +792,29 @@ export function AddClientWizard(props: {
                 <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Company structure</label>
                 <SelectField {...form.register("companyCategory")}>
                   <option value="Pty Ltd">Pty Ltd (Proprietary Limited)</option>
-                  <option value="Ltd">Ltd (Public Limited)</option>
+                  <option value="Ltd">Ltd (Public Company)</option>
+                  <option value="NFP">NFP (Non-Profit / Not-for-Profit)</option>
+                  <option value="Foreign">Foreign Company</option>
+                  <option value="Strata">Strata Corporation</option>
                   <option value="NL">NL (No Liability)</option>
-                  <option value="Proprietary">Proprietary</option>
-                  <option value="General">General</option>
+                </SelectField>
+              </div>
+            )}
+            {watchedEntityType === "Individual" && (
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Residency type</label>
+                <SelectField {...form.register("entitySubType")}>
+                  <option value="RESIDENT_INDIVIDUAL">Resident Individual</option>
+                  <option value="NON_RESIDENT_INDIVIDUAL">Non-Resident Individual</option>
+                </SelectField>
+              </div>
+            )}
+            {watchedEntityType === "Partnership" && (
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Partnership type</label>
+                <SelectField {...form.register("entitySubType")}>
+                  <option value="GENERAL_PARTNERSHIP">General Partnership</option>
+                  <option value="LIMITED_PARTNERSHIP">Limited Partnership (ARBN)</option>
                 </SelectField>
               </div>
             )}
@@ -772,22 +823,37 @@ export function AddClientWizard(props: {
                 <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Trust sub-type</label>
                 <SelectField {...form.register("trustSubType")}>
                   <option value="">Select sub-type</option>
-                  <option value="FAMILY_TRUST">Family Trust</option>
+                  <option value="FAMILY_TRUST">Family (Discretionary) Trust</option>
                   <option value="UNIT_TRUST">Unit Trust</option>
                   <option value="DISCRETIONARY_TRUST">Discretionary Trust</option>
                   <option value="HYBRID_TRUST">Hybrid Trust</option>
                   <option value="BARE_TRUST">Bare Trust</option>
                   <option value="TESTAMENTARY_TRUST">Testamentary Trust</option>
+                  <option value="SPECIAL_DISABILITY_TRUST">Special Disability Trust</option>
                 </SelectField>
                 {form.formState.errors.trustSubType ? (
                   <p className="mt-1 text-[11px] text-red-600">{form.formState.errors.trustSubType.message}</p>
                 ) : null}
               </div>
             )}
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-muted-foreground">Structure Note</label>
-              <Input placeholder="e.g. Family Group — empty defaults to General" {...form.register("companyCategory")} disabled={watchedEntityType === "Company"} />
-            </div>
+            {watchedEntityType === "SuperannuationFund" && (
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Fund type</label>
+                <SelectField {...form.register("entitySubType")}>
+                  <option value="SMSF">SMSF (Self-Managed Super Fund)</option>
+                  <option value="SMALL_APRA_FUND">Small APRA Fund</option>
+                </SelectField>
+              </div>
+            )}
+            {watchedEntityType === "Association" && (
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Association type</label>
+                <SelectField {...form.register("entitySubType")}>
+                  <option value="INCORPORATED_ASSOCIATION">Incorporated Association (State-registered)</option>
+                  <option value="UNINCORPORATED_ASSOCIATION">Unincorporated Association</option>
+                </SelectField>
+              </div>
+            )}
             <div>
               <Input placeholder="Work email (required)" type="email" autoComplete="email" {...form.register("email")} />
               {form.formState.errors.email ? <p className="mt-1 text-[11px] text-red-600">Valid email is required.</p> : null}
@@ -803,14 +869,14 @@ export function AddClientWizard(props: {
               <span className="flex items-center gap-2">
                 <FileText className="size-4 text-indigo-600" />
                 Business numbers
-                <span className="text-[10px] font-normal text-muted-foreground">(optional)</span>
+                <span className="text-[10px] font-normal text-muted-foreground">(ACN / TFN — ABN above)</span>
               </span>
               <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
             </summary>
             <div className="border-t border-border/50 px-4 pb-4 pt-1">
             <div className="grid gap-3 md:grid-cols-2 pt-2">
             <div className="flex items-center gap-2">
-              <Input inputMode="numeric" placeholder="ABN" {...form.register("abn")} className="flex-1" />
+              <Input inputMode="numeric" placeholder="ABN (already entered above)" {...form.register("abn")} className="flex-1" />
               <Button type="button" variant="outline" size="sm" onClick={handleAbnLookup} disabled={isLookupPending}>
                 {isLookupPending ? <div className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Search className="size-4" />}
               </Button>

@@ -866,6 +866,189 @@ function buildFallbackDetailFromPortalTask(task: PortalTask): TaskDetailApi {
   };
 }
 
+function AssigneeSearch({
+  teamMembers,
+  selectedIds,
+  onChange,
+}: {
+  teamMembers: TeamMemberRow[];
+  selectedIds: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const [query, setQuery] = React.useState("");
+  const ref = React.useRef<HTMLDivElement>(null);
+
+  const eligible = teamMembers.filter(canReceiveTaskAssignment);
+  const filtered = query.trim()
+    ? eligible.filter((m) =>
+        (m.fullName?.trim() || m.email || "").toLowerCase().includes(query.toLowerCase()),
+      )
+    : eligible;
+
+  const toggle = (id: string) =>
+    onChange(selectedIds.includes(id) ? selectedIds.filter((x) => x !== id) : [...selectedIds, id]);
+
+  // Close on outside click
+  React.useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  const getLabel = (m: TeamMemberRow) => m.fullName?.trim() || m.email || m.id;
+  const getInitials = (m: TeamMemberRow) => getLabel(m).slice(0, 2).toUpperCase();
+
+  return (
+    <div ref={ref} className="relative mt-1.5">
+      {/* Trigger button */}
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className={cn(
+          "flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors",
+          open
+            ? "border-[#6366F1]/50 bg-background ring-2 ring-[#6366F1]/20"
+            : "border-border/60 bg-background hover:border-[#6366F1]/30 dark:border-white/10",
+        )}
+      >
+        {selectedIds.length === 0 ? (
+          <>
+            <UserPlus className="size-4 shrink-0 text-muted-foreground" />
+            <span className="flex-1 text-sm text-muted-foreground">Select Assignee</span>
+          </>
+        ) : (
+          <>
+            {/* Avatar stack */}
+            <div className="flex -space-x-1.5">
+              {selectedIds.slice(0, 3).map((id) => {
+                const m = eligible.find((x) => x.id === id);
+                if (!m) return null;
+                return (
+                  <div key={id} className="flex size-6 items-center justify-center rounded-full bg-[#6366F1] text-[9px] font-bold text-white ring-2 ring-background">
+                    {getInitials(m)}
+                  </div>
+                );
+              })}
+            </div>
+            <span className="flex-1 text-sm font-semibold text-foreground">
+              {selectedIds.length} {selectedIds.length === 1 ? "Assignee" : "Assignees"}
+            </span>
+          </>
+        )}
+        <svg className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      {/* Dropdown */}
+      {open && (
+        <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-50 overflow-hidden rounded-xl border border-border/60 bg-background shadow-xl dark:border-white/10">
+          {/* Search */}
+          <div className="flex items-center gap-2 border-b border-border/40 px-3 py-2.5 dark:border-white/10">
+            <svg className="size-4 shrink-0 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z" />
+            </svg>
+            <input
+              autoFocus
+              type="text"
+              placeholder="Search Assignees..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+            />
+          </div>
+
+          {/* List — max 4 visible, scrollable */}
+          <div className="max-h-[220px] overflow-y-auto">
+            {filtered.length === 0 ? (
+              <p className="px-4 py-3 text-xs text-muted-foreground">No members found.</p>
+            ) : (
+              filtered.map((m) => {
+                const checked = selectedIds.includes(m.id);
+                const label = getLabel(m);
+                const initials = getInitials(m);
+                const role = m.role ?? "Personnel";
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => toggle(m.id)}
+                    className={cn(
+                      "flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/60",
+                      checked && "bg-[#6366F1]/5",
+                    )}
+                  >
+                    <div className={cn("flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white", checked ? "bg-[#6366F1]" : "bg-zinc-300 dark:bg-zinc-600")}>
+                      {initials}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className={cn("truncate text-sm font-semibold", checked && "text-[#6366F1]")}>{label}</p>
+                      <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{role}</p>
+                    </div>
+                    {checked && (
+                      <div className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#6366F1]/15">
+                        <svg className="size-3.5 text-[#6366F1]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                        </svg>
+                      </div>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          {/* Clear selection */}
+          {selectedIds.length > 0 && (
+            <div className="border-t border-border/40 dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => { onChange([]); setOpen(false); }}
+                className="flex w-full items-center justify-center gap-2 py-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground transition-colors hover:text-destructive"
+              >
+                <UserPlus className="size-3.5" />
+                Clear Selection
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Selected list below trigger (when closed) */}
+      {!open && selectedIds.length > 0 && (
+        <div className="mt-2 space-y-1.5">
+          {selectedIds.map((id) => {
+            const m = eligible.find((x) => x.id === id);
+            if (!m) return null;
+            const label = getLabel(m);
+            const initials = getInitials(m);
+            return (
+              <div key={id} className="flex items-center gap-2.5 rounded-xl border border-border/50 bg-background px-3 py-2 dark:border-white/10">
+                <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#6366F1] text-xs font-bold text-white">
+                  {initials}
+                </div>
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{label}</span>
+                <button
+                  type="button"
+                  onClick={() => toggle(id)}
+                  className="shrink-0 rounded-md p-1 text-muted-foreground transition hover:text-destructive"
+                  aria-label={`Remove ${label}`}
+                >
+                  <X className="size-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function TaskMetaSidebar({
   task,
   hoursTotal,
@@ -1084,54 +1267,21 @@ function TaskMetaSidebar({
             Assignees
           </label>
           {canEdit ? (
-            <div className="mt-1.5 space-y-2 rounded-xl border border-border/60 bg-background px-3 py-2 dark:border-white/10">
-              {teamMembers.length === 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  No team members found.
-                </p>
-              ) : (
-                <div className="max-h-[140px] space-y-1 overflow-y-auto pr-1">
-                  {teamMembers.filter(canReceiveTaskAssignment).map((m) => {
-                    const checked = draftAssigneeIds.includes(m.id);
-                    const label = m.fullName?.trim() || m.email;
-                    return (
-                      <label
-                        key={m.id}
-                        className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-sm"
-                      >
-                        <span className="min-w-0 flex-1 truncate">{label}</span>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => {
-                            setDraftAssigneeIds((prev) =>
-                              prev.includes(m.id)
-                                ? prev.filter((x) => x !== m.id)
-                                : [...prev, m.id],
-                            );
-                          }}
-                        />
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
+            <AssigneeSearch
+              teamMembers={teamMembers}
+              selectedIds={draftAssigneeIds}
+              onChange={setDraftAssigneeIds}
+            />
           ) : (
             <div className="mt-1.5 space-y-1.5 rounded-xl border border-border/60 bg-background px-3 py-2 dark:border-white/10">
               <div className="flex items-center gap-2">
                 <UserPlus className="size-4 shrink-0 text-muted-foreground" />
-                <p className="text-xs font-medium text-muted-foreground">
-                  Assignees
-                </p>
+                <p className="text-xs font-medium text-muted-foreground">Assignees</p>
               </div>
               {detail?.assignees?.length ? (
                 <ul className="space-y-1">
                   {detail.assignees.map((a) => (
-                    <li
-                      key={a.userId}
-                      className="truncate text-sm text-foreground"
-                    >
+                    <li key={a.userId} className="truncate text-sm text-foreground">
                       {assigneeDisplayName(a)}
                     </li>
                   ))}
@@ -1147,19 +1297,6 @@ function TaskMetaSidebar({
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
             Schedule
           </p>
-
-          <div className="space-y-1">
-            <label className="text-[10px] font-semibold uppercase text-muted-foreground">
-              Due date
-            </label>
-            <input
-              type="date"
-              className="h-10 w-full rounded-xl border border-border/60 bg-background px-3 text-sm text-foreground outline-none dark:border-white/10"
-              value={draftDueDate}
-              onChange={(e) => setDraftDueDate(e.target.value)}
-              disabled={!canEdit}
-            />
-          </div>
 
           <div className="space-y-1">
             <label className="text-[10px] font-semibold uppercase text-muted-foreground">

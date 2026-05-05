@@ -45,39 +45,111 @@ export type CrmContactV2Row = {
 
 /** Full contact record for editing (matches Nest `UpdateCrmV2ContactDto`). */
 export type CrmContactV2 = CrmContactV2Row & {
+  // Identity
   middleName?: string | null;
   preferredName?: string | null;
+  formerName?: string | null;
   title?: string | null;
+  suffix?: string | null;
   gender?: string | null;
   dateOfBirth?: string | null;
   placeOfBirth?: string | null;
-  abn?: string | null;
+  deceasedFlag?: boolean;
+  dateOfDeath?: string | null;
+  // Tax & Govt
   tfn?: string | null;
+  din?: string | null;
+  abn?: string | null;
   taxResidencyStatus?: string | null;
+  countryOfTaxResidency?: string | null;
+  foreignTaxIdNumber?: string | null;
   medicareLevyExemption?: string | null;
+  medicareLevyExemptionReason?: string | null;
   helpHecsFlag?: boolean;
+  financialSupplementDebt?: boolean;
+  // Contact
   emailSecondary?: string | null;
   phoneHome?: string | null;
+  phoneWork?: string | null;
   preferredContactMethod?: string | null;
+  preferredContactTime?: string | null;
+  doNotContact?: boolean;
+  doNotContactReason?: string | null;
+  // Address
   residentialStreet?: string | null;
   residentialSuburb?: string | null;
   residentialState?: string | null;
   residentialPostcode?: string | null;
   residentialCountry?: string | null;
+  addressValidFrom?: string | null;
+  postalStreet?: string | null;
+  postalSuburb?: string | null;
+  postalState?: string | null;
+  postalPostcode?: string | null;
+  postalCountry?: string | null;
+  overseasAddress?: string | null;
+  // Family
+  spouseContactId?: string | null;
+  relationshipType?: string | null;
+  relationshipFromDate?: string | null;
+  relationshipToDate?: string | null;
+  // Employment
   employmentStatus?: string | null;
   employerName?: string | null;
+  employerAbn?: string | null;
   occupation?: string | null;
   anzscoCode?: string | null;
+  industry?: string | null;
+  salarySacrifice?: boolean;
+  closelyHeldEmployee?: boolean;
+  // Superannuation
   smsfMember?: boolean;
+  linkedSmsfEntityId?: string | null;
   apraFundName?: string | null;
   apraFundUsi?: string | null;
   memberAccountNumber?: string | null;
+  transferBalanceCapStatus?: string | null;
+  pensionPhase?: boolean;
+  deathBenefitNomination?: string | null;
+  // Residency / Visa
+  citizenship?: string | null;
+  countryOfBirth?: string | null;
+  australianResidentForTax?: boolean;
+  visaType?: string | null;
+  visaSubclass?: string | null;
+  visaExpiryDate?: string | null;
+  workingHolidayMaker?: boolean;
+  // KYC / AML
   idVerified?: boolean;
   verificationDate?: string | null;
+  verificationMethod?: string | null;
   idDocumentType?: string | null;
   idDocumentNumber?: string | null;
+  idDocumentExpiry?: string | null;
+  idIssuingCountryState?: string | null;
   pepFlag?: boolean;
+  sanctionsCheck?: boolean;
+  sanctionsCheckDate?: string | null;
+  sourceOfWealth?: string | null;
   riskRating?: string | null;
+  riskRatingReviewDate?: string | null;
+  // Engagement
+  engagementLetterSigned?: boolean;
+  engagementLetterDate?: string | null;
+  privacyConsentGiven?: boolean;
+  privacyConsentDate?: string | null;
+  marketingOptIn?: boolean;
+  preferredLanguage?: string | null;
+  interpreterRequired?: boolean;
+  // Practice Management
+  contactStatus?: string | null;
+  contactSource?: string | null;
+  referredBy?: string | null;
+  assignedStaffId?: string | null;
+  internalNotes?: string | null;
+  sensitivityFlag?: boolean;
+  hasPortalAccess?: boolean;
+  notes?: string | null;
 };
 
 export type CrmEntityV2ListRow = CrmEntityV2 & {

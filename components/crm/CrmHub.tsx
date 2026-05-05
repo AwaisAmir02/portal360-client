@@ -592,6 +592,88 @@ export function CrmHub() {
                   ))}
                 </div>
               </div>
+
+              <div>
+                <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-foreground">
+                  <Columns3 className="size-3.5 shrink-0 opacity-70" />
+                  Leads kanban — column order &amp; labels
+                </p>
+                <p className="mb-2 text-[11px] leading-snug text-muted-foreground">
+                  Drag to reorder or rename columns. Changes apply immediately on the Leads tab.
+                </p>
+                {(() => {
+                  const DEFAULT_STATUSES = ["NEW","CONTACTED","QUALIFIED","PROPOSAL","NEGOTIATION","CLOSED_WON","CLOSED_LOST"];
+                  const DEFAULT_LABELS: Record<string,string> = {
+                    NEW: "New",
+                    CONTACTED: "Contacted",
+                    QUALIFIED: "Qualified",
+                    PROPOSAL: "Proposal",
+                    NEGOTIATION: "Negotiation",
+                    CLOSED_WON: "Closed — Won",
+                    CLOSED_LOST: "Closed — Lost",
+                  };
+                  const currentOrder: string[] = hubPrefs.kanbanColumnOrder ?? DEFAULT_STATUSES;
+                  const currentLabels: Record<string,string> = hubPrefs.kanbanColumnLabels ?? {};
+                  return (
+                    <div className="space-y-1.5">
+                      {currentOrder.map((status, idx) => (
+                        <div key={status} className="flex items-center gap-1.5 rounded-lg border border-border/40 bg-background/80 px-2 py-1.5 dark:border-white/10 dark:bg-slate-950/50">
+                          <div className="flex shrink-0 flex-col gap-0.5">
+                            <button
+                              type="button"
+                              className="text-muted-foreground hover:text-foreground disabled:opacity-30"
+                              disabled={idx === 0}
+                              onClick={() => {
+                                const next = [...currentOrder];
+                                [next[idx - 1], next[idx]] = [next[idx]!, next[idx - 1]!];
+                                setHubPrefs((p) => ({ ...p, kanbanColumnOrder: next }));
+                              }}
+                              aria-label="Move up"
+                            >
+                              <svg className="size-3" viewBox="0 0 12 12" fill="currentColor"><path d="M6 2l4 5H2z"/></svg>
+                            </button>
+                            <button
+                              type="button"
+                              className="text-muted-foreground hover:text-foreground disabled:opacity-30"
+                              disabled={idx === currentOrder.length - 1}
+                              onClick={() => {
+                                const next = [...currentOrder];
+                                [next[idx], next[idx + 1]] = [next[idx + 1]!, next[idx]!];
+                                setHubPrefs((p) => ({ ...p, kanbanColumnOrder: next }));
+                              }}
+                              aria-label="Move down"
+                            >
+                              <svg className="size-3" viewBox="0 0 12 12" fill="currentColor"><path d="M6 10L2 5h8z"/></svg>
+                            </button>
+                          </div>
+                          <span className="w-5 shrink-0 text-center text-[10px] font-bold text-muted-foreground">{idx + 1}</span>
+                          <input
+                            type="text"
+                            className="min-w-0 flex-1 rounded border border-border/40 bg-transparent px-1.5 py-0.5 text-[12px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-indigo-500/40 dark:border-white/10"
+                            value={currentLabels[status] ?? DEFAULT_LABELS[status] ?? status}
+                            onChange={(e) =>
+                              setHubPrefs((p) => ({
+                                ...p,
+                                kanbanColumnLabels: {
+                                  ...(p.kanbanColumnLabels ?? {}),
+                                  [status]: e.target.value,
+                                },
+                              }))
+                            }
+                          />
+                        </div>
+                      ))}
+                      <button
+                        type="button"
+                        className="mt-1 text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                        onClick={() => setHubPrefs((p) => ({ ...p, kanbanColumnOrder: undefined, kanbanColumnLabels: undefined }))}
+                      >
+                        Reset to default order &amp; labels
+                      </button>
+                    </div>
+                  );
+                })()}
+              </div>
             </div>
           </div>
         </details>
@@ -730,7 +812,12 @@ export function CrmHub() {
         </div>
       ) : null}
 
-      {tab === "leads" ? <CrmLeadSection /> : null}
+      {tab === "leads" ? (
+        <CrmLeadSection
+          overrideColumnOrder={hubPrefs.kanbanColumnOrder}
+          overrideColumnLabels={hubPrefs.kanbanColumnLabels}
+        />
+      ) : null}
       {tab === "detail" ? <EntityDetailWorkspace /> : null}
 
       {tab === "services" && isStaff ? (

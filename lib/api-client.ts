@@ -185,16 +185,30 @@ function normalizeMessagePart(m: unknown): string | undefined {
   return String(m);
 }
 
+function nestValidationFromDetails(details: unknown): string | undefined {
+  if (!details || typeof details !== "object") return undefined;
+  const d = details as Record<string, unknown>;
+  const msg = normalizeMessagePart(d.message);
+  if (msg && msg !== "Bad Request") return msg;
+  return undefined;
+}
+
 export function apiErrorMessage(e: unknown): string {
   if (e == null) return "Something went wrong";
   if (e instanceof Error && e.message.trim()) return e.message;
   if (typeof e === "object" && e !== null && "message" in e) {
     const m = normalizeMessagePart((e as { message: unknown }).message);
-    if (m) return m;
+    if (m && m !== "Bad Request") return m;
   }
   if (typeof e === "object" && e !== null && "details" in e) {
+    const fromNest = nestValidationFromDetails((e as { details: unknown }).details);
+    if (fromNest) return fromNest;
     const d = normalizeMessagePart((e as { details: unknown }).details);
     if (d && d !== "{}") return d;
+  }
+  if (typeof e === "object" && e !== null && "message" in e) {
+    const m = normalizeMessagePart((e as { message: unknown }).message);
+    if (m) return m;
   }
   if (e instanceof Error) return e.message;
   if (typeof e === "object") {

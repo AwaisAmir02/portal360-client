@@ -11,10 +11,10 @@ export default function AppleCardsCarouselDemo() {
   return (
     <div className="w-full h-full py-20">
       <h2 className="max-w-7xl pl-4 mx-auto text-xl md:text-5xl font-bold text-neutral-800 dark:text-neutral-200 font-sans">
-        Portal360, built to keep everything in sync
+        Portal 360, built to keep everything in sync
       </h2>
       <p className="max-w-3xl pl-4 mx-auto mt-4 text-base md:text-lg text-neutral-600 dark:text-neutral-400 font-sans">
-        Client conversations, documents, and workflows—connected in one place.
+        Client communications, documents, workflows, and compliance — connected in one intelligent platform.
       </p>
       <Carousel items={cards} />
     </div>
@@ -42,51 +42,50 @@ const PortalCardContent = ({ blurb }: { blurb: string }) => {
 
 const data = [
   {
-    category: "AI Assistant",
-    title: "Draft better replies with full context",
+    category: "Communication Centre",
+    title: "Consolidated mailbox, live chat & secure client portal",
     content: (
-      <PortalCardContent blurb="Portal360 AI helps your team respond faster—using the right client information." />
+      <PortalCardContent blurb="All conversations are linked to client records. Portal 360 works seamlessly with Microsoft 365 and Google Workspace — live." />
     ),
     src: "https://images.unsplash.com/photo-1593508512255-86ab42a8e620?q=80&w=3556&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D",
   },
   {
-    category: "Workflow Automation",
-    title: "Turn conversations into action automatically",
+    category: "Productivity Centre",
+    title: "Task management, timesheets & custom workflows",
     content: (
-      <PortalCardContent blurb="From tasks to approvals, keep work moving without extra manual follow-ups." />
+      <PortalCardContent blurb="Build workflows that match how your practice actually works. Set up custom workflows for each individual client." />
     ),
     src: "https://images.unsplash.com/photo-1531554694128-c4c6665f59c2?q=80&w=3387&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D",
   },
   {
-    category: "Unified Client Hub",
-    title: "Chats, files, and history in one timeline",
+    category: "CRM & Client Onboarding",
+    title: "Complete client history, automated onboarding & integrated AML",
     content: (
-      <PortalCardContent blurb="Everything your team needs—connected, searchable, and easy to share." />
+      <PortalCardContent blurb="A CRM designed for professional practices. Automated onboarding and integrated AML for a faster, compliant setup." />
     ),
     src: "https://images.unsplash.com/photo-1713869791518-a770879e60dc?q=80&w=2333&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D",
   },
-
   {
-    category: "Accounting Integrations",
-    title: "Keep Xero (and others) in sync",
+    category: "Entity & File Management",
+    title: "Single place for entity management & centralised document storage",
     content: (
-      <PortalCardContent blurb="Connect key systems so data stays consistent across every workflow." />
+      <PortalCardContent blurb="Manage shareholding and directors, track lodgments, and export entity data with one click. Files linked to clients and jobs." />
     ),
     src: "https://images.unsplash.com/photo-1599202860130-f600f4948364?q=80&w=2515&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D",
   },
   {
-    category: "Secure Document Control",
-    title: "Protected files, clear permissions",
+    category: "Client Approvals & eSignatures",
+    title: "Fast approvals, reduced follow-ups",
     content: (
-      <PortalCardContent blurb="Organised documents with the right access—so nothing important slips." />
+      <PortalCardContent blurb="Clients approve and sign via web or mobile app. Secure, stored records for every signature collected." />
     ),
     src: "https://images.unsplash.com/photo-1602081957921-9137a5d6eaee?q=80&w=2793&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D",
   },
   {
-    category: "Onboarding & Support",
-    title: "Get started faster, with confidence",
+    category: "Mobile Access",
+    title: "Work anytime, anywhere — Android & iOS",
     content: (
-      <PortalCardContent blurb="Guided setup and practical help for your team from day one." />
+      <PortalCardContent blurb="Access clients on the go, communicate instantly, and manage tasks and approvals from your mobile device." />
     ),
     src: "https://images.unsplash.com/photo-1511984804822-e16ba72f5848?q=80&w=2048&auto=format&fit=crop&ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D",
   },

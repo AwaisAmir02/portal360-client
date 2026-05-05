@@ -7,7 +7,7 @@ import { useReportSnapshotQuery } from "@/hooks/use-report-snapshot";
 import { useCrmLeadsQuery } from "@/hooks/use-crm-leads";
 import { useCrmContactsQuery } from "@/hooks/use-crm-contacts";
 import { useTasksListQuery } from "@/hooks/use-tasks-list";
-import { useCrmV2Entities } from "@/hooks/crm-v2/use-crm-v2";
+import { useCrmEntities } from "@/hooks/crm/use-crm";
 import { Loader2, Share2, Table } from "lucide-react";
 import { cn } from "@/lib/utils";
 import jsPDF from "jspdf";
@@ -71,7 +71,7 @@ export function PortalReportsView() {
   const { data: crmLeads = [] } = useCrmLeadsQuery();
   const { data: crmContacts = [] } = useCrmContactsQuery();
   const { data: tasksList = [] } = useTasksListQuery();
-  const { data: crmEntitiesData } = useCrmV2Entities();
+  const { data: crmEntitiesData } = useCrmEntities();
   const crmEntityRows = React.useMemo(() => {
     const rows = crmEntitiesData?.rows ?? [];
     return rows.map((e) => ({

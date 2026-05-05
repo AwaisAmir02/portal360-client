@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 
-import { apiGet } from "@/lib/api-client";
+import { apiErrorMessage, apiGet } from "@/lib/api-client";
 
 export const portalSessionQueryKey = ["portal", "session"] as const;
 
@@ -33,7 +33,7 @@ async function fetchPortalSession(): Promise<PortalSessionPayload> {
       ? clientSettled.value
       : ({
           success: false,
-          message: "Client profile unavailable",
+          message: apiErrorMessage(clientSettled.reason),
           data: undefined,
         } satisfies ApiEnvelope<Record<string, unknown>>);
 
@@ -125,11 +125,41 @@ export function derivePortalLabels(data: PortalSessionPayload | undefined) {
   };
 }
 
+/**
+ * Workspace may use the app when billing is in good standing.
+ * - Requires a successful /api/client/me payload (caller should gate on clientRes.success).
+ * - Legacy / inconsistent rows: client exists but subscription is missing → allow (avoid trapping users on get-started).
+ * - Plan may appear as plan.code or bare planId if the relation is omitted in a response.
+ */
 export function hasActivePlan(data: PortalSessionPayload | undefined): boolean {
-  const labels = derivePortalLabels(data);
-  const hasPlan = Boolean(labels.planLabel);
-  const status = labels.subscriptionStatus;
+  if (!data?.clientRes?.success || !data.clientRes.data) {
+    return false;
+  }
+  const org = data.clientRes.data as Record<string, unknown>;
+  if (typeof org.id !== "string" || !org.id) {
+    return false;
+  }
+
+  const sub = org.subscription as Record<string, unknown> | null | undefined;
+  if (sub == null) {
+    return true;
+  }
+
+  const plan = sub.plan as { code?: string } | null | undefined;
+  const planId = sub.planId;
+  const hasPlan =
+    (typeof plan?.code === "string" && plan.code.trim().length > 0) ||
+    (typeof planId === "string" && planId.trim().length > 0);
+
+  const statusRaw = sub.status;
+  const status =
+    typeof statusRaw === "string" ? statusRaw.trim().toUpperCase() : undefined;
   const validStatus =
-    status === "ACTIVE" || status === "TRIALING" || status === "PAST_DUE";
+    status === "ACTIVE" ||
+    status === "TRIALING" ||
+    status === "PAST_DUE" ||
+    status === "CANCELED" ||
+    status === "EXPIRED";
+
   return hasPlan && validStatus;
 }

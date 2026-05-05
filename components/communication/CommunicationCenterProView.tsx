@@ -42,11 +42,11 @@ import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session
 import { useChatMessagesQuery, usePostChatMessageMutation } from "@/hooks/use-chat-messages";
 import { useChatSocketConnection } from "@/hooks/use-chat-socket";
 import { useTeamMembersQuery } from "@/hooks/use-team-members";
-import { useCrmV2Entities, useCrmV2Mutations, useCrmV2Timeline } from "@/hooks/crm-v2/use-crm-v2";
+import { useCrmEntities, useCrmMutations, useCrmTimeline } from "@/hooks/crm/use-crm";
 import { apiErrorMessage } from "@/lib/api-client";
-import type { CrmEntityV2ListRow } from "@/lib/crm-v2/types";
-import { collectEntityEmails, resolveEntityPrimaryEmail } from "@/lib/crm-v2/entity-email";
-import type { CrmTimelineItem } from "@/lib/crm-v2/types";
+import type { CrmEntityV2ListRow } from "@/lib/crm/types";
+import { collectEntityEmails, resolveEntityPrimaryEmail } from "@/lib/crm/entity-email";
+import type { CrmTimelineItem } from "@/lib/crm/types";
 import { COMM_META, isCommMeta, resetScheduledDispatchMeta } from "@/lib/comm-activity-meta";
 import {
   formatCommListDateTime,
@@ -115,7 +115,7 @@ export function CommunicationCenterProView() {
     enabled: !isClientPortalUser,
     refetchIntervalMs: 15_000,
   });
-  const { data: crmList, isLoading: crmLoading } = useCrmV2Entities(undefined, { pageSize: 100 });
+  const { data: crmList, isLoading: crmLoading } = useCrmEntities(undefined, { pageSize: 100 });
   const [fullClientSidebarOpen, setFullClientSidebarOpen] = React.useState(true);
 
   React.useEffect(() => {
@@ -130,8 +130,8 @@ export function CommunicationCenterProView() {
   const [selectedEntityId, setSelectedEntityId] = React.useState<string | null>(null);
   const [commAudienceMode, setCommAudienceMode] = React.useState<"client" | "team">("client");
   const [selectedTeamMemberId, setSelectedTeamMemberId] = React.useState<string | null>(null);
-  const { data: timelineRaw, isLoading: timelineLoading } = useCrmV2Timeline(selectedEntityId ?? undefined);
-  const { createTimelineItem, updateTimelineItem, deleteTimelineItem } = useCrmV2Mutations();
+  const { data: timelineRaw, isLoading: timelineLoading } = useCrmTimeline(selectedEntityId ?? undefined);
+  const { createTimelineItem, updateTimelineItem, deleteTimelineItem } = useCrmMutations();
   const timeline = React.useMemo(() => timelineRaw ?? [], [timelineRaw]);
 
   const filteredEntities = React.useMemo(() => {

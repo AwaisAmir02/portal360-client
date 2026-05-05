@@ -12,7 +12,7 @@ import {
   useCreateCommunicationFileMutation,
   useCreateFolderMutation,
 } from "@/hooks/use-communication-folders";
-import { useCrmV2Entities } from "@/hooks/crm-v2/use-crm-v2";
+import { useCrmEntities } from "@/hooks/crm/use-crm";
 import { useTeamMembersQuery } from "@/hooks/use-team-members";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 import { apiErrorMessage } from "@/lib/api-client";
@@ -44,7 +44,7 @@ export function FileCenterShareModal({
   const addFolderMember = useAddCommunicationFolderMemberMutation();
   const createFolder = useCreateFolderMutation();
 
-  const { data: entitiesData, isLoading: entitiesLoading } = useCrmV2Entities();
+  const { data: entitiesData, isLoading: entitiesLoading } = useCrmEntities();
   const crmRows = entitiesData?.rows ?? [];
 
   const { data: teamMembers = [], isLoading: teamLoading } = useTeamMembersQuery({

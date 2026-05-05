@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import { PenSquare } from "lucide-react";
 import { AccountSetupModal } from "@/components/communication/email-center/AccountSetupModal";
 import { ComposeDrawer } from "@/components/communication/ComposeDrawer";
@@ -8,7 +9,7 @@ import { useCommunicationState } from "@/components/communication/CommunicationS
 import { EmailFolders } from "@/components/communication/EmailFolders";
 import { EmailList } from "@/components/communication/EmailList";
 import { EmailPreview } from "@/components/communication/EmailPreview";
-import type { CrmEntityV2ListRow } from "@/lib/crm-v2/types";
+import type { CrmEntityV2ListRow } from "@/lib/crm/types";
 import { useEmailAccountsQuery } from "@/hooks/email-center/use-email-center";
 
 type EmailLayoutProps = {
@@ -24,6 +25,9 @@ export function EmailLayout({
 }: EmailLayoutProps) {
   const [replyToId, setReplyToId] = React.useState<string | undefined>();
   const [showAccountSetup, setShowAccountSetup] = React.useState(false);
+  const searchParams = useSearchParams();
+  const composeToParam = (searchParams?.get("to") ?? "").trim();
+  const openedFromUrlRef = React.useRef(false);
   const {
     selectedEmailId,
     selectedAccountId,
@@ -44,6 +48,13 @@ export function EmailLayout({
     setReplyToId(messageId);
     setComposeOpen(true);
   }
+
+  React.useEffect(() => {
+    if (!composeToParam || openedFromUrlRef.current) return;
+    openedFromUrlRef.current = true;
+    setReplyToId(undefined);
+    setComposeOpen(true);
+  }, [composeToParam, setComposeOpen]);
 
   return (
     <div className="flex h-full min-h-0 bg-background">
@@ -117,6 +128,7 @@ export function EmailLayout({
           clients={clients}
           selectedClientId={selectedClientId}
           replyToMessageId={replyToId}
+          prefillTo={composeToParam}
           onClose={() => {
             setComposeOpen(false);
             setReplyToId(undefined);

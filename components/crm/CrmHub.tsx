@@ -1,0 +1,1715 @@
+"use client";
+
+import { AddClientWizard } from "./AddClientWizard";
+import { CrmHubCharts } from "./CrmHubCharts";
+import { CrmSettingsPanel } from "./CrmSettingsPanel";
+import { EntityManager } from "./EntityManager";
+import { CrmLeadSection } from "./CrmLeadSection";
+import { EntityDetailWorkspace } from "./EntityDetailWorkspace";
+import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
+import { ContactEditModal } from "@/components/crm/modals/ContactEditModal";
+import { ServiceCatalogueSection } from "./ServiceCatalogueSection";
+import Link from "next/link";
+import { useCrmContactProfile, useCrmDirectoryContacts, useCrmEntities } from "@/hooks/crm/use-crm";
+import { useCrmLeadsQuery } from "@/hooks/use-crm-leads";
+import { useCrmMutations } from "@/hooks/crm/use-crm";
+import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
+import { apiErrorMessage } from "@/lib/api-client";
+import { useCrmStore } from "@/lib/crm/store";
+import {
+  CRM_HUB_DEFAULT_PREFS,
+  loadHubPrefs,
+  persistHubPrefs,
+  type CrmHubPrefs,
+} from "@/lib/crm/hub-preferences";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+import { ConfirmDialog } from "@/components/common/AppDialog";
+import type { LucideIcon } from "lucide-react";
+import {
+  Award,
+  Bookmark,
+  Building2,
+  Briefcase,
+  ChevronDown,
+  Columns3,
+  Download,
+  Eye,
+  EyeOff,
+  Funnel,
+  Grid3X3,
+  KeyRound,
+  LayoutGrid,
+  ListFilter,
+  Mail,
+  PanelsTopLeft,
+  Phone,
+  Puzzle,
+  Settings2,
+  Shield,
+  SlidersHorizontal,
+  Sparkles,
+  Star,
+  Trophy,
+  UserRoundPlus,
+  Users,
+  Zap,
+} from "lucide-react";
+
+type HubStat = { label: string; value: string; icon: LucideIcon; iconClass: string };
+
+const INSIGHTS_LEGACY_VISIBLE_KEY = "crm_v2_insights_visible";
+const INSIGHTS_CLIENT_KEY = "crm_v2_insights_client_id";
+
+export function CrmHub() {
+  const { data } = usePortalSession();
+  const { role } = derivePortalLabels(data);
+  const isStaff = role === "USER";
+  const [tab, setTab] = useState<"clients" | "detail" | "leads" | "contacts" | "services" | "settings">(
+    "clients",
+  );
+  const [openAddEntityModal, setOpenAddEntityModal] = useState(false);
+  const [contactSearch, setContactSearch] = useState("");
+  const [contactEntityFilter, setContactEntityFilter] = useState("ALL");
+  const [contactRoleFilter, setContactRoleFilter] = useState("ALL");
+  const [contactSort, setContactSort] = useState<"NAME_ASC" | "NAME_DESC" | "ENTITY_ASC">("NAME_ASC");
+  const [contactViewMode, setContactViewMode] = useState<"CARDS" | "GROUPED" | "TABLE">("CARDS");
+  const [bulkRole, setBulkRole] = useState("Director");
+  const [selectedContactIds, setSelectedContactIds] = useState<string[]>([]);
+  const [tablePage, setTablePage] = useState(1);
+  const [pendingBulkAction, setPendingBulkAction] = useState<{
+    label: string;
+    run: () => Promise<void>;
+  } | null>(null);
+  const [editContactId, setEditContactId] = useState<string | null>(null);
+  const [viewContactId, setViewContactId] = useState<string | null>(null);
+  const [linkContactId, setLinkContactId] = useState<string | null>(null);
+  const [linkToEntityId, setLinkToEntityId] = useState("");
+  const [editContactRole, setEditContactRole] = useState("");
+  const [editContactFirstName, setEditContactFirstName] = useState("");
+  const [editContactLastName, setEditContactLastName] = useState("");
+  const [editContactEmail, setEditContactEmail] = useState("");
+  const [editContactPhone, setEditContactPhone] = useState("");
+  const [openAddContact, setOpenAddContact] = useState(false);
+  const [addContactScope, setAddContactScope] = useState<"entity" | "directory">("entity");
+  const [contactEntityId, setContactEntityId] = useState("");
+  const [contactFirstName, setContactFirstName] = useState("");
+  const [contactLastName, setContactLastName] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [contactPhone, setContactPhone] = useState("");
+  const [contactRole, setContactRole] = useState("Director");
+  const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [insightsClientId, setInsightsClientId] = useState<string>("ALL");
+  const [hubPrefs, setHubPrefs] = useState<CrmHubPrefs>(CRM_HUB_DEFAULT_PREFS);
+  const setSelectedEntityId = useCrmStore((s) => s.setSelectedEntityId);
+  const searchParams = useSearchParams();
+  const entityIdFromUrl = searchParams.get("entity");
+  const { createEntityContact, createStandaloneContact, updateEntityContact } = useCrmMutations();
+  const { data: entitiesData, refetch: refetchEntities } = useCrmEntities();
+  const { data: directoryContactRows = [] } = useCrmDirectoryContacts(isStaff);
+  const { data: leads = [] } = useCrmLeadsQuery();
+  const contactProfileQuery = useCrmContactProfile(viewContactId ?? undefined);
+  const entities = useMemo(() => entitiesData?.rows ?? [], [entitiesData?.rows]);
+
+  useEffect(() => {
+    try {
+      const c = localStorage.getItem(INSIGHTS_CLIENT_KEY);
+      if (c && c !== "") setInsightsClientId(c);
+      let prefs = loadHubPrefs();
+      const legacy = localStorage.getItem(INSIGHTS_LEGACY_VISIBLE_KEY);
+      if (legacy === "0") {
+        prefs = { ...prefs, showCrmCharts: false };
+        persistHubPrefs(prefs);
+        localStorage.removeItem(INSIGHTS_LEGACY_VISIBLE_KEY);
+      }
+      setHubPrefs(prefs);
+    } catch {
+      setHubPrefs(loadHubPrefs());
+    }
+  }, []);
+
+  useEffect(() => {
+    persistHubPrefs(hubPrefs);
+  }, [hubPrefs]);
+
+  useLayoutEffect(() => {
+    if (!entityIdFromUrl?.trim()) return;
+    setSelectedEntityId(entityIdFromUrl.trim());
+    setTab("detail");
+  }, [entityIdFromUrl, setSelectedEntityId]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(INSIGHTS_CLIENT_KEY, insightsClientId);
+    } catch {
+      /* ignore */
+    }
+  }, [insightsClientId]);
+
+  useEffect(() => {
+    if (insightsClientId === "ALL") return;
+    if (!entities.some((e) => e.id === insightsClientId)) setInsightsClientId("ALL");
+  }, [entities, insightsClientId]);
+
+  const contacts = useMemo(() => {
+    const fromEntities = entities.flatMap((entity) =>
+      ((entity as { contacts?: Array<{ id: string; firstName?: string; lastName?: string; email?: string; phone?: string; role?: string; isPrimaryContact?: boolean; hasPortalAccess?: boolean }> }).contacts ?? []).map((c) => ({
+        ...c,
+        entityName: entity.entityName,
+        contactSource: "entity" as const,
+      })),
+    );
+    const fromDirectory = isStaff
+      ? directoryContactRows.map((c) => ({
+          ...c,
+          entityName: null as string | null,
+          contactSource: "directory" as const,
+        }))
+      : [];
+    return [...fromDirectory, ...fromEntities];
+  }, [entities, directoryContactRows, isStaff]);
+
+  const tabs = [
+    { id: "clients" as const, label: "Clients", icon: Briefcase },
+    { id: "detail" as const, label: "Detail", icon: PanelsTopLeft },
+    { id: "leads" as const, label: "Leads", icon: Funnel },
+    { id: "contacts" as const, label: "Contacts", icon: Users },
+    ...(isStaff ? [{ id: "services" as const, label: "Services", icon: Puzzle }] : []),
+    ...(isStaff
+      ? [{ id: "settings" as const, label: "CRM Settings", icon: Settings2 }]
+      : []),
+  ];
+  const activeTabConfig = tabs.find((item) => item.id === tab) ?? tabs[0]!;
+  const tabDescriptions: Record<(typeof tabs)[number]["id"], string> = {
+    clients: "Manage clients and their entities.",
+    detail: "Deep-dive into a single entity's details, compliance and activities.",
+    leads: "Pipeline and lead conversion activity in the same visual system.",
+    contacts: "People, roles, portal access, and bulk actions.",
+    services: "Service codes and billing items — connect your ledger in Marketplace.",
+    settings: "CRM rules, saved filters, masking, and custom configuration.",
+  };
+
+  const stats = useMemo((): HubStat[] => {
+    if (tab === "clients") {
+      return [
+        {
+          label: "Total Clients",
+          value: String(entities.length),
+          icon: Briefcase,
+          iconClass: "bg-[#6366F1]/15 text-[#6366F1]",
+        },
+        {
+          label: "Active",
+          value: String(entities.filter((x) => x.status === "ACTIVE").length),
+          icon: Sparkles,
+          iconClass: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+        },
+        {
+          label: "Inactive",
+          value: String(entities.filter((x) => x.status === "INACTIVE").length),
+          icon: Building2,
+          iconClass: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
+        },
+        {
+          label: "Contacts",
+          value: String(contacts.length),
+          icon: Users,
+          iconClass: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
+        },
+      ];
+    }
+    if (tab === "leads") {
+      return [
+        {
+          label: "Total Leads",
+          value: String(leads.length),
+          icon: Funnel,
+          iconClass: "bg-[#6366F1]/15 text-[#6366F1]",
+        },
+        {
+          label: "New",
+          value: String(leads.filter((x) => x.status === "NEW").length),
+          icon: Zap,
+          iconClass: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+        },
+        {
+          label: "Qualified",
+          value: String(leads.filter((x) => x.status === "QUALIFIED").length),
+          icon: Award,
+          iconClass: "bg-sky-500/15 text-sky-700 dark:text-sky-400",
+        },
+        {
+          label: "Won",
+          value: String(leads.filter((x) => x.status === "CLOSED_WON").length),
+          icon: Trophy,
+          iconClass: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+        },
+      ];
+    }
+    if (tab === "contacts") {
+      return [
+        {
+          label: "Total Contacts",
+          value: String(contacts.length),
+          icon: Users,
+          iconClass: "bg-[#6366F1]/15 text-[#6366F1]",
+        },
+        {
+          label: "Directors",
+          value: String(contacts.filter((x) => x.role === "Director").length),
+          icon: Briefcase,
+          iconClass: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
+        },
+        {
+          label: "Primary",
+          value: String(contacts.filter((x) => (x as { isPrimaryContact?: boolean }).isPrimaryContact).length),
+          icon: Star,
+          iconClass: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+        },
+        {
+          label: "Portal access",
+          value: String(contacts.filter((x) => (x as { hasPortalAccess?: boolean }).hasPortalAccess).length),
+          icon: KeyRound,
+          iconClass: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+        },
+      ];
+    }
+    if (tab === "services") {
+      return [
+        {
+          label: "CRM entities",
+          value: String(entities.length),
+          icon: Building2,
+          iconClass: "bg-[#6366F1]/15 text-[#6366F1]",
+        },
+        {
+          label: "Ledger link",
+          value: "Marketplace",
+          icon: Puzzle,
+          iconClass: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
+        },
+        {
+          label: "Sync status",
+          value: "Configure",
+          icon: Zap,
+          iconClass: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+        },
+        {
+          label: "Assignments",
+          value: "Per entity",
+          icon: Bookmark,
+          iconClass: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+        },
+      ];
+    }
+    if (tab === "settings") {
+      return [
+        {
+          label: "Custom Fields",
+          value: "Manage",
+          icon: Puzzle,
+          iconClass: "bg-[#6366F1]/15 text-[#6366F1]",
+        },
+        {
+          label: "Saved Filters",
+          value: "Manage",
+          icon: Bookmark,
+          iconClass: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
+        },
+        {
+          label: "Masking Rules",
+          value: "Manage",
+          icon: Eye,
+          iconClass: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
+        },
+        {
+          label: "Security",
+          value: "Enabled",
+          icon: Shield,
+          iconClass: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+        },
+      ];
+    }
+    return [
+      {
+        label: "Entities",
+        value: String(entities.length),
+        icon: Building2,
+        iconClass: "bg-[#6366F1]/15 text-[#6366F1]",
+      },
+      {
+        label: "Contacts",
+        value: String(contacts.length),
+        icon: Users,
+        iconClass: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
+      },
+      {
+        label: "Leads",
+        value: String(leads.length),
+        icon: Funnel,
+        iconClass: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+      },
+      {
+        label: "Insights",
+        value: "CRM",
+        icon: Sparkles,
+        iconClass: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+      },
+    ];
+  }, [tab, entities, contacts, leads]);
+  const visibleContacts = useMemo(() => {
+    const q = contactSearch.trim().toLowerCase();
+    let rows = contacts;
+    if (contactEntityFilter === "DIRECTORY_ONLY") {
+      rows = rows.filter((c) => (c as { contactSource?: string }).contactSource === "directory");
+    } else if (contactEntityFilter !== "ALL") {
+      rows = rows.filter((c) => c.entityName === contactEntityFilter);
+    }
+    if (contactRoleFilter !== "ALL") {
+      rows = rows.filter((c) => (c.role ?? "Other") === contactRoleFilter);
+    }
+    rows = rows.filter((c) => {
+      const dirTag = (c as { contactSource?: string }).contactSource === "directory" ? "directory" : "";
+      const hay = `${c.firstName ?? ""} ${c.lastName ?? ""} ${c.email ?? ""} ${c.entityName ?? ""} ${dirTag}`.toLowerCase();
+      return hay.includes(q || "");
+    });
+    const sorted = [...rows].sort((a, b) => {
+      const nameA = `${a.firstName ?? ""} ${a.lastName ?? ""}`.trim();
+      const nameB = `${b.firstName ?? ""} ${b.lastName ?? ""}`.trim();
+      if (contactSort === "NAME_DESC") return nameB.localeCompare(nameA);
+      if (contactSort === "ENTITY_ASC") return (a.entityName ?? "").localeCompare(b.entityName ?? "");
+      return nameA.localeCompare(nameB);
+    });
+    return sorted;
+  }, [contacts, contactSearch, contactEntityFilter, contactRoleFilter, contactSort]);
+  const PAGE_SIZE = 12;
+  const pagedVisibleContacts = useMemo(() => {
+    const start = (tablePage - 1) * PAGE_SIZE;
+    return visibleContacts.slice(start, start + PAGE_SIZE);
+  }, [visibleContacts, tablePage]);
+  const totalTablePages = Math.max(1, Math.ceil(visibleContacts.length / PAGE_SIZE));
+  useEffect(() => {
+    if (tablePage > totalTablePages) setTablePage(totalTablePages);
+  }, [tablePage, totalTablePages]);
+  const contactsByEntity = useMemo(() => {
+    const map = new Map<string, typeof visibleContacts>();
+    for (const c of visibleContacts) {
+      const src = (c as { contactSource?: string }).contactSource;
+      const key =
+        c.entityName ??
+        (src === "directory" ? "Directory contacts" : "Unknown entity");
+      const list = map.get(key) ?? [];
+      list.push(c);
+      map.set(key, list);
+    }
+    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [visibleContacts]);
+  const viewContact = contacts.find((c) => c.id === viewContactId) ?? null;
+  const allVisibleSelected =
+    visibleContacts.length > 0 &&
+    visibleContacts.every((c) => selectedContactIds.includes(c.id));
+
+  const bulkCommunicationHref = useMemo(() => {
+    const emails = selectedContactIds
+      .map((id) => contacts.find((c) => c.id === id)?.email)
+      .filter((e): e is string => Boolean(e?.trim()));
+    if (emails.length === 0) return "/communicationcenter?tab=email";
+    return `/communicationcenter?tab=email&to=${encodeURIComponent(emails.join(","))}`;
+  }, [contacts, selectedContactIds]);
+
+  const tc = hubPrefs.contactsTableColumns;
+  const contactsTableColSpan = useMemo(() => {
+    let n = 5;
+    if (tc.phone) n++;
+    if (tc.primary) n++;
+    if (tc.portal) n++;
+    if (tc.entity) n++;
+    return n;
+  }, [tc.phone, tc.primary, tc.portal, tc.entity]);
+
+  const exportVisibleContactsCsv = () => {
+    const headers = ["Name", "Email", "Phone", "Role", "Primary", "Portal", "Entity"];
+    const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const lines = [
+      headers.join(","),
+      ...visibleContacts.map((c) =>
+        [
+          esc(`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "-"),
+          esc(c.email ?? ""),
+          esc(c.phone ?? ""),
+          esc(c.role ?? ""),
+          esc((c as { isPrimaryContact?: boolean }).isPrimaryContact ? "Yes" : "No"),
+          esc((c as { hasPortalAccess?: boolean }).hasPortalAccess ? "Enabled" : "No"),
+          esc(c.entityName ?? ""),
+        ].join(","),
+      ),
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `crm-contacts-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div className="crm-page-ambient w-full min-h-0">
+      <header className="flex flex-col gap-3 border-b border-border bg-background px-4 py-5 md:flex-row md:items-start md:justify-between md:px-6">
+        <div className="min-w-0">
+          <h1 className="text-lg font-medium tracking-tight text-foreground md:text-xl">CRM</h1>
+          <p className="mt-1 text-sm leading-snug text-muted-foreground">{tabDescriptions[activeTabConfig.id]}</p>
+        </div>
+        <details className="group relative shrink-0">
+          <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground hover:bg-muted/50 dark:border-white/[0.1] dark:hover:bg-white/[0.04] [&::-webkit-details-marker]:hidden">
+            <SlidersHorizontal className="size-4 text-muted-foreground" />
+            Customize view
+          </summary>
+          <div className="absolute right-0 z-40 mt-1 max-h-[min(70vh,560px)] w-[min(100vw-2rem,23rem)] overflow-y-auto rounded-xl border border-border/80 bg-popover p-0 text-sm shadow-xl ring-1 ring-black/5 dark:border-white/10 dark:bg-neutral-950 dark:ring-white/10">
+            <div className="border-b border-border/60 px-3.5 py-3 dark:border-white/10">
+              <p className="text-xs font-semibold text-foreground">Display</p>
+              <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
+                Preferences stay on this browser only.
+              </p>
+            </div>
+            <div className="space-y-4 px-3.5 py-3">
+              <div>
+                <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-foreground">
+                  <Sparkles className="size-3.5 shrink-0 opacity-70" />
+                  Home &amp; analytics
+                </p>
+                <div className="space-y-0.5 rounded-lg border border-border/50 bg-muted/20 p-2 dark:border-white/[0.06] dark:bg-white/[0.03]">
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-md px-1.5 py-2 hover:bg-muted/40 dark:hover:bg-white/[0.04]">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 rounded border-border"
+                      checked={hubPrefs.showHeroBanner}
+                      onChange={(e) =>
+                        setHubPrefs((p) => ({ ...p, showHeroBanner: e.target.checked }))
+                      }
+                    />
+                    <span className="leading-snug">
+                      <span className="font-medium text-foreground">Intro strip</span>
+                      <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                        Short headline above KPIs when you want extra context.
+                      </span>
+                    </span>
+                  </label>
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-md px-1.5 py-2 hover:bg-muted/40 dark:hover:bg-white/[0.04]">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 rounded border-border"
+                      checked={hubPrefs.showMetricsStrip}
+                      onChange={(e) =>
+                        setHubPrefs((p) => ({ ...p, showMetricsStrip: e.target.checked }))
+                      }
+                    />
+                    <span className="leading-snug">
+                      <span className="font-medium text-foreground">Summary counts</span>
+                      <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                        Clients, leads, contacts — quick totals under the header.
+                      </span>
+                    </span>
+                  </label>
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-md px-1.5 py-2 hover:bg-muted/40 dark:hover:bg-white/[0.04]">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 rounded border-border"
+                      checked={hubPrefs.showCrmCharts}
+                      onChange={(e) =>
+                        setHubPrefs((p) => ({ ...p, showCrmCharts: e.target.checked }))
+                      }
+                    />
+                    <span className="leading-snug">
+                      <span className="font-medium text-foreground">Charts &amp; filters row</span>
+                      <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                        Pipeline visuals and client scope — hide for a minimal hub.
+                      </span>
+                    </span>
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-foreground">
+                  <Users className="size-3.5 shrink-0 opacity-70" />
+                  Contacts
+                </p>
+                <label className="mb-2 flex cursor-pointer items-start gap-2.5 rounded-lg border border-border/50 bg-muted/15 px-2.5 py-2.5 dark:border-white/[0.06] dark:bg-white/[0.03] hover:bg-muted/30 dark:hover:bg-white/[0.05]">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 rounded border-border"
+                    checked={hubPrefs.showContactSpotlight}
+                    onChange={(e) =>
+                      setHubPrefs((p) => ({ ...p, showContactSpotlight: e.target.checked }))
+                    }
+                  />
+                  <span className="leading-snug">
+                    <span className="font-medium text-foreground">Spotlight cards</span>
+                    <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                      First rows as large cards before table / grouped views.
+                    </span>
+                  </span>
+                </label>
+                <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">Table — optional columns</p>
+                <p className="mb-2 text-[11px] leading-snug text-muted-foreground">
+                  Name, email, role, and row actions always stay on.
+                </p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    [
+                      ["phone", "Phone"] as const,
+                      ["primary", "Primary"] as const,
+                      ["portal", "Portal"] as const,
+                      ["entity", "Entity"] as const,
+                    ] as const
+                  ).map(([key, label]) => (
+                    <label
+                      key={key}
+                      className="flex cursor-pointer items-center gap-2 rounded-md border border-border/40 bg-background/80 px-2 py-1.5 text-xs dark:border-white/10 dark:bg-slate-950/50"
+                    >
+                      <input
+                        type="checkbox"
+                        className="rounded border-border"
+                        checked={hubPrefs.contactsTableColumns[key]}
+                        onChange={(e) =>
+                          setHubPrefs((p) => ({
+                            ...p,
+                            contactsTableColumns: {
+                              ...p.contactsTableColumns,
+                              [key]: e.target.checked,
+                            },
+                          }))
+                        }
+                      />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
+      </header>
+
+      {hubPrefs.showHeroBanner ? (
+        <div className="border-b border-border bg-muted/20 px-4 py-4 md:px-6">
+          <p className="text-xs text-muted-foreground">
+            Chart scope:{" "}
+            <span className="font-medium text-foreground">
+              {insightsClientId === "ALL"
+                ? "All clients"
+                : entities.find((e) => e.id === insightsClientId)?.entityName ?? "—"}
+            </span>
+          </p>
+        </div>
+      ) : null}
+
+      {hubPrefs.showMetricsStrip ? (
+        <div className="flex flex-wrap gap-x-10 gap-y-3 border-b border-border px-4 py-3 text-sm md:px-6">
+          {stats.map((item) => (
+            <div key={item.label} className="flex items-baseline gap-2">
+              <span className={`inline-flex size-7 shrink-0 items-center justify-center rounded-md ${item.iconClass}`}>
+                <item.icon className="size-3.5" strokeWidth={2} />
+              </span>
+              <span className="text-muted-foreground">{item.label}</span>
+              <span className="font-medium tabular-nums text-foreground">{item.value}</span>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-2.5 md:px-6">
+        <span className="text-xs text-muted-foreground">Charts</span>
+        <SelectField
+          className="h-9 min-w-[200px] max-w-full text-xs dark:border-white/12 dark:bg-background"
+          value={insightsClientId}
+          onChange={(e) => setInsightsClientId(e.target.value || "ALL")}
+        >
+          <option value="ALL">All clients</option>
+          {entities.map((entity) => (
+            <option key={entity.id} value={entity.id}>
+              {entity.entityType === "INDIVIDUAL" ? "👤" : entity.entityType === "TRUST" ? "🛡️" : "🏢"} {entity.entityName}
+            </option>
+          ))}
+        </SelectField>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-9 gap-1.5 text-xs"
+          onClick={() =>
+            setHubPrefs((p) => ({
+              ...p,
+              showCrmCharts: !p.showCrmCharts,
+            }))
+          }
+        >
+          {hubPrefs.showCrmCharts ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+          {hubPrefs.showCrmCharts ? "Hide charts" : "Show charts"}
+        </Button>
+      </div>
+
+      {hubPrefs.showCrmCharts ? (
+        <div className="border-b border-border/40 bg-background px-4 py-4 md:px-6">
+          <CrmHubCharts
+            entities={entities}
+            leads={leads}
+            filterEntityId={insightsClientId === "ALL" ? null : insightsClientId}
+          />
+        </div>
+      ) : null}
+
+      <nav className="crm-sticky-tabs sticky top-16 z-20 flex gap-0 overflow-x-auto px-4 md:px-6">
+        {tabs.map((item) => {
+          const active = tab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-sm transition-colors ${
+                active
+                  ? "border-foreground font-medium text-foreground dark:border-white"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <item.icon className="size-4 opacity-80" />
+              {item.label}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="px-4 py-5 md:px-6">
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={tab}
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -10 }}
+          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+        >
+      {tab === "clients" ? (
+        <div className="space-y-4">
+          {isStaff ? (
+            <div className="flex justify-end">
+              <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700" onClick={() => setOpenAddEntityModal(true)}>
+                <Building2 className="mr-1 size-4" />
+                Add Client
+              </Button>
+            </div>
+          ) : null}
+          <EntityManager allowAddEntity={isStaff} onViewEntity={() => setTab("detail")} />
+          {isStaff ? (
+            <CrmModalShell
+              open={openAddEntityModal}
+              onClose={() => setOpenAddEntityModal(false)}
+              title="New client"
+              subtitle="Quick create — essentials first; BAS, bank & address stay optional below."
+              maxWidth="max-w-5xl"
+              bodyClassName="max-h-[85vh] space-y-3"
+              panelClassName="shadow-[0_25px_80px_-20px_rgba(67,56,202,0.35)] ring-1 ring-indigo-500/10 dark:shadow-[0_25px_80px_-20px_rgba(0,0,0,0.65)]"
+            >
+              {openAddEntityModal ? (
+                <AddClientWizard
+                  key="add-entity-modal-open"
+                  onCreated={(opts) => {
+                    if (!opts?.keepOpen) setOpenAddEntityModal(false);
+                    void refetchEntities();
+                  }}
+                />
+              ) : null}
+            </CrmModalShell>
+          ) : null}
+        </div>
+      ) : null}
+
+      {tab === "leads" ? <CrmLeadSection /> : null}
+      {tab === "detail" ? <EntityDetailWorkspace /> : null}
+
+      {tab === "services" && isStaff ? (
+        <div className="mx-auto max-w-[1600px] animate-in fade-in slide-in-from-bottom-2 duration-300">
+          <ServiceCatalogueSection />
+        </div>
+      ) : null}
+
+      {tab === "contacts" ? (
+        <section className="space-y-5">
+          <div className="relative overflow-hidden rounded-2xl border border-indigo-500/15 bg-gradient-to-br from-indigo-500/[0.08] via-card to-card px-4 py-4 shadow-sm dark:border-indigo-400/15 dark:from-indigo-950/50 dark:via-slate-950 dark:to-slate-950">
+            <div className="relative flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+              <div>
+                <p className="crm-section-title text-indigo-600 dark:text-indigo-400">Directory</p>
+                <h3 className="mt-1 text-lg font-semibold tracking-tight text-foreground md:text-xl">
+                  Contacts &amp; roles
+                </h3>
+                <p className="mt-1 max-w-xl text-sm text-muted-foreground">
+                  Filter by entity or role, bulk-update portal access, or export. Column visibility is under{" "}
+                  <span className="font-medium text-foreground">Customize view</span>.
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant={contactViewMode === "CARDS" ? "default" : "outline"}
+                  size="sm"
+                  className="gap-1.5 shadow-sm"
+                  onClick={() => setContactViewMode("CARDS")}
+                >
+                  <LayoutGrid className="size-3.5" />
+                  Cards
+                </Button>
+                <Button
+                  type="button"
+                  variant={contactViewMode === "TABLE" ? "default" : "outline"}
+                  size="sm"
+                  className="gap-1.5 shadow-sm"
+                  onClick={() => setContactViewMode("TABLE")}
+                >
+                  <ListFilter className="size-3.5" />
+                  Table
+                </Button>
+                <Button
+                  type="button"
+                  variant={contactViewMode === "GROUPED" ? "default" : "outline"}
+                  size="sm"
+                  className="gap-1.5 shadow-sm"
+                  onClick={() => setContactViewMode("GROUPED")}
+                >
+                  <Grid3X3 className="size-3.5" />
+                  By entity
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          <div className="crm-contacts-toolbar">
+            <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+              <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+              <Input
+                className="min-w-0 sm:min-w-[220px] sm:flex-1 md:max-w-md dark:border-white/10 dark:bg-slate-900 dark:text-slate-100"
+                value={contactSearch}
+                onChange={(e) => setContactSearch(e.target.value)}
+                placeholder="Search by name, email, or entity"
+              />
+              <SelectField
+                className="sm:w-56 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100"
+                value={contactEntityFilter}
+                onChange={(e) => setContactEntityFilter(e.target.value)}
+              >
+                <option value="ALL">All entities &amp; directory</option>
+                {isStaff ? <option value="DIRECTORY_ONLY">Directory only</option> : null}
+                {entities.map((e) => (
+                  <option key={e.id} value={e.entityName}>
+                    {e.entityName}
+                  </option>
+                ))}
+              </SelectField>
+              <SelectField
+                className="sm:w-44 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100"
+                value={contactRoleFilter}
+                onChange={(e) => setContactRoleFilter(e.target.value)}
+              >
+                <option value="ALL">All roles</option>
+                <option value="Director">Director</option>
+                <option value="Shareholder">Shareholder</option>
+                <option value="Employee">Employee</option>
+                <option value="Accountant">Accountant</option>
+                <option value="Other">Other</option>
+              </SelectField>
+              <div className="flex items-center gap-1 rounded-lg border border-border/60 bg-background p-1">
+                <Button
+                  size="sm"
+                  variant={contactRoleFilter === "Director" ? "default" : "ghost"}
+                  onClick={() => setContactRoleFilter("Director")}
+                >
+                  Directors
+                </Button>
+                <Button
+                  size="sm"
+                  variant={contactRoleFilter === "Accountant" ? "default" : "ghost"}
+                  onClick={() => setContactRoleFilter("Accountant")}
+                >
+                  Accountants
+                </Button>
+                <Button
+                  size="sm"
+                  variant={contactRoleFilter === "ALL" ? "default" : "ghost"}
+                  onClick={() => setContactRoleFilter("ALL")}
+                >
+                  Reset
+                </Button>
+              </div>
+              <SelectField
+                className="sm:w-44 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100"
+                value={contactSort}
+                onChange={(e) => setContactSort(e.target.value as typeof contactSort)}
+              >
+                <option value="NAME_ASC">Name A-Z</option>
+                <option value="NAME_DESC">Name Z-A</option>
+                <option value="ENTITY_ASC">Entity A-Z</option>
+              </SelectField>
+              <Button variant="outline" onClick={exportVisibleContactsCsv}>
+                <Download className="mr-1 size-4" />
+                Export CSV
+              </Button>
+              <Button
+                className="bg-indigo-600 hover:bg-indigo-700"
+                onClick={() => {
+                  setOpenAddContact(true);
+                  setContactEntityId(entities[0]?.id ?? "");
+                }}
+              >
+                + Add Contact
+              </Button>
+              </div>
+            </div>
+          </div>
+          {hubPrefs.showContactSpotlight ? (
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+              {visibleContacts.slice(0, 8).map((c) => (
+                <div key={c.id} className="crm-surface p-3 transition-shadow hover:shadow-md">
+                  <div className="flex items-center gap-2">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-xs font-bold text-white">
+                      {`${c.firstName?.[0] ?? ""}${c.lastName?.[0] ?? ""}` || "C"}
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold">{`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "-"}</p>
+                      <span className="crm-pill">{c.role ?? "Contact"}</span>
+                      {(c as { isPrimaryContact?: boolean }).isPrimaryContact ? (
+                        <span className="ml-1 inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300">
+                          Primary
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                  <div className="mt-2">
+                    <span className="inline-flex rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700 dark:border-indigo-400/40 dark:bg-indigo-500/10 dark:text-indigo-300">
+                      Entity: {c.entityName || "-"}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-xs">{c.email ?? "-"}</p>
+                  <p className="text-xs text-muted-foreground">{c.phone ?? "-"}</p>
+                </div>
+              ))}
+            </div>
+          ) : null}
+          {contactViewMode === "CARDS" ? (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {visibleContacts.map((c) => {
+                const isDir = (c as { contactSource?: string }).contactSource === "directory";
+                const initials =
+                  `${c.firstName?.[0] ?? ""}${c.lastName?.[0] ?? ""}`.toUpperCase() || "?";
+                return (
+                  <div
+                    key={c.id}
+                    className="group relative overflow-hidden rounded-2xl border border-border/60 bg-gradient-to-br from-card via-card to-indigo-500/[0.04] p-4 shadow-sm transition-all hover:border-indigo-500/25 hover:shadow-md dark:border-white/10 dark:from-slate-950 dark:to-indigo-950/30"
+                  >
+                    <div className="pointer-events-none absolute -right-10 -top-10 size-28 rounded-full bg-indigo-500/15 blur-3xl" aria-hidden />
+                    <div className="relative flex items-start gap-3">
+                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-sm font-bold text-white shadow-inner">
+                        {initials}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold leading-snug text-foreground">
+                          {`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "—"}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">{c.role ?? "Contact"}</p>
+                        <span
+                          className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            isDir
+                              ? "bg-amber-500/15 text-amber-900 dark:text-amber-200"
+                              : "border border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-400/40 dark:bg-indigo-500/10 dark:text-indigo-300"
+                          }`}
+                        >
+                          {isDir ? "Directory" : c.entityName ?? "Entity"}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="relative mt-4 space-y-2 border-t border-border/50 pt-3 text-xs dark:border-white/10">
+                      {c.email ? (
+                        <a
+                          href={`mailto:${c.email}`}
+                          className="flex items-center gap-2 truncate text-indigo-600 hover:underline dark:text-indigo-400"
+                        >
+                          <Mail className="size-3.5 shrink-0 opacity-70" />
+                          {c.email}
+                        </a>
+                      ) : (
+                        <span className="text-muted-foreground">No email</span>
+                      )}
+                      {c.phone ? (
+                        <p className="flex items-center gap-2 text-muted-foreground">
+                          <Phone className="size-3.5 shrink-0 opacity-70" />
+                          {c.phone}
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="relative mt-4 flex flex-wrap gap-2">
+                      <Button size="sm" variant="outline" className="min-w-[4rem] flex-1" type="button" onClick={() => setViewContactId(c.id)}>
+                        View
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        className="min-w-[4rem] flex-1"
+                        type="button"
+                        onClick={() => {
+                          setEditContactId(c.id);
+                          setEditContactFirstName(c.firstName ?? "");
+                          setEditContactLastName(c.lastName ?? "");
+                          setEditContactEmail(c.email ?? "");
+                          setEditContactPhone(c.phone ?? "");
+                          setEditContactRole(c.role ?? "");
+                        }}
+                      >
+                        Edit
+                      </Button>
+                      {isStaff && isDir ? (
+                        <Button
+                          size="sm"
+                          variant="default"
+                          className="w-full"
+                          type="button"
+                          onClick={() => {
+                            setLinkContactId(c.id);
+                            setLinkToEntityId("");
+                          }}
+                        >
+                          Link to entity
+                        </Button>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+          {contactViewMode === "GROUPED" ? (
+            <div className="crm-surface p-4 sm:p-5">
+              <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="crm-section-title">Grouped</p>
+                  <h4 className="text-sm font-semibold text-foreground">By entity</h4>
+                </div>
+                <span className="rounded-full border border-border/60 bg-muted/30 px-3 py-1 text-xs text-muted-foreground">
+                  {contactsByEntity.length} entit{contactsByEntity.length === 1 ? "y" : "ies"}
+                </span>
+              </div>
+              {contactsByEntity.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-border/60 bg-muted/20 px-4 py-8 text-center text-sm text-muted-foreground">
+                  No contacts match this filter.
+                </p>
+              ) : (
+                contactsByEntity.map(([entityName, entityContacts]) => (
+                  <details key={entityName} className="group overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm open:shadow-md dark:border-white/10">
+                    <summary className="crm-entity-group-summary list-none">
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
+                          <Building2 className="size-4" />
+                        </span>
+                        <div>
+                          <p className="text-sm font-semibold text-foreground">{entityName}</p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {entityContacts.length} contact{entityContacts.length === 1 ? "" : "s"}
+                          </p>
+                        </div>
+                      </div>
+                      <ChevronDown className="size-4 shrink-0 text-muted-foreground transition group-open:rotate-180" />
+                    </summary>
+                    <div className="border-t border-border/50 bg-muted/10 p-3 dark:border-white/5">
+                      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                        {entityContacts.map((c) => {
+                          const isDirRow =
+                            (c as { contactSource?: string }).contactSource === "directory";
+                          return (
+                          <div
+                            key={c.id}
+                            className="flex flex-col gap-2 rounded-xl border border-border/50 bg-background/90 p-3 text-xs shadow-sm sm:flex-row sm:items-center sm:justify-between dark:bg-slate-950/50"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <p className="font-semibold text-foreground">
+                                {`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "—"}
+                              </p>
+                              <p className="mt-0.5 text-muted-foreground">{c.role ?? "—"}</p>
+                              <p className="mt-1 truncate text-[11px] text-foreground/90">{c.email ?? "—"}</p>
+                              {c.phone ? (
+                                <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+                                  <Phone className="size-3 shrink-0" />
+                                  {c.phone}
+                                </p>
+                              ) : null}
+                            </div>
+                            <div className="flex shrink-0 flex-wrap gap-2">
+                              <Button size="sm" variant="outline" onClick={() => setViewContactId(c.id)}>
+                                View
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => {
+                                  setEditContactId(c.id);
+                                  setEditContactFirstName(c.firstName ?? "");
+                                  setEditContactLastName(c.lastName ?? "");
+                                  setEditContactEmail(c.email ?? "");
+                                  setEditContactPhone(c.phone ?? "");
+                                  setEditContactRole(c.role ?? "");
+                                }}
+                              >
+                                Edit
+                              </Button>
+                              {isStaff && isDirRow ? (
+                                <Button
+                                  size="sm"
+                                  variant="default"
+                                  onClick={() => {
+                                    setLinkContactId(c.id);
+                                    setLinkToEntityId("");
+                                  }}
+                                >
+                                  Link
+                                </Button>
+                              ) : null}
+                            </div>
+                          </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </details>
+                ))
+              )}
+              </div>
+            </div>
+          ) : null}
+          {contactViewMode === "TABLE" ? (
+            <div className="portal-table-wrap">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-muted/30 px-3 py-2.5 dark:border-white/10 dark:bg-slate-900/80">
+                <p className="text-xs text-muted-foreground">
+                  {selectedContactIds.length} selected
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <SelectField
+                    className="h-8 w-36 text-xs dark:border-white/10 dark:bg-slate-950 dark:text-slate-100"
+                    value={bulkRole}
+                    onChange={(e) => setBulkRole(e.target.value)}
+                  >
+                    <option value="Director">Director</option>
+                    <option value="Shareholder">Shareholder</option>
+                    <option value="Employee">Employee</option>
+                    <option value="Accountant">Accountant</option>
+                    <option value="Other">Other</option>
+                  </SelectField>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={selectedContactIds.length === 0 || updateEntityContact.isPending}
+                    onClick={() => {
+                      setPendingBulkAction({
+                        label: `Apply role "${bulkRole}" to ${selectedContactIds.length} contacts`,
+                        run: async () => {
+                          await Promise.all(
+                            selectedContactIds.map((id) =>
+                              updateEntityContact.mutateAsync({
+                                contactId: id,
+                                payload: { role: bulkRole },
+                              }),
+                            ),
+                          );
+                          setToast({ type: "success", text: "Bulk role updated." });
+                          setSelectedContactIds([]);
+                          setTimeout(() => setToast(null), 1800);
+                        },
+                      });
+                    }}
+                  >
+                    Apply Role
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={selectedContactIds.length === 0 || updateEntityContact.isPending}
+                    onClick={() => {
+                      setPendingBulkAction({
+                        label: `Enable portal for ${selectedContactIds.length} contacts`,
+                        run: async () => {
+                          await Promise.all(
+                            selectedContactIds.map((id) =>
+                              updateEntityContact.mutateAsync({
+                                contactId: id,
+                                payload: { hasPortalAccess: true },
+                              }),
+                            ),
+                          );
+                          setToast({ type: "success", text: "Portal enabled for selected." });
+                          setSelectedContactIds([]);
+                          setTimeout(() => setToast(null), 1800);
+                        },
+                      });
+                    }}
+                  >
+                    Enable Portal
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={selectedContactIds.length === 0 || updateEntityContact.isPending}
+                    onClick={() => {
+                      setPendingBulkAction({
+                        label: `Disable portal for ${selectedContactIds.length} contacts`,
+                        run: async () => {
+                          await Promise.all(
+                            selectedContactIds.map((id) =>
+                              updateEntityContact.mutateAsync({
+                                contactId: id,
+                                payload: { hasPortalAccess: false },
+                              }),
+                            ),
+                          );
+                          setToast({ type: "success", text: "Portal disabled for selected." });
+                          setSelectedContactIds([]);
+                          setTimeout(() => setToast(null), 1800);
+                        },
+                      });
+                    }}
+                  >
+                    Disable Portal
+                  </Button>
+                  <Link
+                    href={selectedContactIds.length ? bulkCommunicationHref : "#"}
+                    className={cn(
+                      buttonVariants({ size: "sm", variant: "outline" }),
+                      "gap-1",
+                      selectedContactIds.length === 0 && "pointer-events-none opacity-50",
+                    )}
+                    aria-disabled={selectedContactIds.length === 0}
+                    onClick={(e) => {
+                      if (selectedContactIds.length === 0) e.preventDefault();
+                    }}
+                  >
+                    <Mail className="size-3.5" />
+                    Email selected
+                  </Link>
+                </div>
+              </div>
+              <table className="portal-data-table min-w-[720px]">
+                <thead>
+                  <tr>
+                    <th className="w-10">
+                      <input
+                        type="checkbox"
+                        checked={allVisibleSelected}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedContactIds((prev) => Array.from(new Set([...prev, ...visibleContacts.map((c) => c.id)])));
+                          } else {
+                            setSelectedContactIds((prev) =>
+                              prev.filter((id) => !visibleContacts.some((c) => c.id === id)),
+                            );
+                          }
+                        }}
+                        aria-label="Select all on this page"
+                      />
+                    </th>
+                    <th>Name</th>
+                    <th>Email</th>
+                    {tc.phone ? <th>Phone</th> : null}
+                    <th>Role</th>
+                    {tc.primary ? <th>Primary</th> : null}
+                    {tc.portal ? <th>Portal</th> : null}
+                    {tc.entity ? <th>Entity</th> : null}
+                    <th className="text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleContacts.length === 0 ? (
+                    <tr>
+                      <td className="py-10 text-center text-muted-foreground" colSpan={contactsTableColSpan}>
+                        No contacts found.
+                      </td>
+                    </tr>
+                  ) : (
+                    pagedVisibleContacts.map((c) => (
+                      <tr key={c.id}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={selectedContactIds.includes(c.id)}
+                            onChange={(e) => {
+                              setSelectedContactIds((prev) =>
+                                e.target.checked
+                                  ? Array.from(new Set([...prev, c.id]))
+                                  : prev.filter((id) => id !== c.id),
+                              );
+                            }}
+                            aria-label="Select contact"
+                          />
+                        </td>
+                        <td className="font-medium text-foreground">
+                          {`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "—"}
+                        </td>
+                        <td className="max-w-[200px] truncate text-muted-foreground">{c.email ?? "—"}</td>
+                        {tc.phone ? <td className="text-muted-foreground">{c.phone ?? "—"}</td> : null}
+                        <td>
+                          <span className="crm-pill">{c.role ?? "—"}</span>
+                        </td>
+                        {tc.primary ? (
+                          <td className="text-xs">
+                            {(c as { isPrimaryContact?: boolean }).isPrimaryContact ? (
+                              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-emerald-800 dark:text-emerald-300">
+                                Yes
+                              </span>
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                        ) : null}
+                        {tc.portal ? (
+                          <td className="text-xs">
+                            {(c as { hasPortalAccess?: boolean }).hasPortalAccess ? (
+                              <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-violet-800 dark:text-violet-300">
+                                On
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground">Off</span>
+                            )}
+                          </td>
+                        ) : null}
+                        {tc.entity ? (
+                          <td>
+                            {(c as { contactSource?: string }).contactSource === "directory" ? (
+                              <span className="crm-pill border-amber-500/30 bg-amber-500/10 text-amber-900 dark:text-amber-200">
+                                Directory
+                              </span>
+                            ) : (
+                              <span className="inline-flex max-w-[180px] truncate rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700 dark:border-indigo-400/40 dark:bg-indigo-500/10 dark:text-indigo-300">
+                                {c.entityName}
+                              </span>
+                            )}
+                          </td>
+                        ) : null}
+                        <td className="text-right">
+                          <div className="flex flex-wrap justify-end gap-1.5">
+                            <Button size="sm" variant="outline" onClick={() => setViewContactId(c.id)}>
+                              View
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => {
+                                setEditContactId(c.id);
+                                setEditContactFirstName(c.firstName ?? "");
+                                setEditContactLastName(c.lastName ?? "");
+                                setEditContactEmail(c.email ?? "");
+                                setEditContactPhone(c.phone ?? "");
+                                setEditContactRole(c.role ?? "");
+                              }}
+                            >
+                              Edit
+                            </Button>
+                            {isStaff &&
+                            (c as { contactSource?: string }).contactSource === "directory" ? (
+                              <Button
+                                size="sm"
+                                variant="default"
+                                onClick={() => {
+                                  setLinkContactId(c.id);
+                                  setLinkToEntityId("");
+                                }}
+                              >
+                                Link
+                              </Button>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+              <div className="flex items-center justify-between border-t border-slate-200 px-3 py-2 text-xs dark:border-white/10">
+                <span className="text-muted-foreground">
+                  Page {tablePage} of {totalTablePages} ({visibleContacts.length} contacts)
+                </span>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={tablePage <= 1}
+                    onClick={() => setTablePage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={tablePage >= totalTablePages}
+                    onClick={() => setTablePage((p) => Math.min(totalTablePages, p + 1))}
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {tab === "settings" && isStaff ? (
+        <div className="crm-surface p-4 sm:p-6">
+          <CrmSettingsPanel />
+        </div>
+      ) : null}
+        </motion.div>
+      </AnimatePresence>
+      <CrmModalShell
+        open={Boolean(viewContactId)}
+        onClose={() => setViewContactId(null)}
+        title="Contact profile"
+        subtitle="Same email can appear on multiple entities — relationship viewer"
+        maxWidth="max-w-lg"
+      >
+        {contactProfileQuery.isLoading ? (
+          <p className="p-3 text-sm text-muted-foreground">Loading profile…</p>
+        ) : contactProfileQuery.isError ? (
+          <p className="p-3 text-sm text-red-600">Could not load contact profile.</p>
+        ) : viewContact && contactProfileQuery.data?.memberships?.length ? (
+          <div className="crm-soft-surface max-h-[min(70vh,520px)] space-y-4 overflow-y-auto p-3 text-sm">
+            <div className="rounded-xl border border-border/60 bg-muted/20 p-3 dark:border-white/10">
+              <p className="font-medium text-foreground">
+                {`${viewContact.firstName ?? ""} ${viewContact.lastName ?? ""}`.trim() || "—"}
+              </p>
+              <p className="text-muted-foreground">{viewContact.email ?? "—"}</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Portal:{" "}
+                {(viewContact as { hasPortalAccess?: boolean }).hasPortalAccess ? (
+                  <span className="text-emerald-700 dark:text-emerald-400">On</span>
+                ) : (
+                  <span>Off</span>
+                )}
+              </p>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Entity &amp; directory links
+              </p>
+              <ul className="space-y-2">
+                {contactProfileQuery.data.memberships.map((m) => (
+                  <li
+                    key={m.id}
+                    className={`rounded-lg border px-3 py-2 dark:border-white/10 ${
+                      m.isAnchor ? "border-indigo-400/50 bg-indigo-500/[0.06]" : "border-border/60 bg-background/80"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p className="font-medium text-foreground">
+                          {!m.entityId ? (
+                            <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-900 dark:text-amber-200">
+                              Firm directory
+                            </span>
+                          ) : (
+                            m.entity?.entityName ?? "Entity"
+                          )}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {m.role ?? "Role —"} · {m.isPrimaryContact ? "Primary" : "Contact"}
+                          {m.isAnchor ? " · viewing" : ""}
+                        </p>
+                      </div>
+                      {m.entity?.id ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="shrink-0 text-xs"
+                          onClick={() => {
+                            setSelectedEntityId(m.entity!.id);
+                            setViewContactId(null);
+                            setTab("detail");
+                          }}
+                        >
+                          Open detail
+                        </Button>
+                      ) : isStaff ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="default"
+                          className="shrink-0 text-xs"
+                          onClick={() => {
+                            setLinkContactId(m.id);
+                            setLinkToEntityId("");
+                            setViewContactId(null);
+                          }}
+                        >
+                          Link to entity
+                        </Button>
+                      ) : null}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="flex flex-wrap gap-2 border-t border-border/50 pt-3">
+              <Link
+                href={`/communicationcenter${viewContact.email ? `?compose=${encodeURIComponent(viewContact.email)}` : ""}`}
+                className="inline-flex h-8 items-center justify-center rounded-md border border-border bg-background px-3 text-xs font-medium hover:bg-muted"
+              >
+                Communication centre
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Contact not found.</p>
+        )}
+      </CrmModalShell>
+      <CrmModalShell
+        open={Boolean(linkContactId)}
+        onClose={() => {
+          setLinkContactId(null);
+          setLinkToEntityId("");
+        }}
+        title="Link contact to entity"
+        subtitle="Assign this CRM contact row to a client entity. Individual entities allow only one linked contact."
+        maxWidth="max-w-md"
+      >
+        <div className="space-y-4 p-1">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Entity</label>
+            <SelectField
+              className="dark:border-white/10 dark:bg-slate-950 dark:text-slate-100"
+              value={linkToEntityId}
+              onChange={(e) => setLinkToEntityId(e.target.value)}
+            >
+              <option value="">Select entity…</option>
+              {entities.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢"}{" "}
+                  {e.entityName}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+          <div className="flex flex-wrap justify-end gap-2 border-t border-border/50 pt-3">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setLinkContactId(null);
+                setLinkToEntityId("");
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={!linkToEntityId.trim() || updateEntityContact.isPending}
+              onClick={async () => {
+                if (!linkContactId || !linkToEntityId.trim()) return;
+                try {
+                  await updateEntityContact.mutateAsync({
+                    contactId: linkContactId,
+                    payload: { entityId: linkToEntityId.trim() },
+                  });
+                  setToast({ type: "success", text: "Contact linked to entity." });
+                  setTimeout(() => setToast(null), 2200);
+                  setLinkContactId(null);
+                  setLinkToEntityId("");
+                  void refetchEntities();
+                } catch (e) {
+                  setToast({ type: "error", text: apiErrorMessage(e) || "Could not link contact." });
+                  setTimeout(() => setToast(null), 4500);
+                }
+              }}
+            >
+              {updateEntityContact.isPending ? "Linking…" : "Link"}
+            </Button>
+          </div>
+        </div>
+      </CrmModalShell>
+      <ContactEditModal 
+        open={Boolean(editContactId)} 
+        onClose={() => setEditContactId(null)} 
+        contactId={editContactId} 
+      />
+      <CrmModalShell
+        open={openAddContact}
+        onClose={() => {
+          setOpenAddContact(false);
+          setAddContactScope("entity");
+        }}
+        title="Add contact"
+        subtitle="Link to a client entity, or save as a firm directory card with no entity."
+        maxWidth="max-w-2xl"
+      >
+        <div className="mb-4 flex flex-wrap gap-2 rounded-xl border border-border/60 bg-muted/25 p-2 dark:border-white/10">
+          <Button
+            type="button"
+            size="sm"
+            variant={addContactScope === "entity" ? "default" : "outline"}
+            className="flex-1"
+            onClick={() => setAddContactScope("entity")}
+          >
+            Under entity
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={addContactScope === "directory" ? "default" : "outline"}
+            className="flex-1"
+            onClick={() => setAddContactScope("directory")}
+          >
+            Directory only
+          </Button>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          {addContactScope === "entity" ? (
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Entity *</label>
+            <SelectField className="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" value={contactEntityId} onChange={(e) => setContactEntityId(e.target.value)}>
+              <option value="">Select Entity</option>
+              {entities.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢"} {e.entityName}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+          ) : (
+          <div className="md:col-span-2 rounded-lg border border-dashed border-amber-500/30 bg-amber-500/[0.06] px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+            Saved to your firm directory — not tied to a CRM entity. Link to a client from the CRM Contacts tab
+            (Link to entity) or Entity Manager → Edit.
+          </div>
+          )}
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Role</label>
+            <SelectField className="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" value={contactRole} onChange={(e) => setContactRole(e.target.value)}>
+              <option value="Director">Director</option>
+              <option value="Shareholder">Shareholder</option>
+              <option value="Employee">Employee</option>
+              <option value="Accountant">Accountant</option>
+              <option value="Other">Other</option>
+            </SelectField>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">First Name *</label>
+            <div className="relative">
+              <UserRoundPlus className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input className="pl-9 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" placeholder="First name *" value={contactFirstName} onChange={(e) => setContactFirstName(e.target.value)} />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Last Name</label>
+            <Input className="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" placeholder="Last name" value={contactLastName} onChange={(e) => setContactLastName(e.target.value)} />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Email</label>
+            <div className="relative">
+              <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input className="pl-9 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" placeholder="Email" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Phone</label>
+            <div className="relative">
+              <Phone className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input className="pl-9 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" placeholder="Phone" value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
+            </div>
+          </div>
+          <div className="md:col-span-2 flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setOpenAddContact(false)}>Cancel</Button>
+            <Button
+              onClick={async () => {
+                if (!contactFirstName.trim()) {
+                  setToast({ type: "error", text: "First name is required." });
+                  setTimeout(() => setToast(null), 1800);
+                  return;
+                }
+                if (addContactScope === "entity" && !contactEntityId) {
+                  setToast({ type: "error", text: "Select an entity, or choose Directory only." });
+                  setTimeout(() => setToast(null), 2200);
+                  return;
+                }
+                try {
+                  if (addContactScope === "directory") {
+                    await createStandaloneContact.mutateAsync({
+                      firstName: contactFirstName.trim(),
+                      lastName: contactLastName.trim() || undefined,
+                      email: contactEmail.trim() || undefined,
+                      phone: contactPhone.trim() || undefined,
+                      role: contactRole,
+                    });
+                  } else {
+                    await createEntityContact.mutateAsync({
+                      entityId: contactEntityId,
+                      payload: {
+                        firstName: contactFirstName.trim(),
+                        lastName: contactLastName.trim() || undefined,
+                        email: contactEmail.trim() || undefined,
+                        phone: contactPhone.trim() || undefined,
+                        role: contactRole,
+                      },
+                    });
+                  }
+                  setToast({ type: "success", text: "Contact added." });
+                  setTimeout(() => setToast(null), 1800);
+                  setOpenAddContact(false);
+                  setAddContactScope("entity");
+                  setContactFirstName("");
+                  setContactLastName("");
+                  setContactEmail("");
+                  setContactPhone("");
+                } catch {
+                  setToast({ type: "error", text: "Add contact failed." });
+                  setTimeout(() => setToast(null), 1800);
+                }
+              }}
+            >
+              Save Contact
+            </Button>
+          </div>
+        </div>
+      </CrmModalShell>
+      {toast ? (
+        <div
+          className={`fixed bottom-4 right-4 z-[250] rounded-xl border px-4 py-3 text-sm shadow-lg ${toast.type === "success"
+              ? "crm-toast-success"
+              : "crm-toast-error"
+            }`}
+        >
+          {toast.text}
+        </div>
+      ) : null}
+      <ConfirmDialog
+        open={Boolean(pendingBulkAction)}
+        onOpenChange={(open) => {
+          if (!open) setPendingBulkAction(null);
+        }}
+        title="Confirm bulk action"
+        description={pendingBulkAction?.label ?? "Apply selected action?"}
+        confirmLabel="Apply"
+        loading={updateEntityContact.isPending}
+        onConfirm={async () => {
+          if (!pendingBulkAction) return;
+          try {
+            await pendingBulkAction.run();
+          } catch {
+            setToast({ type: "error", text: "Bulk action failed." });
+            setTimeout(() => setToast(null), 1800);
+            throw new Error("bulk failed");
+          } finally {
+            setPendingBulkAction(null);
+          }
+        }}
+      />
+      </div>
+    </div>
+  );
+}

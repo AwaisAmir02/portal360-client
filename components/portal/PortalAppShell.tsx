@@ -49,6 +49,7 @@ import { isWorksheetLimitError } from "@/lib/limit-errors";
 import { GlobalTopLoader } from "@/components/common/GlobalTopLoader";
 import { PostLoginWelcomeOverlay } from "@/components/portal/PostLoginWelcomeOverlay";
 import { WorkspaceUsageChip } from "@/components/portal/WorkspaceUsageChip";
+import { GlobalClientSelector } from "@/components/portal/GlobalClientSelector";
 import { CallOverlay } from "@/components/calls/CallOverlay";
 import { CallUiProvider } from "@/contexts/call-ui-context";
 import { useCallsSession } from "@/hooks/use-calls-session";
@@ -110,7 +111,7 @@ function inferAiPageKey(pathname?: string | null): string {
   if (!pathname) return "workspace";
   if (pathname.startsWith("/tasks")) return "tasks";
   if (pathname.startsWith("/communicationcenter")) return "communication";
-  if (pathname.startsWith("/crm-v2") || pathname.startsWith("/crm")) return "crm";
+  if (pathname.startsWith("/crm")) return "crm";
   if (pathname.startsWith("/file-center")) return "file-center";
   if (pathname.startsWith("/reports")) return "reports";
   if (pathname.startsWith("/settings")) return "settings";
@@ -538,7 +539,7 @@ export function PortalAppShell({
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, match: (p: string) => p === "/dashboard" || p === "/" },
     { href: "/tasks", label: "Productivity Centre", icon: ListTodo, match: (p: string) => p.startsWith("/tasks") },
     { href: "/approvals", label: "Approvals", icon: ShieldCheck, match: (p: string) => p.startsWith("/approvals") },
-    { href: "/crm-v2", label: "CRM", icon: Users2, match: (p: string) => p.startsWith("/crm-v2") || p.startsWith("/crm") },
+    { href: "/crm", label: "CRM", icon: Users2, match: (p: string) => p.startsWith("/crm") },
     { href: "/communicationcenter", label: "Communication Centre", icon: MessageSquare, match: (p: string) => p.startsWith("/communicationcenter") },
     { href: "/file-center", label: "File Centre", icon: FolderOpen, match: (p: string) => p.startsWith("/file-center") },
     { href: "/automation", label: "AI Automation", icon: Bot, match: (p: string) => p.startsWith("/automation") },
@@ -556,7 +557,7 @@ export function PortalAppShell({
   const quickActionsFull = [
     { label: "Add Note", description: "Create a new note", href: "/communicationcenter?tab=notes" },
     { label: "Add Task", description: "Create a new task", href: "/tasks" },
-    { label: "Add Entity", description: "Create a new client entity", href: "/crm-v2" },
+    { label: "Add Entity", description: "Create a new client entity", href: "/crm" },
     { label: "Send Message", description: "Open communication center", href: "/communicationcenter?tab=chat" },
     { label: "AI Automation", description: "Open the automation studio", href: "/automation" },
     { label: "Reports", description: "Export workspace snapshot", href: "/reports" },
@@ -946,8 +947,11 @@ export function PortalAppShell({
             {!communicationFullMode ? (
               <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border/60 bg-background/90 px-3 shadow-sm shadow-black/[0.04] backdrop-blur-xl dark:border-white/10 dark:bg-neutral-950/92 dark:shadow-black/25 sm:gap-4 sm:px-4">
                 <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <div className="hidden md:flex shrink-0">
+                    <GlobalClientSelector />
+                  </div>
                   <form
-                    className="group relative mx-auto flex min-w-0 w-full max-w-2xl flex-1 items-center rounded-2xl transition-shadow duration-200 focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.18)] dark:focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.28)]"
+                    className="group relative flex min-w-0 flex-1 items-center rounded-2xl transition-shadow duration-200 focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.18)] dark:focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.28)]"
                     onSubmit={(e) => {
                       e.preventDefault();
                       const q = headerSearch.trim();

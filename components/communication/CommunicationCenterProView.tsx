@@ -88,6 +88,7 @@ type CommTab =
   | "files"
   | "filecenter"
   | "notes"
+  | "rules"
   | "schedule";
 
 const tabs: { id: CommTab; label: string; icon: React.ElementType }[] = [
@@ -791,6 +792,7 @@ export function CommunicationCenterProView() {
     files: "Folders and recent files for this client workspace.",
     filecenter: "Folders and recent files for this client workspace.",
     notes: "CRM notes anchored to the selected client.",
+    rules: "Automation rules for this client's communication.",
     schedule: "Meetings, messages, emails, and alarms in one timeline.",
   };
   const pageBootLoading = crmLoading && crmRows.length === 0;

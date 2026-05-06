@@ -37,10 +37,12 @@ import {
   Building2,
   Briefcase,
   ChevronDown,
+  ChevronRight,
   Columns3,
   Download,
   Eye,
   EyeOff,
+  FileText,
   Funnel,
   Grid3X3,
   KeyRound,
@@ -49,6 +51,7 @@ import {
   Mail,
   PanelsTopLeft,
   Phone,
+  Plus,
   Puzzle,
   Settings2,
   Shield,
@@ -62,6 +65,7 @@ import {
   Zap,
 } from "lucide-react";
 import { CsvImportModal } from "@/components/import/CsvImportModal";
+import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
 
 type HubStat = { label: string; value: string; icon: LucideIcon; iconClass: string };
 
@@ -110,6 +114,10 @@ export function CrmHub() {
   const [insightsClientId, setInsightsClientId] = useState<string>("ALL");
   const [hubPrefs, setHubPrefs] = useState<CrmHubPrefs>(CRM_HUB_DEFAULT_PREFS);
   const setSelectedEntityId = useCrmStore((s) => s.setSelectedEntityId);
+  const selectedEntityId = useCrmStore((s) => s.selectedEntityId);
+  const { data: worksheets = [] } = useWorksheetsListQuery();
+  const [expandedClientKeys, setExpandedClientKeys] = useState<Set<string>>(() => new Set());
+  const [showClientPanel, setShowClientPanel] = useState(false);
   const searchParams = useSearchParams();
   const entityIdFromUrl = searchParams.get("entity");
   const { createEntityContact, createStandaloneContact, updateEntityContact } = useCrmMutations();
@@ -478,321 +486,328 @@ export function CrmHub() {
   };
 
   return (
-    <div className="crm-page-ambient w-full min-h-0">
-      <header className="flex flex-col gap-3 border-b border-border bg-background px-4 py-5 md:flex-row md:items-start md:justify-between md:px-6">
-        <div className="min-w-0">
-          <h1 className="text-lg font-medium tracking-tight text-foreground md:text-xl">CRM</h1>
-          <p className="mt-1 text-sm leading-snug text-muted-foreground">{tabDescriptions[activeTabConfig.id]}</p>
+    <div className="crm-page-ambient flex w-full flex-col">
+
+      {/* ── Top navigation bar ───────────────────────────────────────── */}
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border/60 bg-background px-3 dark:border-white/[0.08] dark:bg-neutral-950/80">
+        {/* Logo mark */}
+        <div className="mr-1 flex size-7 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white">
+          <Building2 className="size-3.5" />
         </div>
-        <details className="group relative shrink-0">
-          <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground hover:bg-muted/50 dark:border-white/[0.1] dark:hover:bg-white/[0.04] [&::-webkit-details-marker]:hidden">
-            <SlidersHorizontal className="size-4 text-muted-foreground" />
-            Customize view
-          </summary>
-          <div className="absolute right-0 z-40 mt-1 max-h-[min(70vh,560px)] w-[min(100vw-2rem,23rem)] overflow-y-auto rounded-xl border border-border/80 bg-popover p-0 text-sm shadow-xl ring-1 ring-black/5 dark:border-white/10 dark:bg-neutral-950 dark:ring-white/10">
-            <div className="border-b border-border/60 px-3.5 py-3 dark:border-white/10">
-              <p className="text-xs font-semibold text-foreground">Display</p>
-              <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
-                Preferences stay on this browser only.
-              </p>
-            </div>
-            <div className="space-y-4 px-3.5 py-3">
-              <div>
-                <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-foreground">
-                  <Sparkles className="size-3.5 shrink-0 opacity-70" />
-                  Home &amp; analytics
-                </p>
-                <div className="space-y-0.5 rounded-lg border border-border/50 bg-muted/20 p-2 dark:border-white/[0.06] dark:bg-white/[0.03]">
-                  <label className="flex cursor-pointer items-start gap-2.5 rounded-md px-1.5 py-2 hover:bg-muted/40 dark:hover:bg-white/[0.04]">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 rounded border-border"
-                      checked={hubPrefs.showHeroBanner}
-                      onChange={(e) =>
-                        setHubPrefs((p) => ({ ...p, showHeroBanner: e.target.checked }))
-                      }
-                    />
-                    <span className="leading-snug">
-                      <span className="font-medium text-foreground">Intro strip</span>
-                      <span className="mt-0.5 block text-[11px] text-muted-foreground">
-                        Short headline above KPIs when you want extra context.
-                      </span>
-                    </span>
-                  </label>
-                  <label className="flex cursor-pointer items-start gap-2.5 rounded-md px-1.5 py-2 hover:bg-muted/40 dark:hover:bg-white/[0.04]">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 rounded border-border"
-                      checked={hubPrefs.showMetricsStrip}
-                      onChange={(e) =>
-                        setHubPrefs((p) => ({ ...p, showMetricsStrip: e.target.checked }))
-                      }
-                    />
-                    <span className="leading-snug">
-                      <span className="font-medium text-foreground">Summary counts</span>
-                      <span className="mt-0.5 block text-[11px] text-muted-foreground">
-                        Clients, leads, contacts — quick totals under the header.
-                      </span>
-                    </span>
-                  </label>
-                  <label className="flex cursor-pointer items-start gap-2.5 rounded-md px-1.5 py-2 hover:bg-muted/40 dark:hover:bg-white/[0.04]">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 rounded border-border"
-                      checked={hubPrefs.showCrmCharts}
-                      onChange={(e) =>
-                        setHubPrefs((p) => ({ ...p, showCrmCharts: e.target.checked }))
-                      }
-                    />
-                    <span className="leading-snug">
-                      <span className="font-medium text-foreground">Charts &amp; filters row</span>
-                      <span className="mt-0.5 block text-[11px] text-muted-foreground">
-                        Pipeline visuals and client scope — hide for a minimal hub.
-                      </span>
-                    </span>
-                  </label>
-                </div>
-              </div>
 
-              <div>
-                <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-foreground">
-                  <Users className="size-3.5 shrink-0 opacity-70" />
-                  Contacts
-                </p>
-                <label className="mb-2 flex cursor-pointer items-start gap-2.5 rounded-lg border border-border/50 bg-muted/15 px-2.5 py-2.5 dark:border-white/[0.06] dark:bg-white/[0.03] hover:bg-muted/30 dark:hover:bg-white/[0.05]">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 rounded border-border"
-                    checked={hubPrefs.showContactSpotlight}
-                    onChange={(e) =>
-                      setHubPrefs((p) => ({ ...p, showContactSpotlight: e.target.checked }))
-                    }
-                  />
-                  <span className="leading-snug">
-                    <span className="font-medium text-foreground">Spotlight cards</span>
-                    <span className="mt-0.5 block text-[11px] text-muted-foreground">
-                      First rows as large cards before table / grouped views.
-                    </span>
-                  </span>
-                </label>
-                <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">Table — optional columns</p>
-                <p className="mb-2 text-[11px] leading-snug text-muted-foreground">
-                  Name, email, role, and row actions always stay on.
-                </p>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {(
-                    [
-                      ["phone", "Phone"] as const,
-                      ["primary", "Primary"] as const,
-                      ["portal", "Portal"] as const,
-                      ["entity", "Entity"] as const,
-                    ] as const
-                  ).map(([key, label]) => (
-                    <label
-                      key={key}
-                      className="flex cursor-pointer items-center gap-2 rounded-md border border-border/40 bg-background/80 px-2 py-1.5 text-xs dark:border-white/10 dark:bg-slate-950/50"
-                    >
-                      <input
-                        type="checkbox"
-                        className="rounded border-border"
-                        checked={hubPrefs.contactsTableColumns[key]}
-                        onChange={(e) =>
-                          setHubPrefs((p) => ({
-                            ...p,
-                            contactsTableColumns: {
-                              ...p.contactsTableColumns,
-                              [key]: e.target.checked,
-                            },
-                          }))
-                        }
-                      />
-                      <span>{label}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-foreground">
-                  <Columns3 className="size-3.5 shrink-0 opacity-70" />
-                  Leads kanban — column order &amp; labels
-                </p>
-                <p className="mb-2 text-[11px] leading-snug text-muted-foreground">
-                  Drag to reorder or rename columns. Changes apply immediately on the Leads tab.
-                </p>
-                {(() => {
-                  const DEFAULT_STATUSES = ["NEW","CONTACTED","QUALIFIED","PROPOSAL","NEGOTIATION","CLOSED_WON","CLOSED_LOST"];
-                  const DEFAULT_LABELS: Record<string,string> = {
-                    NEW: "New",
-                    CONTACTED: "Contacted",
-                    QUALIFIED: "Qualified",
-                    PROPOSAL: "Proposal",
-                    NEGOTIATION: "Negotiation",
-                    CLOSED_WON: "Closed — Won",
-                    CLOSED_LOST: "Closed — Lost",
-                  };
-                  const currentOrder: string[] = hubPrefs.kanbanColumnOrder ?? DEFAULT_STATUSES;
-                  const currentLabels: Record<string,string> = hubPrefs.kanbanColumnLabels ?? {};
-                  return (
-                    <div className="space-y-1.5">
-                      {currentOrder.map((status, idx) => (
-                        <div key={status} className="flex items-center gap-1.5 rounded-lg border border-border/40 bg-background/80 px-2 py-1.5 dark:border-white/10 dark:bg-slate-950/50">
-                          <div className="flex shrink-0 flex-col gap-0.5">
-                            <button
-                              type="button"
-                              className="text-muted-foreground hover:text-foreground disabled:opacity-30"
-                              disabled={idx === 0}
-                              onClick={() => {
-                                const next = [...currentOrder];
-                                [next[idx - 1], next[idx]] = [next[idx]!, next[idx - 1]!];
-                                setHubPrefs((p) => ({ ...p, kanbanColumnOrder: next }));
-                              }}
-                              aria-label="Move up"
-                            >
-                              <svg className="size-3" viewBox="0 0 12 12" fill="currentColor"><path d="M6 2l4 5H2z"/></svg>
-                            </button>
-                            <button
-                              type="button"
-                              className="text-muted-foreground hover:text-foreground disabled:opacity-30"
-                              disabled={idx === currentOrder.length - 1}
-                              onClick={() => {
-                                const next = [...currentOrder];
-                                [next[idx], next[idx + 1]] = [next[idx + 1]!, next[idx]!];
-                                setHubPrefs((p) => ({ ...p, kanbanColumnOrder: next }));
-                              }}
-                              aria-label="Move down"
-                            >
-                              <svg className="size-3" viewBox="0 0 12 12" fill="currentColor"><path d="M6 10L2 5h8z"/></svg>
-                            </button>
-                          </div>
-                          <span className="w-5 shrink-0 text-center text-[10px] font-bold text-muted-foreground">{idx + 1}</span>
-                          <input
-                            type="text"
-                            className="min-w-0 flex-1 rounded border border-border/40 bg-transparent px-1.5 py-0.5 text-[12px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-indigo-500/40 dark:border-white/10"
-                            value={currentLabels[status] ?? DEFAULT_LABELS[status] ?? status}
-                            onChange={(e) =>
-                              setHubPrefs((p) => ({
-                                ...p,
-                                kanbanColumnLabels: {
-                                  ...(p.kanbanColumnLabels ?? {}),
-                                  [status]: e.target.value,
-                                },
-                              }))
-                            }
-                          />
-                        </div>
-                      ))}
-                      <button
-                        type="button"
-                        className="mt-1 text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                        onClick={() => setHubPrefs((p) => ({ ...p, kanbanColumnOrder: undefined, kanbanColumnLabels: undefined }))}
-                      >
-                        Reset to default order &amp; labels
-                      </button>
-                    </div>
-                  );
-                })()}
-              </div>
-            </div>
-          </div>
-        </details>
-      </header>
-
-      {hubPrefs.showHeroBanner ? (
-        <div className="border-b border-border bg-muted/20 px-4 py-4 md:px-6">
-          <p className="text-xs text-muted-foreground">
-            Chart scope:{" "}
-            <span className="font-medium text-foreground">
-              {insightsClientId === "ALL"
-                ? "All clients"
-                : entities.find((e) => e.id === insightsClientId)?.entityName ?? "—"}
-            </span>
-          </p>
-        </div>
-      ) : null}
-
-      {hubPrefs.showMetricsStrip ? (
-        <div className="flex flex-wrap gap-x-10 gap-y-3 border-b border-border px-4 py-3 text-sm md:px-6">
-          {stats.map((item) => (
-            <div key={item.label} className="flex items-baseline gap-2">
-              <span className={`inline-flex size-7 shrink-0 items-center justify-center rounded-md ${item.iconClass}`}>
-                <item.icon className="size-3.5" strokeWidth={2} />
-              </span>
-              <span className="text-muted-foreground">{item.label}</span>
-              <span className="font-medium tabular-nums text-foreground">{item.value}</span>
-            </div>
-          ))}
-        </div>
-      ) : null}
-
-      <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-2.5 md:px-6">
-        <span className="text-xs text-muted-foreground">Charts</span>
-        <SelectField
-          className="h-9 min-w-[200px] max-w-full text-xs dark:border-white/12 dark:bg-background"
-          value={insightsClientId}
-          onChange={(e) => setInsightsClientId(e.target.value || "ALL")}
-        >
-          <option value="ALL">All clients</option>
-          {entityClientGroups.map((group) => (
-            <optgroup key={group.key} label={group.name}>
-              {group.entities.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢"} {e.entityName}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </SelectField>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-9 gap-1.5 text-xs"
-          onClick={() =>
-            setHubPrefs((p) => ({
-              ...p,
-              showCrmCharts: !p.showCrmCharts,
-            }))
-          }
-        >
-          {hubPrefs.showCrmCharts ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-          {hubPrefs.showCrmCharts ? "Hide charts" : "Show charts"}
-        </Button>
-      </div>
-
-      {hubPrefs.showCrmCharts ? (
-        <div className="border-b border-border/40 bg-background px-4 py-4 md:px-6">
-          <CrmHubCharts
-            entities={entities}
-            leads={leads}
-            filterEntityId={insightsClientId === "ALL" ? null : insightsClientId}
-          />
-        </div>
-      ) : null}
-
-      <nav className="crm-sticky-tabs sticky top-16 z-20 flex gap-0 overflow-x-auto px-4 md:px-6">
-        {tabs.map((item) => {
-          const active = tab === item.id;
-          return (
+        {/* Inline tabs */}
+        <nav className="flex gap-0.5 overflow-x-auto">
+          {tabs.map(({ id, icon: Icon, label }) => (
             <button
-              key={item.id}
+              key={id}
               type="button"
-              onClick={() => setTab(item.id)}
-              className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-sm transition-colors ${
-                active
-                  ? "border-foreground font-medium text-foreground dark:border-white"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
+              onClick={() => setTab(id)}
+              className={`flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
+                tab === id
+                  ? "bg-indigo-500/10 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
+                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground dark:hover:bg-white/[0.05]"
               }`}
             >
-              <item.icon className="size-4 opacity-80" />
-              {item.label}
+              <Icon className="size-3.5 shrink-0" />
+              <span className="hidden sm:inline">{label}</span>
             </button>
-          );
-        })}
-      </nav>
+          ))}
+        </nav>
 
-      <div className="px-4 py-5 md:px-6">
-      <AnimatePresence mode="wait">
+        <div className="flex-1" />
+
+        {/* Context action buttons */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {isStaff && tab === "clients" && (
+            <>
+              <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => setShowImport("crm_entities")}>
+                <Upload className="size-3" />
+                <span className="hidden sm:inline">Import</span>
+              </Button>
+              <Button size="sm" className="h-7 gap-1 bg-indigo-600 text-xs hover:bg-indigo-700" onClick={() => setOpenAddEntityModal(true)}>
+                <Plus className="size-3" />
+                <span className="hidden sm:inline">Add Client</span>
+              </Button>
+            </>
+          )}
+          {isStaff && tab === "leads" && (
+            <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => setShowImport("crm_leads")}>
+              <Upload className="size-3" />
+              <span className="hidden sm:inline">Import</span>
+            </Button>
+          )}
+          {isStaff && tab === "contacts" && (
+            <>
+              <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => setShowImport("crm_contacts")}>
+                <Upload className="size-3" />
+                <span className="hidden sm:inline">Import</span>
+              </Button>
+              <Button size="sm" className="h-7 gap-1 bg-indigo-600 text-xs hover:bg-indigo-700" onClick={() => { setOpenAddContact(true); setContactEntityId(entities[0]?.id ?? ""); }}>
+                <Plus className="size-3" />
+                <span className="hidden sm:inline">Add Contact</span>
+              </Button>
+            </>
+          )}
+
+          {/* Client panel toggle */}
+          <button
+            type="button"
+            title="Client list"
+            onClick={() => setShowClientPanel((v) => !v)}
+            className={`flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors ${
+              showClientPanel
+                ? "border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-500/40 dark:bg-indigo-500/10 dark:text-indigo-300"
+                : "border-border bg-background text-muted-foreground hover:text-foreground dark:border-white/[0.1]"
+            }`}
+          >
+            <Users className="size-3.5" />
+            <span className="hidden sm:inline">Clients</span>
+          </button>
+
+          {/* View / customize dropdown */}
+          <details className="group relative shrink-0">
+            <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs text-foreground hover:bg-muted/50 dark:border-white/[0.1] dark:hover:bg-white/[0.04] [&::-webkit-details-marker]:hidden">
+              <SlidersHorizontal className="size-3.5 text-muted-foreground" />
+              <span className="hidden sm:inline">View</span>
+            </summary>
+            <div className="absolute right-0 z-40 mt-1 max-h-[min(70vh,560px)] w-[min(100vw-2rem,23rem)] overflow-y-auto rounded-xl border border-border/80 bg-popover p-0 text-sm shadow-xl ring-1 ring-black/5 dark:border-white/10 dark:bg-neutral-950 dark:ring-white/10">
+              <div className="border-b border-border/60 px-3.5 py-3 dark:border-white/10">
+                <p className="text-xs font-semibold text-foreground">Display</p>
+                <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
+                  Preferences stay on this browser only.
+                </p>
+              </div>
+              <div className="space-y-4 px-3.5 py-3">
+                <div>
+                  <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-foreground">
+                    <Users className="size-3.5 shrink-0 opacity-70" />
+                    Contacts
+                  </p>
+                  <label className="mb-2 flex cursor-pointer items-start gap-2.5 rounded-lg border border-border/50 bg-muted/15 px-2.5 py-2.5 dark:border-white/[0.06] dark:bg-white/[0.03] hover:bg-muted/30 dark:hover:bg-white/[0.05]">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 rounded border-border"
+                      checked={hubPrefs.showContactSpotlight}
+                      onChange={(e) =>
+                        setHubPrefs((p) => ({ ...p, showContactSpotlight: e.target.checked }))
+                      }
+                    />
+                    <span className="leading-snug">
+                      <span className="font-medium text-foreground">Spotlight cards</span>
+                      <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                        First rows as large cards before table / grouped views.
+                      </span>
+                    </span>
+                  </label>
+                  <p className="mb-1.5 text-[11px] font-medium text-muted-foreground">Table — optional columns</p>
+                  <p className="mb-2 text-[11px] leading-snug text-muted-foreground">
+                    Name, email, role, and row actions always stay on.
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        ["phone", "Phone"] as const,
+                        ["primary", "Primary"] as const,
+                        ["portal", "Portal"] as const,
+                        ["entity", "Entity"] as const,
+                      ] as const
+                    ).map(([key, label]) => (
+                      <label
+                        key={key}
+                        className="flex cursor-pointer items-center gap-2 rounded-md border border-border/40 bg-background/80 px-2 py-1.5 text-xs dark:border-white/10 dark:bg-slate-950/50"
+                      >
+                        <input
+                          type="checkbox"
+                          className="rounded border-border"
+                          checked={hubPrefs.contactsTableColumns[key]}
+                          onChange={(e) =>
+                            setHubPrefs((p) => ({
+                              ...p,
+                              contactsTableColumns: {
+                                ...p.contactsTableColumns,
+                                [key]: e.target.checked,
+                              },
+                            }))
+                          }
+                        />
+                        <span>{label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-foreground">
+                    <Columns3 className="size-3.5 shrink-0 opacity-70" />
+                    Leads kanban — column order &amp; labels
+                  </p>
+                  <p className="mb-2 text-[11px] leading-snug text-muted-foreground">
+                    Drag to reorder or rename columns. Changes apply immediately on the Leads tab.
+                  </p>
+                  {(() => {
+                    const DEFAULT_STATUSES = ["NEW","CONTACTED","QUALIFIED","PROPOSAL","NEGOTIATION","CLOSED_WON","CLOSED_LOST"];
+                    const DEFAULT_LABELS: Record<string,string> = {
+                      NEW: "New",
+                      CONTACTED: "Contacted",
+                      QUALIFIED: "Qualified",
+                      PROPOSAL: "Proposal",
+                      NEGOTIATION: "Negotiation",
+                      CLOSED_WON: "Closed — Won",
+                      CLOSED_LOST: "Closed — Lost",
+                    };
+                    const currentOrder: string[] = hubPrefs.kanbanColumnOrder ?? DEFAULT_STATUSES;
+                    const currentLabels: Record<string,string> = hubPrefs.kanbanColumnLabels ?? {};
+                    return (
+                      <div className="space-y-1.5">
+                        {currentOrder.map((status, idx) => (
+                          <div key={status} className="flex items-center gap-1.5 rounded-lg border border-border/40 bg-background/80 px-2 py-1.5 dark:border-white/10 dark:bg-slate-950/50">
+                            <div className="flex shrink-0 flex-col gap-0.5">
+                              <button
+                                type="button"
+                                className="text-muted-foreground hover:text-foreground disabled:opacity-30"
+                                disabled={idx === 0}
+                                onClick={() => {
+                                  const next = [...currentOrder];
+                                  [next[idx - 1], next[idx]] = [next[idx]!, next[idx - 1]!];
+                                  setHubPrefs((p) => ({ ...p, kanbanColumnOrder: next }));
+                                }}
+                                aria-label="Move up"
+                              >
+                                <svg className="size-3" viewBox="0 0 12 12" fill="currentColor"><path d="M6 2l4 5H2z"/></svg>
+                              </button>
+                              <button
+                                type="button"
+                                className="text-muted-foreground hover:text-foreground disabled:opacity-30"
+                                disabled={idx === currentOrder.length - 1}
+                                onClick={() => {
+                                  const next = [...currentOrder];
+                                  [next[idx], next[idx + 1]] = [next[idx + 1]!, next[idx]!];
+                                  setHubPrefs((p) => ({ ...p, kanbanColumnOrder: next }));
+                                }}
+                                aria-label="Move down"
+                              >
+                                <svg className="size-3" viewBox="0 0 12 12" fill="currentColor"><path d="M6 10L2 5h8z"/></svg>
+                              </button>
+                            </div>
+                            <span className="w-5 shrink-0 text-center text-[10px] font-bold text-muted-foreground">{idx + 1}</span>
+                            <input
+                              type="text"
+                              className="min-w-0 flex-1 rounded border border-border/40 bg-transparent px-1.5 py-0.5 text-[12px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-indigo-500/40 dark:border-white/10"
+                              value={currentLabels[status] ?? DEFAULT_LABELS[status] ?? status}
+                              onChange={(e) =>
+                                setHubPrefs((p) => ({
+                                  ...p,
+                                  kanbanColumnLabels: {
+                                    ...(p.kanbanColumnLabels ?? {}),
+                                    [status]: e.target.value,
+                                  },
+                                }))
+                              }
+                            />
+                          </div>
+                        ))}
+                        <button
+                          type="button"
+                          className="mt-1 text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                          onClick={() => setHubPrefs((p) => ({ ...p, kanbanColumnOrder: undefined, kanbanColumnLabels: undefined }))}
+                        >
+                          Reset to default order &amp; labels
+                        </button>
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      {/* ── Body row: optional client panel + content ────────────────── */}
+      <div className="flex flex-1 min-h-0 overflow-hidden">
+
+        {/* Client tree panel (toggleable) */}
+        {showClientPanel && (
+          <aside className="flex w-56 shrink-0 flex-col overflow-hidden border-r border-border/60 bg-background dark:border-white/[0.08] dark:bg-neutral-950/70">
+            <div className="flex h-10 shrink-0 items-center justify-between border-b border-border/50 px-3 dark:border-white/[0.07]">
+              <span className="text-xs font-semibold text-foreground">Clients</span>
+              <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground dark:bg-white/[0.08]">
+                {entities.length}
+              </span>
+            </div>
+            <div className="flex-1 overflow-y-auto py-1 px-2">
+              {entityClientGroups.length === 0 ? (
+                <p className="px-2 py-2 text-[11px] text-muted-foreground">No clients yet.</p>
+              ) : entityClientGroups.map((group) => {
+                const expanded = expandedClientKeys.has(group.key);
+                const initials = group.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "?";
+                return (
+                  <div key={group.key}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedClientKeys((prev) => {
+                          const next = new Set(prev);
+                          if (next.has(group.key)) next.delete(group.key);
+                          else next.add(group.key);
+                          return next;
+                        })
+                      }
+                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted/50 dark:hover:bg-white/[0.04]"
+                    >
+                      <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-indigo-500/15 text-[9px] font-bold text-indigo-700 dark:bg-indigo-500/25 dark:text-indigo-300">
+                        {initials}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-foreground">{group.name}</span>
+                      <ChevronRight
+                        className={`size-3 shrink-0 text-muted-foreground transition-transform ${expanded ? "rotate-90" : ""}`}
+                      />
+                    </button>
+                    {expanded && (
+                      <div className="ml-2 mb-1 border-l border-border/40 pl-2 dark:border-white/[0.07]">
+                        {group.entities.map((ent) => {
+                          const isSel = selectedEntityId === ent.id && tab === "detail";
+                          const icon = ent.entityType === "INDIVIDUAL" ? "👤" : ent.entityType === "TRUST" ? "🛡️" : "🏢";
+                          const entWs = worksheets.filter((w) => w.name.startsWith(ent.entityName + " / "));
+                          return (
+                            <div key={ent.id}>
+                              <button
+                                type="button"
+                                onClick={() => { setSelectedEntityId(ent.id); setTab("detail"); }}
+                                className={`flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left transition-colors ${
+                                  isSel
+                                    ? "bg-indigo-500/10 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
+                                    : "text-muted-foreground hover:bg-muted/40 hover:text-foreground dark:hover:bg-white/[0.04]"
+                                }`}
+                              >
+                                <span className="shrink-0 text-[11px]">{icon}</span>
+                                <span className="min-w-0 flex-1 truncate text-[11.5px]">{ent.entityName}</span>
+                              </button>
+                              {isSel && entWs.length > 0 && (
+                                <div className="ml-4 border-l border-border/30 pl-1.5 dark:border-white/[0.05]">
+                                  {entWs.map((ws) => (
+                                    <div key={ws.id} className="flex items-center gap-1.5 rounded px-2 py-0.5 text-[11px] text-muted-foreground">
+                                      <FileText className="size-2.5 shrink-0" />
+                                      <span className="min-w-0 flex-1 truncate">{ws.name.replace(ent.entityName + " / ", "")}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </aside>
+        )}
+
+        {/* Main content */}
+        <div className="flex-1 overflow-y-auto px-4 py-5">
+          <AnimatePresence mode="wait">
         <motion.div
           key={tab}
           initial={{ opacity: 0, y: 14 }}
@@ -802,18 +817,14 @@ export function CrmHub() {
         >
       {tab === "clients" ? (
         <div className="space-y-4">
-          {isStaff ? (
+          {isStaff && (
             <div className="flex justify-end gap-2">
               <Button size="sm" variant="outline" onClick={() => setShowImport('crm_entities')}>
                 <Upload className="mr-1 size-3.5" />
                 Import
               </Button>
-              <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700" onClick={() => setOpenAddEntityModal(true)}>
-                <Building2 className="mr-1 size-4" />
-                Add Client
-              </Button>
             </div>
-          ) : null}
+          )}
           <EntityManager allowAddEntity={isStaff} onViewEntity={() => setTab("detail")} />
           {isStaff ? (
             <CrmModalShell
@@ -864,58 +875,35 @@ export function CrmHub() {
       ) : null}
 
       {tab === "contacts" ? (
-        <section className="space-y-5">
-          <div className="relative overflow-hidden rounded-2xl border border-indigo-500/15 bg-gradient-to-br from-indigo-500/[0.08] via-card to-card px-4 py-4 shadow-sm dark:border-indigo-400/15 dark:from-indigo-950/50 dark:via-slate-950 dark:to-slate-950">
-            <div className="relative flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-              <div>
-                <p className="crm-section-title text-indigo-600 dark:text-indigo-400">Directory</p>
-                <h3 className="mt-1 text-lg font-semibold tracking-tight text-foreground md:text-xl">
-                  Contacts &amp; roles
-                </h3>
-                <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-                  Filter by entity or role, bulk-update portal access, or export. Column visibility is under{" "}
-                  <span className="font-medium text-foreground">Customize view</span>.
-                </p>
-              </div>
-              <div className="flex shrink-0 flex-wrap gap-2">
-                {isStaff && (
-                  <Button size="sm" variant="outline" onClick={() => setShowImport('crm_contacts')}>
-                    <Upload className="mr-1 size-3.5" />
-                    Import
-                  </Button>
-                )}
-                <Button
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1 rounded-lg border border-border/60 bg-muted/30 p-1 dark:border-white/[0.09] dark:bg-slate-900/60">
+              {([["CARDS", LayoutGrid, "Cards"], ["TABLE", ListFilter, "Table"], ["GROUPED", Grid3X3, "By entity"]] as const).map(([mode, Icon, label]) => (
+                <button
+                  key={mode}
                   type="button"
-                  variant={contactViewMode === "CARDS" ? "default" : "outline"}
-                  size="sm"
-                  className="gap-1.5 shadow-sm"
-                  onClick={() => setContactViewMode("CARDS")}
+                  onClick={() => setContactViewMode(mode)}
+                  className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                    contactViewMode === mode
+                      ? "bg-background text-foreground shadow-sm dark:bg-white/[0.08]"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
                 >
-                  <LayoutGrid className="size-3.5" />
-                  Cards
-                </Button>
-                <Button
-                  type="button"
-                  variant={contactViewMode === "TABLE" ? "default" : "outline"}
-                  size="sm"
-                  className="gap-1.5 shadow-sm"
-                  onClick={() => setContactViewMode("TABLE")}
-                >
-                  <ListFilter className="size-3.5" />
-                  Table
-                </Button>
-                <Button
-                  type="button"
-                  variant={contactViewMode === "GROUPED" ? "default" : "outline"}
-                  size="sm"
-                  className="gap-1.5 shadow-sm"
-                  onClick={() => setContactViewMode("GROUPED")}
-                >
-                  <Grid3X3 className="size-3.5" />
-                  By entity
-                </Button>
-              </div>
+                  <Icon className="size-3.5" />
+                  {label}
+                </button>
+              ))}
             </div>
+            {isStaff && (
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" onClick={() => setShowImport('crm_contacts')}>
+                  <Upload className="mr-1 size-3.5" />Import
+                </Button>
+                <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700" onClick={() => { setOpenAddContact(true); setContactEntityId(entities[0]?.id ?? ""); }}>
+                  + Add Contact
+                </Button>
+              </div>
+            )}
           </div>
 
           <div className="crm-contacts-toolbar">
@@ -992,47 +980,9 @@ export function CrmHub() {
                 <Download className="mr-1 size-4" />
                 Export CSV
               </Button>
-              <Button
-                className="bg-indigo-600 hover:bg-indigo-700"
-                onClick={() => {
-                  setOpenAddContact(true);
-                  setContactEntityId(entities[0]?.id ?? "");
-                }}
-              >
-                + Add Contact
-              </Button>
               </div>
             </div>
           </div>
-          {hubPrefs.showContactSpotlight ? (
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-              {visibleContacts.slice(0, 8).map((c) => (
-                <div key={c.id} className="crm-surface p-3 transition-shadow hover:shadow-md">
-                  <div className="flex items-center gap-2">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-xs font-bold text-white">
-                      {`${c.firstName?.[0] ?? ""}${c.lastName?.[0] ?? ""}` || "C"}
-                    </div>
-                    <div>
-                      <p className="text-sm font-semibold">{`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "-"}</p>
-                      <span className="crm-pill">{c.role ?? "Contact"}</span>
-                      {(c as { isPrimaryContact?: boolean }).isPrimaryContact ? (
-                        <span className="ml-1 inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300">
-                          Primary
-                        </span>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className="mt-2">
-                    <span className="inline-flex rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700 dark:border-indigo-400/40 dark:bg-indigo-500/10 dark:text-indigo-300">
-                      Entity: {c.entityName || "-"}
-                    </span>
-                  </div>
-                  <p className="mt-2 text-xs">{c.email ?? "-"}</p>
-                  <p className="text-xs text-muted-foreground">{c.phone ?? "-"}</p>
-                </div>
-              ))}
-            </div>
-          ) : null}
           {contactViewMode === "CARDS" ? (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {visibleContacts.map((c) => {
@@ -1859,6 +1809,7 @@ export function CrmHub() {
           }
         }}
       />
+        </div>
       </div>
     </div>
   );

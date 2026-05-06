@@ -618,54 +618,6 @@ export function PortalAppShell({
 
               <nav className="flex flex-col gap-1 p-3">
                 {primaryNav.map((item) => {
-                  if (item.href === "/marketplace" && !isClientPortalUser) {
-                    const path = pathname || "";
-                    const marketHomeActive = path === "/marketplace";
-                    const xeroHubActive = path === "/marketplace/xero";
-                    const contactsActive = path.includes("/marketplace/xero/contacts");
-                    const invoicesActive = path.includes("/marketplace/xero/billing");
-                    const subLinkClass = (on: boolean) =>
-                      cn(
-                        "rounded-lg px-2 py-1.5 text-xs font-medium transition-colors",
-                        on
-                          ? "bg-[#6366F1]/10 text-[#6366F1]"
-                          : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-                      );
-                    return (
-                      <div key="marketplace" className="flex flex-col gap-0.5">
-                        <Link
-                          href="/marketplace"
-                          title={sidebarCollapsed ? "Marketplace" : undefined}
-                          className={cn(
-                            "relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]/30",
-                            sidebarCollapsed && "justify-center px-2",
-                            marketHomeActive
-                              ? "bg-[#6366F1]/10 text-[#6366F1] before:absolute before:left-0 before:top-1/2 before:h-7 before:w-[3px] before:-translate-y-1/2 before:rounded-full before:bg-[#6366F1] dark:bg-[#6366F1]/15"
-                              : "text-muted-foreground hover:bg-muted/70 hover:text-foreground dark:hover:bg-white/5",
-                          )}
-                        >
-                          <item.icon className="size-4 shrink-0" strokeWidth={marketHomeActive ? 2.25 : 1.75} />
-                          {!sidebarCollapsed ? "Marketplace" : null}
-                        </Link>
-                        {!sidebarCollapsed ? (
-                          <div className="ml-2 flex flex-col gap-0.5 border-l border-border/50 pl-2.5">
-                            <span className="px-2 pb-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-                              Xero
-                            </span>
-                            <Link href="/marketplace/xero" className={subLinkClass(xeroHubActive && !contactsActive && !invoicesActive)}>
-                              Overview
-                            </Link>
-                            <Link href="/marketplace/xero/contacts" className={subLinkClass(contactsActive)}>
-                              Contacts
-                            </Link>
-                            <Link href="/marketplace/xero/billing" className={subLinkClass(invoicesActive)}>
-                              Invoices
-                            </Link>
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                  }
                   const active = item.match(pathname || "");
                   const inner = (
                     <>

@@ -8,7 +8,7 @@ export type CrmHubPrefs = {
   showMetricsStrip: boolean;
   /** Charts strip + CRM Hub charts block */
   showCrmCharts: boolean;
-  /** Extra 8 “spotlight” contact cards above grouped view */
+  /** Extra 8 "spotlight" contact cards above grouped view */
   showContactSpotlight: boolean;
   /** Contacts table: optional columns (name, email, actions always shown). */
   contactsTableColumns: {
@@ -17,6 +17,10 @@ export type CrmHubPrefs = {
     portal: boolean;
     entity: boolean;
   };
+  /** Kanban column order — array of CrmLeadStatus values in display order */
+  kanbanColumnOrder?: string[];
+  /** Custom display labels for kanban columns, keyed by CrmLeadStatus */
+  kanbanColumnLabels?: Record<string, string>;
 };
 
 const KEY = "crm_hub_prefs_v1";
@@ -33,6 +37,8 @@ export const CRM_HUB_DEFAULT_PREFS: CrmHubPrefs = {
     portal: true,
     entity: true,
   },
+  kanbanColumnOrder: undefined,
+  kanbanColumnLabels: undefined,
 };
 
 export function loadHubPrefs(): CrmHubPrefs {
@@ -53,6 +59,8 @@ export function loadHubPrefs(): CrmHubPrefs {
         portal: tc?.portal !== false,
         entity: tc?.entity !== false,
       },
+      kanbanColumnOrder: Array.isArray(o.kanbanColumnOrder) ? o.kanbanColumnOrder : undefined,
+      kanbanColumnLabels: (o.kanbanColumnLabels && typeof o.kanbanColumnLabels === "object") ? o.kanbanColumnLabels : undefined,
     };
   } catch {
     return { ...CRM_HUB_DEFAULT_PREFS };

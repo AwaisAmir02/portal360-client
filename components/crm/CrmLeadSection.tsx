@@ -32,7 +32,13 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export function CrmLeadSection() {
+export function CrmLeadSection({
+  overrideColumnOrder,
+  overrideColumnLabels,
+}: {
+  overrideColumnOrder?: string[];
+  overrideColumnLabels?: Record<string, string>;
+} = {}) {
   const [q, setQ] = useState("");
   const [openCreate, setOpenCreate] = useState(false);
   const [title, setTitle] = useState("");
@@ -57,6 +63,7 @@ export function CrmLeadSection() {
     "NEW" | "CONTACTED" | "QUALIFIED" | "PROPOSAL" | "NEGOTIATION" | "CLOSED_WON" | "CLOSED_LOST"
   >("NEW");
   const [selectedLead, setSelectedLead] = useState<any | null>(null);
+  const [convertingLeadId, setConvertingLeadId] = useState<string | null>(null);
   const { data: leads = [] } = useCrmLeadsQuery(q);
   const { data: hubPrefs } = useCrmHubPreferences();
   const createLead = useCreateCrmLeadMutation();
@@ -64,6 +71,14 @@ export function CrmLeadSection() {
   const { convertLeadToClient } = useCrmMutations();
 
   const columns = useMemo((): CrmLeadStatus[] => {
+    // Prefer local hub prefs override (from Customize view panel) over API prefs
+    if (overrideColumnOrder?.length) {
+      const valid = overrideColumnOrder.filter((x): x is CrmLeadStatus =>
+        CRM_LEAD_STATUSES.includes(x as CrmLeadStatus),
+      );
+      const seen = new Set(valid);
+      return [...valid, ...CRM_LEAD_STATUSES.filter((s) => !seen.has(s))];
+    }
     const prefs = hubPrefs as Record<string, unknown> | undefined;
     const raw = prefs?.leadStageOrder;
     let ordered: CrmLeadStatus[] = [];
@@ -79,9 +94,13 @@ export function CrmLeadSection() {
     }
     const seen = new Set(ordered);
     return [...ordered, ...CRM_LEAD_STATUSES.filter((s) => !seen.has(s))];
-  }, [hubPrefs]);
+  }, [hubPrefs, overrideColumnOrder]);
 
   const columnLabels = useMemo((): Partial<Record<CrmLeadStatus, string>> | undefined => {
+    // Prefer local hub prefs override
+    if (overrideColumnLabels && Object.keys(overrideColumnLabels).length) {
+      return overrideColumnLabels as Partial<Record<CrmLeadStatus, string>>;
+    }
     const prefs = hubPrefs as Record<string, unknown> | undefined;
     const raw = prefs?.leadStageLabels;
     if (raw && typeof raw === "object" && !Array.isArray(raw)) {
@@ -150,7 +169,8 @@ export function CrmLeadSection() {
 
   const handleConvert = async (leadId: string) => {
     const lead = leads.find((l) => l.id === leadId);
-    if (!lead || isLeadConverted(lead)) return;
+    if (!lead || isLeadConverted(lead) || convertingLeadId === leadId) return;
+    setConvertingLeadId(leadId);
     try {
       await convertLeadToClient.mutateAsync(leadId);
       setToast({ type: "success", text: `${lead.companyName || lead.firstName || lead.title} converted to client!` });
@@ -158,6 +178,7 @@ export function CrmLeadSection() {
     } catch {
       setToast({ type: "error", text: "Convert failed." });
     } finally {
+      setConvertingLeadId(null);
       setTimeout(() => setToast(null), 2400);
     }
   };
@@ -362,19 +383,15 @@ export function CrmLeadSection() {
                       size="sm"
                       variant="outline"
                       className="mt-3 w-full gap-1 text-[11px] text-indigo-700 border-indigo-200 hover:bg-indigo-50 dark:text-indigo-300 dark:border-indigo-400/30"
-                      disabled={convertLeadToClient.isPending}
-                      onClick={async () => {
-                        try {
-                          await convertLeadToClient.mutateAsync(lead.id);
-                          setToast({ type: "success", text: `${lead.companyName || lead.firstName || lead.title} converted to client!` });
-                        } catch {
-                          setToast({ type: "error", text: "Convert failed." });
-                        } finally {
-                          setTimeout(() => setToast(null), 2400);
-                        }
-                      }}
+                      disabled={convertingLeadId === lead.id}
+                      onClick={() => handleConvert(lead.id)}
                     >
-                      <ArrowRightCircle className="size-3.5" /> Convert to Client
+                      {convertingLeadId === lead.id ? (
+                        <div className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                      ) : (
+                        <ArrowRightCircle className="size-3.5" />
+                      )}
+                      {convertingLeadId === lead.id ? "Converting…" : "Convert to Client"}
                     </Button>
                   ) : lead.status === "CLOSED_WON" || isLeadConverted(lead) ? (
                     <p className="mt-3 text-center text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">Converted to client</p>
@@ -453,19 +470,15 @@ export function CrmLeadSection() {
                                 size="sm"
                                 variant="outline"
                                 className="gap-1 text-[11px] text-indigo-700 border-indigo-200 hover:bg-indigo-50 dark:text-indigo-300 dark:border-indigo-400/30"
-                                disabled={convertLeadToClient.isPending}
-                                onClick={async () => {
-                                  try {
-                                    await convertLeadToClient.mutateAsync(lead.id);
-                                    setToast({ type: "success", text: `${lead.companyName || lead.firstName || lead.title} converted!` });
-                                  } catch {
-                                    setToast({ type: "error", text: "Convert failed." });
-                                  } finally {
-                                    setTimeout(() => setToast(null), 2400);
-                                  }
-                                }}
+                                disabled={convertingLeadId === lead.id}
+                                onClick={() => handleConvert(lead.id)}
                               >
-                                <ArrowRightCircle className="size-3.5" /> Convert
+                                {convertingLeadId === lead.id ? (
+                                  <div className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                                ) : (
+                                  <ArrowRightCircle className="size-3.5" />
+                                )}
+                                Convert
                               </Button>
                             ) : lead.status === "CLOSED_WON" || isLeadConverted(lead) ? (
                               <span className="rounded-full bg-emerald-500/10 px-2 py-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">✓ Converted</span>

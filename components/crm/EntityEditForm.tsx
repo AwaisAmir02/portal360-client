@@ -335,10 +335,10 @@ export function EntityEditForm(props: {
             </SelectField>
             <Input className="md:col-span-2" placeholder="Description" {...form.register("description")} />
             <label className="md:col-span-2 block">
-              <span className="mb-1 block text-[11px] font-medium text-muted-foreground">Notes</span>
+              <span className="mb-1 block text-[11px] font-medium text-muted-foreground">Internal notes <span className="text-amber-600">(staff only — not visible to client)</span></span>
               <textarea
                 className="flex min-h-[88px] w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] text-foreground shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100"
-                placeholder="Internal notes for this entity"
+                placeholder="Internal notes for this entity (staff only)"
                 {...form.register("notes")}
               />
             </label>
@@ -365,7 +365,12 @@ export function EntityEditForm(props: {
               {...form.register("ausKey")}
             />
             <Input inputMode="decimal" placeholder="Hourly rate (this client)" {...form.register("hourlyRate")} />
-            <Input className="md:col-span-2" placeholder="Alert (visible to team)" {...form.register("clientAlert")} />
+            <div className="md:col-span-2">
+              <label className="mb-1 block text-[11px] font-medium uppercase text-amber-700 dark:text-amber-400">
+                Alert <span className="font-normal normal-case text-muted-foreground">(shown as a banner to all staff viewing this client)</span>
+              </label>
+              <Input placeholder="e.g. ATO audit in progress — do not contact directly" {...form.register("clientAlert")} className="border-amber-300/60 focus-visible:ring-amber-500/30 dark:border-amber-500/30" />
+            </div>
             <Input inputMode="numeric" placeholder="PAYG" {...form.register("payg")} />
             <Input type="date" placeholder="Incorporation Date" {...form.register("incorporationDate")} />
             <SelectField {...form.register("parentEntityId")}>

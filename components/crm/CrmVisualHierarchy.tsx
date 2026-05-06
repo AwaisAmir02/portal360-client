@@ -78,7 +78,10 @@ function EntityNode({ data, selected }: { data: EntityNodeData; selected?: boole
       </span>
 
       {data.subLabel && (
-        <p className="text-[11px] text-muted-foreground">{data.subLabel}</p>
+        <div className="mt-1 flex items-center gap-1 rounded-full border border-indigo-200/60 bg-indigo-50 px-2.5 py-0.5 dark:border-indigo-500/30 dark:bg-indigo-500/10">
+          <span className="size-1.5 rounded-full bg-indigo-400 dark:bg-indigo-500" />
+          <span className="text-[10px] font-medium text-indigo-700 dark:text-indigo-300">{data.subLabel}</span>
+        </div>
       )}
 
       <Handle type="source" position={Position.Bottom} style={{ opacity: 0, pointerEvents: "none" }} />
@@ -171,6 +174,13 @@ export function CrmVisualHierarchy({ data }: { data: any }) {
         ? data.ownerships.find((o: any) => o.entityId === e.id && o.ownerEntityId)
         : null;
 
+      // Extract primary contact name to show which client this entity belongs to
+      const contacts = (e as any).contacts ?? [];
+      const primary = contacts.find((c: any) => c.isPrimaryContact) ?? contacts[0] ?? null;
+      const clientName = primary
+        ? `${primary.firstName ?? ""} ${primary.lastName ?? ""}`.trim() || null
+        : null;
+
       rawNodes.push({
         id: e.id,
         type: "entity",
@@ -179,6 +189,7 @@ export function CrmVisualHierarchy({ data }: { data: any }) {
           label: e.entityName,
           entityType: e.entityType,
           percentage: incomingOwnership?.percentage ?? null,
+          subLabel: clientName ?? undefined,
         },
       });
     });

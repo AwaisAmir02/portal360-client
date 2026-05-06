@@ -116,6 +116,22 @@ export function CrmHub() {
   const contactProfileQuery = useCrmContactProfile(viewContactId ?? undefined);
   const entities = useMemo(() => entitiesData?.rows ?? [], [entitiesData?.rows]);
 
+  // Entities grouped by primary contact — used for <optgroup> selects throughout the hub
+  const entityClientGroups = useMemo(() => {
+    const map = new Map<string, { key: string; name: string; entities: typeof entities }>();
+    for (const e of entities) {
+      const contacts = (e as any).contacts ?? [];
+      const primary = contacts.find((c: any) => c.isPrimaryContact) ?? contacts[0] ?? null;
+      const key = (primary?.id as string) ?? "__none__";
+      const name = primary
+        ? `${primary.firstName ?? ""} ${primary.lastName ?? ""}`.trim()
+        : "No primary contact";
+      if (!map.has(key)) map.set(key, { key, name, entities: [] });
+      map.get(key)!.entities.push(e);
+    }
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [entities]);
+
   useEffect(() => {
     try {
       const c = localStorage.getItem(INSIGHTS_CLIENT_KEY);
@@ -714,10 +730,14 @@ export function CrmHub() {
           onChange={(e) => setInsightsClientId(e.target.value || "ALL")}
         >
           <option value="ALL">All clients</option>
-          {entities.map((entity) => (
-            <option key={entity.id} value={entity.id}>
-              {entity.entityType === "INDIVIDUAL" ? "👤" : entity.entityType === "TRUST" ? "🛡️" : "🏢"} {entity.entityName}
-            </option>
+          {entityClientGroups.map((group) => (
+            <optgroup key={group.key} label={group.name}>
+              {group.entities.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢"} {e.entityName}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </SelectField>
         <Button
@@ -891,10 +911,14 @@ export function CrmHub() {
               >
                 <option value="ALL">All entities &amp; directory</option>
                 {isStaff ? <option value="DIRECTORY_ONLY">Directory only</option> : null}
-                {entities.map((e) => (
-                  <option key={e.id} value={e.entityName}>
-                    {e.entityName}
-                  </option>
+                {entityClientGroups.map((group) => (
+                  <optgroup key={group.key} label={group.name}>
+                    {group.entities.map((e) => (
+                      <option key={e.id} value={e.entityName}>
+                        {e.entityName}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </SelectField>
               <SelectField
@@ -1576,11 +1600,15 @@ export function CrmHub() {
               onChange={(e) => setLinkToEntityId(e.target.value)}
             >
               <option value="">Select entity…</option>
-              {entities.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢"}{" "}
-                  {e.entityName}
-                </option>
+              {entityClientGroups.map((group) => (
+                <optgroup key={group.key} label={group.name}>
+                  {group.entities.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢"}{" "}
+                      {e.entityName}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </SelectField>
           </div>
@@ -1661,11 +1689,15 @@ export function CrmHub() {
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground">Entity *</label>
             <SelectField className="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" value={contactEntityId} onChange={(e) => setContactEntityId(e.target.value)}>
-              <option value="">Select Entity</option>
-              {entities.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢"} {e.entityName}
-                </option>
+              <option value="">Select entity…</option>
+              {entityClientGroups.map((group) => (
+                <optgroup key={group.key} label={group.name}>
+                  {group.entities.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢"} {e.entityName}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </SelectField>
           </div>

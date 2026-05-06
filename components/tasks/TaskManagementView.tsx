@@ -242,23 +242,47 @@ export function TaskManagementView({
     setPlanUpgradeReason,
   ]);
   const crmEntities = React.useMemo(
-    () => (crmEntitiesData?.rows ?? []) as Array<{ entityName?: string }>,
+    () =>
+      (crmEntitiesData?.rows ?? []) as Array<{
+        id: string;
+        entityName?: string;
+        entityType?: string;
+        contacts?: Array<{ id: string; firstName?: string; lastName?: string; isPrimaryContact?: boolean }>;
+      }>,
     [crmEntitiesData?.rows],
   );
-  const crmClientOptions = React.useMemo(
-    () => {
-      const fromEntities = crmEntities
-        .map((e) => e.entityName?.trim())
-        .filter((v): v is string => Boolean(v));
-      const fromWorksheets = worksheets
-        .map((w) => w.name.split(" / ")[0]?.trim())
-        .filter((v): v is string => Boolean(v) && v.length > 0);
-      return Array.from(new Set([...fromEntities, ...fromWorksheets])).sort((a, b) =>
-        a.localeCompare(b),
-      );
-    },
-    [crmEntities, worksheets],
-  );
+
+  // Group entities by their primary contact (client person) for the worksheet dropdown
+  const crmClientGroups = React.useMemo(() => {
+    const map = new Map<string, { key: string; name: string; entities: typeof crmEntities }>();
+    const entityNames = new Set<string>();
+
+    for (const e of crmEntities) {
+      if (!e.entityName?.trim()) continue;
+      entityNames.add(e.entityName.trim());
+      const contacts = (e as any).contacts ?? [];
+      const primary = contacts.find((c: any) => c.isPrimaryContact) ?? contacts[0] ?? null;
+      const key = (primary?.id as string) ?? `__e_${e.id}`;
+      const name = primary
+        ? `${primary.firstName ?? ""} ${primary.lastName ?? ""}`.trim() || e.entityName
+        : e.entityName ?? "Unknown";
+      if (!map.has(key)) map.set(key, { key, name, entities: [] });
+      map.get(key)!.entities.push(e);
+    }
+
+    // Worksheet-only prefixes that have no CRM entity yet
+    for (const w of worksheets) {
+      const prefix = w.name.split(" / ")[0]?.trim();
+      if (prefix && !entityNames.has(prefix)) {
+        const key = `ws-${prefix}`;
+        if (!map.has(key)) {
+          map.set(key, { key, name: prefix, entities: [{ id: key, entityName: prefix, entityType: undefined }] });
+        }
+      }
+    }
+
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [crmEntities, worksheets]);
 
   const apiTasksForView = React.useMemo((): ApiTaskRow[] => {
     if (!apiTasks?.length) return [];
@@ -763,16 +787,34 @@ export function TaskManagementView({
       >
         <div className="space-y-3">
           <label className="space-y-1.5">
-            <p className="text-sm font-medium">Client (optional)</p>
+            <p className="text-sm font-medium">Client entity</p>
+            <p className="text-xs text-muted-foreground">
+              Worksheet will be prefixed with the entity name (e.g.{" "}
+              <span className="font-medium text-foreground">
+                {newWsClientName ? `${newWsClientName} / ` : "EntityName / "}
+              </span>
+              {newWsName.trim() || "Worksheet name"})
+            </p>
             <SelectField
               value={newWsClientName}
               onChange={(e) => setNewWsClientName(e.target.value)}
             >
-              <option value="">No client prefix</option>
-              {crmClientOptions.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
+              <option value="">— No client prefix —</option>
+              {crmClientGroups.map((group) => (
+                <optgroup key={group.key} label={group.name}>
+                  {group.entities.map((e) => (
+                    <option key={e.id} value={e.entityName ?? ""}>
+                      {e.entityType === "INDIVIDUAL"
+                        ? "👤"
+                        : e.entityType === "TRUST"
+                          ? "🛡️"
+                          : e.entityType
+                            ? "🏢"
+                            : "📄"}{" "}
+                      {e.entityName}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </SelectField>
           </label>

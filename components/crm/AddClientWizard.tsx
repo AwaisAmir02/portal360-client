@@ -63,11 +63,26 @@ type Ownership = {
 const DRAFT_KEY = "portal360_crm_add_entity_wizard_v1";
 const DRAFT_DEBOUNCE_MS = 400;
 
+/**
+ * Client-only placeholder: resolved to the **primary** entity's id after the first successful
+ * create in a multi-entity batch (see submit loop). Never send unresolved to the API.
+ */
+const WIZARD_PARENT_PRIMARY = "__wizard_primary__";
+
+function newEntitySlotKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `slot_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+}
+
 type DraftShape = {
   v: 1;
   step: number;
   /** Full entity form per slot (tab). Preferred over legacy `entity` + `extraEntities`. */
   entitySlots?: EntityFormValues[];
+  /** Stable React keys per slot — avoids tab state swapping when removing/reordering. */
+  slotKeys?: string[];
   activeSlot?: number;
   primarySlotIndex?: number;
   /** Legacy single-entity draft */
@@ -217,6 +232,7 @@ export function AddClientWizard(props: {
   };
 
   const [entitySlots, setEntitySlots] = useState<EntityFormValues[]>(() => [{ ...defaultFormValues }]);
+  const [slotKeys, setSlotKeys] = useState<string[]>(() => [newEntitySlotKey()]);
   const [activeSlot, setActiveSlot] = useState(0);
   const [primarySlotIndex, setPrimarySlotIndex] = useState(0);
   const activeSlotRef = useRef(0);
@@ -236,6 +252,8 @@ export function AddClientWizard(props: {
   }, [props.seedParentEntityId, form]);
 
   const watchedEntity = useWatch({ control: form.control });
+  /** Stable snapshot so draft persistence does not fight stale `entitySlots` or loop renders. */
+  const formValuesSig = JSON.stringify(watchedEntity);
   const [draftRestored, setDraftRestored] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -254,6 +272,13 @@ export function AddClientWizard(props: {
       }
       if (Array.isArray(parsed.entitySlots) && parsed.entitySlots.length > 0) {
         setEntitySlots(parsed.entitySlots);
+        const keysOk =
+          Array.isArray(parsed.slotKeys) && parsed.slotKeys.length === parsed.entitySlots.length;
+        setSlotKeys(
+          keysOk
+            ? parsed.slotKeys!
+            : parsed.entitySlots.map(() => newEntitySlotKey()),
+        );
         const a = typeof parsed.activeSlot === "number" ? parsed.activeSlot : 0;
         const safeA = Math.max(0, Math.min(a, parsed.entitySlots.length - 1));
         setActiveSlot(safeA);
@@ -266,6 +291,7 @@ export function AddClientWizard(props: {
       } else if (parsed.entity && typeof parsed.entity === "object") {
         const base = { ...defaultFormValues, ...parsed.entity } as EntityFormValues;
         setEntitySlots([base]);
+        setSlotKeys([newEntitySlotKey()]);
         setActiveSlot(0);
         setPrimarySlotIndex(0);
         form.reset(base);
@@ -293,26 +319,30 @@ export function AddClientWizard(props: {
     if (!draftRestored || typeof window === "undefined") return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
-      const merged = mergeActiveIntoSlots(entitySlots, activeSlot, form.getValues());
-      const draft: DraftShape = {
-        v: 1,
-        step,
-        entitySlots: merged,
-        activeSlot,
-        primarySlotIndex,
-        contacts: stripPasswordsForStorage(contacts),
-        ownerships,
-      };
-      try {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-      } catch {
-        /* quota */
-      }
+      setEntitySlots((prev) => {
+        const merged = mergeActiveIntoSlots(prev, activeSlotRef.current, form.getValues());
+        const draft: DraftShape = {
+          v: 1,
+          step,
+          entitySlots: merged,
+          slotKeys,
+          activeSlot,
+          primarySlotIndex,
+          contacts: stripPasswordsForStorage(contacts),
+          ownerships,
+        };
+        try {
+          localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+        } catch {
+          /* quota */
+        }
+        return merged;
+      });
     }, DRAFT_DEBOUNCE_MS);
     return () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
-  }, [draftRestored, form, step, contacts, ownerships, entitySlots, activeSlot, primarySlotIndex, watchedEntity]);
+  }, [draftRestored, step, contacts, ownerships, activeSlot, primarySlotIndex, formValuesSig, slotKeys]);
 
   const clearLocalDraft = () => {
     try {
@@ -325,6 +355,7 @@ export function AddClientWizard(props: {
   const resetDraft = () => {
     form.reset(defaultFormValues);
     setEntitySlots([{ ...defaultFormValues }]);
+    setSlotKeys([newEntitySlotKey()]);
     setActiveSlot(0);
     setPrimarySlotIndex(0);
     setContacts([{ firstName: "", lastName: "", email: "", phone: "", role: "Director", isPrimaryContact: true }]);
@@ -357,10 +388,18 @@ export function AddClientWizard(props: {
       );
       return;
     }
+    setSlotKeys((k) => [...k, newEntitySlotKey()]);
     setEntitySlots((prev) => {
       const copy = mergeActiveIntoSlots(prev, activeSlotRef.current, form.getValues());
       copy.push({ ...defaultFormValues });
       const newIdx = copy.length - 1;
+      const prim = primarySlotIndex;
+      if (newIdx !== prim) {
+        copy[newIdx] = {
+          ...copy[newIdx]!,
+          parentEntityId: WIZARD_PARENT_PRIMARY,
+        };
+      }
       queueMicrotask(() => {
         form.reset(copy[newIdx]!);
         setActiveSlot(newIdx);
@@ -370,6 +409,7 @@ export function AddClientWizard(props: {
   };
 
   const duplicateActiveSlot = () => {
+    setSlotKeys((k) => [...k, newEntitySlotKey()]);
     setEntitySlots((prev) => {
       const copy = mergeActiveIntoSlots(prev, activeSlotRef.current, form.getValues());
       const src = copy[activeSlotRef.current]!;
@@ -389,6 +429,12 @@ export function AddClientWizard(props: {
   };
 
   const removeSlotAt = (idx: number) => {
+    setSlotKeys((keys) => {
+      if (keys.length <= 1) return keys;
+      const next = [...keys];
+      next.splice(idx, 1);
+      return next;
+    });
     setEntitySlots((prev) => {
       if (prev.length <= 1) return prev;
       const copy = mergeActiveIntoSlots(prev, activeSlotRef.current, form.getValues());
@@ -447,9 +493,38 @@ export function AddClientWizard(props: {
 
     try {
       let lastEntityId: string | undefined;
+      let primaryCreatedId: string | undefined;
       for (let i = 0; i < payloads.length; i++) {
-        const res = (await createEntityWizard.mutateAsync(payloads[i])) as { entity?: { id: string } };
-        if (res?.entity?.id) lastEntityId = res.entity.id;
+        let payload = payloads[i]!;
+        const rawParent = payload.entity.parentEntityId;
+        if (rawParent === WIZARD_PARENT_PRIMARY) {
+          if (i === 0) {
+            showToast(
+              {
+                type: "error",
+                text: 'The first entity in this batch cannot use "Under primary". Set parent to Top-level or an existing entity.',
+              },
+              9000,
+            );
+            return;
+          }
+          if (!primaryCreatedId) {
+            showToast(
+              { type: "error", text: "Could not resolve primary parent — save the primary entity first." },
+              9000,
+            );
+            return;
+          }
+          payload = {
+            ...payload,
+            entity: { ...payload.entity, parentEntityId: primaryCreatedId },
+          };
+        }
+        const res = (await createEntityWizard.mutateAsync(payload)) as { entity?: { id: string } };
+        if (res?.entity?.id) {
+          lastEntityId = res.entity.id;
+          if (i === 0) primaryCreatedId = res.entity.id;
+        }
       }
       const keepOpen = submitModeRef.current === "next";
       const n = payloads.length;
@@ -463,6 +538,7 @@ export function AddClientWizard(props: {
       clearLocalDraft();
       form.reset(defaultFormValues);
       setEntitySlots([{ ...defaultFormValues }]);
+      setSlotKeys([newEntitySlotKey()]);
       setActiveSlot(0);
       setPrimarySlotIndex(0);
       setContacts([{ firstName: "", lastName: "", email: "", phone: "", role: "Director", isPrimaryContact: true }]);
@@ -525,6 +601,16 @@ export function AddClientWizard(props: {
     }
     if (step === 2) {
       setStepError(null);
+      const mergedForContacts = mergeActiveIntoSlots(entitySlots, activeSlot, form.getValues());
+      const validEmails = contacts.filter((c) => EMAIL_RE.test((c.email ?? "").trim()));
+      const anyIndividual = mergedForContacts.some((s) => s.entityType === "Individual");
+      if (anyIndividual && validEmails.length > 1) {
+        const msg =
+          "One or more entities are Individual — only one contact with a valid email is allowed for that type. Remove extra contacts or change the Individual tab to a company/trust.";
+        setStepError(msg);
+        showToast({ type: "error", text: msg }, 9000);
+        return;
+      }
       const partialEmail = contacts.some(
         (c) => (c.email ?? "").trim() && !EMAIL_RE.test((c.email ?? "").trim()),
       );
@@ -661,9 +747,10 @@ export function AddClientWizard(props: {
               {entitySlots.map((slot, i) => {
                 const label = slot.entityName?.trim() || `Entity ${i + 1}`;
                 const isActive = i === activeSlot;
+                const tabKey = slotKeys[i] ?? `fallback_${i}`;
                 return (
                   <div
-                    key={i}
+                    key={tabKey}
                     className={cn(
                       "flex max-w-full items-stretch overflow-hidden rounded-xl border shadow-sm transition",
                       isActive
@@ -922,13 +1009,22 @@ export function AddClientWizard(props: {
             <Input inputMode="numeric" placeholder="PAYG" {...form.register("payg")} />
             <Input type="date" placeholder="Incorporation Date" {...form.register("incorporationDate")} />
             <SelectField {...form.register("parentEntityId")}>
-              <option value="">Assign to Client Group / Parent (optional)</option>
+              <option value="">Top-level entity (no parent)</option>
+              {entitySlots.length > 1 && primarySlotIndex !== activeSlot ? (
+                <option value={WIZARD_PARENT_PRIMARY}>
+                  Under primary entity (this setup — saved first)
+                </option>
+              ) : null}
               {entityOptions.map((e: { id: string; entityName: string }) => (
                 <option key={e.id} value={e.id}>
-                  {e.entityName}
+                  Existing: {e.entityName}
                 </option>
               ))}
             </SelectField>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Your workspace is one account; existing rows are other CRM entities. Stack groups using parent — use “Under
+              primary” to attach this tab under the starred primary when saving several entities at once.
+            </p>
             </div>
             </div>
           </details>

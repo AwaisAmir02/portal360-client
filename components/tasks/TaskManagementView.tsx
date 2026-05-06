@@ -3,7 +3,8 @@
 import Link from "next/link";
 import * as React from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, Loader2, Plus } from "lucide-react";
+import { ChevronDown, Loader2, Plus, Upload } from "lucide-react";
+import { CsvImportModal } from "@/components/import/CsvImportModal";
 import { taskKpis } from "@/lib/task-kpis";
 import type { PortalTask } from "@/components/tasks/task-types";
 import { TaskCard } from "@/components/tasks/TaskCard";
@@ -183,6 +184,7 @@ export function TaskManagementView({
   const [newTaskPresetId, setNewTaskPresetId] = React.useState<string>("");
   const [createWsOpen, setCreateWsOpen] = React.useState(false);
   const [createTaskOpen, setCreateTaskOpen] = React.useState(false);
+  const [showTaskImport, setShowTaskImport] = React.useState(false);
   const [editWsOpen, setEditWsOpen] = React.useState(false);
   const [editWsName, setEditWsName] = React.useState("");
   const [createWsError, setCreateWsError] = React.useState<string | null>(null);
@@ -623,6 +625,7 @@ export function TaskManagementView({
 
 
   return (
+    <>
     <motion.div
       className="w-full space-y-4 p-4 md:p-5 lg:p-6"
       initial={{ opacity: 0, y: 10 }}
@@ -650,6 +653,15 @@ export function TaskManagementView({
                 Edit sheet name
               </Button>
             ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              className="rounded-xl"
+              onClick={() => setShowTaskImport(true)}
+            >
+              <Upload className="mr-1 size-3.5" />
+              Import CSV
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -1342,5 +1354,14 @@ export function TaskManagementView({
         </>
       ) : null}
     </motion.div>
+    {showTaskImport && (
+      <CsvImportModal
+        open={showTaskImport}
+        resourceType="tasks"
+        onClose={() => setShowTaskImport(false)}
+        onSuccess={() => setShowTaskImport(false)}
+      />
+    )}
+    </>
   );
 }

@@ -15,12 +15,15 @@ import type { TaskModalTabId } from "@/components/tasks/task-modal-types";
 import {
   CheckSquare,
   Cloud,
+  Copy,
   Download,
   Eye,
   FileText,
   Grid3x3,
   Layers,
+  Loader2,
   MessageSquare,
+  Pause,
   Pencil,
   Play,
   RefreshCw,
@@ -55,10 +58,23 @@ import {
   type TaskDetailAssignee,
   type TaskDetailComment,
   type TaskDetailTimeEntry,
+  type TaskDetailChecklistItem,
 } from "@/hooks/use-task-detail";
+import {
+  useChangeBillingModeMutation,
+  useTaskBillingItems,
+  type TaskBillingItem,
+} from "@/hooks/use-billing-items";
+import {
+  useAddChecklistItemMutation,
+  useUpdateChecklistItemMutation,
+  useDeleteChecklistItemMutation,
+} from "@/hooks/use-checklist";
+import { useDuplicateTaskMutation } from "@/hooks/use-duplicate-task";
 import type { TeamMemberRow } from "@/hooks/use-team-members";
 import { AlertDialog, ConfirmDialog } from "@/components/common/AppDialog";
 import { PORTAL_ACTIVE_TASK_TIMER_KEY } from "@/lib/active-task-timer";
+import { BillingItemSelector } from "./BillingItemSelector";
 
 const TABS: { id: TaskModalTabId; label: string; icon: React.ElementType }[] = [
   { id: "details", label: "Overview", icon: Grid3x3 },
@@ -186,6 +202,8 @@ function mapServerTimeEntries(
   return rows.map((r) => {
     const start = new Date(r.startTime);
     const end = r.endTime ? new Date(r.endTime) : start;
+    // All entries show "Paused" status by default
+    // "Finalized" status will be added when finalize functionality is implemented
     return {
       id: r.id,
       user: r.userId.slice(0, 8),
@@ -197,13 +215,169 @@ function mapServerTimeEntries(
       durationSec: Math.max(0, r.durationSeconds),
       billable: "—",
       amount: "—",
-      status: "Logged",
+      status: "Paused", // All entries are "Paused" until task is finalized
     };
   });
 }
 
-export function TaskDetailModal({
-  task,
+function StatusHeaderDropdown({
+  value,
+  onChange,
+  displayStatus,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  displayStatus: PortalTask["status"];
+}) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  const OPTIONS: { api: string; label: string; dot: string; bg: string; text: string; border: string }[] = [
+    { api: "TODO",        label: "Pending",     dot: "bg-amber-500",   bg: "bg-amber-500/10",   text: "text-amber-800 dark:text-amber-200",   border: "border-amber-500/40"   },
+    { api: "IN_PROGRESS", label: "In Progress", dot: "bg-blue-500",    bg: "bg-blue-500/10",    text: "text-blue-800 dark:text-blue-200",     border: "border-blue-500/40"    },
+    { api: "REVIEW",      label: "Review",      dot: "bg-violet-500",  bg: "bg-violet-500/10",  text: "text-violet-800 dark:text-violet-200", border: "border-violet-500/40"  },
+    { api: "COMPLETED",   label: "Completed",   dot: "bg-emerald-500", bg: "bg-emerald-500/10", text: "text-emerald-800 dark:text-emerald-200", border: "border-emerald-500/40" },
+  ];
+
+  const current = OPTIONS.find((o) => o.api === value) ?? OPTIONS[0];
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className={cn(
+          "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide transition hover:opacity-80",
+          current.bg, current.text, current.border,
+        )}
+      >
+        <span className={cn("inline-block size-1.5 rounded-full", current.dot)} />
+        {current.label}
+        <svg className={cn("size-3 transition-transform", open && "rotate-180")} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      {open && (
+        <div className="absolute left-0 top-[calc(100%+4px)] z-50 min-w-[160px] overflow-hidden rounded-xl border border-border/60 bg-white shadow-xl dark:border-white/10 dark:bg-neutral-900">
+          <p className="px-3 py-2 text-[9px] font-bold uppercase tracking-widest text-muted-foreground">
+            System Status
+          </p>
+          {OPTIONS.map((opt) => (
+            <button
+              key={opt.api}
+              type="button"
+              onClick={() => { onChange(opt.api); setOpen(false); }}
+              className={cn(
+                "flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-muted/60",
+                value === opt.api && "bg-[#6366F1]/5",
+              )}
+            >
+              <span className={cn("inline-block size-2 shrink-0 rounded-full", opt.dot)} />
+              <span className={cn("font-medium", value === opt.api && "font-semibold text-[#6366F1]")}>
+                {opt.label}
+              </span>
+              {value === opt.api && (
+                <svg className="ml-auto size-3.5 text-[#6366F1]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PriorityHeaderDropdown({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  const OPTIONS: { api: string; label: string; dot: string; bg: string; text: string; border: string }[] = [
+    { api: "URGENT",   label: "Urgent",    dot: "bg-red-600",    bg: "bg-red-500/10",    text: "text-red-800 dark:text-red-200",    border: "border-red-500/40"    },
+    { api: "HIGH",     label: "High",      dot: "bg-orange-500", bg: "bg-orange-500/10", text: "text-orange-800 dark:text-orange-200", border: "border-orange-500/40" },
+    { api: "MEDIUM",   label: "Medium",    dot: "bg-sky-500",    bg: "bg-sky-500/10",    text: "text-sky-800 dark:text-sky-200",    border: "border-sky-500/40"    },
+    { api: "LOW",      label: "Low",       dot: "bg-slate-400",  bg: "bg-slate-500/10",  text: "text-slate-700 dark:text-slate-300", border: "border-slate-400/40"  },
+    { api: "NO_PRIORITY", label: "None",   dot: "bg-zinc-400",   bg: "bg-zinc-500/10",   text: "text-zinc-600 dark:text-zinc-400",  border: "border-zinc-400/40"   },
+  ];
+
+  const current = OPTIONS.find((o) => o.api === value) ?? OPTIONS[2];
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className={cn(
+          "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide transition hover:opacity-80",
+          current.bg, current.text, current.border,
+        )}
+      >
+        <span className={cn("inline-block size-1.5 rounded-full", current.dot)} />
+        {current.label}
+        <svg className={cn("size-3 transition-transform", open && "rotate-180")} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      {open && (
+        <div className="absolute left-0 top-[calc(100%+4px)] z-50 min-w-[160px] overflow-hidden rounded-xl border border-border/60 bg-white shadow-xl dark:border-white/10 dark:bg-neutral-900">
+          <p className="px-3 py-2 text-[9px] font-bold uppercase tracking-widest text-muted-foreground">
+            Task Priority
+          </p>
+          {OPTIONS.map((opt) => (
+            <button
+              key={opt.api}
+              type="button"
+              onClick={() => { onChange(opt.api); setOpen(false); }}
+              className={cn(
+                "flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-muted/60",
+                value === opt.api && "bg-[#6366F1]/5",
+              )}
+            >
+              <span className={cn("inline-block size-2 shrink-0 rounded-full", opt.dot)} />
+              <span className={cn("font-medium", value === opt.api && "font-semibold text-[#6366F1]")}>
+                {opt.label}
+              </span>
+              {value === opt.api && (
+                <svg className="ml-auto size-3.5 text-[#6366F1]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function TaskDetailModal({  task,
   open,
   onClose,
   initialTab = "details",
@@ -220,6 +394,10 @@ export function TaskDetailModal({
   const [tab, setTab] = React.useState<TaskModalTabId>(initialTab);
   const canEdit = role === "USER";
   const [deleteOpen, setDeleteOpen] = React.useState(false);
+  const [draftStatus, setDraftStatus] = React.useState<string>("");
+  const [draftPriority, setDraftPriority] = React.useState<string>("");
+  const [billingType, setBillingType] = React.useState<"TIME_BASED" | "VALUE_ITEM" | "NO_BILLING">("TIME_BASED");
+  
   const qcTop = useQueryClient();
   const deleteTaskMutTop = useMutation({
     mutationFn: async () => {
@@ -234,12 +412,44 @@ export function TaskDetailModal({
       onClose();
     },
   });
-  const [checklist, setChecklist] = React.useState<ChecklistRow[]>([]);
+  
+  const detailQuery = useTaskDetailQuery(
+    task?.id ?? null,
+    Boolean(open && task?.id),
+  );
+  const detail = detailQuery.data;
+  
+  // Checklist mutations
+  const addChecklistMut = useAddChecklistItemMutation();
+  const updateChecklistMut = useUpdateChecklistItemMutation();
+  const deleteChecklistMut = useDeleteChecklistItemMutation();
+  
+  // Map API billing mode to frontend enum
+  React.useEffect(() => {
+    if (detail?.billingMode) {
+      const modeMap: Record<string, "TIME_BASED" | "VALUE_ITEM" | "NO_BILLING"> = {
+        time: "TIME_BASED",
+        value: "VALUE_ITEM",
+        no_billing: "NO_BILLING",
+      };
+      setBillingType(modeMap[detail.billingMode] || "TIME_BASED");
+    }
+  }, [detail?.billingMode]);
   const [subtasks, setSubtasks] = React.useState<SubtaskRow[]>([]);
   const [checklistDraft, setChecklistDraft] = React.useState("");
+  const [editingChecklistId, setEditingChecklistId] = React.useState<string | null>(null);
+  const [editingChecklistText, setEditingChecklistText] = React.useState("");
+  const [deletingChecklistId, setDeletingChecklistId] = React.useState<string | null>(null);
+  const [togglingChecklistId, setTogglingChecklistId] = React.useState<string | null>(null);
   const [subtaskDraft, setSubtaskDraft] = React.useState("");
   const [subtaskEndDate, setSubtaskEndDate] = React.useState("");
   const [trackingActive, setTrackingActive] = React.useState(false);
+  const [trackingPaused, setTrackingPaused] = React.useState(false);
+  const [pausedElapsedSeconds, setPausedElapsedSeconds] = React.useState(0);
+  const [finalizeDialogOpen, setFinalizeDialogOpen] = React.useState(false);
+  const [isPausingTimer, setIsPausingTimer] = React.useState(false);
+  const [isStartingTimer, setIsStartingTimer] = React.useState(false);
+  const [isResumingTimer, setIsResumingTimer] = React.useState(false);
   /** Drives re-renders so elapsed time stays accurate when the tab is backgrounded (Date.now() delta). */
   const [timerTick, setTimerTick] = React.useState(0);
   const [timeEntries, setTimeEntries] = React.useState<TimeEntryRow[]>([]);
@@ -249,28 +459,27 @@ export function TaskDetailModal({
     null | "background" | "stop-local"
   >(null);
   const [timerAlert, setTimerAlert] = React.useState<string | null>(null);
+  const [duplicateSuccess, setDuplicateSuccess] = React.useState(false);
 
-  const detailQuery = useTaskDetailQuery(
-    task?.id ?? null,
-    Boolean(open && task?.id),
-  );
-  const detail = detailQuery.data;
   /** Prefer API detail so title stays correct after create / refetch. */
   const mergedTaskTitle = task ? (detail?.title ?? task.title) : "";
   const startTimerMut = useStartTaskTimerMutation();
   const stopTimerMut = useStopTaskTimerMutation();
   const addCommentMut = useAddTaskCommentMutation();
+  const duplicateTaskMut = useDuplicateTaskMutation();
   const [liveElapsedSeconds, setLiveElapsedSeconds] = React.useState(0);
 
   React.useEffect(() => {
-    if (!trackingActive || trackingStartedAt.current == null) {
-      setLiveElapsedSeconds(0);
+    if (!trackingActive || trackingStartedAt.current == null || trackingPaused) {
+      // When paused, keep showing the paused time (don't recalculate)
+      setLiveElapsedSeconds(pausedElapsedSeconds);
       return;
     }
+    // When active, calculate live elapsed time
     setLiveElapsedSeconds(
-      Math.max(0, Math.floor((Date.now() - trackingStartedAt.current) / 1000)),
+      pausedElapsedSeconds + Math.max(0, Math.floor((Date.now() - trackingStartedAt.current) / 1000)),
     );
-  }, [trackingActive, timerTick]);
+  }, [trackingActive, timerTick, trackingPaused, pausedElapsedSeconds]);
 
   React.useEffect(() => {
     if (open && task) setTab(initialTab);
@@ -278,12 +487,17 @@ export function TaskDetailModal({
 
   React.useEffect(() => {
     if (!open || !task) return;
-    setChecklist([]);
     setSubtasks([]);
     setChecklistDraft("");
+    setEditingChecklistId(null);
+    setEditingChecklistText("");
+    setDeletingChecklistId(null);
+    setTogglingChecklistId(null);
     setSubtaskDraft("");
     setSubtaskEndDate("");
     setTrackingActive(false);
+    setTrackingPaused(false);
+    setPausedElapsedSeconds(0);
     setTimerTick(0);
     setTimeEntries([]);
     trackingStartedAt.current = null;
@@ -294,10 +508,13 @@ export function TaskDetailModal({
     if (!detail || !task || detail.id !== task.id) return;
     setTimeEntries(mapServerTimeEntries(detail.timeEntries));
     if (localTimerOnly.current) return;
+    
     if (detail.timerStartedAt) {
+      // Timer is running on server
       const start = new Date(detail.timerStartedAt).getTime();
       trackingStartedAt.current = start;
       setTrackingActive(true);
+      setTrackingPaused(false);
       setTimerTick((n) => n + 1);
       try {
         window.localStorage.setItem(
@@ -312,7 +529,19 @@ export function TaskDetailModal({
         // ignore storage issues
       }
     } else {
-      setTrackingActive(false);
+      // No active timer on server
+      // Check if we have paused state (accumulated time from previous sessions)
+      const hasAccumulatedTime = pausedElapsedSeconds > 0;
+      if (hasAccumulatedTime) {
+        // Keep paused state
+        setTrackingActive(false);
+        setTrackingPaused(true);
+      } else {
+        // Reset to initial state
+        setTrackingActive(false);
+        setTrackingPaused(false);
+        setPausedElapsedSeconds(0);
+      }
       trackingStartedAt.current = null;
       try {
         window.localStorage.removeItem(PORTAL_ACTIVE_TASK_TIMER_KEY);
@@ -320,7 +549,7 @@ export function TaskDetailModal({
         // ignore storage issues
       }
     }
-  }, [detail, task, mergedTaskTitle]);
+  }, [detail, task, mergedTaskTitle, pausedElapsedSeconds]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -389,7 +618,7 @@ export function TaskDetailModal({
   }, [open, requestClose]);
 
   React.useEffect(() => {
-    if (!trackingActive) return;
+    if (!trackingActive || trackingPaused) return;
     const id = window.setInterval(() => setTimerTick((n) => n + 1), 1000);
     const bump = () => setTimerTick((n) => n + 1);
     const onVis = () => {
@@ -403,11 +632,13 @@ export function TaskDetailModal({
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("pageshow", onPageShow);
     };
-  }, [trackingActive]);
+  }, [trackingActive, trackingPaused]);
 
   const toggleTracking = React.useCallback(async () => {
-    if (!task?.id) return;
+    if (!task?.id || isStartingTimer) return;
     if (!trackingActive) {
+      // Start tracking - API call
+      setIsStartingTimer(true);
       try {
         const data = await startTimerMut.mutateAsync(task.id);
         localTimerOnly.current = false;
@@ -415,6 +646,7 @@ export function TaskDetailModal({
         if (startMs != null) {
           trackingStartedAt.current = startMs;
           setTrackingActive(true);
+          setTrackingPaused(false);
           setTimerTick((n) => n + 1);
           try {
             window.localStorage.setItem(
@@ -442,23 +674,94 @@ export function TaskDetailModal({
           return;
         }
         setTimerAlert(msg);
+      } finally {
+        setIsStartingTimer(false);
       }
       return;
-    }
-    try {
-      await stopTimerMut.mutateAsync(task.id);
-    } catch (e) {
-      setTimerAlert(apiErrorMessage(e));
     }
   }, [
     task,
     mergedTaskTitle,
     trackingActive,
     startTimerMut,
-    stopTimerMut,
-    stopAndLogLocal,
     detailQuery,
+    isStartingTimer,
   ]);
+
+  const pauseTracking = React.useCallback(async () => {
+    if (!trackingActive || trackingPaused || !task?.id || isPausingTimer) return;
+    
+    // Calculate elapsed time at the moment of pause
+    const elapsed = trackingStartedAt.current 
+      ? Math.max(0, Math.floor((Date.now() - trackingStartedAt.current) / 1000))
+      : 0;
+    
+    const totalElapsed = pausedElapsedSeconds + elapsed;
+    
+    // IMMEDIATELY freeze the UI (stops timer from counting)
+    setPausedElapsedSeconds(totalElapsed);
+    setLiveElapsedSeconds(totalElapsed); // Freeze display at current time
+    setTrackingPaused(true);
+    setTrackingActive(false);
+    trackingStartedAt.current = null;
+    setIsPausingTimer(true); // Show loading state
+    
+    // Then make API call to stop timer (creates time entry)
+    try {
+      await stopTimerMut.mutateAsync(task.id);
+      // Refetch to show new time entry in Time tab
+      await detailQuery.refetch();
+    } catch (e) {
+      // If API fails, revert the UI state
+      setTrackingPaused(false);
+      setTrackingActive(true);
+      trackingStartedAt.current = Date.now() - (elapsed * 1000);
+      setTimerAlert(apiErrorMessage(e));
+    } finally {
+      setIsPausingTimer(false); // Hide loading state
+    }
+  }, [trackingActive, trackingPaused, task, stopTimerMut, detailQuery, pausedElapsedSeconds, isPausingTimer]);
+
+  const resumeTracking = React.useCallback(async () => {
+    if (!trackingPaused || !task?.id || isResumingTimer) return;
+    // Resume = Start NEW timer API call
+    setIsResumingTimer(true);
+    try {
+      const data = await startTimerMut.mutateAsync(task.id);
+      const startMs = timerStartedAtMsFromApi(data);
+      if (startMs != null) {
+        trackingStartedAt.current = startMs;
+        setTrackingActive(true);
+        setTrackingPaused(false);
+        setTimerTick((n) => n + 1);
+      } else {
+        void detailQuery.refetch();
+      }
+    } catch (e) {
+      setTimerAlert(apiErrorMessage(e));
+    } finally {
+      setIsResumingTimer(false);
+    }
+  }, [trackingPaused, task, startTimerMut, detailQuery, isResumingTimer]);
+
+  const finalizeTask = React.useCallback(async () => {
+    // TODO: Future API call for finalize billing
+    // For now, just stop tracking if active
+    if (trackingActive && !trackingPaused && task?.id) {
+      try {
+        await stopTimerMut.mutateAsync(task.id);
+        void detailQuery.refetch();
+      } catch (e) {
+        setTimerAlert(apiErrorMessage(e));
+      }
+    }
+    setTrackingActive(false);
+    setTrackingPaused(false);
+    setPausedElapsedSeconds(0);
+    trackingStartedAt.current = null;
+    setFinalizeDialogOpen(false);
+    // TODO: Add finalize billing API call here in future
+  }, [trackingActive, trackingPaused, task, stopTimerMut, detailQuery]);
 
   const totalLoggedSeconds = React.useMemo(
     () => timeEntries.reduce((a, r) => a + r.durationSec, 0),
@@ -508,7 +811,7 @@ export function TaskDetailModal({
               onClick={(e) => e.stopPropagation()}
             >
               {/* Left icon rail */}
-              <nav className="flex shrink-0 flex-row items-center justify-center gap-1 border-b border-border/60 bg-muted/30 px-2 py-2 md:w-[56px] md:flex-col md:border-b-0 md:border-r md:py-4 dark:border-white/10">
+              <nav className="flex shrink-0 flex-row items-center justify-center gap-1 border-b border-border/60 bg-muted/30 px-2 py-2 md:w-[56px] md:flex-col md:items-center md:justify-start md:border-b-0 md:border-r md:py-4 dark:border-white/10">
                 {TABS.map((t) => (
                   <button
                     key={t.id}
@@ -575,21 +878,22 @@ export function TaskDetailModal({
                       </div>
                     </div>
                     <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <Badge
-                        variant="outline"
-                        className="rounded-full border-sky-500/40 bg-sky-500/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sky-800 dark:text-sky-200"
-                      >
-                        <span className="mr-1.5 inline-block size-1.5 rounded-full bg-sky-500" />
-                        {headerStatusLabel(displayStatus)}
-                      </Badge>
-                      <Badge
-                        variant="outline"
-                        className="rounded-full border-violet-500/40 bg-violet-500/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-violet-800 dark:text-violet-200"
-                      >
-                        <span className="mr-1.5 inline-block size-1.5 rounded-full bg-violet-600" />
-                        {headerPriorityLabel(displayPriority)}
-                      </Badge>
-                      {trackingActive ? (
+                      {/* Editable status dropdown in header */}
+                      <div className="relative">
+                        <StatusHeaderDropdown
+                          value={draftStatus}
+                          onChange={setDraftStatus}
+                          displayStatus={displayStatus}
+                        />
+                      </div>
+                      <div className="relative">
+                        <PriorityHeaderDropdown
+                          value={draftPriority}
+                          onChange={setDraftPriority}
+                        />
+                      </div>
+                      {trackingActive && !trackingPaused && !isPausingTimer ? (
+                        // Active tracking state - show timer and Pause button
                         <motion.div
                           layout
                           className="flex flex-wrap items-center gap-2"
@@ -597,18 +901,14 @@ export function TaskDetailModal({
                           animate={{ opacity: 1 }}
                         >
                           <motion.span
-                            className="inline-flex items-center gap-2 rounded-full border border-[#6366F1]/40 bg-[#6366F1]/10 px-3 py-1 text-xs font-semibold text-[#6366F1] dark:text-indigo-200"
-                            animate={
-                              trackingActive
-                                ? {
-                                    boxShadow: [
-                                      "0 0 0 0 rgba(99,102,241,0.45)",
-                                      "0 0 0 10px rgba(99,102,241,0)",
-                                      "0 0 0 0 rgba(99,102,241,0.45)",
-                                    ],
-                                  }
-                                : {}
-                            }
+                            className="inline-flex items-center gap-2 rounded-full border border-orange-500/40 bg-orange-500/10 px-3 py-1 text-xs font-semibold text-orange-600 dark:text-orange-300"
+                            animate={{
+                              boxShadow: [
+                                "0 0 0 0 rgba(249,115,22,0.45)",
+                                "0 0 0 10px rgba(249,115,22,0)",
+                                "0 0 0 0 rgba(249,115,22,0.45)",
+                              ],
+                            }}
                             transition={{
                               duration: 1.8,
                               repeat: Infinity,
@@ -616,10 +916,10 @@ export function TaskDetailModal({
                             }}
                           >
                             <span className="relative flex size-2">
-                              <span className="absolute inline-flex size-full animate-ping rounded-full bg-[#6366F1] opacity-60" />
-                              <span className="relative inline-flex size-2 rounded-full bg-[#6366F1]" />
+                              <span className="absolute inline-flex size-full animate-ping rounded-full bg-orange-500 opacity-60" />
+                              <span className="relative inline-flex size-2 rounded-full bg-orange-500" />
                             </span>
-                            Live
+                            Tracking
                           </motion.span>
                           <motion.span
                             key={timerTick}
@@ -638,31 +938,141 @@ export function TaskDetailModal({
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="h-8 gap-1.5 rounded-lg border-red-500/40 text-xs font-semibold text-red-600 hover:bg-red-500/10 dark:text-red-400"
-                            disabled={
-                              startTimerMut.isPending || stopTimerMut.isPending
-                            }
-                            onClick={() => void toggleTracking()}
+                            className="h-8 gap-1.5 rounded-lg border-orange-500/40 text-xs font-semibold text-orange-600 hover:bg-orange-500/10 dark:text-orange-400"
+                            disabled={startTimerMut.isPending || stopTimerMut.isPending || isPausingTimer}
+                            onClick={() => void pauseTracking()}
                           >
-                            <Square className="size-3 fill-current" />
-                            Stop & log
+                            {isPausingTimer ? (
+                              <>
+                                <Loader2 className="size-3.5 animate-spin" />
+                                Pausing...
+                              </>
+                            ) : (
+                              <>
+                                <Pause className="size-3.5" />
+                                Pause Tracking
+                              </>
+                            )}
+                          </Button>
+                        </motion.div>
+                      ) : isPausingTimer ? (
+                        // Pausing state - show ONLY Pausing button (NO TIMER, NO BADGE)
+                        <motion.div
+                          layout
+                          className="flex flex-wrap items-center gap-2"
+                          initial={false}
+                          animate={{ opacity: 1 }}
+                        >
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1.5 rounded-lg border-orange-500/40 text-xs font-semibold text-orange-600 hover:bg-orange-500/10 dark:text-orange-400"
+                            disabled
+                          >
+                            <Loader2 className="size-3.5 animate-spin" />
+                            Pausing...
+                          </Button>
+                        </motion.div>
+                      ) : trackingPaused ? (
+                        // Paused state - show ONLY Paused badge and buttons (NO TIMER)
+                        <motion.div
+                          layout
+                          className="flex flex-wrap items-center gap-2"
+                          initial={false}
+                          animate={{ opacity: 1 }}
+                        >
+                          <motion.span
+                            className="inline-flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300"
+                          >
+                            <Pause className="size-3" />
+                            Paused
+                          </motion.span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1.5 rounded-lg border-[#6366F1]/40 text-xs font-semibold text-[#6366F1] hover:bg-[#6366F1]/10"
+                            disabled={startTimerMut.isPending || stopTimerMut.isPending || isResumingTimer}
+                            onClick={() => void resumeTracking()}
+                          >
+                            {isResumingTimer ? (
+                              <>
+                                <Loader2 className="size-3.5 animate-spin" />
+                                Resuming...
+                              </>
+                            ) : (
+                              <>
+                                <Play className="size-3.5" />
+                                Resume Tracking
+                              </>
+                            )}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-8 gap-1.5 rounded-lg border-emerald-500/40 text-xs font-semibold text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400"
+                            onClick={() => setFinalizeDialogOpen(true)}
+                          >
+                            <CheckSquare className="size-3.5" />
+                            Finalize Task
                           </Button>
                         </motion.div>
                       ) : (
+                        // Initial state - show Start Tracking button
                         <Button
                           type="button"
                           variant="outline"
                           size="sm"
-                          className="h-8 gap-1.5 rounded-lg text-xs font-semibold"
-                          disabled={
-                            startTimerMut.isPending || stopTimerMut.isPending
-                          }
+                          className="h-8 gap-1.5 rounded-lg border-[#6366F1]/40 text-xs font-semibold text-[#6366F1] hover:bg-[#6366F1]/10"
+                          disabled={startTimerMut.isPending || stopTimerMut.isPending || isStartingTimer}
                           onClick={() => void toggleTracking()}
                         >
-                          <Play className="size-3.5" />
-                          Start tracking
+                          {isStartingTimer ? (
+                            <>
+                              <Loader2 className="size-3.5 animate-spin" />
+                              Starting...
+                            </>
+                          ) : (
+                            <>
+                              <Play className="size-3.5" />
+                              Start Tracking
+                            </>
+                          )}
                         </Button>
                       )}
+                      {/* Duplicate Task button */}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-8 gap-1.5 rounded-lg text-xs font-semibold"
+                        disabled={duplicateTaskMut.isPending}
+                        onClick={async () => {
+                          if (!task?.id) return;
+                          try {
+                            await duplicateTaskMut.mutateAsync(task.id);
+                            setDuplicateSuccess(true);
+                            setTimeout(() => setDuplicateSuccess(false), 3000);
+                          } catch (error) {
+                            // Error will be shown via mutation state
+                          }
+                        }}
+                        title="Duplicate Task"
+                      >
+                        {duplicateTaskMut.isPending ? (
+                          <>
+                            <Loader2 className="size-3.5 animate-spin" />
+                            Duplicating...
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="size-3.5" />
+                            Duplicate Task
+                          </>
+                        )}
+                      </Button>
                     </div>
                   </header>
 
@@ -678,28 +1088,70 @@ export function TaskDetailModal({
                         {tab === "details" && (
                           <DetailsTab
                             descriptionText={detail?.description?.trim() ?? ""}
-                            checklist={checklist}
+                            checklistItems={detail?.checklistItems ?? []}
                             checklistDraft={checklistDraft}
                             onChecklistDraft={setChecklistDraft}
-                            onAddChecklist={() => {
+                            onAddChecklist={async () => {
                               const t = checklistDraft.trim();
-                              if (!t) return;
-                              setChecklist((c) => [
-                                ...c,
-                                { id: uid(), text: t, done: false },
-                              ]);
+                              if (!t || !task?.id) return;
                               setChecklistDraft("");
+                              await addChecklistMut.mutateAsync({
+                                taskId: task.id,
+                                text: t,
+                              });
                             }}
-                            onToggleChecklist={(id) =>
-                              setChecklist((c) =>
-                                c.map((x) =>
-                                  x.id === id ? { ...x, done: !x.done } : x,
-                                ),
-                              )
-                            }
-                            onRemoveChecklist={(id) =>
-                              setChecklist((c) => c.filter((x) => x.id !== id))
-                            }
+                            onToggleChecklist={async (itemId, currentCompleted) => {
+                              if (!task?.id) return;
+                              setTogglingChecklistId(itemId);
+                              try {
+                                await updateChecklistMut.mutateAsync({
+                                  taskId: task.id,
+                                  itemId,
+                                  isCompleted: !currentCompleted,
+                                });
+                              } finally {
+                                setTogglingChecklistId(null);
+                              }
+                            }}
+                            onRemoveChecklist={async (itemId) => {
+                              if (!task?.id) return;
+                              setDeletingChecklistId(itemId);
+                              try {
+                                await deleteChecklistMut.mutateAsync({
+                                  taskId: task.id,
+                                  itemId,
+                                });
+                              } finally {
+                                setDeletingChecklistId(null);
+                              }
+                            }}
+                            onStartEditChecklist={(itemId, currentText) => {
+                              setEditingChecklistId(itemId);
+                              setEditingChecklistText(currentText);
+                            }}
+                            onCancelEditChecklist={() => {
+                              setEditingChecklistId(null);
+                              setEditingChecklistText("");
+                            }}
+                            onSaveEditChecklist={async (itemId) => {
+                              const t = editingChecklistText.trim();
+                              if (!t || !task?.id) return;
+                              await updateChecklistMut.mutateAsync({
+                                taskId: task.id,
+                                itemId,
+                                text: t,
+                              });
+                              setEditingChecklistId(null);
+                              setEditingChecklistText("");
+                            }}
+                            editingChecklistId={editingChecklistId}
+                            editingChecklistText={editingChecklistText}
+                            onEditingChecklistText={setEditingChecklistText}
+                            deletingChecklistId={deletingChecklistId}
+                            togglingChecklistId={togglingChecklistId}
+                            isAddingChecklist={addChecklistMut.isPending}
+                            isUpdatingChecklist={updateChecklistMut.isPending}
+                            isDeletingChecklist={deleteChecklistMut.isPending}
                             subtasks={subtasks}
                             subtaskDraft={subtaskDraft}
                             onSubtaskDraft={setSubtaskDraft}
@@ -757,7 +1209,7 @@ export function TaskDetailModal({
                           />
                         )}
                         {tab === "time" && (
-                          <TimeEntriesTab entries={timeEntries} />
+                          <TimeEntriesTab entries={timeEntries} billingType={billingType} taskId={task.id} />
                         )}
                         {tab === "sync" && <SyncTab />}
                       </motion.div>
@@ -778,6 +1230,12 @@ export function TaskDetailModal({
                   }
                   role={role}
                   teamMembers={teamMembers ?? []}
+                  externalDraftStatus={draftStatus}
+                  onExternalStatusChange={setDraftStatus}
+                  externalDraftPriority={draftPriority}
+                  onExternalPriorityChange={setDraftPriority}
+                  billingType={billingType}
+                  onBillingTypeChange={setBillingType}
                 />
               </div>
             </motion.div>
@@ -832,6 +1290,34 @@ export function TaskDetailModal({
           await deleteTaskMutTop.mutateAsync();
           setDeleteOpen(false);
         }}
+      />
+      <AlertDialog
+        open={duplicateSuccess}
+        onOpenChange={(v) => !v && setDuplicateSuccess(false)}
+        title="Task Duplicated"
+        description="The task has been successfully duplicated. You can find it in your task list."
+      />
+      <AlertDialog
+        open={duplicateTaskMut.isError}
+        onOpenChange={() => duplicateTaskMut.reset()}
+        title="Duplicate Failed"
+        description={duplicateTaskMut.isError ? apiErrorMessage(duplicateTaskMut.error) : undefined}
+      />
+      <ConfirmDialog
+        open={finalizeDialogOpen}
+        onOpenChange={setFinalizeDialogOpen}
+        title="Finalize Billing?"
+        description={
+          <div className="space-y-2 text-sm text-muted-foreground">
+            <p>This will stop all time tracking and lock the billing for this task.</p>
+            <p>You can still edit individual time entries after finalizing, but no new tracking sessions can be started.</p>
+            <p className="font-medium text-foreground">Are you sure you want to finalize?</p>
+          </div>
+        }
+        confirmLabel="Yes, Finalize"
+        cancelLabel="Cancel"
+        variant="default"
+        onConfirm={() => void finalizeTask()}
       />
     </>
   );
@@ -1049,6 +1535,109 @@ function AssigneeSearch({
   );
 }
 
+function BillingTypeDropdown({
+  value,
+  onChange,
+  taskId,
+}: {
+  value: "TIME_BASED" | "VALUE_ITEM" | "NO_BILLING";
+  onChange: (v: "TIME_BASED" | "VALUE_ITEM" | "NO_BILLING") => void;
+  taskId: string;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+  const changeBillingModeMut = useChangeBillingModeMutation();
+
+  React.useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  const OPTIONS = [
+    { value: "TIME_BASED" as const,  label: "Time Based",       icon: "⏱", apiValue: "time" },
+    { value: "VALUE_ITEM" as const,  label: "Value / Item Based", icon: "$", apiValue: "value" },
+    { value: "NO_BILLING" as const,  label: "No Billing",        icon: "✕", apiValue: "no_billing" },
+  ];
+
+  const current = OPTIONS.find((o) => o.value === value) ?? OPTIONS[0];
+
+  const handleChange = async (opt: typeof OPTIONS[number]) => {
+    try {
+      await changeBillingModeMut.mutateAsync({
+        taskId,
+        billingMode: opt.apiValue as "time" | "value" | "no_billing",
+      });
+      onChange(opt.value);
+      setOpen(false);
+    } catch (error) {
+      // Error is handled by mutation state
+    }
+  };
+
+  return (
+    <div ref={ref} className="relative mt-1.5">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        disabled={changeBillingModeMut.isPending}
+        className={cn(
+          "flex w-full items-center justify-between rounded-xl border px-3 py-2.5 text-sm transition-colors",
+          open ? "border-[#6366F1]/50 ring-2 ring-[#6366F1]/20" : "border-border/60 dark:border-white/10",
+          changeBillingModeMut.isPending && "cursor-not-allowed opacity-60"
+        )}
+      >
+        <span className="flex items-center gap-2 font-medium text-foreground">
+          <span className="text-[#6366F1]">{current.icon}</span>
+          {current.label}
+        </span>
+        <svg className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      {changeBillingModeMut.isError && (
+        <p className="mt-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          {apiErrorMessage(changeBillingModeMut.error)}
+        </p>
+      )}
+
+      {open && (
+        <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-50 overflow-hidden rounded-xl border border-border/60 bg-white shadow-xl dark:border-white/10 dark:bg-neutral-900">
+          {OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => void handleChange(opt)}
+              disabled={changeBillingModeMut.isPending}
+              className={cn(
+                "flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm transition-colors hover:bg-muted/60",
+                value === opt.value && "bg-[#6366F1]/5",
+                changeBillingModeMut.isPending && "cursor-not-allowed opacity-60"
+              )}
+            >
+              <span className={cn("text-base", value === opt.value ? "text-[#6366F1]" : "text-muted-foreground")}>
+                {opt.icon}
+              </span>
+              <span className={cn("font-medium", value === opt.value && "font-semibold text-[#6366F1]")}>
+                {opt.label}
+              </span>
+              {value === opt.value && (
+                <svg className="ml-auto size-4 text-[#6366F1]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function TaskMetaSidebar({
   task,
   hoursTotal,
@@ -1058,6 +1647,12 @@ function TaskMetaSidebar({
   detailError,
   role,
   teamMembers,
+  externalDraftStatus,
+  onExternalStatusChange,
+  externalDraftPriority,
+  onExternalPriorityChange,
+  billingType,
+  onBillingTypeChange,
 }: {
   task: PortalTask;
   hoursTotal: number;
@@ -1067,6 +1662,12 @@ function TaskMetaSidebar({
   detailError: string | null;
   role?: string;
   teamMembers: TeamMemberRow[];
+  externalDraftStatus?: string;
+  onExternalStatusChange?: (v: string) => void;
+  externalDraftPriority?: string;
+  onExternalPriorityChange?: (v: string) => void;
+  billingType: "TIME_BASED" | "VALUE_ITEM" | "NO_BILLING";
+  onBillingTypeChange: (v: "TIME_BASED" | "VALUE_ITEM" | "NO_BILLING") => void;
 }) {
   const qc = useQueryClient();
   const canEdit = role === "USER";
@@ -1092,8 +1693,28 @@ function TaskMetaSidebar({
     return new Date(`${v}T00:00:00.000Z`).toISOString();
   };
 
-  const [draftStatus, setDraftStatus] = React.useState<string>("");
-  const [draftPriority, setDraftPriority] = React.useState<string>("");
+  const [draftStatus, setDraftStatusInternal] = React.useState<string>("");
+
+  // Sync with external header dropdown bidirectionally
+  const setDraftStatus = (v: string) => { setDraftStatusInternal(v); onExternalStatusChange?.(v); };
+
+  React.useEffect(() => {
+    if (externalDraftStatus && externalDraftStatus !== draftStatus) {
+      setDraftStatusInternal(externalDraftStatus);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalDraftStatus]);
+
+  const [draftPriority, setDraftPriorityInternal] = React.useState<string>("");
+  const setDraftPriority = (v: string) => { setDraftPriorityInternal(v); onExternalPriorityChange?.(v); };
+
+  React.useEffect(() => {
+    if (externalDraftPriority && externalDraftPriority !== draftPriority) {
+      setDraftPriorityInternal(externalDraftPriority);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [externalDraftPriority]);
+
   const [draftDueDate, setDraftDueDate] = React.useState<string>("");
   const [draftStartDate, setDraftStartDate] = React.useState<string>("");
   const [draftEndDate, setDraftEndDate] = React.useState<string>("");
@@ -1202,15 +1823,7 @@ function TaskMetaSidebar({
   return (
     <>
       <aside className="relative flex max-h-[min(92vh,900px)] w-full shrink-0 flex-col overflow-y-auto border-t border-border/60 bg-muted/20 p-4 dark:border-white/10 dark:bg-neutral-900/80 md:w-[280px] md:border-l md:border-t-0">
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute right-3 top-3 z-10 flex size-8 items-center justify-center rounded-lg border border-transparent text-muted-foreground transition hover:border-border hover:bg-muted hover:text-foreground"
-          aria-label="Close"
-        >
-          <X className="size-4" />
-        </button>
-        <p className="pr-10 text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
+        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
           Project details
         </p>
         {detailLoading && !detail ? (
@@ -1239,16 +1852,36 @@ function TaskMetaSidebar({
             <dd className="mt-0.5 font-mono text-[#6366F1]">{task.code}</dd>
           </div>
         </dl>
+
+        {/* Billing Types */}
+        <div className="mt-5">
+          <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Billing Types
+          </label>
+          <BillingTypeDropdown value={billingType} onChange={onBillingTypeChange} taskId={task.id} />
+        </div>
+
+        {/* Show billing item selector when VALUE_ITEM is selected */}
+        {billingType === "VALUE_ITEM" && (
+          <div className="mt-4">
+            <label className="text-[10px] font-semibold uppercase tracking-wide text-red-500">
+              SELECT BILLING ITEM *
+            </label>
+            <BillingItemSelector taskId={task.id} />
+          </div>
+        )}
+
         {canEdit ? (
           <div className="mt-5">
             <label className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
               Description
             </label>
             <textarea
-              className="mt-1.5 min-h-[100px] w-full resize-y rounded-xl border border-border/60 bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground dark:border-white/10"
+              className="mt-1.5 min-h-[100px] w-full resize-y rounded-xl border border-border/60 bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground dark:border-white/10 break-words"
               placeholder="Add a description for this task…"
               value={draftDescription}
               onChange={(e) => setDraftDescription(e.target.value)}
+              style={{ wordBreak: "break-word", overflowWrap: "break-word" }}
             />
           </div>
         ) : detail?.description?.trim() ? (
@@ -1256,7 +1889,7 @@ function TaskMetaSidebar({
             <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
               Description
             </p>
-            <p className="mt-1.5 whitespace-pre-wrap text-sm text-muted-foreground">
+            <p className="mt-1.5 break-words whitespace-pre-wrap text-sm text-muted-foreground" style={{ overflowWrap: "break-word", wordBreak: "break-word" }}>
               {detail.description.trim()}
             </p>
           </div>
@@ -1300,6 +1933,19 @@ function TaskMetaSidebar({
 
           <div className="space-y-1">
             <label className="text-[10px] font-semibold uppercase text-muted-foreground">
+              Due date
+            </label>
+            <input
+              type="date"
+              className="h-10 w-full rounded-xl border border-border/60 bg-background px-3 text-sm text-foreground outline-none dark:border-white/10"
+              value={draftDueDate}
+              onChange={(e) => setDraftDueDate(e.target.value)}
+              disabled={!canEdit}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-[10px] font-semibold uppercase text-muted-foreground">
               Start date
             </label>
             <input
@@ -1315,13 +1961,11 @@ function TaskMetaSidebar({
             <label className="text-[10px] font-semibold uppercase text-muted-foreground">
               End date
             </label>
-            <input
-              type="date"
-              className="h-10 w-full rounded-xl border border-border/60 bg-background px-3 text-sm text-foreground outline-none dark:border-white/10"
-              value={draftEndDate}
-              onChange={(e) => setDraftEndDate(e.target.value)}
-              disabled={!canEdit}
-            />
+            <div className="flex h-10 w-full items-center rounded-xl border border-border/60 bg-muted/40 px-3 text-sm text-muted-foreground dark:border-white/10">
+              {draftEndDate
+                ? new Date(draftEndDate).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" })
+                : <span className="text-muted-foreground/50">Not set</span>}
+            </div>
           </div>
         </div>
 
@@ -1349,40 +1993,6 @@ function TaskMetaSidebar({
         </div>
 
         <div className="mt-4 space-y-3">
-          <div className="space-y-1">
-            <label className="flex items-center justify-between text-[10px] font-semibold uppercase text-muted-foreground">
-              Status
-            </label>
-            <select
-              className="h-10 w-full rounded-xl border border-border/60 bg-background px-3 text-sm outline-none dark:border-white/10"
-              value={draftStatus}
-              onChange={(e) => setDraftStatus(e.target.value)}
-            >
-              <option value="TODO">Pending</option>
-              <option value="IN_PROGRESS">In progress</option>
-              <option value="REVIEW">Review</option>
-              <option value="COMPLETED">Completed</option>
-            </select>
-          </div>
-
-          {canEdit ? (
-            <div className="space-y-1">
-              <label className="flex items-center justify-between text-[10px] font-semibold uppercase text-muted-foreground">
-                Priority
-              </label>
-              <select
-                className="h-10 w-full rounded-xl border border-border/60 bg-background px-3 text-sm outline-none dark:border-white/10"
-                value={draftPriority}
-                onChange={(e) => setDraftPriority(e.target.value)}
-              >
-                <option value="LOW">Low</option>
-                <option value="MEDIUM">Medium</option>
-                <option value="HIGH">High</option>
-                <option value="URGENT">Urgent</option>
-              </select>
-            </div>
-          ) : null}
-
           {updateTaskMut.isError ? (
             <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
               {apiErrorMessage(updateTaskMut.error)}
@@ -1429,12 +2039,23 @@ function TaskMetaSidebar({
 
 function DetailsTab({
   descriptionText,
-  checklist,
+  checklistItems,
   checklistDraft,
   onChecklistDraft,
   onAddChecklist,
   onToggleChecklist,
   onRemoveChecklist,
+  onStartEditChecklist,
+  onCancelEditChecklist,
+  onSaveEditChecklist,
+  editingChecklistId,
+  editingChecklistText,
+  onEditingChecklistText,
+  deletingChecklistId,
+  togglingChecklistId,
+  isAddingChecklist,
+  isUpdatingChecklist,
+  isDeletingChecklist,
   subtasks,
   subtaskDraft,
   onSubtaskDraft,
@@ -1445,12 +2066,23 @@ function DetailsTab({
   onToggleSubtask,
 }: {
   descriptionText: string;
-  checklist: ChecklistRow[];
+  checklistItems: TaskDetailChecklistItem[];
   checklistDraft: string;
   onChecklistDraft: (v: string) => void;
-  onAddChecklist: () => void;
-  onToggleChecklist: (id: string) => void;
-  onRemoveChecklist: (id: string) => void;
+  onAddChecklist: () => void | Promise<void>;
+  onToggleChecklist: (id: string, currentCompleted: boolean) => void | Promise<void>;
+  onRemoveChecklist: (id: string) => void | Promise<void>;
+  onStartEditChecklist: (id: string, currentText: string) => void;
+  onCancelEditChecklist: () => void;
+  onSaveEditChecklist: (id: string) => void | Promise<void>;
+  editingChecklistId: string | null;
+  editingChecklistText: string;
+  onEditingChecklistText: (v: string) => void;
+  deletingChecklistId: string | null;
+  togglingChecklistId: string | null;
+  isAddingChecklist: boolean;
+  isUpdatingChecklist: boolean;
+  isDeletingChecklist: boolean;
   subtasks: SubtaskRow[];
   subtaskDraft: string;
   onSubtaskDraft: (v: string) => void;
@@ -1468,7 +2100,7 @@ function DetailsTab({
         </p>
         {descriptionText ? (
           <div className="rounded-xl border border-border/60 bg-muted/20 px-4 py-3 text-sm leading-relaxed text-foreground dark:border-white/10">
-            <p className="whitespace-pre-wrap">{descriptionText}</p>
+            <p className="whitespace-pre-wrap break-words" style={{ overflowWrap: "break-word", wordBreak: "break-word" }}>{descriptionText}</p>
           </div>
         ) : (
           <div className="rounded-xl border border-border/60 bg-muted/20 px-4 py-8 text-center text-sm text-muted-foreground dark:border-white/10">
@@ -1495,57 +2127,139 @@ function DetailsTab({
                   onAddChecklist();
                 }
               }}
+              disabled={isAddingChecklist}
             />
             <Button
               type="button"
               size="sm"
               className="h-10 shrink-0 rounded-lg bg-[#6366F1] px-3 font-semibold uppercase tracking-wide text-white hover:bg-[#5558E3]"
               onClick={onAddChecklist}
+              disabled={isAddingChecklist || !checklistDraft.trim()}
             >
-              Add
+              {isAddingChecklist ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                "Add"
+              )}
             </Button>
           </div>
           <ul className="space-y-1.5">
             <AnimatePresence initial={false}>
-              {checklist.map((row) => (
-                <motion.li
-                  key={row.id}
-                  layout
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                  transition={{ duration: 0.2 }}
-                  className="overflow-hidden"
-                >
-                  <div className="flex items-center gap-2 rounded-lg border border-border/50 bg-background/80 px-2 py-1.5 dark:border-white/10">
-                    <input
-                      type="checkbox"
-                      checked={row.done}
-                      onChange={() => onToggleChecklist(row.id)}
-                      className="size-4 shrink-0 accent-[#6366F1]"
-                    />
-                    <span
-                      className={cn(
-                        "min-w-0 flex-1 text-sm",
-                        row.done && "text-muted-foreground line-through",
+              {checklistItems.map((item) => {
+                const isDeleting = deletingChecklistId === item.id;
+                const isToggling = togglingChecklistId === item.id;
+                const isEditing = editingChecklistId === item.id;
+                const isItemBusy = isDeleting || (isToggling && isUpdatingChecklist) || (isEditing && isUpdatingChecklist);
+                
+                return (
+                  <motion.li
+                    key={item.id}
+                    layout
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.2 }}
+                    className="overflow-hidden"
+                  >
+                    <div className={cn(
+                      "flex items-center gap-2 rounded-lg border border-border/50 bg-background/80 px-2 py-1.5 dark:border-white/10 transition-opacity",
+                      isItemBusy && "opacity-60"
+                    )}>
+                      {isToggling ? (
+                        <Loader2 className="size-4 shrink-0 animate-spin text-[#6366F1]" />
+                      ) : (
+                        <input
+                          type="checkbox"
+                          checked={item.isCompleted}
+                          onChange={() => onToggleChecklist(item.id, item.isCompleted)}
+                          className="size-4 shrink-0 accent-[#6366F1]"
+                          disabled={isItemBusy || isAddingChecklist}
+                        />
                       )}
-                    >
-                      {row.text}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => onRemoveChecklist(row.id)}
-                      className="shrink-0 rounded-md p-1 text-muted-foreground transition hover:bg-muted hover:text-destructive"
-                      aria-label="Remove checklist item"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  </div>
-                </motion.li>
-              ))}
+                      {isEditing ? (
+                        <>
+                          <Input
+                            value={editingChecklistText}
+                            onChange={(e) => onEditingChecklistText(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                onSaveEditChecklist(item.id);
+                              } else if (e.key === "Escape") {
+                                e.preventDefault();
+                                onCancelEditChecklist();
+                              }
+                            }}
+                            className="h-7 min-w-0 flex-1 text-sm"
+                            autoFocus
+                            disabled={isUpdatingChecklist}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => onSaveEditChecklist(item.id)}
+                            className="shrink-0 rounded-md p-1 text-emerald-600 transition hover:bg-emerald-50 dark:hover:bg-emerald-950 disabled:opacity-50"
+                            aria-label="Save"
+                            disabled={isUpdatingChecklist || !editingChecklistText.trim()}
+                          >
+                            {isUpdatingChecklist ? (
+                              <Loader2 className="size-3.5 animate-spin" />
+                            ) : (
+                              <svg className="size-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                              </svg>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={onCancelEditChecklist}
+                            className="shrink-0 rounded-md p-1 text-muted-foreground transition hover:bg-muted disabled:opacity-50"
+                            aria-label="Cancel"
+                            disabled={isUpdatingChecklist}
+                          >
+                            <X className="size-3.5" />
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <span
+                            className={cn(
+                              "min-w-0 flex-1 text-sm",
+                              item.isCompleted && "text-muted-foreground line-through",
+                            )}
+                          >
+                            {item.text}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onStartEditChecklist(item.id, item.text)}
+                            className="shrink-0 rounded-md p-1 text-muted-foreground transition hover:bg-muted hover:text-[#6366F1] disabled:opacity-50"
+                            aria-label="Edit checklist item"
+                            disabled={isItemBusy || isAddingChecklist}
+                          >
+                            <Pencil className="size-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onRemoveChecklist(item.id)}
+                            className="shrink-0 rounded-md p-1 text-muted-foreground transition hover:bg-muted hover:text-destructive disabled:opacity-50"
+                            aria-label="Remove checklist item"
+                            disabled={isItemBusy || isAddingChecklist}
+                          >
+                            {isDeleting ? (
+                              <Loader2 className="size-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="size-3.5" />
+                            )}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </motion.li>
+                );
+              })}
             </AnimatePresence>
           </ul>
-          {checklist.length === 0 ? (
+          {checklistItems.length === 0 ? (
             <p className="mt-2 text-center text-xs text-muted-foreground">
               No checklist items yet.
             </p>
@@ -1759,6 +2473,9 @@ function AttachmentsTab({
 }) {
   const qc = useQueryClient();
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const [showUploadModal, setShowUploadModal] = React.useState(false);
+  const [dragOver, setDragOver] = React.useState(false);
+
   const uploadMut = useMutation({
     mutationFn: async (file: File) => {
       const form = new FormData();
@@ -1772,6 +2489,7 @@ function AttachmentsTab({
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["tasks", "detail", taskId] });
       void qc.invalidateQueries({ queryKey: qk.tasks() });
+      setShowUploadModal(false);
     },
   });
 
@@ -1786,6 +2504,18 @@ function AttachmentsTab({
     }
   };
 
+  const handleDrop = async (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    try {
+      await uploadMut.mutateAsync(file);
+    } catch {
+      // ignore
+    }
+  };
+
   return (
     <div className="space-y-4">
       <input
@@ -1794,6 +2524,62 @@ function AttachmentsTab({
         className="hidden"
         onChange={(event) => void onPick(event)}
       />
+
+      {/* ── Upload modal ── */}
+      {showUploadModal && (
+        <div className="fixed inset-0 z-[300] flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowUploadModal(false)} />
+          <div className="relative z-10 w-full max-w-md rounded-2xl border border-border/60 bg-white p-6 shadow-2xl dark:border-white/10 dark:bg-neutral-900">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-base font-semibold text-foreground">Upload File</h3>
+              <button type="button" onClick={() => setShowUploadModal(false)} className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted">
+                <X className="size-4" />
+              </button>
+            </div>
+
+            {/* Drag & drop zone */}
+            <div
+              onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => void handleDrop(e)}
+              className={cn(
+                "flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-10 text-center transition-colors",
+                dragOver ? "border-[#6366F1] bg-[#6366F1]/5" : "border-border/60 dark:border-white/10",
+              )}
+            >
+              <Paperclip className="mb-3 size-10 text-muted-foreground/50" />
+              <p className="text-sm font-medium text-foreground">Drag & drop a file here</p>
+              <p className="mt-1 text-xs text-muted-foreground">or click the button below to browse</p>
+            </div>
+
+            {uploadMut.isError && (
+              <p className="mt-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                {apiErrorMessage(uploadMut.error)}
+              </p>
+            )}
+
+            <div className="mt-4 flex gap-2">
+              <Button
+                type="button"
+                className="flex-1 rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
+                disabled={uploadMut.isPending}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {uploadMut.isPending ? "Uploading…" : "Browse Files"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-xl"
+                onClick={() => setShowUploadModal(false)}
+                disabled={uploadMut.isPending}
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="size-2 rounded-full bg-emerald-500" />
@@ -1817,7 +2603,7 @@ function AttachmentsTab({
             size="sm"
             className="rounded-lg"
             disabled={uploadMut.isPending}
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => setShowUploadModal(true)}
           >
             {uploadMut.isPending ? "Uploading…" : "Upload file"}
           </Button>
@@ -1861,8 +2647,12 @@ function AttachmentsTab({
                 <a
                   href={attachment.fileUrl}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noreferrer noopener"
                   title="Open / View"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    window.open(attachment.fileUrl, "_blank", "noopener,noreferrer");
+                  }}
                   className="flex size-8 items-center justify-center rounded-lg border border-border/60 text-muted-foreground transition hover:border-[#6366F1]/40 hover:bg-[#6366F1]/10 hover:text-[#6366F1] dark:border-white/10"
                 >
                   <Eye className="size-4" />
@@ -1883,63 +2673,170 @@ function AttachmentsTab({
   );
 }
 
-function TimeEntriesTab({ entries }: { entries: TimeEntryRow[] }) {
+function TimeEntriesTab({ 
+  entries, 
+  billingType,
+  taskId,
+}: { 
+  entries: TimeEntryRow[]; 
+  billingType?: "TIME_BASED" | "VALUE_ITEM" | "NO_BILLING";
+  taskId: string;
+}) {
+  const billingLabel = billingType === "VALUE_ITEM" ? "Value Based" : billingType === "NO_BILLING" ? "No Billing" : "Time Based";
+  const totalSec = entries.reduce((sum, e) => sum + e.durationSec, 0);
+  const totalHours = totalSec / 3600;
+
+  // Fetch task billing items
+  const { data: taskBillingItems = [] } = useTaskBillingItems(taskId, billingType === "VALUE_ITEM");
+
+  // Calculate value-based total
+  const valueTotalAmount = taskBillingItems.reduce((sum, item) => sum + Number(item.total), 0);
+
   return (
-    <div>
-      <h3 className="text-base font-semibold dark:text-white">Time entries</h3>
-      <div className="mt-3 overflow-hidden rounded-xl border border-border/60 dark:border-white/10">
-        <table className="w-full text-left text-xs">
-          <thead>
-            <tr className="border-b border-border/60 bg-muted/40 text-[10px] font-bold uppercase tracking-wide text-muted-foreground dark:border-white/10">
-              <th className="px-3 py-2">User</th>
-              <th className="px-3 py-2">Start</th>
-              <th className="px-3 py-2">End</th>
-              <th className="px-3 py-2">Duration</th>
-              <th className="px-3 py-2">Billable</th>
-              <th className="px-3 py-2">Amount</th>
-              <th className="px-3 py-2">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {entries.length === 0 ? (
-              <tr>
-                <td
-                  colSpan={7}
-                  className="px-3 py-10 text-center text-sm text-muted-foreground"
-                >
-                  No time entries found — start tracking to log time.
-                </td>
-              </tr>
-            ) : (
-              entries.map((row) => (
-                <tr
-                  key={row.id}
-                  className="border-b border-border/40 transition-colors hover:bg-muted/30 dark:border-white/5"
-                >
-                  <td className="px-3 py-2 font-medium">{row.user}</td>
-                  <td className="px-3 py-2 tabular-nums text-muted-foreground">
-                    {row.start}
-                  </td>
-                  <td className="px-3 py-2 tabular-nums text-muted-foreground">
-                    {row.end}
-                  </td>
-                  <td className="px-3 py-2">
-                    <span className="tabular-nums">
-                      {formatDurationShort(row.durationSec)}
-                    </span>
-                  </td>
-                  <td className="px-3 py-2">{row.billable}</td>
-                  <td className="px-3 py-2">{row.amount}</td>
-                  <td className="px-3 py-2">
-                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-emerald-700 dark:text-emerald-300">
-                      {row.status}
-                    </span>
-                  </td>
+    <div className="space-y-5">
+      {/* Billing Summary header */}
+      <div className="flex items-center justify-between">
+        <h3 className="text-base font-semibold dark:text-white">Billing Summary</h3>
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="text-[#6366F1]">
+            {billingType === "VALUE_ITEM" ? "$" : billingType === "NO_BILLING" ? "✕" : "⏱"}
+          </span>
+          Billing Mode: <span className="font-semibold text-foreground">{billingLabel}</span>
+        </span>
+      </div>
+
+      {/* Time Entries */}
+      {billingType !== "NO_BILLING" && (
+        <div>
+          <h4 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-foreground">
+            <span className="text-[#6366F1]">⏱</span> Time Entries
+          </h4>
+          <div className="overflow-hidden rounded-xl border border-border/60 dark:border-white/10">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-border/60 bg-muted/40 text-[10px] font-bold uppercase tracking-wide text-muted-foreground dark:border-white/10">
+                  <th className="px-3 py-2">User</th>
+                  <th className="px-3 py-2">Start</th>
+                  <th className="px-3 py-2">End</th>
+                  <th className="px-3 py-2">Duration</th>
+                  <th className="px-3 py-2">Billable</th>
+                  <th className="px-3 py-2">Amount</th>
+                  <th className="px-3 py-2">Status</th>
                 </tr>
-              ))
+              </thead>
+              <tbody>
+                {entries.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-3 py-10 text-center text-sm text-muted-foreground">
+                      No time entries yet — start tracking to log time.
+                    </td>
+                  </tr>
+                ) : (
+                  entries.map((row) => (
+                    <tr key={row.id} className="border-b border-border/40 transition-colors hover:bg-muted/30 dark:border-white/5">
+                      <td className="px-3 py-2 font-medium">{row.user}</td>
+                      <td className="px-3 py-2 tabular-nums text-muted-foreground">{row.start}</td>
+                      <td className="px-3 py-2 tabular-nums text-muted-foreground">{row.end}</td>
+                      <td className="px-3 py-2"><span className="tabular-nums">{formatDurationShort(row.durationSec)}</span></td>
+                      <td className="px-3 py-2">{row.billable}</td>
+                      <td className="px-3 py-2">{row.amount}</td>
+                      <td className="px-3 py-2">
+                        <span className={cn(
+                          "rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase",
+                          row.status === "Paused" 
+                            ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                            : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        )}>
+                          {row.status}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Billing Amount */}
+      <div>
+        <h4 className="mb-3 flex items-center gap-1.5 text-sm font-semibold text-foreground">
+          <span className="text-emerald-600">$</span> Billing Amount
+        </h4>
+
+        {billingType === "NO_BILLING" ? (
+          <div className="rounded-xl border border-border/60 bg-muted/20 p-6 text-center dark:border-white/10">
+            <p className="text-sm text-muted-foreground">No billing configured for this task.</p>
+          </div>
+        ) : billingType === "VALUE_ITEM" ? (
+          <>
+            {taskBillingItems.length > 0 && (
+              <div className="mb-3 space-y-2">
+                {taskBillingItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-border/60 bg-background p-3 dark:border-white/10"
+                  >
+                    <div className="flex items-start justify-between">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold text-foreground">
+                          {item.billingItem?.name || "Billing Item"}
+                        </p>
+                        {item.description && (
+                          <p className="mt-0.5 text-xs text-muted-foreground">{item.description}</p>
+                        )}
+                        <div className="mt-2 flex items-center gap-4 text-xs">
+                          <span className="text-muted-foreground">
+                            Qty: <span className="font-semibold text-foreground">{item.quantity}</span>
+                          </span>
+                          <span className="text-muted-foreground">
+                            Rate: <span className="font-semibold text-foreground">${Number(item.unitPrice).toFixed(2)}</span>
+                          </span>
+                          {item.discount > 0 && (
+                            <span className="text-muted-foreground">
+                              Discount: <span className="font-semibold text-orange-600">-${Number(item.discount).toFixed(2)}</span>
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-lg font-bold tabular-nums text-emerald-600">
+                          ${Number(item.total).toFixed(2)}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground">
+                          Tax: ${Number(item.tax).toFixed(2)}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
             )}
-          </tbody>
-        </table>
+            <div className="rounded-xl border border-border/60 bg-muted/20 p-4 dark:border-white/10">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">Value Based Total</span>
+                <span className="font-semibold tabular-nums">${valueTotalAmount.toFixed(2)}</span>
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="rounded-xl border border-border/60 bg-muted/20 p-4 dark:border-white/10">
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-muted-foreground">Time Based Total</span>
+              <span className="font-semibold tabular-nums">${(totalHours * 0).toFixed(2)}</span>
+            </div>
+          </div>
+        )}
+
+        <div className="mt-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 dark:border-emerald-500/20">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-semibold text-foreground">Grand Total</span>
+            <span className="text-xl font-bold tabular-nums text-emerald-600">
+              ${billingType === "VALUE_ITEM" ? valueTotalAmount.toFixed(2) : "0.00"}
+            </span>
+          </div>
+        </div>
       </div>
     </div>
   );

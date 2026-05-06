@@ -62,6 +62,7 @@ export function TaskKanbanView({
   adjustDueDateOnStatusMove = true,
   onOpenTask,
   onDuplicateTask,
+  duplicatingTaskId,
   updateTask,
 }: {
   tasks: PortalTask[];
@@ -69,6 +70,7 @@ export function TaskKanbanView({
   adjustDueDateOnStatusMove?: boolean;
   onOpenTask: (task: PortalTask) => void;
   onDuplicateTask?: (task: PortalTask) => void;
+  duplicatingTaskId?: string | null;
   updateTask: {
     mutateAsync: (args: {
       id: string;
@@ -216,6 +218,7 @@ export function TaskKanbanView({
                         variant="compact"
                         onView={onOpenTask}
                         onDuplicate={onDuplicateTask}
+                        isDuplicating={duplicatingTaskId === task.id}
                       />
                     </div>
                   </motion.div>

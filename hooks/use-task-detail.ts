@@ -103,8 +103,18 @@ function normalizeTaskDetail(raw: unknown): TaskDetailApi {
     comments: (t.comments as TaskDetailApi["comments"]) ?? [],
     attachments: (t.attachments as TaskDetailApi["attachments"]) ?? [],
     timeEntries: (t.timeEntries as TaskDetailApi["timeEntries"]) ?? [],
+    checklistItems: (t.checklistItems as TaskDetailApi["checklistItems"]) ?? [],
   } as TaskDetailApi;
 }
+
+export type TaskDetailChecklistItem = {
+  id: string;
+  taskId: string;
+  text: string;
+  isCompleted: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
 
 export type TaskDetailApi = {
   id: string;
@@ -124,6 +134,8 @@ export type TaskDetailApi = {
   comments: TaskDetailComment[];
   attachments: TaskDetailAttachment[];
   timeEntries: TaskDetailTimeEntry[];
+  checklistItems?: TaskDetailChecklistItem[];
+  billingMode?: string | null;
 };
 
 export function useTaskDetailQuery(taskId: string | null, enabled: boolean) {

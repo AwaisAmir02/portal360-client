@@ -48,6 +48,7 @@ import { SelectField } from "@/components/ui/select-field";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 import { PlanUpgradeModal } from "@/components/billing/PlanUpgradeModal";
 import { AutomationWorkbench } from "@/components/automation/AutomationWorkbench";
+import { AlertDialog } from "@/components/common/AppDialog";
 import {
   TaskCalendarView,
   TaskGanttView,
@@ -208,6 +209,8 @@ export function TaskManagementView({
   >({});
   const [sheetViewMenuOpen, setSheetViewMenuOpen] = React.useState(false);
   const sheetViewMenuRef = React.useRef<HTMLDivElement | null>(null);
+  const [duplicatingTaskId, setDuplicatingTaskId] = React.useState<string | null>(null);
+  const [duplicateSuccess, setDuplicateSuccess] = React.useState(false);
 
   const handleCreateWorksheet = React.useCallback(async () => {
     const ws = newWsName.trim();
@@ -1225,10 +1228,20 @@ export function TaskManagementView({
                     task={task}
                     index={i}
                     onView={setModalTask}
+                    isDuplicating={duplicatingTaskId === task.id}
                     onDuplicate={
                       showCreateForms
-                        ? (t) => {
-                          void duplicateTask.mutateAsync(t.id);
+                        ? async (t) => {
+                          setDuplicatingTaskId(t.id);
+                          try {
+                            await duplicateTask.mutateAsync(t.id);
+                            setDuplicateSuccess(true);
+                            setTimeout(() => setDuplicateSuccess(false), 3000);
+                          } catch (error) {
+                            // Error will be handled by mutation state
+                          } finally {
+                            setDuplicatingTaskId(null);
+                          }
                         }
                         : undefined
                     }
@@ -1262,10 +1275,20 @@ export function TaskManagementView({
                   canMove
                   adjustDueDateOnStatusMove={role === "USER"}
                   onOpenTask={setModalTask}
+                  duplicatingTaskId={duplicatingTaskId}
                   onDuplicateTask={
                     showCreateForms
-                      ? (t) => {
-                        void duplicateTask.mutateAsync(t.id);
+                      ? async (t) => {
+                        setDuplicatingTaskId(t.id);
+                        try {
+                          await duplicateTask.mutateAsync(t.id);
+                          setDuplicateSuccess(true);
+                          setTimeout(() => setDuplicateSuccess(false), 3000);
+                        } catch (error) {
+                          // Error will be handled by mutation state
+                        } finally {
+                          setDuplicatingTaskId(null);
+                        }
                       }
                       : undefined
                   }
@@ -1309,6 +1332,12 @@ export function TaskManagementView({
               setPlanUpgradeReason(null);
             }}
             reason={planUpgradeReason}
+          />
+          <AlertDialog
+            open={duplicateSuccess}
+            onOpenChange={(v) => !v && setDuplicateSuccess(false)}
+            title="Task Duplicated"
+            description="The task has been successfully duplicated. You can find it in your task list."
           />
         </>
       ) : null}

@@ -245,9 +245,8 @@ export function PortalHeroSection() {
           initial={{ opacity: 0, y: 80 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.55, duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-          className="relative z-10 mt-14 w-full max-w-5xl"
+          className="relative z-10 mt-14 w-full max-w-6xl"
         >
-          {/* Floating loop after entry */}
           <motion.div
             animate={{ y: [0, -10, 0] }}
             transition={{ duration: 5, repeat: Infinity, ease: "easeInOut", delay: 1.5 }}
@@ -259,27 +258,15 @@ export function PortalHeroSection() {
               style={{ background: "rgba(139, 92, 246, 0.2)" }}
             />
 
-            {/* Dashboard screenshot */}
-            <div className="relative overflow-hidden rounded-t-2xl border border-zinc-200/80 bg-white shadow-2xl">
-              {/* Browser chrome bar */}
-              <div className="flex items-center gap-1.5 border-b border-zinc-100 bg-zinc-50 px-4 py-2.5">
-                <span className="size-3 rounded-full bg-red-400" />
-                <span className="size-3 rounded-full bg-amber-400" />
-                <span className="size-3 rounded-full bg-emerald-400" />
-                <div className="ml-3 flex-1 rounded-md bg-zinc-200/70 px-3 py-1 text-left text-[11px] text-zinc-400">
-                  app.portal360.com.au/dashboard
-                </div>
-              </div>
-
-              <Image
-                src="/Dashboard1.png"
-                alt="Portal 360 Dashboard"
-                width={1800}
-                height={700}
-                className="w-full object-cover object-top"
-                priority
-              />
-            </div>
+            {/* Dashboard screenshot — no wrapper, image only */}
+            <Image
+              src="/Dashboard.png"
+              alt="Portal 360 Dashboard"
+              width={2000}
+              height={1100}
+              className="w-full rounded-2xl object-cover object-top shadow-2xl"
+              priority
+            />
           </motion.div>
         </motion.div>
       </motion.div>

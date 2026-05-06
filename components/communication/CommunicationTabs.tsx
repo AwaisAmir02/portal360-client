@@ -2,9 +2,9 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { Mail, MessageSquare, Phone, FileText, FolderOpen, CalendarDays } from "lucide-react";
+import { Mail, MessageSquare, Phone, FileText, FolderOpen, CalendarDays, Workflow } from "lucide-react";
 
-export type CommunicationTab = "email" | "chat" | "calls" | "notes" | "files" | "schedule";
+export type CommunicationTab = "email" | "chat" | "calls" | "notes" | "files" | "schedule" | "rules";
 
 const TABS: { id: CommunicationTab; label: string; icon: React.ElementType }[] = [
   { id: "email", label: "Email", icon: Mail },
@@ -13,6 +13,8 @@ const TABS: { id: CommunicationTab; label: string; icon: React.ElementType }[] =
   { id: "files", label: "Files", icon: FolderOpen },
   { id: "notes", label: "Notes", icon: FileText },
   { id: "schedule", label: "Schedule", icon: CalendarDays },
+  { id: "rules", label: "Rules", icon: Workflow },
+
 ];
 
 type CommunicationTabsProps = {

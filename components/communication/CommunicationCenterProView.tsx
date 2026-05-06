@@ -78,6 +78,7 @@ import {
 import { CommClientContextPanel } from "@/components/communication/CommClientContextPanel";
 import { ConfirmDialog } from "@/components/common/AppDialog";
 import { useCallUi } from "@/contexts/call-ui-context";
+import EmailRulesManager from "../ui/RulesListing";
 
 type CommTab =
   | "email"
@@ -1062,7 +1063,7 @@ export function CommunicationCenterProView() {
               <div className="rounded-2xl border border-border/60 bg-card p-3 shadow-sm">
                 <p className="mb-2 text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Reminder</p>
                 <div className="flex flex-wrap gap-1.5 mb-2">
-                  {([["none","Off"],["15min","15m"],["30min","30m"],["1h","1h"],["1day","1d"]] as const).map(([v, l]) => (
+                  {([["none", "Off"], ["15min", "15m"], ["30min", "30m"], ["1h", "1h"], ["1day", "1d"]] as const).map(([v, l]) => (
                     <button
                       key={v}
                       type="button"
@@ -1080,7 +1081,7 @@ export function CommunicationCenterProView() {
                 </div>
                 {meetingReminderOffset !== "none" && (
                   <div className="flex gap-2">
-                    {(["message","email"] as const).map((ch) => (
+                    {(["message", "email"] as const).map((ch) => (
                       <button
                         key={ch}
                         type="button"
@@ -1203,7 +1204,7 @@ export function CommunicationCenterProView() {
           <div className="grid gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">
             <div className="space-y-3">
               <div className="flex rounded-xl border border-border/60 bg-muted/30 p-1 gap-0.5">
-                {(["message","email"] as const).map((ch) => (
+                {(["message", "email"] as const).map((ch) => (
                   <button
                     key={ch}
                     type="button"
@@ -1299,7 +1300,7 @@ export function CommunicationCenterProView() {
                               "rounded-full px-2 py-0.5 text-[10px] font-semibold",
                               item.dispatchStatus === "sent" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-400"
                                 : item.dispatchStatus === "failed" ? "bg-red-100 text-red-700 dark:bg-red-900/40"
-                                : "bg-muted text-muted-foreground",
+                                  : "bg-muted text-muted-foreground",
                             )}>
                               {item.dispatchStatus === "sent" ? "Sent" : item.dispatchStatus === "failed" ? "Failed" : "Pending"}
                             </span>
@@ -1434,7 +1435,9 @@ export function CommunicationCenterProView() {
         )}
       </div>
     </div>
-  ) : (
+  ) : (activeSimpleTab === "rules" ? (
+    <EmailRulesManager />
+  ) :
     selectedClientEmptyState
   );
 

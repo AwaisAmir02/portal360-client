@@ -959,7 +959,7 @@ export function EntityManager(props: Props) {
         )}
         {viewMode === "hierarchy" && (
           <div className="rounded-xl border border-border/60 bg-muted/20 p-1 text-sm dark:border-white/10 dark:bg-neutral-950/50">
-            <CrmVisualHierarchy data={{ ...hierarchyData, entities }} />
+            <CrmVisualHierarchy data={{ ...hierarchyData, entities, clientGroups }} />
           </div>
         )}
         <p className="text-xs text-muted-foreground">

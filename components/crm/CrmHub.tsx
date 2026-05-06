@@ -56,10 +56,12 @@ import {
   Sparkles,
   Star,
   Trophy,
+  Upload,
   UserRoundPlus,
   Users,
   Zap,
 } from "lucide-react";
+import { CsvImportModal } from "@/components/import/CsvImportModal";
 
 type HubStat = { label: string; value: string; icon: LucideIcon; iconClass: string };
 
@@ -74,6 +76,7 @@ export function CrmHub() {
     "clients",
   );
   const [openAddEntityModal, setOpenAddEntityModal] = useState(false);
+  const [showImport, setShowImport] = useState<'crm_entities' | 'crm_contacts' | 'crm_leads' | null>(null);
   const [contactSearch, setContactSearch] = useState("");
   const [contactEntityFilter, setContactEntityFilter] = useState("ALL");
   const [contactRoleFilter, setContactRoleFilter] = useState("ALL");
@@ -800,7 +803,11 @@ export function CrmHub() {
       {tab === "clients" ? (
         <div className="space-y-4">
           {isStaff ? (
-            <div className="flex justify-end">
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="outline" onClick={() => setShowImport('crm_entities')}>
+                <Upload className="mr-1 size-3.5" />
+                Import
+              </Button>
               <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700" onClick={() => setOpenAddEntityModal(true)}>
                 <Building2 className="mr-1 size-4" />
                 Add Client
@@ -833,10 +840,20 @@ export function CrmHub() {
       ) : null}
 
       {tab === "leads" ? (
-        <CrmLeadSection
-          overrideColumnOrder={hubPrefs.kanbanColumnOrder}
-          overrideColumnLabels={hubPrefs.kanbanColumnLabels}
-        />
+        <div className="space-y-3">
+          {isStaff && (
+            <div className="flex justify-end">
+              <Button size="sm" variant="outline" onClick={() => setShowImport('crm_leads')}>
+                <Upload className="mr-1 size-3.5" />
+                Import Leads
+              </Button>
+            </div>
+          )}
+          <CrmLeadSection
+            overrideColumnOrder={hubPrefs.kanbanColumnOrder}
+            overrideColumnLabels={hubPrefs.kanbanColumnLabels}
+          />
+        </div>
       ) : null}
       {tab === "detail" ? <EntityDetailWorkspace /> : null}
 
@@ -861,6 +878,12 @@ export function CrmHub() {
                 </p>
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
+                {isStaff && (
+                  <Button size="sm" variant="outline" onClick={() => setShowImport('crm_contacts')}>
+                    <Upload className="mr-1 size-3.5" />
+                    Import
+                  </Button>
+                )}
                 <Button
                   type="button"
                   variant={contactViewMode === "CARDS" ? "default" : "outline"}
@@ -1649,11 +1672,19 @@ export function CrmHub() {
           </div>
         </div>
       </CrmModalShell>
-      <ContactEditModal 
-        open={Boolean(editContactId)} 
-        onClose={() => setEditContactId(null)} 
-        contactId={editContactId} 
+      <ContactEditModal
+        open={Boolean(editContactId)}
+        onClose={() => setEditContactId(null)}
+        contactId={editContactId}
       />
+      {showImport && (
+        <CsvImportModal
+          open={!!showImport}
+          resourceType={showImport}
+          onClose={() => setShowImport(null)}
+          onSuccess={() => { setShowImport(null); void refetchEntities(); }}
+        />
+      )}
       <CrmModalShell
         open={openAddContact}
         onClose={() => {

@@ -544,6 +544,7 @@ export function PortalAppShell({
     { href: "/file-center", label: "File Centre", icon: FolderOpen, match: (p: string) => p.startsWith("/file-center") },
     { href: "/automation", label: "AI Automation", icon: Bot, match: (p: string) => p.startsWith("/automation") },
     { href: "/marketplace", label: "Marketplace", icon: Store, match: (p: string) => p.startsWith("/marketplace") },
+    { href: "/import", label: "Data Import", icon: Upload, match: (p: string) => p.startsWith("/import") },
   ];
 
   const primaryNav = isClientPortalUser

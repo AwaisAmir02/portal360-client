@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-type CrmViewMode = "table" | "card" | "grid" | "kanban" | "hierarchy";
+type CrmViewMode = "table" | "card" | "grid" | "kanban" | "hierarchy" | "grouped";
 
 type CrmState = {
   viewMode: CrmViewMode;
@@ -10,7 +10,7 @@ type CrmState = {
 };
 
 export const useCrmStore = create<CrmState>((set) => ({
-  viewMode: "table",
+  viewMode: "grouped",
   selectedEntityId: null,
   setViewMode: (viewMode) => set({ viewMode }),
   setSelectedEntityId: (selectedEntityId) => set({ selectedEntityId }),

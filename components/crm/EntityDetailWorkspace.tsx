@@ -34,6 +34,7 @@ import {
   ChevronDown,
   Clock,
   DollarSign,
+  Eye,
   Globe,
   KeyRound,
   Landmark,
@@ -174,6 +175,7 @@ export function EntityDetailWorkspace() {
   const [portalEnableAccess, setPortalEnableAccess] = useState(true);
   const [portalSendInvite, setPortalSendInvite] = useState(false);
   const [openAddEntityModal, setOpenAddEntityModal] = useState(false);
+  const [entitySwitcherOpen, setEntitySwitcherOpen] = useState(false);
 
   const entityListPosition = useMemo(() => {
     if (!selectedEntityId || entities.length <= 1) return null;
@@ -218,6 +220,50 @@ export function EntityDetailWorkspace() {
       new Set((entity as { protectionMeta?: { entityKeys: string[] } }).protectionMeta?.entityKeys ?? []),
     [entity],
   );
+
+  // All entities that share the same primary contact as this entity (same "client person")
+  const clientContactName = useMemo(() => {
+    if (!entity.contacts?.length) return null;
+    const primary = entity.contacts.find((c) => (c as any).isPrimaryContact) ?? entity.contacts[0];
+    if (!primary) return null;
+    return `${primary.firstName} ${primary.lastName ?? ""}`.trim() || null;
+  }, [entity.contacts]);
+
+  const relatedEntities = useMemo(() => {
+    if (!selectedEntityId || !entity.contacts?.length) return [];
+    const primary = entity.contacts.find((c) => (c as any).isPrimaryContact) ?? entity.contacts[0];
+    if (!primary?.email) return [];
+    const pEmail = primary.email.toLowerCase().trim();
+    const pFirst = (primary.firstName ?? "").toLowerCase().trim();
+    const pLast = (primary.lastName ?? "").toLowerCase().trim();
+    return entities.filter((e) => {
+      if (e.id === selectedEntityId) return false;
+      const ec = (e as any).contacts ?? [];
+      return ec.some((c: any) => {
+        const cEmail = (c.email ?? "").toLowerCase().trim();
+        const cFirst = (c.firstName ?? "").toLowerCase().trim();
+        const cLast = (c.lastName ?? "").toLowerCase().trim();
+        // Require email AND full name to avoid cross-client false positives
+        return cEmail === pEmail && cFirst === pFirst && cLast === pLast;
+      });
+    });
+  }, [entities, selectedEntityId, entity.contacts]);
+
+  // All entities grouped by primary contact (for the entity switcher panel)
+  const entityGroups = useMemo(() => {
+    const map = new Map<string, { key: string; name: string; entities: typeof entities }>();
+    for (const e of entities) {
+      const contacts = (e as any).contacts ?? [];
+      const primary = contacts.find((c: any) => c.isPrimaryContact) ?? contacts[0] ?? null;
+      const key = (primary?.id as string) ?? "__none__";
+      const name = primary
+        ? `${primary.firstName ?? ""} ${primary.lastName ?? ""}`.trim()
+        : "No primary contact";
+      if (!map.has(key)) map.set(key, { key, name, entities: [] });
+      map.get(key)!.entities.push(e);
+    }
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [entities]);
 
   const revealEntityField = async (fieldKey: string, password: string) => {
     if (!selectedEntityId) return null;
@@ -334,7 +380,12 @@ export function EntityDetailWorkspace() {
             value="entity-manager"
             className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-indigo-600 rounded-none px-4 font-medium"
           >
-            Entity Manager
+            All Entities
+            {relatedEntities.length > 0 && (
+              <span className="ml-2 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
+                {relatedEntities.length + 1}
+              </span>
+            )}
           </TabsTrigger>
         </TabsList>
       </div>
@@ -395,19 +446,99 @@ export function EntityDetailWorkspace() {
         <div className="flex w-full min-w-[min(100%,280px)] flex-col gap-2 sm:w-auto sm:items-end">
           <span className="text-xs text-muted-foreground">Switch entity</span>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <SelectField
-              className="h-10 min-w-[min(100%,280px)] rounded-lg border-border/70 bg-background text-sm dark:border-white/[0.1] dark:bg-slate-950"
-              value={selectedEntityId ?? ""}
-              onChange={(e) => setSelectedEntityId(e.target.value || null)}
-              aria-label="Select client entity"
-            >
-              <option value="">Select entity...</option>
-              {entities.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢"} {e.entityName}
-                </option>
-              ))}
-            </SelectField>
+            {/* Grouped entity switcher — replaces the flat SelectField */}
+            <div className="relative">
+              <button
+                type="button"
+                className="flex h-10 min-w-[min(100%,280px)] items-center justify-between gap-2 rounded-lg border border-border/70 bg-background px-3 text-sm hover:border-indigo-400 dark:border-white/[0.1] dark:bg-slate-950 dark:hover:border-indigo-500/60"
+                onClick={() => setEntitySwitcherOpen((v) => !v)}
+                aria-haspopup="listbox"
+                aria-expanded={entitySwitcherOpen}
+              >
+                <span className="truncate text-left font-medium text-foreground">
+                  {entity.entityType === "INDIVIDUAL" ? "👤" : entity.entityType === "TRUST" ? "🛡️" : "🏢"}{" "}
+                  {entity.entityName ?? "Select entity…"}
+                </span>
+                <ChevronDown
+                  className={`size-4 shrink-0 text-muted-foreground transition-transform ${entitySwitcherOpen ? "rotate-180" : ""}`}
+                />
+              </button>
+
+              {entitySwitcherOpen && (
+                <>
+                  {/* Backdrop */}
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setEntitySwitcherOpen(false)}
+                  />
+                  {/* Panel */}
+                  <div className="absolute right-0 top-full z-50 mt-1.5 w-[min(100vw-2rem,380px)] rounded-xl border border-border/70 bg-background shadow-xl ring-1 ring-black/5 dark:border-white/[0.12] dark:bg-slate-950 dark:ring-white/5">
+                    <div className="border-b border-border/50 px-3 py-2 dark:border-white/[0.08]">
+                      <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                        Select entity by client
+                      </p>
+                    </div>
+                    <div className="max-h-[min(60vh,400px)] overflow-y-auto p-2">
+                      {entityGroups.length === 0 ? (
+                        <p className="px-3 py-4 text-center text-sm text-muted-foreground">No entities.</p>
+                      ) : (
+                        entityGroups.map((group) => (
+                          <div key={group.key} className="mb-1">
+                            <p className="flex items-center gap-1.5 px-2 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                              <Users className="size-3" />
+                              {group.name}
+                            </p>
+                            <div className="space-y-0.5">
+                              {group.entities.map((e) => {
+                                const isSelected = e.id === selectedEntityId;
+                                const icon =
+                                  e.entityType === "INDIVIDUAL"
+                                    ? "👤"
+                                    : e.entityType === "TRUST"
+                                      ? "🛡️"
+                                      : "🏢";
+                                const typeLabel = (e.entityType ?? "")
+                                  .replace(/_/g, " ")
+                                  .replace(/\b\w/g, (l) => l.toUpperCase());
+                                return (
+                                  <button
+                                    key={e.id}
+                                    type="button"
+                                    role="option"
+                                    aria-selected={isSelected}
+                                    className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors ${
+                                      isSelected
+                                        ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300"
+                                        : "hover:bg-muted/60 dark:hover:bg-white/[0.05]"
+                                    }`}
+                                    onClick={() => {
+                                      setSelectedEntityId(e.id);
+                                      setEntitySwitcherOpen(false);
+                                    }}
+                                  >
+                                    <span className="shrink-0">{icon}</span>
+                                    <span className="min-w-0 flex-1 truncate font-medium">{e.entityName}</span>
+                                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[9px] text-muted-foreground dark:bg-white/10">
+                                      {typeLabel}
+                                    </span>
+                                    {isSelected && (
+                                      <span className="shrink-0 rounded bg-indigo-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
+                                        Viewing
+                                      </span>
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
             {isStaff ? (
               <Button
                 type="button"
@@ -421,8 +552,8 @@ export function EntityDetailWorkspace() {
             ) : null}
           </div>
           {isStaff ? (
-            <p className="max-w-[260px] text-[11px] leading-snug text-muted-foreground sm:text-right">
-              More legal entities: <span className="text-foreground">Add entity</span> → structure step.
+            <p className="max-w-[280px] text-[11px] leading-snug text-muted-foreground sm:text-right">
+              Entities are grouped by client. <span className="text-foreground">Add entity</span> to add another structure.
             </p>
           ) : null}
         </div>
@@ -440,6 +571,56 @@ export function EntityDetailWorkspace() {
                 <p className="mt-1 whitespace-pre-wrap break-words">
                   {(entity as { clientAlert?: string | null }).clientAlert}
                 </p>
+              </div>
+            </div>
+          )}
+
+          {/* ── Client Entities strip — all entities for the same person ── */}
+          {relatedEntities.length > 0 && (
+            <div className="rounded-xl border border-indigo-200/60 bg-indigo-500/[0.04] px-4 py-3 dark:border-indigo-500/20">
+              <p className="mb-2.5 text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                {clientContactName ? `${clientContactName} — ` : ""}Client group · {relatedEntities.length + 1} entities
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {/* Current entity — highlighted */}
+                <div className="flex items-center gap-2 rounded-lg border-2 border-indigo-500 bg-white px-3 py-1.5 shadow-sm dark:border-indigo-400 dark:bg-neutral-900">
+                  <span className="text-[9px] font-bold uppercase tracking-wide text-indigo-600 dark:text-indigo-400">
+                    Viewing
+                  </span>
+                  <span className="text-sm font-semibold text-foreground">{entity.entityName}</span>
+                  <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
+                    {(entity.entityType ?? "").replace(/_/g, " ").replace(/\b\w/g, (l) => l.toUpperCase())}
+                  </span>
+                </div>
+                {/* Other entities — clickable to navigate */}
+                {relatedEntities.map((rel) => {
+                  const typeLabel = (rel.entityType ?? "")
+                    .replace(/_/g, " ")
+                    .replace(/\b\w/g, (l: string) => l.toUpperCase());
+                  const isActive = rel.status === "ACTIVE";
+                  return (
+                    <button
+                      key={rel.id}
+                      type="button"
+                      className="flex items-center gap-2 rounded-lg border border-border/70 bg-white px-3 py-1.5 shadow-sm transition hover:border-indigo-300 hover:shadow-md dark:border-white/10 dark:bg-neutral-900 dark:hover:border-indigo-500/50"
+                      onClick={() => setSelectedEntityId(rel.id)}
+                    >
+                      <span className="text-sm font-medium text-foreground">{rel.entityName}</span>
+                      <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground dark:bg-white/10">
+                        {typeLabel}
+                      </span>
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${
+                          isActive
+                            ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-400"
+                            : "bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        {isActive ? "Active" : "Inactive"}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -1534,7 +1715,206 @@ export function EntityDetailWorkspace() {
     </TabsContent>
 
     <TabsContent value="entity-manager" className="mt-0 p-4 md:p-6">
-      <EntityManager filterByParentId={selectedEntityId || undefined} allowAddEntity={isStaff} />
+      <div className="space-y-4">
+        {/* Header */}
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-base font-semibold text-foreground">
+              {clientContactName ? `${clientContactName} — All Entities` : "All Entities (this client)"}
+            </h3>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              All legal entities belonging to this client. Click any row to open its detail.
+            </p>
+          </div>
+          {isStaff && (
+            <Button
+              size="sm"
+              className="gap-1.5 bg-indigo-600 text-white hover:bg-indigo-700"
+              onClick={() => setOpenAddEntityModal(true)}
+            >
+              <Plus className="size-3.5" /> Add entity
+            </Button>
+          )}
+        </div>
+
+        {/* Table */}
+        <div className="overflow-x-auto rounded-xl border border-border/60 bg-muted/10 dark:border-white/10">
+          <table className="w-full text-sm">
+            <thead className="border-b border-border/60 bg-muted/60 text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground dark:border-white/10 dark:bg-white/[0.03]">
+              <tr>
+                <th className="px-4 py-3">Entity</th>
+                <th className="px-4 py-3">Type</th>
+                <th className="px-4 py-3">ABN</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Email</th>
+                <th className="px-4 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {/* Current entity row */}
+              {(() => {
+                const typeLabel = (entity.entityType ?? "")
+                  .replace(/_/g, " ")
+                  .replace(/\b\w/g, (l: string) => l.toUpperCase());
+                return (
+                  <tr className="border-b border-border/40 bg-indigo-50/60 dark:border-white/[0.06] dark:bg-indigo-500/[0.05]">
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <span className="flex size-7 items-center justify-center rounded-lg bg-indigo-500/15 text-[10px] font-bold text-indigo-700 dark:bg-indigo-500/25 dark:text-indigo-300">
+                          {(entity.entityName ?? "?").slice(0, 2).toUpperCase()}
+                        </span>
+                        <div>
+                          <p className="font-semibold text-foreground">{entity.entityName}</p>
+                          {(entity as any).tradingName && (entity as any).tradingName !== entity.entityName && (
+                            <p className="text-[10px] text-muted-foreground">t/a {(entity as any).tradingName}</p>
+                          )}
+                        </div>
+                        <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[9px] font-bold uppercase text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
+                          Viewing
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-muted-foreground text-xs">{typeLabel}</td>
+                    <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{entity.abn || "—"}</td>
+                    <td className="px-4 py-3">
+                      <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                        entity.status === "ACTIVE"
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                          : "bg-muted text-muted-foreground"
+                      }`}>
+                        {entity.status === "ACTIVE" ? "Active" : entity.status ?? "Unknown"}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-muted-foreground">{entity.email || "—"}</td>
+                    <td className="px-4 py-3 text-right">
+                      <span className="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium">Current</span>
+                    </td>
+                  </tr>
+                );
+              })()}
+
+              {/* Related entities */}
+              {relatedEntities.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                    No other entities found for this client. Use <strong>Add entity</strong> to create more.
+                  </td>
+                </tr>
+              ) : (
+                relatedEntities.map((rel) => {
+                  const relTypeLabel = (rel.entityType ?? "")
+                    .replace(/_/g, " ")
+                    .replace(/\b\w/g, (l: string) => l.toUpperCase());
+                  const wsCount = (() => {
+                    const prefix = `${rel.entityName} / `;
+                    return worksheets.filter((w) => w.name.startsWith(prefix)).length;
+                  })();
+                  const relInitials = rel.entityName.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+                  return (
+                    <tr
+                      key={rel.id}
+                      className="border-b border-border/40 transition-colors hover:bg-muted/40 dark:border-white/[0.05] dark:hover:bg-white/[0.03] cursor-pointer"
+                      onClick={() => setSelectedEntityId(rel.id)}
+                    >
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-muted/80 text-[10px] font-bold text-muted-foreground dark:bg-white/10">
+                            {relInitials || "?"}
+                          </span>
+                          <div>
+                            <p className="font-medium text-foreground">{rel.entityName}</p>
+                            {(rel as any).tradingName && (rel as any).tradingName !== rel.entityName && (
+                              <p className="text-[10px] text-muted-foreground">t/a {(rel as any).tradingName}</p>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground">{relTypeLabel}</td>
+                      <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{(rel as any).abn || "—"}</td>
+                      <td className="px-4 py-3">
+                        <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                          rel.status === "ACTIVE"
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                            : "bg-muted text-muted-foreground"
+                        }`}>
+                          {rel.status === "ACTIVE" ? "Active" : "Inactive"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-muted-foreground">{(rel as any).email || "—"}</td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          {wsCount > 0 && (
+                            <span className="text-[11px] text-muted-foreground mr-2">{wsCount} ws</span>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 gap-1 text-xs"
+                            onClick={(ev) => { ev.stopPropagation(); setSelectedEntityId(rel.id); }}
+                          >
+                            <Eye className="size-3.5" /> Open
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Child entities (parentEntityId) section */}
+        {(() => {
+          const children = entities.filter((e) => (e as any).parentEntityId === selectedEntityId);
+          if (!children.length) return null;
+          return (
+            <div className="space-y-2">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                Child / subsidiary entities ({children.length})
+              </p>
+              <div className="overflow-x-auto rounded-xl border border-border/60 dark:border-white/10">
+                <table className="w-full text-sm">
+                  <tbody>
+                    {children.map((child) => {
+                      const childTypeLabel = (child.entityType ?? "")
+                        .replace(/_/g, " ")
+                        .replace(/\b\w/g, (l: string) => l.toUpperCase());
+                      return (
+                        <tr
+                          key={child.id}
+                          className="border-b border-border/40 last:border-0 cursor-pointer hover:bg-muted/40 dark:border-white/[0.05] dark:hover:bg-white/[0.03] transition-colors"
+                          onClick={() => setSelectedEntityId(child.id)}
+                        >
+                          <td className="px-4 py-3">
+                            <p className="font-medium text-foreground">{child.entityName}</p>
+                          </td>
+                          <td className="px-4 py-3 text-xs text-muted-foreground">{childTypeLabel}</td>
+                          <td className="px-4 py-3">
+                            <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                              child.status === "ACTIVE"
+                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                                : "bg-muted text-muted-foreground"
+                            }`}>
+                              {child.status === "ACTIVE" ? "Active" : "Inactive"}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <Button size="sm" variant="outline" className="h-7 gap-1 text-xs"
+                              onClick={(ev) => { ev.stopPropagation(); setSelectedEntityId(child.id); }}>
+                              <Eye className="size-3.5" /> Open
+                            </Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          );
+        })()}
+      </div>
     </TabsContent>
     </Tabs>
   );

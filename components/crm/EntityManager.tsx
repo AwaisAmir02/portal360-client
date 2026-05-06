@@ -516,7 +516,18 @@ export function EntityManager(props: Props) {
         )}
         {viewMode === "table" && (
           <div className="overflow-x-auto rounded-xl border border-border/60 bg-muted/20 dark:border-white/10 dark:bg-neutral-950/40">
-            <table className="w-full min-w-[1080px] text-[13px]">
+            <table className="w-full min-w-[1080px] text-[13px] table-fixed">
+              <colgroup>
+                <col className="w-[220px]" />
+                <col className="w-[150px]" />
+                <col className="w-[80px]" />
+                <col className="w-[130px]" />
+                <col className="w-[90px]" />
+                <col className="w-[90px]" />
+                <col className="w-[80px]" />
+                <col className="w-[170px]" />
+                <col className="w-[120px]" />
+              </colgroup>
               <thead className="sticky top-0 z-10 bg-muted/80 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground backdrop-blur-sm dark:bg-neutral-900/95 dark:text-slate-400">
                 <tr>
                   <th className="px-3 py-3">Entity</th>
@@ -524,8 +535,8 @@ export function EntityManager(props: Props) {
                   <th className="px-3 py-3">Status</th>
                   <th className="px-3 py-3">Type</th>
                   <th className="px-3 py-3">Workspace</th>
-                  <th className="px-3 py-3">Worksheets</th>
-                  <th className="px-3 py-3">Open tasks</th>
+                  <th className="px-3 py-3">Wsheets</th>
+                  <th className="px-3 py-3">Tasks</th>
                   <th className="px-3 py-3">Email</th>
                   <th className="px-3 py-3 text-right">Actions</th>
                 </tr>
@@ -567,15 +578,15 @@ export function EntityManager(props: Props) {
                         className="border-t border-border/50 transition-colors hover:bg-muted/50 dark:border-white/[0.06] dark:hover:bg-white/[0.04]"
                       >
                         {/* Entity name */}
-                        <td className="px-3 py-2.5">
-                          <div className="flex items-center gap-2">
+                        <td className="px-3 py-2.5 max-w-0">
+                          <div className="flex items-center gap-2 min-w-0">
                             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-500/15 text-[11px] font-bold text-indigo-700 dark:bg-indigo-500/25 dark:text-indigo-300">
                               {initials || "?"}
                             </span>
-                            <div className="min-w-0">
-                              <p className="font-medium text-foreground leading-tight">{e.entityName}</p>
+                            <div className="min-w-0 flex-1 overflow-hidden">
+                              <p className="font-medium text-foreground leading-tight truncate" title={e.entityName}>{e.entityName}</p>
                               {(e as any).tradingName && (e as any).tradingName !== e.entityName && (
-                                <p className="text-[10px] text-muted-foreground leading-tight truncate">t/a {(e as any).tradingName}</p>
+                                <p className="text-[10px] text-muted-foreground leading-tight truncate" title={(e as any).tradingName}>t/a {(e as any).tradingName}</p>
                               )}
                             </div>
                             <button
@@ -589,10 +600,10 @@ export function EntityManager(props: Props) {
                           </div>
                         </td>
                         {/* Client group */}
-                        <td className="px-3 py-2.5">
-                          {grp ? (
-                            <div className="flex flex-col gap-0.5">
-                              <span className="text-[12px] font-medium text-foreground leading-tight">{grp.contactName}</span>
+                        <td className="px-3 py-2.5 max-w-0">
+                          {grp && grp.contactName !== "No primary contact" ? (
+                            <div className="flex flex-col gap-0.5 min-w-0">
+                              <span className="text-[12px] font-medium text-foreground leading-tight truncate" title={grp.contactName}>{grp.contactName}</span>
                               {grp.count > 1 ? (
                                 <button
                                   type="button"
@@ -626,7 +637,9 @@ export function EntityManager(props: Props) {
                           </span>
                         </td>
                         {/* Type */}
-                        <td className="px-3 py-2.5 text-muted-foreground text-[12px]">{entityLabel(e.entityType)}</td>
+                        <td className="px-3 py-2.5 max-w-0 text-muted-foreground text-[12px]">
+                          <span className="block truncate" title={entityLabel(e.entityType)}>{entityLabel(e.entityType)}</span>
+                        </td>
                         {/* Workspace toggle */}
                         <td className="px-3 py-2.5">
                           <button
@@ -652,9 +665,9 @@ export function EntityManager(props: Props) {
                           {openTaskCount}
                         </td>
                         {/* Email */}
-                        <td className="px-3 py-2.5">
+                        <td className="px-3 py-2.5 max-w-0">
                           {(e as { email?: string | null }).email ? (
-                            <a className="text-indigo-600 hover:underline dark:text-indigo-400 text-[12px]" href={`mailto:${(e as { email?: string }).email}`}>
+                            <a className="block truncate text-indigo-600 hover:underline dark:text-indigo-400 text-[12px]" href={`mailto:${(e as { email?: string }).email}`} title={(e as { email?: string }).email}>
                               {(e as { email?: string }).email}
                             </a>
                           ) : (

@@ -63,11 +63,26 @@ type Ownership = {
 const DRAFT_KEY = "portal360_crm_add_entity_wizard_v1";
 const DRAFT_DEBOUNCE_MS = 400;
 
+/**
+ * Client-only placeholder: resolved to the **primary** entity's id after the first successful
+ * create in a multi-entity batch (see submit loop). Never send unresolved to the API.
+ */
+const WIZARD_PARENT_PRIMARY = "__wizard_primary__";
+
+function newEntitySlotKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `slot_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+}
+
 type DraftShape = {
   v: 1;
   step: number;
   /** Full entity form per slot (tab). Preferred over legacy `entity` + `extraEntities`. */
   entitySlots?: EntityFormValues[];
+  /** Stable React keys per slot — avoids tab state swapping when removing/reordering. */
+  slotKeys?: string[];
   activeSlot?: number;
   primarySlotIndex?: number;
   /** Legacy single-entity draft */
@@ -217,6 +232,7 @@ export function AddClientWizard(props: {
   };
 
   const [entitySlots, setEntitySlots] = useState<EntityFormValues[]>(() => [{ ...defaultFormValues }]);
+  const [slotKeys, setSlotKeys] = useState<string[]>(() => [newEntitySlotKey()]);
   const [activeSlot, setActiveSlot] = useState(0);
   const [primarySlotIndex, setPrimarySlotIndex] = useState(0);
   const activeSlotRef = useRef(0);
@@ -236,6 +252,8 @@ export function AddClientWizard(props: {
   }, [props.seedParentEntityId, form]);
 
   const watchedEntity = useWatch({ control: form.control });
+  /** Stable snapshot so draft persistence does not fight stale `entitySlots` or loop renders. */
+  const formValuesSig = JSON.stringify(watchedEntity);
   const [draftRestored, setDraftRestored] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -254,6 +272,13 @@ export function AddClientWizard(props: {
       }
       if (Array.isArray(parsed.entitySlots) && parsed.entitySlots.length > 0) {
         setEntitySlots(parsed.entitySlots);
+        const keysOk =
+          Array.isArray(parsed.slotKeys) && parsed.slotKeys.length === parsed.entitySlots.length;
+        setSlotKeys(
+          keysOk
+            ? parsed.slotKeys!
+            : parsed.entitySlots.map(() => newEntitySlotKey()),
+        );
         const a = typeof parsed.activeSlot === "number" ? parsed.activeSlot : 0;
         const safeA = Math.max(0, Math.min(a, parsed.entitySlots.length - 1));
         setActiveSlot(safeA);
@@ -266,6 +291,7 @@ export function AddClientWizard(props: {
       } else if (parsed.entity && typeof parsed.entity === "object") {
         const base = { ...defaultFormValues, ...parsed.entity } as EntityFormValues;
         setEntitySlots([base]);
+        setSlotKeys([newEntitySlotKey()]);
         setActiveSlot(0);
         setPrimarySlotIndex(0);
         form.reset(base);
@@ -293,26 +319,30 @@ export function AddClientWizard(props: {
     if (!draftRestored || typeof window === "undefined") return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
-      const merged = mergeActiveIntoSlots(entitySlots, activeSlot, form.getValues());
-      const draft: DraftShape = {
-        v: 1,
-        step,
-        entitySlots: merged,
-        activeSlot,
-        primarySlotIndex,
-        contacts: stripPasswordsForStorage(contacts),
-        ownerships,
-      };
-      try {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-      } catch {
-        /* quota */
-      }
+      setEntitySlots((prev) => {
+        const merged = mergeActiveIntoSlots(prev, activeSlotRef.current, form.getValues());
+        const draft: DraftShape = {
+          v: 1,
+          step,
+          entitySlots: merged,
+          slotKeys,
+          activeSlot,
+          primarySlotIndex,
+          contacts: stripPasswordsForStorage(contacts),
+          ownerships,
+        };
+        try {
+          localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+        } catch {
+          /* quota */
+        }
+        return merged;
+      });
     }, DRAFT_DEBOUNCE_MS);
     return () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
-  }, [draftRestored, form, step, contacts, ownerships, entitySlots, activeSlot, primarySlotIndex, watchedEntity]);
+  }, [draftRestored, step, contacts, ownerships, activeSlot, primarySlotIndex, formValuesSig, slotKeys]);
 
   const clearLocalDraft = () => {
     try {
@@ -325,6 +355,7 @@ export function AddClientWizard(props: {
   const resetDraft = () => {
     form.reset(defaultFormValues);
     setEntitySlots([{ ...defaultFormValues }]);
+    setSlotKeys([newEntitySlotKey()]);
     setActiveSlot(0);
     setPrimarySlotIndex(0);
     setContacts([{ firstName: "", lastName: "", email: "", phone: "", role: "Director", isPrimaryContact: true }]);
@@ -357,10 +388,18 @@ export function AddClientWizard(props: {
       );
       return;
     }
+    setSlotKeys((k) => [...k, newEntitySlotKey()]);
     setEntitySlots((prev) => {
       const copy = mergeActiveIntoSlots(prev, activeSlotRef.current, form.getValues());
       copy.push({ ...defaultFormValues });
       const newIdx = copy.length - 1;
+      const prim = primarySlotIndex;
+      if (newIdx !== prim) {
+        copy[newIdx] = {
+          ...copy[newIdx]!,
+          parentEntityId: WIZARD_PARENT_PRIMARY,
+        };
+      }
       queueMicrotask(() => {
         form.reset(copy[newIdx]!);
         setActiveSlot(newIdx);
@@ -370,6 +409,7 @@ export function AddClientWizard(props: {
   };
 
   const duplicateActiveSlot = () => {
+    setSlotKeys((k) => [...k, newEntitySlotKey()]);
     setEntitySlots((prev) => {
       const copy = mergeActiveIntoSlots(prev, activeSlotRef.current, form.getValues());
       const src = copy[activeSlotRef.current]!;
@@ -389,6 +429,12 @@ export function AddClientWizard(props: {
   };
 
   const removeSlotAt = (idx: number) => {
+    setSlotKeys((keys) => {
+      if (keys.length <= 1) return keys;
+      const next = [...keys];
+      next.splice(idx, 1);
+      return next;
+    });
     setEntitySlots((prev) => {
       if (prev.length <= 1) return prev;
       const copy = mergeActiveIntoSlots(prev, activeSlotRef.current, form.getValues());
@@ -447,9 +493,38 @@ export function AddClientWizard(props: {
 
     try {
       let lastEntityId: string | undefined;
+      let primaryCreatedId: string | undefined;
       for (let i = 0; i < payloads.length; i++) {
-        const res = (await createEntityWizard.mutateAsync(payloads[i])) as { entity?: { id: string } };
-        if (res?.entity?.id) lastEntityId = res.entity.id;
+        let payload = payloads[i]!;
+        const rawParent = payload.entity.parentEntityId;
+        if (rawParent === WIZARD_PARENT_PRIMARY) {
+          if (i === 0) {
+            showToast(
+              {
+                type: "error",
+                text: 'The first entity in this batch cannot use "Under primary". Set parent to Top-level or an existing entity.',
+              },
+              9000,
+            );
+            return;
+          }
+          if (!primaryCreatedId) {
+            showToast(
+              { type: "error", text: "Could not resolve primary parent — save the primary entity first." },
+              9000,
+            );
+            return;
+          }
+          payload = {
+            ...payload,
+            entity: { ...payload.entity, parentEntityId: primaryCreatedId },
+          };
+        }
+        const res = (await createEntityWizard.mutateAsync(payload)) as { entity?: { id: string } };
+        if (res?.entity?.id) {
+          lastEntityId = res.entity.id;
+          if (i === 0) primaryCreatedId = res.entity.id;
+        }
       }
       const keepOpen = submitModeRef.current === "next";
       const n = payloads.length;
@@ -463,6 +538,7 @@ export function AddClientWizard(props: {
       clearLocalDraft();
       form.reset(defaultFormValues);
       setEntitySlots([{ ...defaultFormValues }]);
+      setSlotKeys([newEntitySlotKey()]);
       setActiveSlot(0);
       setPrimarySlotIndex(0);
       setContacts([{ firstName: "", lastName: "", email: "", phone: "", role: "Director", isPrimaryContact: true }]);
@@ -525,6 +601,16 @@ export function AddClientWizard(props: {
     }
     if (step === 2) {
       setStepError(null);
+      const mergedForContacts = mergeActiveIntoSlots(entitySlots, activeSlot, form.getValues());
+      const validEmails = contacts.filter((c) => EMAIL_RE.test((c.email ?? "").trim()));
+      const anyIndividual = mergedForContacts.some((s) => s.entityType === "Individual");
+      if (anyIndividual && validEmails.length > 1) {
+        const msg =
+          "One or more entities are Individual — only one contact with a valid email is allowed for that type. Remove extra contacts or change the Individual tab to a company/trust.";
+        setStepError(msg);
+        showToast({ type: "error", text: msg }, 9000);
+        return;
+      }
       const partialEmail = contacts.some(
         (c) => (c.email ?? "").trim() && !EMAIL_RE.test((c.email ?? "").trim()),
       );
@@ -661,9 +747,10 @@ export function AddClientWizard(props: {
               {entitySlots.map((slot, i) => {
                 const label = slot.entityName?.trim() || `Entity ${i + 1}`;
                 const isActive = i === activeSlot;
+                const tabKey = slotKeys[i] ?? `fallback_${i}`;
                 return (
                   <div
-                    key={i}
+                    key={tabKey}
                     className={cn(
                       "flex max-w-full items-stretch overflow-hidden rounded-xl border shadow-sm transition",
                       isActive
@@ -727,6 +814,38 @@ export function AddClientWizard(props: {
             </div>
           </div>
 
+          {/* ABN Quick Start — at top so fields auto-fill before manual entry */}
+          <div className="rounded-xl border border-indigo-200/60 bg-indigo-500/[0.04] px-4 py-3 shadow-sm dark:border-indigo-500/25 dark:bg-indigo-950/20">
+            <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">
+              Start with ABN Lookup — auto-fills name, type &amp; GST status
+            </p>
+            <div className="flex items-center gap-2">
+              <Input
+                inputMode="numeric"
+                placeholder="Enter ABN (11 digits) to pre-fill this form"
+                {...form.register("abn")}
+                className="flex-1"
+              />
+              <Button
+                type="button"
+                size="sm"
+                className="shrink-0 gap-1.5 bg-indigo-600 text-white hover:bg-indigo-700"
+                onClick={handleAbnLookup}
+                disabled={isLookupPending}
+              >
+                {isLookupPending ? (
+                  <div className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                ) : (
+                  <Search className="size-4" />
+                )}
+                {isLookupPending ? "Looking up…" : "Look up ABN"}
+              </Button>
+            </div>
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
+              Pulls from ABR — entity name, type, GST registration &amp; address pre-filled automatically.
+            </p>
+          </div>
+
           <Card className="rounded-xl border-border/60 shadow-sm dark:border-white/10 dark:bg-neutral-950/80">
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-base font-semibold">
@@ -760,10 +879,29 @@ export function AddClientWizard(props: {
                 <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Company structure</label>
                 <SelectField {...form.register("companyCategory")}>
                   <option value="Pty Ltd">Pty Ltd (Proprietary Limited)</option>
-                  <option value="Ltd">Ltd (Public Limited)</option>
+                  <option value="Ltd">Ltd (Public Company)</option>
+                  <option value="NFP">NFP (Non-Profit / Not-for-Profit)</option>
+                  <option value="Foreign">Foreign Company</option>
+                  <option value="Strata">Strata Corporation</option>
                   <option value="NL">NL (No Liability)</option>
-                  <option value="Proprietary">Proprietary</option>
-                  <option value="General">General</option>
+                </SelectField>
+              </div>
+            )}
+            {watchedEntityType === "Individual" && (
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Residency type</label>
+                <SelectField {...form.register("entitySubType")}>
+                  <option value="RESIDENT_INDIVIDUAL">Resident Individual</option>
+                  <option value="NON_RESIDENT_INDIVIDUAL">Non-Resident Individual</option>
+                </SelectField>
+              </div>
+            )}
+            {watchedEntityType === "Partnership" && (
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Partnership type</label>
+                <SelectField {...form.register("entitySubType")}>
+                  <option value="GENERAL_PARTNERSHIP">General Partnership</option>
+                  <option value="LIMITED_PARTNERSHIP">Limited Partnership (ARBN)</option>
                 </SelectField>
               </div>
             )}
@@ -772,22 +910,37 @@ export function AddClientWizard(props: {
                 <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Trust sub-type</label>
                 <SelectField {...form.register("trustSubType")}>
                   <option value="">Select sub-type</option>
-                  <option value="FAMILY_TRUST">Family Trust</option>
+                  <option value="FAMILY_TRUST">Family (Discretionary) Trust</option>
                   <option value="UNIT_TRUST">Unit Trust</option>
                   <option value="DISCRETIONARY_TRUST">Discretionary Trust</option>
                   <option value="HYBRID_TRUST">Hybrid Trust</option>
                   <option value="BARE_TRUST">Bare Trust</option>
                   <option value="TESTAMENTARY_TRUST">Testamentary Trust</option>
+                  <option value="SPECIAL_DISABILITY_TRUST">Special Disability Trust</option>
                 </SelectField>
                 {form.formState.errors.trustSubType ? (
                   <p className="mt-1 text-[11px] text-red-600">{form.formState.errors.trustSubType.message}</p>
                 ) : null}
               </div>
             )}
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-muted-foreground">Structure Note</label>
-              <Input placeholder="e.g. Family Group — empty defaults to General" {...form.register("companyCategory")} disabled={watchedEntityType === "Company"} />
-            </div>
+            {watchedEntityType === "SuperannuationFund" && (
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Fund type</label>
+                <SelectField {...form.register("entitySubType")}>
+                  <option value="SMSF">SMSF (Self-Managed Super Fund)</option>
+                  <option value="SMALL_APRA_FUND">Small APRA Fund</option>
+                </SelectField>
+              </div>
+            )}
+            {watchedEntityType === "Association" && (
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Association type</label>
+                <SelectField {...form.register("entitySubType")}>
+                  <option value="INCORPORATED_ASSOCIATION">Incorporated Association (State-registered)</option>
+                  <option value="UNINCORPORATED_ASSOCIATION">Unincorporated Association</option>
+                </SelectField>
+              </div>
+            )}
             <div>
               <Input placeholder="Work email (required)" type="email" autoComplete="email" {...form.register("email")} />
               {form.formState.errors.email ? <p className="mt-1 text-[11px] text-red-600">Valid email is required.</p> : null}
@@ -803,14 +956,14 @@ export function AddClientWizard(props: {
               <span className="flex items-center gap-2">
                 <FileText className="size-4 text-indigo-600" />
                 Business numbers
-                <span className="text-[10px] font-normal text-muted-foreground">(optional)</span>
+                <span className="text-[10px] font-normal text-muted-foreground">(ACN / TFN — ABN above)</span>
               </span>
               <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
             </summary>
             <div className="border-t border-border/50 px-4 pb-4 pt-1">
             <div className="grid gap-3 md:grid-cols-2 pt-2">
             <div className="flex items-center gap-2">
-              <Input inputMode="numeric" placeholder="ABN" {...form.register("abn")} className="flex-1" />
+              <Input inputMode="numeric" placeholder="ABN (already entered above)" {...form.register("abn")} className="flex-1" />
               <Button type="button" variant="outline" size="sm" onClick={handleAbnLookup} disabled={isLookupPending}>
                 {isLookupPending ? <div className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Search className="size-4" />}
               </Button>
@@ -856,13 +1009,22 @@ export function AddClientWizard(props: {
             <Input inputMode="numeric" placeholder="PAYG" {...form.register("payg")} />
             <Input type="date" placeholder="Incorporation Date" {...form.register("incorporationDate")} />
             <SelectField {...form.register("parentEntityId")}>
-              <option value="">Assign to Client Group / Parent (optional)</option>
+              <option value="">Top-level entity (no parent)</option>
+              {entitySlots.length > 1 && primarySlotIndex !== activeSlot ? (
+                <option value={WIZARD_PARENT_PRIMARY}>
+                  Under primary entity (this setup — saved first)
+                </option>
+              ) : null}
               {entityOptions.map((e: { id: string; entityName: string }) => (
                 <option key={e.id} value={e.id}>
-                  {e.entityName}
+                  Existing: {e.entityName}
                 </option>
               ))}
             </SelectField>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Your workspace is one account; existing rows are other CRM entities. Stack groups using parent — use “Under
+              primary” to attach this tab under the starred primary when saving several entities at once.
+            </p>
             </div>
             </div>
           </details>

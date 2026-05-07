@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { PortalTask } from "@/components/tasks/task-types";
-import { Calendar, Copy, Layers } from "lucide-react";
+import { Calendar, Copy, Layers, Loader2 } from "lucide-react";
 
 const statusLabel: Record<PortalTask["status"], string> = {
   completed: "Completed",
@@ -51,6 +51,7 @@ export function TaskCard({
   onView,
   onDuplicate,
   variant = "default",
+  isDuplicating = false,
 }: {
   task: PortalTask;
   index?: number;
@@ -59,6 +60,8 @@ export function TaskCard({
   onDuplicate?: (task: PortalTask) => void;
   /** Kanban: tighter card, less chrome */
   variant?: "default" | "compact";
+  /** Show loading state on duplicate button */
+  isDuplicating?: boolean;
 }) {
   const cd = countdown(task);
   const compact = variant === "compact";
@@ -162,6 +165,7 @@ export function TaskCard({
               size="xs"
               draggable={false}
               title="Duplicate task"
+              disabled={isDuplicating}
               className={cn(
                 "border-border/50 px-2 font-semibold text-muted-foreground hover:bg-muted",
                 compact ? "" : "h-7",
@@ -171,7 +175,11 @@ export function TaskCard({
                 onDuplicate(task);
               }}
             >
-              <Copy className="size-3.5" />
+              {isDuplicating ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Copy className="size-3.5" />
+              )}
             </Button>
           ) : null}
           <Button

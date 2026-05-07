@@ -4,6 +4,8 @@ export const qk = {
   crmContacts: (q?: string) => ["crm", "contacts", q ?? ""] as const,
   tasks: (filters?: Record<string, string | undefined>) =>
     ["tasks", "list", filters ?? {}] as const,
+  taskDetail: (taskId: string) => ["tasks", "detail", taskId] as const,
+  taskSubtasks: (taskId: string) => ["tasks", "subtasks", taskId] as const,
   dashboardOverview: (range: string, metrics: string) =>
     ["dashboard", "overview", range, metrics] as const,
   /** GET /api/notifications — bell unread + history */

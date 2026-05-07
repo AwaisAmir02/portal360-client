@@ -71,10 +71,15 @@ import {
   useDeleteChecklistItemMutation,
 } from "@/hooks/use-checklist";
 import { useDuplicateTaskMutation } from "@/hooks/use-duplicate-task";
+import { useUpdateTaskRecurrenceMutation } from "@/hooks/use-update-task-recurrence";
+import { useFinalizeBillingMutation } from "@/hooks/use-finalize-billing";
 import type { TeamMemberRow } from "@/hooks/use-team-members";
+import { useLodgementsQuery } from "@/hooks/use-lodgements";
 import { AlertDialog, ConfirmDialog } from "@/components/common/AppDialog";
 import { PORTAL_ACTIVE_TASK_TIMER_KEY } from "@/lib/active-task-timer";
+import { SubtasksSection } from "./SubtasksSection";
 import { BillingItemSelector } from "./BillingItemSelector";
+import { LodgementSelector } from "./LodgementSelector";
 
 const TABS: { id: TaskModalTabId; label: string; icon: React.ElementType }[] = [
   { id: "details", label: "Overview", icon: Grid3x3 },
@@ -108,7 +113,6 @@ function headerPriorityLabel(p: PortalTask["priority"]) {
 }
 
 type ChecklistRow = { id: string; text: string; done: boolean };
-type SubtaskRow = { id: string; text: string; endDate: string; done?: boolean };
 type TimeEntryRow = {
   id: string;
   user: string;
@@ -197,13 +201,14 @@ function portalPriorityFromDetail(
 
 function mapServerTimeEntries(
   rows: TaskDetailTimeEntry[] | undefined,
+  isBillingFinalized?: boolean,
 ): TimeEntryRow[] {
   if (!rows?.length) return [];
   return rows.map((r) => {
     const start = new Date(r.startTime);
     const end = r.endTime ? new Date(r.endTime) : start;
-    // All entries show "Paused" status by default
-    // "Finalized" status will be added when finalize functionality is implemented
+    // Show "Finalized" status when task billing is finalized, otherwise "Paused"
+    const status = isBillingFinalized ? "Finalized" : "Paused";
     return {
       id: r.id,
       user: r.userId.slice(0, 8),
@@ -215,7 +220,7 @@ function mapServerTimeEntries(
       durationSec: Math.max(0, r.durationSeconds),
       billable: "—",
       amount: "—",
-      status: "Paused", // All entries are "Paused" until task is finalized
+      status,
     };
   });
 }
@@ -435,7 +440,6 @@ export function TaskDetailModal({  task,
       setBillingType(modeMap[detail.billingMode] || "TIME_BASED");
     }
   }, [detail?.billingMode]);
-  const [subtasks, setSubtasks] = React.useState<SubtaskRow[]>([]);
   const [checklistDraft, setChecklistDraft] = React.useState("");
   const [editingChecklistId, setEditingChecklistId] = React.useState<string | null>(null);
   const [editingChecklistText, setEditingChecklistText] = React.useState("");
@@ -467,6 +471,7 @@ export function TaskDetailModal({  task,
   const stopTimerMut = useStopTaskTimerMutation();
   const addCommentMut = useAddTaskCommentMutation();
   const duplicateTaskMut = useDuplicateTaskMutation();
+  const finalizeBillingMut = useFinalizeBillingMutation();
   const [liveElapsedSeconds, setLiveElapsedSeconds] = React.useState(0);
 
   React.useEffect(() => {
@@ -487,14 +492,11 @@ export function TaskDetailModal({  task,
 
   React.useEffect(() => {
     if (!open || !task) return;
-    setSubtasks([]);
     setChecklistDraft("");
     setEditingChecklistId(null);
     setEditingChecklistText("");
     setDeletingChecklistId(null);
     setTogglingChecklistId(null);
-    setSubtaskDraft("");
-    setSubtaskEndDate("");
     setTrackingActive(false);
     setTrackingPaused(false);
     setPausedElapsedSeconds(0);
@@ -506,7 +508,7 @@ export function TaskDetailModal({  task,
 
   React.useEffect(() => {
     if (!detail || !task || detail.id !== task.id) return;
-    setTimeEntries(mapServerTimeEntries(detail.timeEntries));
+    setTimeEntries(mapServerTimeEntries(detail.timeEntries, detail.isBillingFinalized));
     if (localTimerOnly.current) return;
     
     if (detail.timerStartedAt) {
@@ -745,23 +747,25 @@ export function TaskDetailModal({  task,
   }, [trackingPaused, task, startTimerMut, detailQuery, isResumingTimer]);
 
   const finalizeTask = React.useCallback(async () => {
-    // TODO: Future API call for finalize billing
-    // For now, just stop tracking if active
-    if (trackingActive && !trackingPaused && task?.id) {
-      try {
-        await stopTimerMut.mutateAsync(task.id);
-        void detailQuery.refetch();
-      } catch (e) {
-        setTimerAlert(apiErrorMessage(e));
-      }
+    if (!task?.id) return;
+    
+    try {
+      // Call the finalize billing API
+      await finalizeBillingMut.mutateAsync(task.id);
+      
+      // Reset timer state
+      setTrackingActive(false);
+      setTrackingPaused(false);
+      setPausedElapsedSeconds(0);
+      trackingStartedAt.current = null;
+      setFinalizeDialogOpen(false);
+      
+      // Success! The mutation will automatically refresh the task detail
+    } catch (error) {
+      // Error is handled by the mutation
+      setTimerAlert(apiErrorMessage(error));
     }
-    setTrackingActive(false);
-    setTrackingPaused(false);
-    setPausedElapsedSeconds(0);
-    trackingStartedAt.current = null;
-    setFinalizeDialogOpen(false);
-    // TODO: Add finalize billing API call here in future
-  }, [trackingActive, trackingPaused, task, stopTimerMut, detailQuery]);
+  }, [task, finalizeBillingMut]);
 
   const totalLoggedSeconds = React.useMemo(
     () => timeEntries.reduce((a, r) => a + r.durationSec, 0),
@@ -1014,9 +1018,19 @@ export function TaskDetailModal({  task,
                             size="sm"
                             className="h-8 gap-1.5 rounded-lg border-emerald-500/40 text-xs font-semibold text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400"
                             onClick={() => setFinalizeDialogOpen(true)}
+                            disabled={finalizeBillingMut.isPending}
                           >
-                            <CheckSquare className="size-3.5" />
-                            Finalize Task
+                            {finalizeBillingMut.isPending ? (
+                              <>
+                                <Loader2 className="size-3.5 animate-spin" />
+                                Finalizing...
+                              </>
+                            ) : (
+                              <>
+                                <CheckSquare className="size-3.5" />
+                                Finalize Task
+                              </>
+                            )}
                           </Button>
                         </motion.div>
                       ) : (
@@ -1086,102 +1100,83 @@ export function TaskDetailModal({  task,
                         transition={{ duration: 0.2 }}
                       >
                         {tab === "details" && (
-                          <DetailsTab
-                            descriptionText={detail?.description?.trim() ?? ""}
-                            checklistItems={detail?.checklistItems ?? []}
-                            checklistDraft={checklistDraft}
-                            onChecklistDraft={setChecklistDraft}
-                            onAddChecklist={async () => {
-                              const t = checklistDraft.trim();
-                              if (!t || !task?.id) return;
-                              setChecklistDraft("");
-                              await addChecklistMut.mutateAsync({
-                                taskId: task.id,
-                                text: t,
-                              });
-                            }}
-                            onToggleChecklist={async (itemId, currentCompleted) => {
-                              if (!task?.id) return;
-                              setTogglingChecklistId(itemId);
-                              try {
+                          <div className="space-y-6">
+                            <DetailsTab
+                              descriptionText={detail?.description?.trim() ?? ""}
+                              checklistItems={detail?.checklistItems ?? []}
+                              checklistDraft={checklistDraft}
+                              onChecklistDraft={setChecklistDraft}
+                              onAddChecklist={async () => {
+                                const t = checklistDraft.trim();
+                                if (!t || !task?.id) return;
+                                setChecklistDraft("");
+                                await addChecklistMut.mutateAsync({
+                                  taskId: task.id,
+                                  text: t,
+                                });
+                              }}
+                              onToggleChecklist={async (itemId, currentCompleted) => {
+                                if (!task?.id) return;
+                                setTogglingChecklistId(itemId);
+                                try {
+                                  await updateChecklistMut.mutateAsync({
+                                    taskId: task.id,
+                                    itemId,
+                                    isCompleted: !currentCompleted,
+                                  });
+                                } finally {
+                                  setTogglingChecklistId(null);
+                                }
+                              }}
+                              onRemoveChecklist={async (itemId) => {
+                                if (!task?.id) return;
+                                setDeletingChecklistId(itemId);
+                                try {
+                                  await deleteChecklistMut.mutateAsync({
+                                    taskId: task.id,
+                                    itemId,
+                                  });
+                                } finally {
+                                  setDeletingChecklistId(null);
+                                }
+                              }}
+                              onStartEditChecklist={(itemId, currentText) => {
+                                setEditingChecklistId(itemId);
+                                setEditingChecklistText(currentText);
+                              }}
+                              onCancelEditChecklist={() => {
+                                setEditingChecklistId(null);
+                                setEditingChecklistText("");
+                              }}
+                              onSaveEditChecklist={async (itemId) => {
+                                const t = editingChecklistText.trim();
+                                if (!t || !task?.id) return;
                                 await updateChecklistMut.mutateAsync({
                                   taskId: task.id,
                                   itemId,
-                                  isCompleted: !currentCompleted,
-                                });
-                              } finally {
-                                setTogglingChecklistId(null);
-                              }
-                            }}
-                            onRemoveChecklist={async (itemId) => {
-                              if (!task?.id) return;
-                              setDeletingChecklistId(itemId);
-                              try {
-                                await deleteChecklistMut.mutateAsync({
-                                  taskId: task.id,
-                                  itemId,
-                                });
-                              } finally {
-                                setDeletingChecklistId(null);
-                              }
-                            }}
-                            onStartEditChecklist={(itemId, currentText) => {
-                              setEditingChecklistId(itemId);
-                              setEditingChecklistText(currentText);
-                            }}
-                            onCancelEditChecklist={() => {
-                              setEditingChecklistId(null);
-                              setEditingChecklistText("");
-                            }}
-                            onSaveEditChecklist={async (itemId) => {
-                              const t = editingChecklistText.trim();
-                              if (!t || !task?.id) return;
-                              await updateChecklistMut.mutateAsync({
-                                taskId: task.id,
-                                itemId,
-                                text: t,
-                              });
-                              setEditingChecklistId(null);
-                              setEditingChecklistText("");
-                            }}
-                            editingChecklistId={editingChecklistId}
-                            editingChecklistText={editingChecklistText}
-                            onEditingChecklistText={setEditingChecklistText}
-                            deletingChecklistId={deletingChecklistId}
-                            togglingChecklistId={togglingChecklistId}
-                            isAddingChecklist={addChecklistMut.isPending}
-                            isUpdatingChecklist={updateChecklistMut.isPending}
-                            isDeletingChecklist={deleteChecklistMut.isPending}
-                            subtasks={subtasks}
-                            subtaskDraft={subtaskDraft}
-                            onSubtaskDraft={setSubtaskDraft}
-                            subtaskEndDate={subtaskEndDate}
-                            onSubtaskEndDate={setSubtaskEndDate}
-                            onAddSubtask={() => {
-                              const t = subtaskDraft.trim();
-                              if (!t) return;
-                              setSubtasks((s) => [
-                                ...s,
-                                {
-                                  id: uid(),
                                   text: t,
-                                  endDate: subtaskEndDate || "—",
-                                },
-                              ]);
-                              setSubtaskDraft("");
-                              setSubtaskEndDate("");
-                            }}
-                            onRemoveSubtask={(id) =>
-                              setSubtasks((s) => s.filter((x) => x.id !== id))
-                            }
-                            onToggleSubtask={(id) =>
-                              setSubtasks((s) =>
-                                s.map((x) =>
-                                  x.id === id ? { ...x, done: !x.done } : x,
-                                ),
-                              )
-                            }
-                          />
+                                });
+                                setEditingChecklistId(null);
+                                setEditingChecklistText("");
+                              }}
+                              editingChecklistId={editingChecklistId}
+                              editingChecklistText={editingChecklistText}
+                              onEditingChecklistText={setEditingChecklistText}
+                              deletingChecklistId={deletingChecklistId}
+                              togglingChecklistId={togglingChecklistId}
+                              isAddingChecklist={addChecklistMut.isPending}
+                              isUpdatingChecklist={updateChecklistMut.isPending}
+                              isDeletingChecklist={deleteChecklistMut.isPending}
+                            />
+                            {task && (
+                              <SubtasksSection
+                                taskId={task.id}
+                                subtasks={detail?.subtasks ?? []}
+                                teamMembers={teamMembers ?? []}
+                                onRefetch={() => detailQuery.refetch()}
+                              />
+                            )}
+                          </div>
                         )}
                         {tab === "comments" && task ? (
                           <CommentsTab
@@ -1211,7 +1206,7 @@ export function TaskDetailModal({  task,
                         {tab === "time" && (
                           <TimeEntriesTab entries={timeEntries} billingType={billingType} taskId={task.id} />
                         )}
-                        {tab === "sync" && <SyncTab />}
+                        {tab === "sync" && <SyncTab task={task} detail={detail} />}
                       </motion.div>
                     </AnimatePresence>
                   </div>
@@ -2056,14 +2051,6 @@ function DetailsTab({
   isAddingChecklist,
   isUpdatingChecklist,
   isDeletingChecklist,
-  subtasks,
-  subtaskDraft,
-  onSubtaskDraft,
-  subtaskEndDate,
-  onSubtaskEndDate,
-  onAddSubtask,
-  onRemoveSubtask,
-  onToggleSubtask,
 }: {
   descriptionText: string;
   checklistItems: TaskDetailChecklistItem[];
@@ -2083,14 +2070,6 @@ function DetailsTab({
   isAddingChecklist: boolean;
   isUpdatingChecklist: boolean;
   isDeletingChecklist: boolean;
-  subtasks: SubtaskRow[];
-  subtaskDraft: string;
-  onSubtaskDraft: (v: string) => void;
-  subtaskEndDate: string;
-  onSubtaskEndDate: (v: string) => void;
-  onAddSubtask: () => void;
-  onRemoveSubtask: (id: string) => void;
-  onToggleSubtask: (id: string) => void;
 }) {
   return (
     <div className="space-y-6">
@@ -2109,233 +2088,160 @@ function DetailsTab({
         )}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-xl border border-border/60 p-4 dark:border-white/10">
-          <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-            <CheckSquare className="size-4 text-[#6366F1]" />
-            Checklist
-          </div>
-          <div className="mb-2 flex gap-2">
-            <Input
-              placeholder="Create checklist item…"
-              className="h-10 flex-1 rounded-lg"
-              value={checklistDraft}
-              onChange={(e) => onChecklistDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  onAddChecklist();
-                }
-              }}
-              disabled={isAddingChecklist}
-            />
-            <Button
-              type="button"
-              size="sm"
-              className="h-10 shrink-0 rounded-lg bg-[#6366F1] px-3 font-semibold uppercase tracking-wide text-white hover:bg-[#5558E3]"
-              onClick={onAddChecklist}
-              disabled={isAddingChecklist || !checklistDraft.trim()}
-            >
-              {isAddingChecklist ? (
-                <Loader2 className="size-4 animate-spin" />
-              ) : (
-                "Add"
-              )}
-            </Button>
-          </div>
-          <ul className="space-y-1.5">
-            <AnimatePresence initial={false}>
-              {checklistItems.map((item) => {
-                const isDeleting = deletingChecklistId === item.id;
-                const isToggling = togglingChecklistId === item.id;
-                const isEditing = editingChecklistId === item.id;
-                const isItemBusy = isDeleting || (isToggling && isUpdatingChecklist) || (isEditing && isUpdatingChecklist);
-                
-                return (
-                  <motion.li
-                    key={item.id}
-                    layout
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.2 }}
-                    className="overflow-hidden"
-                  >
-                    <div className={cn(
-                      "flex items-center gap-2 rounded-lg border border-border/50 bg-background/80 px-2 py-1.5 dark:border-white/10 transition-opacity",
-                      isItemBusy && "opacity-60"
-                    )}>
-                      {isToggling ? (
-                        <Loader2 className="size-4 shrink-0 animate-spin text-[#6366F1]" />
-                      ) : (
-                        <input
-                          type="checkbox"
-                          checked={item.isCompleted}
-                          onChange={() => onToggleChecklist(item.id, item.isCompleted)}
-                          className="size-4 shrink-0 accent-[#6366F1]"
-                          disabled={isItemBusy || isAddingChecklist}
-                        />
-                      )}
-                      {isEditing ? (
-                        <>
-                          <Input
-                            value={editingChecklistText}
-                            onChange={(e) => onEditingChecklistText(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                onSaveEditChecklist(item.id);
-                              } else if (e.key === "Escape") {
-                                e.preventDefault();
-                                onCancelEditChecklist();
-                              }
-                            }}
-                            className="h-7 min-w-0 flex-1 text-sm"
-                            autoFocus
-                            disabled={isUpdatingChecklist}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => onSaveEditChecklist(item.id)}
-                            className="shrink-0 rounded-md p-1 text-emerald-600 transition hover:bg-emerald-50 dark:hover:bg-emerald-950 disabled:opacity-50"
-                            aria-label="Save"
-                            disabled={isUpdatingChecklist || !editingChecklistText.trim()}
-                          >
-                            {isUpdatingChecklist ? (
-                              <Loader2 className="size-3.5 animate-spin" />
-                            ) : (
-                              <svg className="size-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                              </svg>
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={onCancelEditChecklist}
-                            className="shrink-0 rounded-md p-1 text-muted-foreground transition hover:bg-muted disabled:opacity-50"
-                            aria-label="Cancel"
-                            disabled={isUpdatingChecklist}
-                          >
-                            <X className="size-3.5" />
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <span
-                            className={cn(
-                              "min-w-0 flex-1 text-sm",
-                              item.isCompleted && "text-muted-foreground line-through",
-                            )}
-                          >
-                            {item.text}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => onStartEditChecklist(item.id, item.text)}
-                            className="shrink-0 rounded-md p-1 text-muted-foreground transition hover:bg-muted hover:text-[#6366F1] disabled:opacity-50"
-                            aria-label="Edit checklist item"
-                            disabled={isItemBusy || isAddingChecklist}
-                          >
-                            <Pencil className="size-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onRemoveChecklist(item.id)}
-                            className="shrink-0 rounded-md p-1 text-muted-foreground transition hover:bg-muted hover:text-destructive disabled:opacity-50"
-                            aria-label="Remove checklist item"
-                            disabled={isItemBusy || isAddingChecklist}
-                          >
-                            {isDeleting ? (
-                              <Loader2 className="size-3.5 animate-spin" />
-                            ) : (
-                              <Trash2 className="size-3.5" />
-                            )}
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </motion.li>
-                );
-              })}
-            </AnimatePresence>
-          </ul>
-          {checklistItems.length === 0 ? (
-            <p className="mt-2 text-center text-xs text-muted-foreground">
-              No checklist items yet.
-            </p>
-          ) : null}
+      <div className="rounded-xl border border-border/60 p-4 dark:border-white/10">
+        <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+          <CheckSquare className="size-4 text-[#6366F1]" />
+          Checklist
         </div>
-        <div className="rounded-xl border border-border/60 p-4 dark:border-white/10">
-          <div className="mb-3 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-            <Grid3x3 className="size-4 text-[#6366F1]" />
-            Subtask
-          </div>
+        <div className="mb-2 flex gap-2">
           <Input
-            placeholder="Create sub task…"
-            className="mb-2 h-10 rounded-lg"
-            value={subtaskDraft}
-            onChange={(e) => onSubtaskDraft(e.target.value)}
+            placeholder="Create checklist item…"
+            className="h-10 flex-1 rounded-lg"
+            value={checklistDraft}
+            onChange={(e) => onChecklistDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                onAddChecklist();
+              }
+            }}
+            disabled={isAddingChecklist}
           />
-          <label className="mb-2 flex items-center gap-2 rounded-lg border border-border/50 px-3 py-2 text-xs dark:border-white/10">
-            <span className="shrink-0 font-semibold uppercase text-muted-foreground">
-              End date
-            </span>
-            <input
-              type="date"
-              className="min-w-0 flex-1 bg-transparent text-foreground outline-none dark:text-white"
-              value={subtaskEndDate}
-              onChange={(e) => onSubtaskEndDate(e.target.value)}
-            />
-          </label>
           <Button
             type="button"
             size="sm"
-            className="w-full rounded-lg bg-[#6366F1] font-semibold text-white hover:bg-[#5558E3]"
-            onClick={onAddSubtask}
-            disabled={!subtaskDraft.trim() || !subtaskEndDate}
+            className="h-10 shrink-0 rounded-lg bg-[#6366F1] px-3 font-semibold uppercase tracking-wide text-white hover:bg-[#5558E3]"
+            onClick={onAddChecklist}
+            disabled={isAddingChecklist || !checklistDraft.trim()}
           >
-            Create sub task
+            {isAddingChecklist ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              "Add"
+            )}
           </Button>
-          <ul className="mt-3 space-y-1.5">
-            <AnimatePresence initial={false}>
-              {subtasks.map((t) => (
+        </div>
+        <ul className="space-y-1.5">
+          <AnimatePresence initial={false}>
+            {checklistItems.map((item) => {
+              const isDeleting = deletingChecklistId === item.id;
+              const isToggling = togglingChecklistId === item.id;
+              const isEditing = editingChecklistId === item.id;
+              const isItemBusy = isDeleting || (isToggling && isUpdatingChecklist) || (isEditing && isUpdatingChecklist);
+              
+              return (
                 <motion.li
-                  key={t.id}
+                  key={item.id}
                   layout
-                  initial={{ opacity: 0, x: -6 }}
-                  animate={{ opacity: 1, x: 0 }}
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
                   exit={{ opacity: 0, height: 0 }}
                   transition={{ duration: 0.2 }}
-                  className="flex items-center gap-2 rounded-lg border border-border/50 bg-background/80 px-2 py-1.5 text-sm dark:border-white/10"
+                  className="overflow-hidden"
                 >
-                  <input
-                    type="checkbox"
-                    checked={t.done ?? false}
-                    onChange={() => onToggleSubtask(t.id)}
-                    className="size-4 shrink-0 accent-[#6366F1]"
-                  />
-                  <span className={cn("min-w-0 flex-1 truncate font-medium", t.done && "text-muted-foreground line-through")}>{t.text}</span>
-                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                    {t.endDate}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveSubtask(t.id)}
-                    className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
-                    aria-label="Remove subtask"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
+                  <div className={cn(
+                    "flex items-center gap-2 rounded-lg border border-border/50 bg-background/80 px-2 py-1.5 dark:border-white/10 transition-opacity",
+                    isItemBusy && "opacity-60"
+                  )}>
+                    {isToggling ? (
+                      <Loader2 className="size-4 shrink-0 animate-spin text-[#6366F1]" />
+                    ) : (
+                      <input
+                        type="checkbox"
+                        checked={item.isCompleted}
+                        onChange={() => onToggleChecklist(item.id, item.isCompleted)}
+                        className="size-4 shrink-0 accent-[#6366F1]"
+                        disabled={isItemBusy || isAddingChecklist}
+                      />
+                    )}
+                    {isEditing ? (
+                      <>
+                        <Input
+                          value={editingChecklistText}
+                          onChange={(e) => onEditingChecklistText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault();
+                              onSaveEditChecklist(item.id);
+                            } else if (e.key === "Escape") {
+                              e.preventDefault();
+                              onCancelEditChecklist();
+                            }
+                          }}
+                          className="h-7 min-w-0 flex-1 text-sm"
+                          autoFocus
+                          disabled={isUpdatingChecklist}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => onSaveEditChecklist(item.id)}
+                          className="shrink-0 rounded-md p-1 text-emerald-600 transition hover:bg-emerald-50 dark:hover:bg-emerald-950 disabled:opacity-50"
+                          aria-label="Save"
+                          disabled={isUpdatingChecklist || !editingChecklistText.trim()}
+                        >
+                          {isUpdatingChecklist ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : (
+                            <svg className="size-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                            </svg>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onCancelEditChecklist}
+                          className="shrink-0 rounded-md p-1 text-muted-foreground transition hover:bg-muted disabled:opacity-50"
+                          aria-label="Cancel"
+                          disabled={isUpdatingChecklist}
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span
+                          className={cn(
+                            "min-w-0 flex-1 text-sm",
+                            item.isCompleted && "text-muted-foreground line-through",
+                          )}
+                        >
+                          {item.text}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onStartEditChecklist(item.id, item.text)}
+                          className="shrink-0 rounded-md p-1 text-muted-foreground transition hover:bg-muted hover:text-[#6366F1] disabled:opacity-50"
+                          aria-label="Edit checklist item"
+                          disabled={isItemBusy || isAddingChecklist}
+                        >
+                          <Pencil className="size-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onRemoveChecklist(item.id)}
+                          className="shrink-0 rounded-md p-1 text-muted-foreground transition hover:bg-muted hover:text-destructive disabled:opacity-50"
+                          aria-label="Remove checklist item"
+                          disabled={isItemBusy || isAddingChecklist}
+                        >
+                          {isDeleting ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : (
+                            <Trash2 className="size-3.5" />
+                          )}
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </motion.li>
-              ))}
-            </AnimatePresence>
-          </ul>
-          {subtasks.length === 0 ? (
-            <p className="mt-2 text-center text-xs text-muted-foreground">
-              No subtasks yet.
-            </p>
-          ) : null}
-        </div>
+              );
+            })}
+          </AnimatePresence>
+        </ul>
+        {checklistItems.length === 0 ? (
+          <p className="mt-2 text-center text-xs text-muted-foreground">
+            No checklist items yet.
+          </p>
+        ) : null}
       </div>
     </div>
   );
@@ -2842,17 +2748,123 @@ function TimeEntriesTab({
   );
 }
 
-const trendDemo = [
-  { d: "M", v: 2 },
-  { d: "T", v: 5 },
-  { d: "W", v: 3 },
-  { d: "T", v: 8 },
-  { d: "F", v: 6 },
-];
-
-function SyncTab() {
+function SyncTab({ task, detail }: { task: PortalTask; detail: TaskDetailApi | undefined }) {
   const [recur, setRecur] = React.useState(false);
   const [lodge, setLodge] = React.useState(false);
+  const [selectedLodgementId, setSelectedLodgementId] = React.useState("");
+  
+  const { data: lodgements = [], isLoading: lodgementsLoading } = useLodgementsQuery(true);
+  
+  // Recurring task state
+  const [recurringEvery, setRecurringEvery] = React.useState(1);
+  const [recurringFrequency, setRecurringFrequency] = React.useState<"days" | "weeks" | "months" | "years">("days");
+  const [recurringStartDate, setRecurringStartDate] = React.useState("");
+  const [createNewTaskOnRecur, setCreateNewTaskOnRecur] = React.useState(true);
+  const [updateStatusTo, setUpdateStatusTo] = React.useState(false);
+  const [recurringStatus, setRecurringStatus] = React.useState<"TODO" | "IN_PROGRESS" | "REVIEW" | "COMPLETED">("TODO");
+  const [endCondition, setEndCondition] = React.useState<"no_end" | "after_occurrences" | "by_date">("after_occurrences");
+  const [occurrences, setOccurrences] = React.useState(1);
+  const [endDate, setEndDate] = React.useState("");
+  const [updateSuccess, setUpdateSuccess] = React.useState(false);
+  const [lodgementUpdateSuccess, setLodgementUpdateSuccess] = React.useState(false);
+  const [isUpdatingRecurrence, setIsUpdatingRecurrence] = React.useState(false);
+  const [isUpdatingLodgement, setIsUpdatingLodgement] = React.useState(false);
+
+  const updateRecurrenceMut = useUpdateTaskRecurrenceMutation();
+
+  // Initialize from existing task data
+  React.useEffect(() => {
+    if (!detail) return;
+    
+    // Set lodgement
+    setLodge(detail.isLodgement ?? false);
+    if (detail.lodgementId) {
+      setSelectedLodgementId(detail.lodgementId);
+    }
+    
+    // Set recurring data if exists
+    if (detail.isRecurring && detail.recurrenceRule) {
+      const rule = detail.recurrenceRule as any;
+      setRecur(true);
+      
+      if (rule.interval) setRecurringEvery(rule.interval);
+      if (rule.frequency) {
+        const freqMap: Record<string, "days" | "weeks" | "months" | "years"> = {
+          daily: "days",
+          weekly: "weeks",
+          monthly: "months",
+          yearly: "years",
+        };
+        setRecurringFrequency(freqMap[rule.frequency] || "days");
+      }
+      if (rule.startDate) setRecurringStartDate(rule.startDate);
+      if (rule.createNewTask !== undefined) setCreateNewTaskOnRecur(rule.createNewTask);
+      if (rule.updateStatusTo) {
+        setUpdateStatusTo(true);
+        setRecurringStatus(rule.updateStatusTo);
+      }
+      if (rule.endCondition) setEndCondition(rule.endCondition);
+      if (rule.remaining) setOccurrences(rule.remaining);
+      if (rule.endDate) setEndDate(rule.endDate);
+    }
+  }, [detail]);
+
+  const handleUpdateRecurrence = async () => {
+    if (!task?.id || isUpdatingRecurrence) return;
+    
+    // Use today's date if startDate is empty
+    const effectiveStartDate = recurringStartDate || new Date().toISOString().split('T')[0];
+    
+    setIsUpdatingRecurrence(true);
+    try {
+      await updateRecurrenceMut.mutateAsync({
+        taskId: task.id,
+        isRecurring: recur,
+        recurrenceRule: recur ? {
+          frequency: recurringFrequency === "days" ? "daily" : 
+                    recurringFrequency === "weeks" ? "weekly" :
+                    recurringFrequency === "months" ? "monthly" : "yearly",
+          interval: recurringEvery,
+          startDate: effectiveStartDate,
+          createNewTask: createNewTaskOnRecur,
+          updateStatusTo: updateStatusTo ? recurringStatus : undefined,
+          endCondition,
+          ...(endCondition === "after_occurrences" ? { remaining: occurrences } : {}),
+          ...(endDate ? { endDate } : {}),
+        } : null,
+      });
+      
+      setUpdateSuccess(true);
+      setTimeout(() => setUpdateSuccess(false), 3000);
+    } catch (error) {
+      // Error handled by mutation
+      console.error("Failed to update recurrence:", error);
+    } finally {
+      setIsUpdatingRecurrence(false);
+    }
+  };
+
+  const handleUpdateLodgement = async () => {
+    if (!task?.id || isUpdatingLodgement) return;
+    
+    setIsUpdatingLodgement(true);
+    try {
+      await updateRecurrenceMut.mutateAsync({
+        taskId: task.id,
+        isRecurring: recur, // Keep existing recurring state
+        isLodgement: lodge,
+        lodgementId: lodge && selectedLodgementId ? selectedLodgementId : undefined,
+      });
+      
+      setLodgementUpdateSuccess(true);
+      setTimeout(() => setLodgementUpdateSuccess(false), 3000);
+    } catch (error) {
+      // Error handled by mutation
+      console.error("Failed to update lodgement:", error);
+    } finally {
+      setIsUpdatingLodgement(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -2864,89 +2876,330 @@ function SyncTab() {
         <div className="h-px flex-1 bg-border/60 dark:bg-white/10" />
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4">
+        {/* Recurring Task Section */}
         <div className="rounded-xl border border-border/60 p-4 dark:border-white/10">
-          <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
-            <RefreshCw className="size-4 text-[#6366F1]" />
-            Recurring task
+          <div className="mb-4 flex items-center justify-between">
+            <div className="flex items-center gap-2 text-sm font-semibold">
+              <RefreshCw className="size-4 text-[#6366F1]" />
+              Recurring Task
+            </div>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <span className="text-sm text-muted-foreground">Enable Recurrence</span>
+              <div className="relative">
+                <input
+                  type="checkbox"
+                  checked={recur}
+                  onChange={(e) => {
+                    setRecur(e.target.checked);
+                    // Set default start date to today if empty
+                    if (e.target.checked && !recurringStartDate) {
+                      setRecurringStartDate(new Date().toISOString().split('T')[0]);
+                    }
+                  }}
+                  className="peer sr-only"
+                />
+                <div className="peer h-6 w-11 rounded-full bg-gray-300 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-[#6366F1] peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-[#6366F1]/50 dark:bg-gray-700 dark:after:border-gray-600"></div>
+              </div>
+            </label>
           </div>
-          <label className="flex items-center justify-between gap-3 text-sm">
-            <span>Enable recurrence</span>
-            <input
-              type="checkbox"
-              checked={recur}
-              onChange={(e) => setRecur(e.target.checked)}
-              className="size-4 accent-[#6366F1]"
-            />
-          </label>
-          <Button
-            type="button"
-            className="mt-4 w-full rounded-lg bg-[#6366F1] font-semibold uppercase tracking-wide text-white hover:bg-[#5558E3]"
-          >
-            Update recurrence
-          </Button>
-        </div>
-        <div className="rounded-xl border border-border/60 p-4 dark:border-white/10">
-          <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
-            <Layers className="size-4 text-[#6366F1]" />
-            Lodgement context
-          </div>
-          <label className="flex items-center justify-between gap-3 text-sm">
-            <span>Is lodgement?</span>
-            <input
-              type="checkbox"
-              checked={lodge}
-              onChange={(e) => setLodge(e.target.checked)}
-              className="size-4 accent-[#6366F1]"
-            />
-          </label>
-          <Button
-            type="button"
-            className="mt-4 w-full rounded-lg bg-[#6366F1] font-semibold uppercase tracking-wide text-white hover:bg-[#5558E3]"
-          >
-            Update lodgement
-          </Button>
-        </div>
-      </div>
 
-      <div className="rounded-xl border border-border/60 bg-muted/20 p-4 dark:border-white/10">
-        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
-          Hours trend
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          Preview — connect time entries for live chart
-        </p>
-        <div className="mt-3 h-[120px] w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart
-              data={trendDemo}
-              margin={{ top: 8, right: 8, left: -20, bottom: 0 }}
-            >
-              <defs>
-                <linearGradient id="syncArea" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#6366F1" stopOpacity={0.4} />
-                  <stop offset="100%" stopColor="#6366F1" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <XAxis
-                dataKey="d"
-                tickLine={false}
-                axisLine={false}
-                tick={{ fontSize: 10, fill: "currentColor" }}
-                className="text-muted-foreground"
+          {recur && (
+            <div className="space-y-4 border-t border-border/50 pt-4 dark:border-white/10">
+              {/* Frequency Section */}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Every</p>
+                  <input
+                    type="number"
+                    min="1"
+                    max="365"
+                    value={recurringEvery}
+                    onChange={(e) => setRecurringEvery(Math.max(1, parseInt(e.target.value) || 1))}
+                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Frequency</p>
+                  <select
+                    value={recurringFrequency}
+                    onChange={(e) => setRecurringFrequency(e.target.value as "days" | "weeks" | "months" | "years")}
+                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
+                  >
+                    <option value="days">Day(s)</option>
+                    <option value="weeks">Week(s)</option>
+                    <option value="months">Month(s)</option>
+                    <option value="years">Year(s)</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Start Date */}
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Start Date</p>
+                <div className="flex items-center gap-2 rounded-lg border border-border/50 px-3 py-2 dark:border-white/10">
+                  <svg className="size-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                  </svg>
+                  <input
+                    type="date"
+                    value={recurringStartDate}
+                    onChange={(e) => setRecurringStartDate(e.target.value)}
+                    className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Options */}
+              <div className="space-y-3">
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Options</p>
+                <div className="space-y-2">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={createNewTaskOnRecur}
+                      onChange={(e) => setCreateNewTaskOnRecur(e.target.checked)}
+                      className="size-4 accent-[#6366F1]"
+                    />
+                    <span className="text-sm font-medium">Create New Task on Recur</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={updateStatusTo}
+                      onChange={(e) => setUpdateStatusTo(e.target.checked)}
+                      className="size-4 accent-[#6366F1]"
+                    />
+                    <span className="text-sm font-medium">Update Status To</span>
+                  </label>
+
+                  {updateStatusTo && (
+                    <div className="ml-6 space-y-1.5">
+                      <select
+                        value={recurringStatus}
+                        onChange={(e) => setRecurringStatus(e.target.value as "TODO" | "IN_PROGRESS" | "REVIEW" | "COMPLETED")}
+                        className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
+                      >
+                        <option value="TODO">Pending</option>
+                        <option value="IN_PROGRESS">In Progress</option>
+                        <option value="REVIEW">Review</option>
+                        <option value="COMPLETED">Completed</option>
+                      </select>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* End Condition */}
+              <div className="space-y-3">
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">End Condition</p>
+                <div className="space-y-2">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="endCondition"
+                      value="no_end"
+                      checked={endCondition === "no_end"}
+                      onChange={(e) => setEndCondition(e.target.value as "no_end")}
+                      className="size-4 accent-[#6366F1]"
+                    />
+                    <span className="text-sm">No end date</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="endCondition"
+                      value="after_occurrences"
+                      checked={endCondition === "after_occurrences"}
+                      onChange={(e) => setEndCondition(e.target.value as "after_occurrences")}
+                      className="size-4 accent-[#6366F1]"
+                    />
+                    <span className="text-sm">End after N occurrences</span>
+                  </label>
+
+                  {endCondition === "after_occurrences" && (
+                    <div className="ml-6 space-y-3">
+                      <div className="space-y-1.5">
+                        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Occurrences (total times)</p>
+                        <input
+                          type="number"
+                          min="1"
+                          max="1000"
+                          value={occurrences}
+                          onChange={(e) => setOccurrences(Math.max(1, parseInt(e.target.value) || 1))}
+                          className="h-10 w-32 rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">End Date (Optional)</p>
+                        <div className="flex items-center gap-2 rounded-lg border border-border/50 px-3 py-2 dark:border-white/10">
+                          <svg className="size-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                          </svg>
+                          <input
+                            type="date"
+                            value={endDate}
+                            onChange={(e) => setEndDate(e.target.value)}
+                            className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+                          />
+                        </div>
+                        <p className="text-xs text-muted-foreground">Tasks will stop at whichever limit is reached first</p>
+                      </div>
+                    </div>
+                  )}
+
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="endCondition"
+                      value="by_date"
+                      checked={endCondition === "by_date"}
+                      onChange={(e) => setEndCondition(e.target.value as "by_date")}
+                      className="size-4 accent-[#6366F1]"
+                    />
+                    <span className="text-sm">End by date</span>
+                  </label>
+
+                  {endCondition === "by_date" && (
+                    <div className="ml-6 space-y-1.5">
+                      <div className="flex items-center gap-2 rounded-lg border border-border/50 px-3 py-2 dark:border-white/10">
+                        <svg className="size-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                        </svg>
+                        <input
+                          type="date"
+                          value={endDate}
+                          onChange={(e) => setEndDate(e.target.value)}
+                          className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Status Summary */}
+              <div className="rounded-lg bg-[#6366F1]/5 p-3 border border-[#6366F1]/20">
+                <div className="flex items-center gap-2 text-[#6366F1]">
+                  <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                  </svg>
+                  <span className="text-sm font-medium">
+                    Every {recurringEvery} {recurringFrequency === "days" ? "day" : recurringFrequency === "weeks" ? "week" : recurringFrequency === "months" ? "month" : "year"}{recurringEvery > 1 ? "s" : ""}, {
+                      endCondition === "no_end" ? "indefinitely" :
+                      endCondition === "after_occurrences" ? `${occurrences} time${occurrences > 1 ? "s" : ""}` :
+                      `until ${endDate}`
+                    }
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <Button
+            type="button"
+            disabled={isUpdatingRecurrence}
+            onClick={handleUpdateRecurrence}
+            className="mt-4 w-full rounded-lg bg-[#6366F1] font-semibold uppercase tracking-wide text-white hover:bg-[#5558E3] disabled:opacity-50"
+          >
+            {isUpdatingRecurrence ? (
+              <span className="flex items-center justify-center gap-2">
+                <Loader2 className="size-4 animate-spin" />
+                Updating...
+              </span>
+            ) : (
+              "Update Recurrence"
+            )}
+          </Button>
+          
+          {updateSuccess && (
+            <p className="mt-2 text-sm text-emerald-600 dark:text-emerald-400">
+              ✓ Recurrence updated successfully
+            </p>
+          )}
+          
+          {updateRecurrenceMut.isError && !isUpdatingRecurrence && (
+            <p className="mt-2 text-sm text-red-600 dark:text-red-400">
+              Failed to update recurrence. Please try again.
+            </p>
+          )}
+        </div>
+
+        {/* Lodgement Section */}
+        <div className="rounded-xl border border-border/60 p-4 dark:border-white/10">
+          <div className="mb-3 flex items-center justify-between">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-sm font-semibold">
+                <Layers className="size-4 text-[#6366F1]" />
+                Lodgement
+              </div>
+              <p className="text-xs text-muted-foreground">Link this task to a lodgement</p>
+            </div>
+            <label className="relative inline-flex cursor-pointer items-center">
+              <input
+                type="checkbox"
+                className="peer sr-only"
+                checked={lodge}
+                onChange={(e) => {
+                  setLodge(e.target.checked);
+                  if (!e.target.checked) {
+                    setSelectedLodgementId("");
+                  }
+                }}
               />
-              <YAxis hide domain={[0, "dataMax + 2"]} />
-              <Area
-                type="monotone"
-                dataKey="v"
-                stroke="#6366F1"
-                strokeWidth={2}
-                fill="url(#syncArea)"
-                isAnimationActive
-                animationDuration={800}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
+              <div className="peer h-6 w-11 rounded-full bg-gray-300 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-[#6366F1] peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-[#6366F1]/50 dark:bg-gray-700 dark:after:border-gray-600"></div>
+            </label>
+          </div>
+          
+          {lodge && (
+            <div className="space-y-3 border-t border-border/30 pt-4 dark:border-white/10">
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Select Lodgement</p>
+                {lodgementsLoading ? (
+                  <p className="text-xs text-muted-foreground">Loading lodgements…</p>
+                ) : !lodgements || lodgements.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No lodgements available</p>
+                ) : (
+                  <LodgementSelector
+                    lodgements={lodgements}
+                    selectedId={selectedLodgementId}
+                    onSelect={setSelectedLodgementId}
+                    disabled={isUpdatingLodgement}
+                  />
+                )}
+              </div>
+            </div>
+          )}
+          
+          <Button
+            type="button"
+            className="mt-4 w-full rounded-lg bg-[#6366F1] font-semibold uppercase tracking-wide text-white hover:bg-[#5558E3] disabled:opacity-50"
+            disabled={isUpdatingLodgement}
+            onClick={handleUpdateLodgement}
+          >
+            {isUpdatingLodgement ? (
+              <span className="flex items-center justify-center gap-2">
+                <Loader2 className="size-4 animate-spin" />
+                Updating...
+              </span>
+            ) : (
+              "Update lodgement"
+            )}
+          </Button>
+          
+          {lodgementUpdateSuccess && (
+            <p className="mt-2 text-sm text-emerald-600 dark:text-emerald-400">
+              ✓ Lodgement updated successfully
+            </p>
+          )}
+          
+          {updateRecurrenceMut.isError && !isUpdatingLodgement && (
+            <p className="mt-2 text-sm text-red-600 dark:text-red-400">
+              Failed to update lodgement. Please try again.
+            </p>
+          )}
         </div>
       </div>
     </div>

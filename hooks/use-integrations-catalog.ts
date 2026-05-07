@@ -306,7 +306,7 @@ export function useCreateXeroInvoiceMutation() {
 
 /** Returns OAuth URL from backend (caller redirects browser). */
 export async function getOAuthAuthorizeUrl(
-  provider: "xero" | "myob" | "quickbooks" | "gmail" | "outlook",
+  provider: "xero" | "myob" | "quickbooks" | "gmail" | "outlook" | "xpm",
 ) {
   if (provider === "xero") {
     const raw = await apiGet<ApiSuccessEnvelope<{ url: string; state: string; codeVerifier?: string }>>(
@@ -316,6 +316,17 @@ export async function getOAuthAuthorizeUrl(
     if (result.codeVerifier && typeof sessionStorage !== "undefined") {
       sessionStorage.setItem("xero_code_verifier", result.codeVerifier);
       sessionStorage.setItem("xero_state", result.state);
+    }
+    return result;
+  }
+  if (provider === "xpm") {
+    const raw = await apiGet<ApiSuccessEnvelope<{ url: string; state: string; codeVerifier: string }>>(
+      "/api/integrations/xpm/authorize",
+    );
+    const result = unwrapApiData(raw);
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem("xpm_code_verifier", result.codeVerifier);
+      sessionStorage.setItem("xpm_state", result.state);
     }
     return result;
   }

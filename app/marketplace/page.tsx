@@ -1,12 +1,12 @@
 import * as React from "react";
-import { IntegrationsMarketplace } from "@/components/marketplace/IntegrationsMarketplace";
+import { MarketplaceBrowsePage } from "@/components/marketplace/hub/MarketplaceBrowsePage";
 
-// Suspense is required so useSearchParams() in IntegrationsMarketplace receives
-// the live URL params (e.g. connect_result=XERO&result=success) after OAuth callback.
+// Suspense boundary preserves the existing OAuth callback param handling
+// (connect_result=PROVIDER&result=success) when users return from OAuth flows.
 export default function MarketplacePage() {
   return (
     <React.Suspense>
-      <IntegrationsMarketplace />
+      <MarketplaceBrowsePage />
     </React.Suspense>
   );
 }

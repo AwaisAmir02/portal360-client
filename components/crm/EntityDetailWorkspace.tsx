@@ -26,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { EntityManager } from "@/components/crm/EntityManager";
+import { VerificationPanel } from "@/components/crm/VerificationPanel";
 import { Button } from "@/components/ui/button";
 import {
   AlertTriangle,
@@ -335,6 +336,12 @@ export function EntityDetailWorkspace() {
             className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-indigo-600 rounded-none px-4 font-medium"
           >
             Entity Manager
+          </TabsTrigger>
+          <TabsTrigger
+            value="verification"
+            className="data-[state=active]:bg-transparent data-[state=active]:shadow-none data-[state=active]:border-b-2 data-[state=active]:border-indigo-600 rounded-none px-4 font-medium"
+          >
+            Verification
           </TabsTrigger>
         </TabsList>
       </div>
@@ -1535,6 +1542,10 @@ export function EntityDetailWorkspace() {
 
     <TabsContent value="entity-manager" className="mt-0 p-4 md:p-6">
       <EntityManager filterByParentId={selectedEntityId || undefined} allowAddEntity={isStaff} />
+    </TabsContent>
+
+    <TabsContent value="verification" className="mt-0 p-4 md:p-6">
+      <VerificationPanel entityId={selectedEntityId ?? null} />
     </TabsContent>
     </Tabs>
   );

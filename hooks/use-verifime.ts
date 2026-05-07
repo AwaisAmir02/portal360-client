@@ -111,6 +111,90 @@ export type AnalyzePdfResult = {
   documentName: string;
 };
 
+// ─── Additional types ─────────────────────────────────────────────────────
+
+export type VerifimeOnboardingStatus = {
+  currentStep: number;
+  programType: "existing" | "new" | null;
+  programUploaded: boolean;
+  consentGiven: boolean;
+  paymentDone: boolean;
+  isComplete: boolean;
+};
+
+export type VerifimeProgramInfo = {
+  programType: "existing_upload" | "guided_form" | null;
+  status: "draft" | "complete" | "pending_submission";
+  aiSummary: string | null;
+  riskFactors: Array<{ name: string; level: "LOW" | "MEDIUM" | "HIGH"; description: string }>;
+  mitigationFactors: Array<{ name: string; description: string }>;
+};
+
+export type VerifimeSettings = {
+  verificationFrequency: "one_time" | "yearly" | "every_2_years";
+  autoRunChecks: boolean;
+  defaultChecks: string[];
+  favoriteChecks: string[];
+};
+
+export type VerifimeConnectionDetail = {
+  isConnected: boolean;
+  connection: {
+    connectedAt: string;
+    totalOrders: number;
+    totalSpent: number;
+    verifimeOrgCode: string | null;
+    riskMappings: {
+      recommendedChecks: string[];
+      otherChecks: string[];
+    };
+  } | null;
+};
+
+export type VerifimeOrgChecks = {
+  favorites: Array<{ type: string; label: string; price: number | null; isPOA: boolean }>;
+  recommended: Array<{ type: string; label: string; price: number | null; isPOA: boolean }>;
+  others: Array<{ type: string; label: string; price: number | null; isPOA: boolean }>;
+  currentSelection: string[];
+};
+
+export type VerifimeScheduleStatus = "ACTIVE" | "PENDING_CONFIRMATION" | "OVERDUE" | "ONE_TIME_DONE";
+
+export type VerifimeSchedule = {
+  id: string;
+  crmEntityId: string;
+  clientEmail: string;
+  clientName: string | null;
+  clientPhone: string | null;
+  selectedChecks: string[];
+  status: VerifimeScheduleStatus;
+  nextDueDate: string | null;
+  lastVerificationDate: string | null;
+};
+
+export type VerifimeResultStatus = "PASS" | "FAIL" | "PARTIAL" | "PROCESSING" | "EXPIRED";
+
+export type VerifimeScheduleResult = {
+  id: string;
+  createdAt: string;
+  status: VerifimeResultStatus;
+  riskRating: "LOW" | "MEDIUM" | "HIGH" | null;
+  totalAmount: number;
+  triggeredBy: string | null;
+};
+
+export type VerifimeScheduleResultDetail = {
+  id: string;
+  overallStatus: VerifimeResultStatus;
+  riskRating: "LOW" | "MEDIUM" | "HIGH" | null;
+  assessmentStatus: string | null;
+  reportUrl: string | null;
+  completedAt: string | null;
+  checks: Array<{ name: string; status: string; message: string | null }>;
+  passedChecks: number;
+  failedChecks: number;
+};
+
 // ─── Query keys ───────────────────────────────────────────────────────────
 
 export const verifimeQk = {
@@ -118,6 +202,13 @@ export const verifimeQk = {
   pricing: ["verifime", "pricing"] as const,
   orders: (crmEntityId: string) => ["verifime", "orders", crmEntityId] as const,
   orderStatus: (orderId: string) => ["verifime", "order-status", orderId] as const,
+  onboardingStatus: ["verifime", "onboarding-status"] as const,
+  program: ["verifime", "program"] as const,
+  settings: ["verifime", "settings"] as const,
+  orgChecks: (crmEntityId: string) => ["verifime", "org-checks", crmEntityId] as const,
+  schedule: (crmEntityId: string) => ["verifime", "schedule", crmEntityId] as const,
+  scheduleResults: (crmEntityId: string, page: number) => ["verifime", "schedule-results", crmEntityId, page] as const,
+  resultDetail: (crmEntityId: string, resultId: string) => ["verifime", "result-detail", crmEntityId, resultId] as const,
 };
 
 // ─── Queries ──────────────────────────────────────────────────────────────
@@ -126,7 +217,7 @@ export function useVerifimeConnectionQuery() {
   return useQuery({
     queryKey: verifimeQk.connection,
     queryFn: async () => {
-      const raw = await apiGet<ApiSuccessEnvelope<VerifimeConnectionInfo>>(
+      const raw = await apiGet<ApiSuccessEnvelope<VerifimeConnectionDetail>>(
         "/api/verifime/connection"
       );
       return unwrapApiData(raw);
@@ -278,5 +369,219 @@ export function useSaveSelectionMutation() {
       );
       return unwrapApiData(raw);
     },
+  });
+}
+
+// ─── Onboarding queries & mutations ───────────────────────────────────────
+
+export function useVerifimeOnboardingStatusQuery(enabled = true) {
+  return useQuery({
+    queryKey: verifimeQk.onboardingStatus,
+    queryFn: async () => {
+      const raw = await apiGet<ApiSuccessEnvelope<VerifimeOnboardingStatus>>("/api/verifime/onboarding/status");
+      return unwrapApiData(raw);
+    },
+    enabled,
+  });
+}
+
+export function useVerifimeOnboardingInitMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { programType: "existing" | "new" }) => {
+      const raw = await apiPost<ApiSuccessEnvelope<VerifimeOnboardingStatus>, typeof payload>("/api/verifime/onboarding/init", payload);
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: verifimeQk.onboardingStatus }); },
+  });
+}
+
+export function useVerifimeUploadProgramMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      const raw = await apiPostForm<ApiSuccessEnvelope<{ aiSummary: string; riskFactorsCount: number }>>("/api/verifime/onboarding/upload-program", form);
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: verifimeQk.onboardingStatus }); },
+  });
+}
+
+export function useVerifimeConsentMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { consents: string[] }) => {
+      const raw = await apiPost<ApiSuccessEnvelope<VerifimeOnboardingStatus>, typeof payload>("/api/verifime/onboarding/consent", payload);
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: verifimeQk.onboardingStatus }); },
+  });
+}
+
+export function useVerifimePaymentMutation() {
+  return useMutation({
+    mutationFn: async () => {
+      const raw = await apiPost<ApiSuccessEnvelope<{ success?: boolean; clientSecret?: string; paymentIntentId?: string }>, Record<string, never>>("/api/verifime/onboarding/payment", {});
+      return unwrapApiData(raw);
+    },
+  });
+}
+
+export function useVerifimePaymentConfirmMutation() {
+  return useMutation({
+    mutationFn: async (payload: { paymentIntentId: string }) => {
+      const raw = await apiPost<ApiSuccessEnvelope<{ confirmed: boolean }>, typeof payload>("/api/verifime/onboarding/payment/confirm", payload);
+      return unwrapApiData(raw);
+    },
+  });
+}
+
+export function useVerifimeFinalizeMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const raw = await apiPost<ApiSuccessEnvelope<{ activated: boolean; recommendedChecksCount: number }>, Record<string, never>>("/api/verifime/onboarding/finalize", {});
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: verifimeQk.connection });
+      void qc.invalidateQueries({ queryKey: verifimeQk.onboardingStatus });
+    },
+  });
+}
+
+export function useVerifimeProgramQuery(enabled = true) {
+  return useQuery({
+    queryKey: verifimeQk.program,
+    queryFn: async () => {
+      const raw = await apiGet<ApiSuccessEnvelope<VerifimeProgramInfo>>("/api/verifime/onboarding/program");
+      return unwrapApiData(raw);
+    },
+    enabled,
+  });
+}
+
+// ─── Settings ─────────────────────────────────────────────────────────────
+
+export function useVerifimeSettingsQuery(enabled = true) {
+  return useQuery({
+    queryKey: verifimeQk.settings,
+    queryFn: async () => {
+      const raw = await apiGet<ApiSuccessEnvelope<VerifimeSettings>>("/api/verifime/settings");
+      return unwrapApiData(raw);
+    },
+    enabled,
+  });
+}
+
+export function useVerifimeSettingsMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: Partial<VerifimeSettings>) => {
+      const raw = await apiPost<ApiSuccessEnvelope<VerifimeSettings>, typeof payload>("/api/verifime/settings", payload);
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: verifimeQk.settings }); },
+  });
+}
+
+export function useVerifimeDisconnectMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const raw = await apiPost<ApiSuccessEnvelope<{ disconnected: boolean }>, Record<string, never>>("/api/verifime/disconnect", {});
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: verifimeQk.connection });
+      void qc.invalidateQueries({ queryKey: verifimeQk.onboardingStatus });
+    },
+  });
+}
+
+// ─── CRM Schedule & checks ────────────────────────────────────────────────
+
+export function useVerifimeOrgChecksQuery(crmEntityId: string | null) {
+  return useQuery({
+    queryKey: crmEntityId ? verifimeQk.orgChecks(crmEntityId) : ["verifime", "org-checks", "_none"],
+    queryFn: async () => {
+      const raw = await apiGet<ApiSuccessEnvelope<VerifimeOrgChecks>>(`/api/verifime/org-checks/${crmEntityId}`);
+      return unwrapApiData(raw);
+    },
+    enabled: !!crmEntityId,
+  });
+}
+
+export function useVerifimeScheduleQuery(crmEntityId: string | null) {
+  return useQuery({
+    queryKey: crmEntityId ? verifimeQk.schedule(crmEntityId) : ["verifime", "schedule", "_none"],
+    queryFn: async () => {
+      const raw = await apiGet<ApiSuccessEnvelope<VerifimeSchedule | null>>(`/api/verifime/schedule/${crmEntityId}`);
+      return unwrapApiData(raw);
+    },
+    enabled: !!crmEntityId,
+  });
+}
+
+export function useVerifimeCreateScheduleMutation(crmEntityId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { clientEmail: string; clientName?: string; clientPhone?: string; selectedChecks: string[] }) => {
+      const raw = await apiPost<ApiSuccessEnvelope<VerifimeSchedule>, typeof payload>(`/api/verifime/schedule/${crmEntityId}`, payload);
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: verifimeQk.schedule(crmEntityId) }); },
+  });
+}
+
+export function useVerifimeRunCheckMutation(crmEntityId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const raw = await apiPost<ApiSuccessEnvelope<{ orderId?: string; inviteSent?: boolean; referenceId?: string; requiresAction?: boolean; clientSecret?: string; paymentIntentId?: string }>, Record<string, never>>(`/api/verifime/schedule/${crmEntityId}/run-check`, {});
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: verifimeQk.schedule(crmEntityId) });
+      void qc.invalidateQueries({ queryKey: verifimeQk.scheduleResults(crmEntityId, 1) });
+    },
+  });
+}
+
+export function useVerifimeConfirmCheckMutation(crmEntityId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const raw = await apiPost<ApiSuccessEnvelope<{ orderId?: string; inviteSent?: boolean; referenceId?: string; requiresAction?: boolean; clientSecret?: string; paymentIntentId?: string }>, Record<string, never>>(`/api/verifime/schedule/${crmEntityId}/confirm-check`, {});
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: verifimeQk.schedule(crmEntityId) });
+      void qc.invalidateQueries({ queryKey: verifimeQk.scheduleResults(crmEntityId, 1) });
+    },
+  });
+}
+
+export function useVerifimeScheduleResultsQuery(crmEntityId: string | null, page = 1) {
+  return useQuery({
+    queryKey: crmEntityId ? verifimeQk.scheduleResults(crmEntityId, page) : ["verifime", "schedule-results", "_none", page],
+    queryFn: async () => {
+      const raw = await apiGet<ApiSuccessEnvelope<{ items: VerifimeScheduleResult[]; total: number; page: number }>>(`/api/verifime/schedule/${crmEntityId}/results?page=${page}&limit=10`);
+      return unwrapApiData(raw);
+    },
+    enabled: !!crmEntityId,
+  });
+}
+
+export function useVerifimeResultDetailQuery(crmEntityId: string | null, resultId: string | null) {
+  return useQuery({
+    queryKey: crmEntityId && resultId ? verifimeQk.resultDetail(crmEntityId, resultId) : ["verifime", "result-detail", "_none"],
+    queryFn: async () => {
+      const raw = await apiGet<ApiSuccessEnvelope<VerifimeScheduleResultDetail>>(`/api/verifime/schedule/${crmEntityId}/results/${resultId}`);
+      return unwrapApiData(raw);
+    },
+    enabled: !!crmEntityId && !!resultId,
   });
 }

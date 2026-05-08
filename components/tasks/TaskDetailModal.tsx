@@ -2963,31 +2963,30 @@ function SyncTab({ task, detail }: { task: PortalTask; detail: TaskDetailApi | u
         <div className="h-px flex-1 bg-border/60 dark:bg-white/10" />
       </div>
 
-      <div className="grid gap-4">
+      <div className="grid gap-4 lg:grid-cols-2">
         {/* Recurring Task Section */}
-        <div className="rounded-xl border border-border/60 p-4 dark:border-white/10">
-          <div className="mb-4 flex items-center justify-between">
-            <div className="flex items-center gap-2 text-sm font-semibold">
-              <RefreshCw className="size-4 text-[#6366F1]" />
-              Recurring Task
-            </div>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <span className="text-sm text-muted-foreground">Enable Recurrence</span>
-              <div className="relative">
-                <input
-                  type="checkbox"
-                  checked={recur}
-                  onChange={(e) => {
-                    setRecur(e.target.checked);
-                    // Set default start date to today if empty
-                    if (e.target.checked && !recurringStartDate) {
-                      setRecurringStartDate(new Date().toISOString().split('T')[0]);
-                    }
-                  }}
-                  className="peer sr-only"
-                />
-                <div className="peer h-6 w-11 rounded-full bg-gray-300 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-[#6366F1] peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-[#6366F1]/50 dark:bg-gray-700 dark:after:border-gray-600"></div>
+        <div className="flex flex-col rounded-xl border border-border/60 p-4 dark:border-white/10">
+          <div className="flex items-start justify-between gap-2">
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <RefreshCw className="size-4 text-[#6366F1]" />
+                Recurring Task
               </div>
+              <p className="text-xs text-muted-foreground">Create this task on a recurring schedule</p>
+            </div>
+            <label className="relative inline-flex shrink-0 cursor-pointer items-center">
+              <input
+                type="checkbox"
+                className="peer sr-only"
+                checked={recur}
+                onChange={(e) => {
+                  setRecur(e.target.checked);
+                  if (e.target.checked && !recurringStartDate) {
+                    setRecurringStartDate(new Date().toISOString().split('T')[0]);
+                  }
+                }}
+              />
+              <div className="peer h-6 w-11 rounded-full bg-gray-300 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-[#6366F1] peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-[#6366F1]/50 dark:bg-gray-700 dark:after:border-gray-600" />
             </label>
           </div>
 
@@ -2996,22 +2995,22 @@ function SyncTab({ task, detail }: { task: PortalTask; detail: TaskDetailApi | u
               {/* Frequency Section */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Every</p>
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Every</p>
                   <input
                     type="number"
                     min="1"
                     max="365"
                     value={recurringEvery}
                     onChange={(e) => setRecurringEvery(Math.max(1, parseInt(e.target.value) || 1))}
-                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
+                    className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Frequency</p>
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Frequency</p>
                   <select
                     value={recurringFrequency}
                     onChange={(e) => setRecurringFrequency(e.target.value as "days" | "weeks" | "months" | "years")}
-                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
+                    className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
                   >
                     <option value="days">Day(s)</option>
                     <option value="weeks">Week(s)</option>
@@ -3023,7 +3022,7 @@ function SyncTab({ task, detail }: { task: PortalTask; detail: TaskDetailApi | u
 
               {/* Start Date */}
               <div className="space-y-1.5">
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Start Date</p>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Start Date</p>
                 <div className="flex items-center gap-2 rounded-lg border border-border/50 px-3 py-2 dark:border-white/10">
                   <svg className="size-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -3038,193 +3037,113 @@ function SyncTab({ task, detail }: { task: PortalTask; detail: TaskDetailApi | u
               </div>
 
               {/* Options */}
-              <div className="space-y-3">
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Options</p>
-                <div className="space-y-2">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={createNewTaskOnRecur}
-                      onChange={(e) => setCreateNewTaskOnRecur(e.target.checked)}
-                      className="size-4 accent-[#6366F1]"
-                    />
-                    <span className="text-sm font-medium">Create New Task on Recur</span>
-                  </label>
-
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={updateStatusTo}
-                      onChange={(e) => setUpdateStatusTo(e.target.checked)}
-                      className="size-4 accent-[#6366F1]"
-                    />
-                    <span className="text-sm font-medium">Update Status To</span>
-                  </label>
-
-                  {updateStatusTo && (
-                    <div className="ml-6 space-y-1.5">
-                      <select
-                        value={recurringStatus}
-                        onChange={(e) => setRecurringStatus(e.target.value as "TODO" | "IN_PROGRESS" | "REVIEW" | "COMPLETED")}
-                        className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
-                      >
-                        <option value="TODO">Pending</option>
-                        <option value="IN_PROGRESS">In Progress</option>
-                        <option value="REVIEW">Review</option>
-                        <option value="COMPLETED">Completed</option>
-                      </select>
-                    </div>
-                  )}
-                </div>
+              <div className="space-y-2">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Options</p>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={createNewTaskOnRecur} onChange={(e) => setCreateNewTaskOnRecur(e.target.checked)} className="size-4 accent-[#6366F1]" />
+                  <span className="text-sm">Create new task on recur</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={updateStatusTo} onChange={(e) => setUpdateStatusTo(e.target.checked)} className="size-4 accent-[#6366F1]" />
+                  <span className="text-sm">Update status to</span>
+                </label>
+                {updateStatusTo && (
+                  <div className="ml-6">
+                    <select
+                      value={recurringStatus}
+                      onChange={(e) => setRecurringStatus(e.target.value as "TODO" | "IN_PROGRESS" | "REVIEW" | "COMPLETED")}
+                      className="h-9 w-full rounded-lg border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
+                    >
+                      <option value="TODO">Pending</option>
+                      <option value="IN_PROGRESS">In Progress</option>
+                      <option value="REVIEW">Review</option>
+                      <option value="COMPLETED">Completed</option>
+                    </select>
+                  </div>
+                )}
               </div>
 
               {/* End Condition */}
-              <div className="space-y-3">
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">End Condition</p>
-                <div className="space-y-2">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="endCondition"
-                      value="no_end"
-                      checked={endCondition === "no_end"}
-                      onChange={(e) => setEndCondition(e.target.value as "no_end")}
-                      className="size-4 accent-[#6366F1]"
-                    />
-                    <span className="text-sm">No end date</span>
-                  </label>
-
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="endCondition"
-                      value="after_occurrences"
-                      checked={endCondition === "after_occurrences"}
-                      onChange={(e) => setEndCondition(e.target.value as "after_occurrences")}
-                      className="size-4 accent-[#6366F1]"
-                    />
-                    <span className="text-sm">End after N occurrences</span>
-                  </label>
-
-                  {endCondition === "after_occurrences" && (
-                    <div className="ml-6 space-y-3">
-                      <div className="space-y-1.5">
-                        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Occurrences (total times)</p>
-                        <input
-                          type="number"
-                          min="1"
-                          max="1000"
-                          value={occurrences}
-                          onChange={(e) => setOccurrences(Math.max(1, parseInt(e.target.value) || 1))}
-                          className="h-10 w-32 rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">End Date (Optional)</p>
-                        <div className="flex items-center gap-2 rounded-lg border border-border/50 px-3 py-2 dark:border-white/10">
-                          <svg className="size-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                          </svg>
-                          <input
-                            type="date"
-                            value={endDate}
-                            onChange={(e) => setEndDate(e.target.value)}
-                            className="min-w-0 flex-1 bg-transparent text-sm outline-none"
-                          />
-                        </div>
-                        <p className="text-xs text-muted-foreground">Tasks will stop at whichever limit is reached first</p>
-                      </div>
+              <div className="space-y-2">
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">End Condition</p>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="radio" name="endCondition" value="no_end" checked={endCondition === "no_end"} onChange={() => setEndCondition("no_end")} className="size-4 accent-[#6366F1]" />
+                  <span className="text-sm">No end date</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="radio" name="endCondition" value="after_occurrences" checked={endCondition === "after_occurrences"} onChange={() => setEndCondition("after_occurrences")} className="size-4 accent-[#6366F1]" />
+                  <span className="text-sm">End after N occurrences</span>
+                </label>
+                {endCondition === "after_occurrences" && (
+                  <div className="ml-6 space-y-3">
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Occurrences</p>
+                      <input type="number" min="1" max="1000" value={occurrences} onChange={(e) => setOccurrences(Math.max(1, parseInt(e.target.value) || 1))} className="h-9 w-28 rounded-lg border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900" />
                     </div>
-                  )}
-
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="radio"
-                      name="endCondition"
-                      value="by_date"
-                      checked={endCondition === "by_date"}
-                      onChange={(e) => setEndCondition(e.target.value as "by_date")}
-                      className="size-4 accent-[#6366F1]"
-                    />
-                    <span className="text-sm">End by date</span>
-                  </label>
-
-                  {endCondition === "by_date" && (
-                    <div className="ml-6 space-y-1.5">
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">End Date (optional)</p>
                       <div className="flex items-center gap-2 rounded-lg border border-border/50 px-3 py-2 dark:border-white/10">
-                        <svg className="size-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                        </svg>
-                        <input
-                          type="date"
-                          value={endDate}
-                          onChange={(e) => setEndDate(e.target.value)}
-                          className="min-w-0 flex-1 bg-transparent text-sm outline-none"
-                        />
+                        <svg className="size-4 shrink-0 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                        <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
                       </div>
                     </div>
-                  )}
-                </div>
+                  </div>
+                )}
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="radio" name="endCondition" value="by_date" checked={endCondition === "by_date"} onChange={() => setEndCondition("by_date")} className="size-4 accent-[#6366F1]" />
+                  <span className="text-sm">End by date</span>
+                </label>
+                {endCondition === "by_date" && (
+                  <div className="ml-6">
+                    <div className="flex items-center gap-2 rounded-lg border border-border/50 px-3 py-2 dark:border-white/10">
+                      <svg className="size-4 shrink-0 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" /></svg>
+                      <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {/* Status Summary */}
-              <div className="rounded-lg bg-[#6366F1]/5 p-3 border border-[#6366F1]/20">
-                <div className="flex items-center gap-2 text-[#6366F1]">
-                  <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                  </svg>
-                  <span className="text-sm font-medium">
-                    Every {recurringEvery} {recurringFrequency === "days" ? "day" : recurringFrequency === "weeks" ? "week" : recurringFrequency === "months" ? "month" : "year"}{recurringEvery > 1 ? "s" : ""}, {
-                      endCondition === "no_end" ? "indefinitely" :
-                      endCondition === "after_occurrences" ? `${occurrences} time${occurrences > 1 ? "s" : ""}` :
-                      `until ${endDate}`
-                    }
-                  </span>
+              {/* Summary pill */}
+              <div className="rounded-lg border border-[#6366F1]/20 bg-[#6366F1]/5 px-3 py-2">
+                <div className="flex items-center gap-2 text-xs font-medium text-[#6366F1]">
+                  <RefreshCw className="size-3.5 shrink-0" />
+                  Every {recurringEvery} {recurringFrequency === "days" ? "day" : recurringFrequency === "weeks" ? "week" : recurringFrequency === "months" ? "month" : "year"}{recurringEvery > 1 ? "s" : ""},{" "}
+                  {endCondition === "no_end" ? "indefinitely" : endCondition === "after_occurrences" ? `${occurrences} time${occurrences > 1 ? "s" : ""}` : `until ${endDate}`}
                 </div>
               </div>
             </div>
           )}
 
-          <Button
-            type="button"
-            disabled={isUpdatingRecurrence}
-            onClick={handleUpdateRecurrence}
-            className="mt-4 w-full rounded-lg bg-[#6366F1] font-semibold uppercase tracking-wide text-white hover:bg-[#5558E3] disabled:opacity-50"
-          >
-            {isUpdatingRecurrence ? (
-              <span className="flex items-center justify-center gap-2">
-                <Loader2 className="size-4 animate-spin" />
-                Updating...
-              </span>
-            ) : (
-              "Update Recurrence"
-            )}
-          </Button>
-          
-          {updateSuccess && (
-            <p className="mt-2 text-sm text-emerald-600 dark:text-emerald-400">
-              ✓ Recurrence updated successfully
-            </p>
-          )}
-          
-          {updateRecurrenceMut.isError && !isUpdatingRecurrence && (
-            <p className="mt-2 text-sm text-red-600 dark:text-red-400">
-              Failed to update recurrence. Please try again.
-            </p>
-          )}
+          <div className="mt-4 flex justify-center">
+            <Button
+              type="button"
+              size="sm"
+              disabled={isUpdatingRecurrence}
+              onClick={handleUpdateRecurrence}
+              className="h-9 min-w-[160px] rounded-lg bg-[#6366F1] text-xs font-semibold text-white hover:bg-[#5558E3] disabled:opacity-50"
+            >
+              {isUpdatingRecurrence ? (
+                <span className="flex items-center gap-2"><Loader2 className="size-3.5 animate-spin" />Updating...</span>
+              ) : (
+                <span className="flex items-center gap-2"><RefreshCw className="size-3.5" />Update Recurrence</span>
+              )}
+            </Button>
+          </div>
+          {updateSuccess && <p className="mt-2 text-center text-xs text-emerald-600 dark:text-emerald-400">✓ Recurrence updated successfully</p>}
+          {updateRecurrenceMut.isError && !isUpdatingRecurrence && <p className="mt-2 text-center text-xs text-destructive">Failed to update recurrence. Please try again.</p>}
         </div>
 
         {/* Lodgement Section */}
-        <div className="rounded-xl border border-border/60 p-4 dark:border-white/10">
-          <div className="mb-3 flex items-center justify-between">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 text-sm font-semibold">
+        <div className="flex flex-col rounded-xl border border-border/60 p-4 dark:border-white/10">
+          <div className="flex items-start justify-between gap-2">
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
                 <Layers className="size-4 text-[#6366F1]" />
                 Lodgement
               </div>
               <p className="text-xs text-muted-foreground">Link this task to a lodgement</p>
             </div>
-            <label className="relative inline-flex cursor-pointer items-center">
+            <label className="relative inline-flex shrink-0 cursor-pointer items-center">
               <input
                 type="checkbox"
                 className="peer sr-only"
@@ -3236,14 +3155,14 @@ function SyncTab({ task, detail }: { task: PortalTask; detail: TaskDetailApi | u
                   }
                 }}
               />
-              <div className="peer h-6 w-11 rounded-full bg-gray-300 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-[#6366F1] peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-[#6366F1]/50 dark:bg-gray-700 dark:after:border-gray-600"></div>
+              <div className="peer h-6 w-11 rounded-full bg-gray-300 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-[#6366F1] peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-[#6366F1]/50 dark:bg-gray-700 dark:after:border-gray-600" />
             </label>
           </div>
           
           {lodge && (
-            <div className="space-y-3 border-t border-border/30 pt-4 dark:border-white/10">
+            <div className="mt-4 space-y-3 border-t border-border/50 pt-4 dark:border-white/10">
               <div className="space-y-1.5">
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Select Lodgement</p>
+                <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Select Lodgement</p>
                 {lodgementsLoading ? (
                   <p className="text-xs text-muted-foreground">Loading lodgements…</p>
                 ) : !lodgements || lodgements.length === 0 ? (
@@ -3259,31 +3178,35 @@ function SyncTab({ task, detail }: { task: PortalTask; detail: TaskDetailApi | u
               </div>
             </div>
           )}
-          
-          <Button
-            type="button"
-            className="mt-4 w-full rounded-lg bg-[#6366F1] font-semibold uppercase tracking-wide text-white hover:bg-[#5558E3] disabled:opacity-50"
-            disabled={isUpdatingLodgement}
-            onClick={handleUpdateLodgement}
-          >
-            {isUpdatingLodgement ? (
-              <span className="flex items-center justify-center gap-2">
-                <Loader2 className="size-4 animate-spin" />
-                Updating...
-              </span>
-            ) : (
-              "Update lodgement"
-            )}
-          </Button>
-          
+
+          <div className="mt-4 flex justify-center">
+            <Button
+              type="button"
+              size="sm"
+              className="h-9 min-w-[160px] rounded-lg bg-[#6366F1] text-xs font-semibold text-white hover:bg-[#5558E3] disabled:opacity-50"
+              disabled={isUpdatingLodgement}
+              onClick={handleUpdateLodgement}
+            >
+              {isUpdatingLodgement ? (
+                <span className="flex items-center gap-2">
+                  <Loader2 className="size-3.5 animate-spin" />
+                  Updating...
+                </span>
+              ) : (
+                <span className="flex items-center gap-2">
+                  <Layers className="size-3.5" />
+                  Update Lodgement
+                </span>
+              )}
+            </Button>
+          </div>
           {lodgementUpdateSuccess && (
-            <p className="mt-2 text-sm text-emerald-600 dark:text-emerald-400">
+            <p className="mt-2 text-center text-xs text-emerald-600 dark:text-emerald-400">
               ✓ Lodgement updated successfully
             </p>
           )}
-          
           {updateRecurrenceMut.isError && !isUpdatingLodgement && (
-            <p className="mt-2 text-sm text-red-600 dark:text-red-400">
+            <p className="mt-2 text-center text-xs text-destructive">
               Failed to update lodgement. Please try again.
             </p>
           )}

@@ -294,7 +294,7 @@ export function EntityManager(props: Props) {
     //    - Those containing at least one visible (filtered) entity
     const lowerQ = q.trim().toLowerCase();
     const finalClientRecords = clientRecords.filter(cr => {
-      const matchesName = cr.clientName.toLowerCase().includes(lowerQ);
+      const matchesName = (cr.clientName ?? "").toLowerCase().includes(lowerQ);
       const hasVisibleEntities = (entitiesByClientId.get(cr.id)?.length ?? 0) > 0;
       return matchesName || hasVisibleEntities;
     });
@@ -608,7 +608,9 @@ export function EntityManager(props: Props) {
                 <col className="w-[90px]" />
                 <col className="w-[80px]" />
                 <col className="w-[170px]" />
+                <col className="w-[140px]" />
                 <col className="w-[120px]" />
+                <col className="w-[130px]" />
               </colgroup>
               <thead className="sticky top-0 z-10 bg-muted/80 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground backdrop-blur-sm dark:bg-neutral-900/95 dark:text-slate-400">
                 <tr>
@@ -620,13 +622,15 @@ export function EntityManager(props: Props) {
                   <th className="px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">WS</th>
                   <th className="px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">Tasks</th>
                   <th className="px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">Email</th>
+                  <th className="px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">Phone</th>
+                  <th className="px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">ABN</th>
                   <th className="px-3 py-3 text-right text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">Actions</th>
                 </tr>
               </thead>
               <tbody ref={tableBodyRef}>
                 {tableData.clientRecords.length === 0 && tableData.standaloneEntities.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-20 text-center">
+                    <td colSpan={11} className="py-20 text-center">
                       <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted/50">
                         <Users className="size-6 text-muted-foreground/40" />
                       </div>
@@ -668,8 +672,8 @@ export function EntityManager(props: Props) {
                               <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 text-[10px] font-bold">{cr.clientStatus}</Badge>
                             </td>
                             <td className="px-3 py-3 text-[11px] font-medium text-muted-foreground">{cr.clientType}</td>
-                            <td className="px-3 py-3" colSpan={3}></td>
-                            <td className="px-3 py-3 text-right" colSpan={2}>
+                            <td className="px-3 py-3" colSpan={6}></td>
+                            <td className="px-3 py-3 text-right">
                               <div className="flex justify-end gap-1">
                                 <Button size="icon" variant="ghost" className="size-8 rounded-lg hover:bg-indigo-500/10" title="Add Entity to Group" onClick={() => { setAddWizardParentId(null); setAddWizardLinkToClientId(cr.id); setAddWizardOpen(true); }}>
                                   <Plus className="size-4 text-indigo-600" />
@@ -693,7 +697,7 @@ export function EntityManager(props: Props) {
                             <>
                               {nested.length === 0 ? (
                                 <tr>
-                                  <td colSpan={9} className="bg-indigo-50/10 py-3 pl-16 text-xs italic text-muted-foreground dark:bg-white/[0.01]">
+                                  <td colSpan={11} className="bg-indigo-50/10 py-3 pl-16 text-xs italic text-muted-foreground dark:bg-white/[0.01]">
                                     No entities linked to this group yet.
                                   </td>
                                 </tr>
@@ -703,6 +707,9 @@ export function EntityManager(props: Props) {
                                   const wsCount = wsStats?.worksheetIds.size ?? 0;
                                   const openTaskCount = wsStats?.openTasks ?? 0;
                                   const ws = workspaceOn[e.id] ?? true;
+                                  const contacts = (e as any).contacts ?? [];
+                                  const primary = contacts.find((c: any) => c.isPrimaryContact) ?? contacts[0] ?? null;
+                                  const phone = primary?.phone ?? e.phone ?? "";
                                   return (
                                     <tr key={e.id} className="group/entity border-b border-border/40 transition-colors hover:bg-muted/30 dark:border-white/[0.04] dark:hover:bg-white/[0.02]">
                                       <td className="py-2.5 pl-14 pr-3">
@@ -714,7 +721,7 @@ export function EntityManager(props: Props) {
                                           <p className="text-[13px] font-semibold text-foreground truncate">{e.entityName}</p>
                                         </div>
                                       </td>
-                                      <td className="px-3 py-2.5 text-[11px] text-muted-foreground">—</td>
+                                      <td className="px-3 py-2.5 text-[11px] text-muted-foreground truncate">{cr.clientName}</td>
                                       <td className="px-3 py-2.5">
                                         <Badge className={cn("text-[10px] px-2 py-0.5", e.status === "ACTIVE" ? "bg-emerald-500/10 text-emerald-600" : "bg-muted text-muted-foreground")}>
                                           {e.status}
@@ -734,6 +741,12 @@ export function EntityManager(props: Props) {
                                       </td>
                                       <td className="px-3 py-2.5">
                                         <p className="text-[11px] text-indigo-600 truncate dark:text-indigo-400">{e.email || "—"}</p>
+                                      </td>
+                                      <td className="px-3 py-2.5">
+                                        <p className="text-[11px] text-muted-foreground truncate">{phone || "—"}</p>
+                                      </td>
+                                      <td className="px-3 py-2.5">
+                                        <p className="text-[11px] text-muted-foreground truncate">{e.abn || "—"}</p>
                                       </td>
                                       <td className="px-3 py-2.5 text-right">
                                         <div className="flex justify-end gap-1 opacity-0 group-hover/entity:opacity-100 transition-opacity">
@@ -759,13 +772,16 @@ export function EntityManager(props: Props) {
                     {tableData.standaloneEntities.length > 0 && (
                       <>
                         <tr className="bg-muted/10 border-y border-border/40">
-                          <td colSpan={9} className="px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60">Standalone Entities (No Group)</td>
+                          <td colSpan={11} className="px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60">Standalone Entities (No Group)</td>
                         </tr>
                         {tableData.standaloneEntities.map((e) => {
                           const wsStats = worksheetStatsByEntityId.get(e.id);
                           const wsCount = wsStats?.worksheetIds.size ?? 0;
                           const openTaskCount = wsStats?.openTasks ?? 0;
                           const ws = workspaceOn[e.id] ?? true;
+                          const contacts = (e as any).contacts ?? [];
+                          const primary = contacts.find((c: any) => c.isPrimaryContact) ?? contacts[0] ?? null;
+                          const phone = primary?.phone ?? e.phone ?? "";
                           return (
                             <tr key={e.id} className="group/standalone border-b border-border/40 transition-colors hover:bg-muted/30 dark:border-white/[0.04] dark:hover:bg-white/[0.02]">
                               <td className="px-3 py-3">
@@ -796,6 +812,12 @@ export function EntityManager(props: Props) {
                               </td>
                               <td className="px-3 py-3">
                                 <p className="text-[11px] text-indigo-600 truncate dark:text-indigo-400">{e.email || "—"}</p>
+                              </td>
+                              <td className="px-3 py-3">
+                                <p className="text-[11px] text-muted-foreground truncate">{phone || "—"}</p>
+                              </td>
+                              <td className="px-3 py-3">
+                                <p className="text-[11px] text-muted-foreground truncate">{e.abn || "—"}</p>
                               </td>
                               <td className="px-3 py-3 text-right">
                                 <div className="flex justify-end gap-1 opacity-0 group-hover/standalone:opacity-100 transition-opacity">

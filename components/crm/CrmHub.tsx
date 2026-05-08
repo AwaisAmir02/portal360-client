@@ -1,6 +1,6 @@
 "use client";
 
-import { AddEntityWizard } from "@/components/crm/AddEntityWizard";
+// Entity creation is handled inside <EntityManager /> (single source of truth).
 import { ClientRecordWizard } from "./ClientRecordWizard";
 import { ClientRecordManager } from "./ClientRecordManager";
 import { CrmHubCharts } from "./CrmHubCharts";
@@ -81,7 +81,6 @@ export function CrmHub() {
   const [tab, setTab] = useState<"clients" | "detail" | "leads" | "contacts" | "services" | "settings">(
     "clients",
   );
-  const [openAddEntityModal, setOpenAddEntityModal] = useState(false);
   const [openAddClientRecordModal, setOpenAddClientRecordModal] = useState(false);
   const [showImport, setShowImport] = useState<'crm_entities' | 'crm_contacts' | 'crm_leads' | null>(null);
   const [contactSearch, setContactSearch] = useState("");
@@ -100,11 +99,6 @@ export function CrmHub() {
   const [viewContactId, setViewContactId] = useState<string | null>(null);
   const [linkContactId, setLinkContactId] = useState<string | null>(null);
   const [linkToEntityId, setLinkToEntityId] = useState("");
-  const [editContactRole, setEditContactRole] = useState("");
-  const [editContactFirstName, setEditContactFirstName] = useState("");
-  const [editContactLastName, setEditContactLastName] = useState("");
-  const [editContactEmail, setEditContactEmail] = useState("");
-  const [editContactPhone, setEditContactPhone] = useState("");
   const [openAddContact, setOpenAddContact] = useState(false);
   const [addContactScope, setAddContactScope] = useState<"entity" | "directory">("entity");
   const [contactEntityId, setContactEntityId] = useState("");
@@ -119,8 +113,6 @@ export function CrmHub() {
   const setSelectedEntityId = useCrmStore((s) => s.setSelectedEntityId);
   const selectedEntityId = useCrmStore((s) => s.selectedEntityId);
   const { data: worksheets = [] } = useWorksheetsListQuery();
-  const [expandedClientKeys, setExpandedClientKeys] = useState<Set<string>>(() => new Set());
-  const [showClientPanel, setShowClientPanel] = useState(false);
   const searchParams = useSearchParams();
   const entityIdFromUrl = searchParams.get("entity");
   const { createEntityContact, createStandaloneContact, updateEntityContact } = useCrmMutations();
@@ -129,6 +121,17 @@ export function CrmHub() {
   const { data: leads = [] } = useCrmLeadsQuery();
   const contactProfileQuery = useCrmContactProfile(viewContactId ?? undefined);
   const entities = useMemo(() => entitiesData?.rows ?? [], [entitiesData?.rows]);
+
+  const closeAddContact = () => {
+    setOpenAddContact(false);
+    setAddContactScope("entity");
+    setContactEntityId(entities[0]?.id ?? "");
+    setContactFirstName("");
+    setContactLastName("");
+    setContactEmail("");
+    setContactPhone("");
+    setContactRole("Director");
+  };
 
   // Entities grouped by primary contact — used for <optgroup> selects throughout the hub
   const entityClientGroups = useMemo(() => {
@@ -531,10 +534,6 @@ export function CrmHub() {
                 <UserRoundPlus className="size-3" />
                 <span className="hidden sm:inline">Add Client</span>
               </Button>
-              <Button size="sm" className="h-7 gap-1 bg-indigo-600 text-xs hover:bg-indigo-700 shadow-sm shadow-indigo-500/20" onClick={() => setOpenAddEntityModal(true)}>
-                <Plus className="size-3" />
-                <span className="hidden sm:inline">Add Entity</span>
-              </Button>
             </>
           )}
           {isStaff && tab === "leads" && (
@@ -557,19 +556,7 @@ export function CrmHub() {
           )}
 
           {/* Client panel toggle */}
-          <button
-            type="button"
-            title="Client list"
-            onClick={() => setShowClientPanel((v) => !v)}
-            className={`flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors ${
-              showClientPanel
-                ? "border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-500/40 dark:bg-indigo-500/10 dark:text-indigo-300"
-                : "border-border bg-background text-muted-foreground hover:text-foreground dark:border-white/[0.1]"
-            }`}
-          >
-            <Users className="size-3.5" />
-            <span className="hidden sm:inline">Clients</span>
-          </button>
+          {/* Removed: global "Clients" toggle to avoid confusion with CRM client records */}
 
           {/* View / customize dropdown */}
           <details className="group relative shrink-0">
@@ -730,87 +717,8 @@ export function CrmHub() {
         </div>
       </div>
 
-      {/* ── Body row: optional client panel + content ────────────────── */}
+      {/* ── Body row ─────────────────────────────────────────────────── */}
       <div className="flex flex-1 min-h-0 overflow-hidden">
-
-        {/* Client tree panel (toggleable) */}
-        {showClientPanel && (
-          <aside className="flex w-56 shrink-0 flex-col overflow-hidden border-r border-border/60 bg-background dark:border-white/[0.08] dark:bg-neutral-950/70">
-            <div className="flex h-10 shrink-0 items-center justify-between border-b border-border/50 px-3 dark:border-white/[0.07]">
-              <span className="text-xs font-semibold text-foreground">Clients</span>
-              <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground dark:bg-white/[0.08]">
-                {entities.length}
-              </span>
-            </div>
-            <div className="flex-1 overflow-y-auto py-1 px-2">
-              {entityClientGroups.length === 0 ? (
-                <p className="px-2 py-2 text-[11px] text-muted-foreground">No clients yet.</p>
-              ) : entityClientGroups.map((group) => {
-                const expanded = expandedClientKeys.has(group.key);
-                const initials = group.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "?";
-                return (
-                  <div key={group.key}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setExpandedClientKeys((prev) => {
-                          const next = new Set(prev);
-                          if (next.has(group.key)) next.delete(group.key);
-                          else next.add(group.key);
-                          return next;
-                        })
-                      }
-                      className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-muted/50 dark:hover:bg-white/[0.04]"
-                    >
-                      <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-indigo-500/15 text-[9px] font-bold text-indigo-700 dark:bg-indigo-500/25 dark:text-indigo-300">
-                        {initials}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-foreground">{group.name}</span>
-                      <ChevronRight
-                        className={`size-3 shrink-0 text-muted-foreground transition-transform ${expanded ? "rotate-90" : ""}`}
-                      />
-                    </button>
-                    {expanded && (
-                      <div className="ml-2 mb-1 border-l border-border/40 pl-2 dark:border-white/[0.07]">
-                        {group.entities.map((ent) => {
-                          const isSel = selectedEntityId === ent.id && tab === "detail";
-                          const icon = ent.entityType === "INDIVIDUAL" ? "👤" : ent.entityType === "TRUST" ? "🛡️" : "🏢";
-                          const entWs = worksheets.filter((w) => w.name.startsWith(ent.entityName + " / "));
-                          return (
-                            <div key={ent.id}>
-                              <button
-                                type="button"
-                                onClick={() => { setSelectedEntityId(ent.id); setTab("detail"); }}
-                                className={`flex w-full items-center gap-1.5 rounded-md px-2 py-1 text-left transition-colors ${
-                                  isSel
-                                    ? "bg-indigo-500/10 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
-                                    : "text-muted-foreground hover:bg-muted/40 hover:text-foreground dark:hover:bg-white/[0.04]"
-                                }`}
-                              >
-                                <span className="shrink-0 text-[11px]">{icon}</span>
-                                <span className="min-w-0 flex-1 truncate text-[11.5px]">{ent.entityName}</span>
-                              </button>
-                              {isSel && entWs.length > 0 && (
-                                <div className="ml-4 border-l border-border/30 pl-1.5 dark:border-white/[0.05]">
-                                  {entWs.map((ws) => (
-                                    <div key={ws.id} className="flex items-center gap-1.5 rounded px-2 py-0.5 text-[11px] text-muted-foreground">
-                                      <FileText className="size-2.5 shrink-0" />
-                                      <span className="min-w-0 flex-1 truncate">{ws.name.replace(ent.entityName + " / ", "")}</span>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </aside>
-        )}
 
         {/* Main content */}
         <div className="flex-1 overflow-y-auto px-4 py-5">
@@ -824,45 +732,9 @@ export function CrmHub() {
         >
       {tab === "clients" ? (
         <div className="space-y-4">
-          {isStaff && (
-            <div className="flex justify-end gap-2">
-              <Button
-                size="sm"
-                className="h-7 gap-1 bg-slate-900 text-xs text-white hover:bg-slate-800 dark:bg-white dark:text-black dark:hover:bg-white/90"
-                onClick={() => setOpenAddClientRecordModal(true)}
-              >
-                <Plus className="mr-1 size-3.5" />
-                Add Client
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setShowImport('crm_entities')}>
-                <Upload className="mr-1 size-3.5" />
-                Import
-              </Button>
-            </div>
-          )}
+          {/* Actions live in the header; avoid duplicate "Add Client" buttons */}
           <ClientRecordManager />
           <EntityManager allowAddEntity={isStaff} onViewEntity={() => setTab("detail")} />
-          {isStaff ? (
-            <CrmModalShell
-              open={openAddEntityModal}
-              onClose={() => setOpenAddEntityModal(false)}
-              title="Add Entity"
-              subtitle="Create a legal/entity record (can be nested under a parent)."
-              maxWidth="max-w-5xl"
-              bodyClassName="max-h-[85vh] space-y-3"
-              panelClassName="shadow-[0_25px_80px_-20px_rgba(67,56,202,0.35)] ring-1 ring-indigo-500/10 dark:shadow-[0_25px_80px_-20px_rgba(0,0,0,0.65)]"
-            >
-              {openAddEntityModal ? (
-                <AddEntityWizard
-                  key="add-entity-modal-open"
-                  onCreated={(opts) => {
-                    if (!opts?.keepOpen) setOpenAddEntityModal(false);
-                    void refetchEntities();
-                  }}
-                />
-              ) : null}
-            </CrmModalShell>
-          ) : null}
           {isStaff ? (
             <CrmModalShell
               open={openAddClientRecordModal}
@@ -1078,14 +950,7 @@ export function CrmHub() {
                         variant="secondary"
                         className="min-w-[4rem] flex-1"
                         type="button"
-                        onClick={() => {
-                          setEditContactId(c.id);
-                          setEditContactFirstName(c.firstName ?? "");
-                          setEditContactLastName(c.lastName ?? "");
-                          setEditContactEmail(c.email ?? "");
-                          setEditContactPhone(c.phone ?? "");
-                          setEditContactRole(c.role ?? "");
-                        }}
+                        onClick={() => setEditContactId(c.id)}
                       >
                         Edit
                       </Button>
@@ -1169,18 +1034,7 @@ export function CrmHub() {
                               <Button size="sm" variant="outline" onClick={() => setViewContactId(c.id)}>
                                 View
                               </Button>
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => {
-                                  setEditContactId(c.id);
-                                  setEditContactFirstName(c.firstName ?? "");
-                                  setEditContactLastName(c.lastName ?? "");
-                                  setEditContactEmail(c.email ?? "");
-                                  setEditContactPhone(c.phone ?? "");
-                                  setEditContactRole(c.role ?? "");
-                                }}
-                              >
+                              <Button size="sm" variant="secondary" onClick={() => setEditContactId(c.id)}>
                                 Edit
                               </Button>
                               {isStaff && isDirRow ? (
@@ -1418,18 +1272,7 @@ export function CrmHub() {
                             <Button size="sm" variant="outline" onClick={() => setViewContactId(c.id)}>
                               View
                             </Button>
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => {
-                                setEditContactId(c.id);
-                                setEditContactFirstName(c.firstName ?? "");
-                                setEditContactLastName(c.lastName ?? "");
-                                setEditContactEmail(c.email ?? "");
-                                setEditContactPhone(c.phone ?? "");
-                                setEditContactRole(c.role ?? "");
-                              }}
-                            >
+                            <Button size="sm" variant="secondary" onClick={() => setEditContactId(c.id)}>
                               Edit
                             </Button>
                             {isStaff &&
@@ -1492,28 +1335,41 @@ export function CrmHub() {
         onClose={() => setViewContactId(null)}
         title="Contact profile"
         subtitle="Same email can appear on multiple entities — relationship viewer"
-        maxWidth="max-w-lg"
+        maxWidth="max-w-2xl"
       >
         {contactProfileQuery.isLoading ? (
           <p className="p-3 text-sm text-muted-foreground">Loading profile…</p>
         ) : contactProfileQuery.isError ? (
           <p className="p-3 text-sm text-red-600">Could not load contact profile.</p>
-        ) : viewContact && contactProfileQuery.data?.memberships?.length ? (
+        ) : contactProfileQuery.data?.memberships?.length ? (
           <div className="crm-soft-surface max-h-[min(70vh,520px)] space-y-4 overflow-y-auto p-3 text-sm">
+            {(() => {
+              const anchor = contactProfileQuery.data?.memberships?.find((m) => m.isAnchor) ?? null;
+              const name =
+                `${viewContact?.firstName ?? anchor?.firstName ?? ""} ${viewContact?.lastName ?? anchor?.lastName ?? ""}`.trim() ||
+                anchor?.email ||
+                "—";
+              const email = viewContact?.email ?? anchor?.email ?? "—";
+              const portal = (viewContact as { hasPortalAccess?: boolean } | null)?.hasPortalAccess ?? anchor?.hasPortalAccess;
+              const role = viewContact?.role ?? anchor?.role ?? "—";
+              return (
             <div className="rounded-xl border border-border/60 bg-muted/20 p-3 dark:border-white/10">
               <p className="font-medium text-foreground">
-                {`${viewContact.firstName ?? ""} ${viewContact.lastName ?? ""}`.trim() || "—"}
+                {name}
               </p>
-              <p className="text-muted-foreground">{viewContact.email ?? "—"}</p>
+              <p className="text-muted-foreground">{email}</p>
+              <p className="mt-1 text-xs text-muted-foreground">Role: {role}</p>
               <p className="mt-1 text-xs text-muted-foreground">
                 Portal:{" "}
-                {(viewContact as { hasPortalAccess?: boolean }).hasPortalAccess ? (
+                {portal ? (
                   <span className="text-emerald-700 dark:text-emerald-400">On</span>
                 ) : (
                   <span>Off</span>
                 )}
               </p>
             </div>
+              );
+            })()}
             <div>
               <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Clients</p>
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -1579,11 +1435,24 @@ export function CrmHub() {
             </div>
             <div className="flex flex-wrap gap-2 border-t border-border/50 pt-3">
               <Link
-                href={`/communicationcenter${viewContact.email ? `?compose=${encodeURIComponent(viewContact.email)}` : ""}`}
+                href={`/communicationcenter${(viewContact?.email ?? contactProfileQuery.data?.memberships?.find((m) => m.isAnchor)?.email) ? `?compose=${encodeURIComponent(viewContact?.email ?? contactProfileQuery.data?.memberships?.find((m) => m.isAnchor)!.email)}` : ""}`}
                 className="inline-flex h-8 items-center justify-center rounded-md border border-border bg-background px-3 text-xs font-medium hover:bg-muted"
               >
                 Communication centre
               </Link>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="h-8"
+                onClick={() => {
+                  if (!viewContactId) return;
+                  setEditContactId(viewContactId);
+                  setViewContactId(null);
+                }}
+              >
+                Edit contact
+              </Button>
             </div>
           </div>
         ) : (
@@ -1673,10 +1542,7 @@ export function CrmHub() {
       )}
       <CrmModalShell
         open={openAddContact}
-        onClose={() => {
-          setOpenAddContact(false);
-          setAddContactScope("entity");
-        }}
+        onClose={closeAddContact}
         title="Add contact"
         subtitle="Link to a client entity, or save as a firm directory card with no entity."
         maxWidth="max-w-2xl"
@@ -1760,7 +1626,7 @@ export function CrmHub() {
             </div>
           </div>
           <div className="md:col-span-2 flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setOpenAddContact(false)}>Cancel</Button>
+            <Button variant="outline" onClick={closeAddContact}>Cancel</Button>
             <Button
               onClick={async () => {
                 if (!contactFirstName.trim()) {
@@ -1796,12 +1662,8 @@ export function CrmHub() {
                   }
                   setToast({ type: "success", text: "Contact added." });
                   setTimeout(() => setToast(null), 1800);
-                  setOpenAddContact(false);
-                  setAddContactScope("entity");
-                  setContactFirstName("");
-                  setContactLastName("");
-                  setContactEmail("");
-                  setContactPhone("");
+                  closeAddContact();
+                  void refetchEntities();
                 } catch {
                   setToast({ type: "error", text: "Add contact failed." });
                   setTimeout(() => setToast(null), 1800);

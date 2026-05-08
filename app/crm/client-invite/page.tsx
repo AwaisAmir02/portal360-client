@@ -13,25 +13,32 @@ export default function ClientInvitePage() {
 
   useEffect(() => {
     let cancelled = false;
-    if (!token) {
-      setStatus("error");
-      setErr("Missing invite token.");
-      return;
-    }
+    if (!token) return;
     void fetchClientRecordInvite(token)
       .then(() => {
         if (cancelled) return;
         setStatus("ready");
       })
-      .catch((e) => {
+      .catch((e: unknown) => {
         if (cancelled) return;
         setStatus("error");
-        setErr((e as any)?.message ?? "Invite link is invalid or expired.");
+        const msg = e instanceof Error ? e.message : "Invite link is invalid or expired.";
+        setErr(msg);
       });
     return () => {
       cancelled = true;
     };
   }, [token]);
+
+  if (!token) {
+    return (
+      <main className="mx-auto w-full max-w-4xl px-4 py-8">
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          Missing invite token.
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 py-8">

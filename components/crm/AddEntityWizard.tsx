@@ -34,7 +34,13 @@ import { cn } from "@/lib/utils";
 import { useCrmMutations } from "@/hooks/crm/use-crm";
 import { useCrmEntities } from "@/hooks/crm/use-crm";
 import { apiGet, apiErrorMessage } from "@/lib/api-client";
-import { linkClientRecordEntity, listClientRecords } from "@/lib/crm/api";
+import {
+  fetchEntityInvite,
+  linkClientRecordEntity,
+  listClientRecords,
+  sendEntityInvite,
+  submitEntityInvite,
+} from "@/lib/crm/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
@@ -165,11 +171,21 @@ export function AddEntityWizard(props: {
   seedParentEntityId?: string | null;
   /** If provided, will automatically link the newly created entity to this client group. */
   linkToClientRecordId?: string | null;
+  /** Public invite token: loads invite + submits without auth. */
+  inviteToken?: string;
 }) {
-  const [wizardMode, setWizardMode] = useState<"select" | "invite" | "manual">("select");
+  const inviteToken = (props.inviteToken ?? "").trim();
+  const isPublicInvite = Boolean(inviteToken);
+  const [wizardMode, setWizardMode] = useState<"select" | "invite" | "entityInvite" | "manual">(() =>
+    isPublicInvite ? "manual" : "select",
+  );
   const [step, setStep] = useState(1);
   const [inviteData, setInviteData] = useState({ firstName: "", lastName: "", email: "", role: "Director" as Contact["role"] });
   const [isSubmittingInvite, setIsSubmittingInvite] = useState(false);
+  const [entityInviteEmail, setEntityInviteEmail] = useState("");
+  const [isSubmittingEntityInvite, setIsSubmittingEntityInvite] = useState(false);
+  const [publicInviteLoading, setPublicInviteLoading] = useState(false);
+  const [publicInviteSeedParentId, setPublicInviteSeedParentId] = useState<string | null>(null);
   const [stepError, setStepError] = useState<string | null>(null);
   const submitModeRef = useRef<"close" | "next">("close");
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -267,10 +283,25 @@ export function AddEntityWizard(props: {
   });
 
   useEffect(() => {
-    const id = props.seedParentEntityId?.trim();
+    const id = (publicInviteSeedParentId ?? props.seedParentEntityId)?.trim();
     if (!id) return;
     form.setValue("parentEntityId", id);
-  }, [props.seedParentEntityId, form]);
+  }, [props.seedParentEntityId, publicInviteSeedParentId, form]);
+
+  useEffect(() => {
+    if (!isPublicInvite) return;
+    if (!inviteToken) return;
+    setPublicInviteLoading(true);
+    void fetchEntityInvite(inviteToken)
+      .then((res) => {
+        const seed = res.invite.seedParentEntityId ?? null;
+        if (typeof seed === "string" && seed.trim()) setPublicInviteSeedParentId(seed.trim());
+      })
+      .catch(() => {
+        showToast({ type: "error", text: "Invite link is invalid or expired." }, 8000);
+      })
+      .finally(() => setPublicInviteLoading(false));
+  }, [inviteToken, isPublicInvite]);
 
   const watchedEntity = useWatch({ control: form.control });
   /** Stable snapshot so draft persistence does not fight stale `entitySlots` or loop renders. */
@@ -279,6 +310,10 @@ export function AddEntityWizard(props: {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    if (isPublicInvite) {
+      setDraftRestored(true);
+      return;
+    }
     if (typeof window === "undefined") return;
     try {
       const raw = localStorage.getItem(DRAFT_KEY);
@@ -337,6 +372,7 @@ export function AddEntityWizard(props: {
   }, []);
 
   useEffect(() => {
+    if (isPublicInvite) return;
     if (!draftRestored || typeof window === "undefined") return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
@@ -366,6 +402,7 @@ export function AddEntityWizard(props: {
   }, [draftRestored, step, contacts, ownerships, activeSlot, primarySlotIndex, formValuesSig, slotKeys]);
 
   const clearLocalDraft = () => {
+    if (isPublicInvite) return;
     try {
       localStorage.removeItem(DRAFT_KEY);
     } catch {
@@ -513,6 +550,23 @@ export function AddEntityWizard(props: {
     const payloads: AddEntityWizardPayload[] = slotsOrdered.map((slotValues) => buildPayload(slotValues, contacts));
 
     try {
+      if (isPublicInvite) {
+        const payload = payloads[0];
+        if (!payload) return;
+        await submitEntityInvite(inviteToken, payload);
+        showToast({ type: "success", text: "Entity details submitted successfully." }, 3500);
+        clearLocalDraft();
+        form.reset(defaultFormValues);
+        setEntitySlots([{ ...defaultFormValues }]);
+        setSlotKeys([newEntitySlotKey()]);
+        setActiveSlot(0);
+        setPrimarySlotIndex(0);
+        setContacts([{ firstName: "", lastName: "", email: "", phone: "", role: "Director", isPrimaryContact: true }]);
+        setOwnerships([{ ownerType: "CONTACT", ownerId: "", ownershipPercentage: undefined, shares: undefined, shareClass: "Ordinary" }]);
+        setStep(1);
+        props.onCreated?.({ keepOpen: false, lastEntityId: undefined });
+        return;
+      }
       let lastEntityId: string | undefined;
       let primaryCreatedId: string | undefined;
       for (let i = 0; i < payloads.length; i++) {
@@ -740,6 +794,25 @@ export function AddEntityWizard(props: {
       <div className="grid gap-4 py-6 sm:grid-cols-2">
         <button
           type="button"
+          onClick={() => setWizardMode("entityInvite")}
+          className="group relative flex flex-col items-start gap-4 rounded-2xl border border-border/60 bg-gradient-to-br from-sky-500/[0.03] to-transparent p-6 text-left transition-all hover:border-sky-500/50 hover:bg-sky-500/[0.06] hover:shadow-xl hover:shadow-sky-500/10 dark:border-white/10 dark:from-sky-500/10 dark:hover:border-sky-500/40"
+        >
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-sky-500/10 text-sky-600 transition-transform group-hover:scale-110 dark:bg-sky-500/20 dark:text-sky-400">
+            <FileText className="size-6" />
+          </div>
+          <div>
+            <h3 className="text-lg font-semibold text-foreground">Invite to complete entity</h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Email a secure link — the client fills out the entity form themselves.
+            </p>
+          </div>
+          <div className="mt-4 flex items-center gap-2 text-sm font-medium text-sky-600 dark:text-sky-400">
+            Send link <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
+          </div>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setWizardMode("invite")}
           className="group relative flex flex-col items-start gap-4 rounded-2xl border border-border/60 bg-gradient-to-br from-indigo-500/[0.03] to-transparent p-6 text-left transition-all hover:border-indigo-500/50 hover:bg-indigo-500/[0.06] hover:shadow-xl hover:shadow-indigo-500/10 dark:border-white/10 dark:from-indigo-500/10 dark:hover:border-indigo-500/40"
         >
@@ -747,9 +820,9 @@ export function AddEntityWizard(props: {
             <Mail className="size-6" />
           </div>
           <div>
-            <h3 className="text-lg font-semibold text-foreground">Invite via Email</h3>
+            <h3 className="text-lg font-semibold text-foreground">Invite to Portal</h3>
             <p className="mt-1 text-sm text-muted-foreground">
-              Send a quick portal invitation to your client. They can fill in their own details.
+              Create a portal user and send them a login invitation. (This does not create an entity.)
             </p>
           </div>
           <div className="mt-4 flex items-center gap-2 text-sm font-medium text-indigo-600 dark:text-indigo-400">
@@ -776,6 +849,91 @@ export function AddEntityWizard(props: {
           </div>
         </button>
       </div>
+    );
+  }
+
+  if (wizardMode === "entityInvite") {
+    const clientRecordId = props.linkToClientRecordId ?? selectedClientRecordId ?? undefined;
+    const seedParentEntityId = props.seedParentEntityId ?? undefined;
+    return (
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const email = entityInviteEmail.trim();
+          if (!EMAIL_RE.test(email)) {
+            showToast({ type: "error", text: "Please enter a valid email address." });
+            return;
+          }
+          setIsSubmittingEntityInvite(true);
+          try {
+            await sendEntityInvite({ email, clientRecordId: clientRecordId ?? undefined, seedParentEntityId: seedParentEntityId ?? undefined });
+            showToast({ type: "success", text: "Entity invite sent successfully!" });
+            setEntityInviteEmail("");
+            props.onCreated?.({ keepOpen: false });
+          } catch (err) {
+            showToast({ type: "error", text: apiErrorMessage(err) || "Failed to send invite." }, 8000);
+          } finally {
+            setIsSubmittingEntityInvite(false);
+          }
+        }}
+        className="space-y-6 py-4"
+      >
+        <div className="rounded-2xl border border-border/60 bg-muted/20 p-4">
+          <p className="text-sm font-semibold text-foreground">Invite to complete entity</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            This sends a public link to the entity form. When they submit, the entity is created in your workspace.
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Invitee Email</label>
+          <div className="relative">
+            <Mail className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              required
+              type="email"
+              placeholder="client@example.com"
+              value={entityInviteEmail}
+              onChange={(e) => setEntityInviteEmail(e.target.value)}
+              className="h-11 rounded-xl border-border/60 pl-10 focus:ring-sky-500/20"
+            />
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="rounded-xl border border-border/60 bg-background p-3 text-xs text-muted-foreground">
+            <span className="font-semibold text-foreground">Linking</span>
+            <div className="mt-1">
+              Client record: <span className="font-medium text-foreground">{clientRecordId ? "Will be linked" : "Not linked"}</span>
+            </div>
+          </div>
+          <div className="rounded-xl border border-border/60 bg-background p-3 text-xs text-muted-foreground">
+            <span className="font-semibold text-foreground">Parent</span>
+            <div className="mt-1">
+              Seed parent entity: <span className="font-medium text-foreground">{seedParentEntityId ? "Prefilled" : "None"}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between border-t border-border/60 pt-6">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => setWizardMode("select")}
+            className="gap-2 text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="size-4" /> Back
+          </Button>
+          <Button
+            type="submit"
+            disabled={isSubmittingEntityInvite}
+            className="h-11 gap-2 rounded-xl bg-sky-600 px-8 font-semibold text-white shadow-lg shadow-sky-500/25 hover:bg-sky-700 disabled:opacity-70"
+          >
+            {isSubmittingEntityInvite ? <RefreshCw className="size-4 animate-spin" /> : <Mail className="size-4" />}
+            Send entity link
+          </Button>
+        </div>
+      </form>
     );
   }
 
@@ -852,7 +1010,7 @@ export function AddEntityWizard(props: {
             ) : (
               <Mail className="size-4" />
             )}
-            Send Invitation
+            Send Portal Invite
           </Button>
         </div>
       </form>
@@ -888,13 +1046,15 @@ export function AddEntityWizard(props: {
           </div>
         </div>
         
-        <button
-          type="button"
-          onClick={() => setWizardMode("select")}
-          className="absolute -top-12 right-0 text-[11px] font-bold uppercase tracking-widest text-indigo-600 hover:text-indigo-700 dark:text-indigo-400"
-        >
-          Change Method
-        </button>
+        {!isPublicInvite ? (
+          <button
+            type="button"
+            onClick={() => setWizardMode("select")}
+            className="absolute -top-12 right-0 text-[11px] font-bold uppercase tracking-widest text-indigo-600 hover:text-indigo-700 dark:text-indigo-400"
+          >
+            Change Method
+          </button>
+        ) : null}
       </div>
 
       {step === 1 && (
@@ -911,21 +1071,24 @@ export function AddEntityWizard(props: {
                   <p className="text-[11px] text-muted-foreground">Setup multiple entities at once</p>
                 </div>
               </div>
-              <Button
-                type="button"
-                size="sm"
-                className="h-8 gap-1.5 rounded-lg bg-indigo-600 text-xs font-semibold text-white shadow-md shadow-indigo-500/20 hover:bg-indigo-700"
-                onClick={addEntitySlot}
-              >
-                <Plus className="size-3.5" />
-                Add Entity
-              </Button>
+              {!isPublicInvite ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  className="h-8 gap-1.5 rounded-lg bg-indigo-600 text-xs font-semibold text-white shadow-md shadow-indigo-500/20 hover:bg-indigo-700"
+                  onClick={addEntitySlot}
+                >
+                  <Plus className="size-3.5" />
+                  Add Entity
+                </Button>
+              ) : null}
             </div>
 
             <div className="flex flex-wrap gap-2 p-2">
               {entitySlots.map((slot, i) => {
-                const label = slot.entityName?.trim() || `Entity ${i + 1}`;
                 const isActive = i === activeSlot;
+                const activeName = isActive ? watchedEntity?.entityName : undefined;
+                const label = (activeName ?? slot.entityName)?.trim() || `Entity ${i + 1}`;
                 return (
                   <div
                     key={slotKeys[i] ?? i}

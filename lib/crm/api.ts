@@ -85,6 +85,30 @@ export async function submitClientRecordInvite(token: string, payload: CreateCrm
   return unwrapApiData<{ record: { id: string; clientName: string } }>(res);
 }
 
+export async function sendEntityInvite(payload: { email: string; clientRecordId?: string; seedParentEntityId?: string }) {
+  const res = await apiPost("/api/crm-v2/entity-invites", payload);
+  return unwrapApiData<{ sent: boolean; token?: string; expiresAt?: string }>(res);
+}
+
+export async function fetchEntityInvite(token: string) {
+  const res = await apiGet(`/api/crm-v2/entity-invites/${encodeURIComponent(token)}`);
+  return unwrapApiData<{
+    invite: {
+      email: string;
+      expiresAt: string;
+      acceptedAt?: string | null;
+      clientRecordId?: string | null;
+      seedParentEntityId?: string | null;
+      payload?: unknown;
+    };
+  }>(res);
+}
+
+export async function submitEntityInvite(token: string, payload: AddEntityWizardPayload) {
+  const res = await apiPost(`/api/crm-v2/entity-invites/${encodeURIComponent(token)}/submit`, payload);
+  return unwrapApiData<{ entity: { id: string; entityName: string } }>(res);
+}
+
 export async function createEntityFromXeroSyncedContact(body: { syncedRecordId: string }) {
   const res = await apiPost("/api/crm-v2/entities/from-xero-synced-contact", body);
   return unwrapApiData<{

@@ -6,6 +6,7 @@ import type { Resolver } from "react-hook-form";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { apiErrorMessage } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -51,8 +52,21 @@ const preferredChannelOptions = ["Email", "Phone", "Post", "Portal"] as const;
 const kycStatusOptions = ["Not Started", "In Progress", "Verified", "Needs Review", "Failed"] as const;
 const amlRiskOptions = ["Low", "Medium", "High"] as const;
 
-const schema = z.object({
-  mode: z.enum(["manual", "invite"]),
+function normalizePreferredChannel(v: unknown): unknown {
+  if (typeof v !== "string") return v;
+  const raw = v.trim();
+  if (!raw) return undefined;
+  const lower = raw.toLowerCase();
+  if (lower === "email") return "Email";
+  if (lower === "phone") return "Phone";
+  if (lower === "post") return "Post";
+  if (lower === "portal") return "Portal";
+  return raw;
+}
+
+const manualSchema = z.object({
+  mode: z.literal("manual"),
+  // Invite fields can still exist in the form state, but they are not required in manual mode.
   inviteEmail: z.string().email().optional(),
   inviteFirstName: z.string().optional(),
   inviteLastName: z.string().optional(),
@@ -69,7 +83,10 @@ const schema = z.object({
   industry: z.string().optional(),
   tagsCsv: z.string().optional(),
 
-  preferredChannel: z.enum(preferredChannelOptions).optional(),
+  preferredChannel: z.preprocess(
+    normalizePreferredChannel,
+    z.enum(preferredChannelOptions).optional(),
+  ),
   correspondenceName: z.string().optional(),
   correspondenceAddress: z.string().optional(),
   languagePreference: z.string().optional(),
@@ -104,7 +121,18 @@ const schema = z.object({
   newPrimaryPortalPassword: z.string().optional(),
 });
 
+const inviteSchema = z.object({
+  mode: z.literal("invite"),
+  inviteEmail: z.string().email("Enter a valid email address"),
+  inviteFirstName: z.string().optional(),
+  inviteLastName: z.string().optional(),
+  token: z.string().optional(),
+});
+
+const schema = z.discriminatedUnion("mode", [manualSchema, inviteSchema]);
+
 type FormValues = z.infer<typeof schema>;
+type ManualValues = z.infer<typeof manualSchema>;
 
 function tagsFromCsv(raw?: string): string[] | undefined {
   const t = (raw ?? "")
@@ -114,7 +142,7 @@ function tagsFromCsv(raw?: string): string[] | undefined {
   return t.length ? Array.from(new Set(t)) : undefined;
 }
 
-function buildPayload(v: FormValues, resolvedPrimaryContactId?: string): CreateCrmClientRecordPayload {
+function buildPayload(v: ManualValues, resolvedPrimaryContactId?: string): CreateCrmClientRecordPayload {
   return {
     identity: {
       clientNumber: v.clientNumber?.trim() || undefined,
@@ -170,8 +198,9 @@ export function ClientRecordWizard(props: {
   const [tagInput, setTagInput] = useState("");
   const [createdClientId, setCreatedClientId] = useState<string | null>(null);
   const router = useRouter();
+  const qc = useQueryClient();
 
-  const { data: entitiesData } = useCrmEntities(undefined, { pageSize: 500 });
+  const { data: entitiesData } = useCrmEntities(undefined, { pageSize: 100 });
   const entities = (entitiesData?.rows ?? []) as CrmEntityV2ListRow[];
   const { data: directoryContacts } = useCrmDirectoryContacts(!props.inviteToken);
 
@@ -210,6 +239,18 @@ export function ClientRecordWizard(props: {
   const onSubmit = form.handleSubmit(async (values) => {
     setBusy(true);
     try {
+      if (values.mode === "invite") {
+        const email = values.inviteEmail.trim();
+        const res = await sendClientRecordInvite({
+          email,
+          recordId: undefined,
+        });
+        const token = res.token ?? "";
+        if (token) form.setValue("token", token);
+        showToast({ type: "success", text: "Invite sent successfully." }, 5000);
+        return;
+      }
+
       let primaryContactId = values.primaryContactId;
 
       // Handle new contact creation
@@ -231,26 +272,15 @@ export function ClientRecordWizard(props: {
       if (props.inviteToken) {
         await submitClientRecordInvite(props.inviteToken, payload);
         showToast({ type: "success", text: "Submitted successfully." });
+        void qc.invalidateQueries({ queryKey: ["crm", "client-records"] });
+        void qc.invalidateQueries({ queryKey: ["crm", "client-records-list"] });
         props.onCreated?.({ keepOpen: false });
-        return;
-      }
-      if (values.mode === "invite") {
-        const email = (values.inviteEmail ?? "").trim();
-        if (!email) {
-          showToast({ type: "error", text: "Enter an email to send the invite." }, 6000);
-          return;
-        }
-        const res = await sendClientRecordInvite({ 
-          email,
-          recordId: undefined // or v.recordId if it exists
-        });
-        const token = res.token ?? "";
-        if (token) form.setValue("token", token);
-        showToast({ type: "success", text: "Invite sent successfully." }, 5000);
         return;
       }
       const res = await createClientRecord(payload);
       showToast({ type: "success", text: "Client record created." });
+      void qc.invalidateQueries({ queryKey: ["crm", "client-records"] });
+      void qc.invalidateQueries({ queryKey: ["crm", "client-records-list"] });
       setCreatedClientId(res.record.id);
       setStep(4); // Success step
     } catch (e) {
@@ -542,13 +572,27 @@ export function ClientRecordWizard(props: {
                 </div>
 
                 <div className="grid gap-4 md:grid-cols-2">
-                    <div className="flex items-center justify-between gap-1.5 mb-1.5">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
                       <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                         <UserCheck className="size-3" /> Primary Contact
                       </label>
-                      <button 
-                        type="button" 
-                        onClick={() => form.setValue("createPrimaryContact", !form.watch("createPrimaryContact"))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !form.getValues("createPrimaryContact");
+                          form.setValue("createPrimaryContact", next);
+                          if (next) {
+                            form.setValue("primaryContactId", "");
+                          } else {
+                            form.setValue("newPrimaryFirstName", "");
+                            form.setValue("newPrimaryLastName", "");
+                            form.setValue("newPrimaryEmail", "");
+                            form.setValue("newPrimaryPhone", "");
+                            form.setValue("newPrimaryHasPortal", false);
+                            form.setValue("newPrimaryPortalPassword", "");
+                          }
+                        }}
                         className="text-[10px] font-bold text-indigo-600 hover:underline"
                       >
                         {form.watch("createPrimaryContact") ? "Select Existing" : "Create New"}
@@ -556,37 +600,66 @@ export function ClientRecordWizard(props: {
                     </div>
 
                     {!form.watch("createPrimaryContact") ? (
-                      <SelectField {...form.register("primaryContactId")} className="h-10 rounded-xl" disabled={Boolean(props.inviteToken)}>
+                      <SelectField
+                        {...form.register("primaryContactId")}
+                        className="h-10 rounded-xl"
+                        disabled={Boolean(props.inviteToken)}
+                      >
                         <option value="">Select primary contact...</option>
                         {contactOptions.map((c) => (
-                          <option key={c.id} value={c.id}>{c.label}</option>
+                          <option key={c.id} value={c.id}>
+                            {c.label}
+                          </option>
                         ))}
                       </SelectField>
                     ) : (
-                      <div className="space-y-3 p-3 rounded-xl border border-indigo-500/20 bg-indigo-500/5">
+                      <div className="space-y-3 rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-3">
                         <div className="grid grid-cols-2 gap-2">
-                          <Input placeholder="First Name" {...form.register("newPrimaryFirstName")} className="h-9 text-xs" />
-                          <Input placeholder="Last Name" {...form.register("newPrimaryLastName")} className="h-9 text-xs" />
+                          <Input
+                            placeholder="First Name"
+                            {...form.register("newPrimaryFirstName")}
+                            className="h-9 text-xs"
+                          />
+                          <Input
+                            placeholder="Last Name"
+                            {...form.register("newPrimaryLastName")}
+                            className="h-9 text-xs"
+                          />
                         </div>
-                        <Input placeholder="Email Address" {...form.register("newPrimaryEmail")} className="h-9 text-xs" />
-                        <Input placeholder="Phone Number" {...form.register("newPrimaryPhone")} className="h-9 text-xs" />
-                        
-                        <div className="flex items-center justify-between pt-2 border-t border-indigo-500/10">
+                        <Input
+                          placeholder="Email Address"
+                          {...form.register("newPrimaryEmail")}
+                          className="h-9 text-xs"
+                        />
+                        <Input
+                          placeholder="Phone Number"
+                          {...form.register("newPrimaryPhone")}
+                          className="h-9 text-xs"
+                        />
+
+                        <div className="flex items-center justify-between gap-3 border-t border-indigo-500/10 pt-2">
                           <label className="flex items-center gap-2 cursor-pointer">
-                            <input type="checkbox" {...form.register("newPrimaryHasPortal")} className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500" />
-                            <span className="text-[10px] font-bold uppercase text-muted-foreground">Grant Portal Access</span>
-                          </label>
-                          {form.watch("newPrimaryHasPortal") && (
-                            <Input 
-                              type="password" 
-                              placeholder="Set Password" 
-                              {...form.register("newPrimaryPortalPassword")} 
-                              className="h-8 w-32 text-[10px]" 
+                            <input
+                              type="checkbox"
+                              {...form.register("newPrimaryHasPortal")}
+                              className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
                             />
-                          )}
+                            <span className="text-[10px] font-bold uppercase text-muted-foreground">
+                              Grant Portal Access
+                            </span>
+                          </label>
+                          {form.watch("newPrimaryHasPortal") ? (
+                            <Input
+                              type="password"
+                              placeholder="Set Password"
+                              {...form.register("newPrimaryPortalPassword")}
+                              className="h-8 w-36 text-[10px]"
+                            />
+                          ) : null}
                         </div>
                       </div>
                     )}
+                  </div>
 
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">

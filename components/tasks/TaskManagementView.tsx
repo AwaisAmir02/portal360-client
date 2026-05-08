@@ -173,7 +173,6 @@ export function TaskManagementView({
   const deleteTask = useDeleteTaskMutation();
   const updateTask = useUpdateTaskMutation();
   const { data: checklistTemplates = [] } = useChecklistTemplatesQuery(showCreateForms);
-  const { data: taskPresets = [] } = useTaskTemplatesQuery(showCreateForms);
   const { data: teamMembers = [], isLoading: teamLoading } = useTeamMembersQuery({
     enabled: showCreateForms,
   });
@@ -207,7 +206,6 @@ export function TaskManagementView({
   
   /** Checklist template id (lines), not task preset */
   const [newTaskChecklistTemplateId, setNewTaskChecklistTemplateId] = React.useState<string>("");
-  const [newTaskPresetId, setNewTaskPresetId] = React.useState<string>("");
   const [createWsOpen, setCreateWsOpen] = React.useState(false);
   const [createTaskOpen, setCreateTaskOpen] = React.useState(false);
   const [showTaskImport, setShowTaskImport] = React.useState(false);
@@ -989,7 +987,6 @@ export function TaskManagementView({
                     ...(newTaskChecklistTemplateId.trim()
                       ? { checklistTemplateId: newTaskChecklistTemplateId.trim() }
                       : {}),
-                    ...(newTaskPresetId.trim() ? { taskTemplateId: newTaskPresetId.trim() } : {}),
                   })
                   .then(() => {
                     setNewTaskTitle("");
@@ -1011,7 +1008,6 @@ export function TaskManagementView({
                     setIsLodgement(false);
                     setSelectedLodgementId("");
                     setNewTaskChecklistTemplateId("");
-                    setNewTaskPresetId("");
                     setCreateTaskOpen(false);
                   });
               }}
@@ -1022,53 +1018,30 @@ export function TaskManagementView({
         }
       >
         <div className="space-y-4">
-          <label className="space-y-1.5">
-            <p className="text-sm font-medium">Task preset (optional)</p>
-            <select
-              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
-              value={newTaskPresetId}
-              onChange={(e) => {
-                const id = e.target.value;
-                setNewTaskPresetId(id);
-                if (!id) return;
-                const t = taskPresets.find((x) => x.id === id);
-                if (!t) return;
-                setNewTaskTitle(t.title);
-                setNewTaskDescription(t.description ?? "");
-                if (t.checklistTemplateId) setNewTaskChecklistTemplateId(t.checklistTemplateId);
-              }}
-            >
-              <option value="">None — fill manually</option>
-              {taskPresets.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-            <p className="text-[11px] text-muted-foreground">
-              Fills title, description, and checklist from Settings → Tasks. You can edit before creating.
-            </p>
-          </label>
-          <label className="space-y-1.5">
-            <p className="text-sm font-medium">Task title</p>
+          {/* Task Title */}
+          <div className="space-y-1.5">
+            <p className="text-sm font-medium text-foreground">Task title</p>
             <Input
               placeholder="e.g. Prepare roadmap"
               value={newTaskTitle}
               onChange={(e) => setNewTaskTitle(e.target.value)}
             />
-          </label>
-          <label className="space-y-1.5">
-            <p className="text-sm font-medium">Description (optional)</p>
+          </div>
+
+          {/* Description */}
+          <div className="space-y-1.5">
+            <p className="text-sm font-medium text-foreground">Description (optional)</p>
             <textarea
               className="min-h-[96px] w-full rounded-lg border border-border/60 bg-background px-3 py-2 text-sm placeholder:text-muted-foreground dark:border-white/10 dark:bg-neutral-900"
               placeholder="Add details…"
               value={newTaskDescription}
               onChange={(e) => setNewTaskDescription(e.target.value)}
             />
-          </label>
+          </div>
 
-          <label className="space-y-1.5">
-            <p className="text-sm font-medium">Due date (optional)</p>
+          {/* Due Date */}
+          <div className="space-y-1.5">
+            <p className="text-sm font-medium text-foreground">Due date (optional)</p>
             <div className="flex items-center gap-2 rounded-lg border border-border/50 px-3 py-2 dark:border-white/10">
               <svg className="size-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -1084,11 +1057,12 @@ export function TaskManagementView({
             <p className="text-[11px] text-muted-foreground">
               If not selected, defaults to today's date.
             </p>
-          </label>
+          </div>
 
+          {/* Worksheet and Assignee */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <p className="text-xs font-medium text-foreground">Worksheet</p>
+              <p className="text-sm font-medium text-foreground">Worksheet</p>
               <select
                 className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
                 value={newTaskWorksheetId}
@@ -1108,7 +1082,7 @@ export function TaskManagementView({
             </div>
 
             <div className="space-y-1.5">
-              <p className="text-xs font-medium text-foreground">Assign to (optional)</p>
+              <p className="text-sm font-medium text-foreground">Assign to (optional)</p>
               {teamLoading ? (
                 <p className="text-xs text-muted-foreground">Loading team…</p>
               ) : teamMembers.filter((m) => m.isActive && canReceiveTaskAssignment(m)).length === 0 ? (

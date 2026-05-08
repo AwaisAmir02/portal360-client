@@ -166,12 +166,26 @@ function commentAuthorLabel(u: TaskDetailComment["user"]) {
 
 function assigneeDisplayName(a: TaskDetailAssignee): string {
   const u = a.user;
-  return (
-    u?.fullName?.trim() ||
-    [u?.firstName, u?.lastName].filter(Boolean).join(" ").trim() ||
-    u?.email ||
-    a.userId.slice(0, 8)
-  );
+  
+  // Try full name first
+  const fullName = u?.fullName?.trim();
+  if (fullName) return fullName;
+  
+  // Try first + last name
+  const firstName = u?.firstName?.trim();
+  const lastName = u?.lastName?.trim();
+  if (firstName || lastName) {
+    return [firstName, lastName].filter(Boolean).join(" ");
+  }
+  
+  // Extract name from email (before @) as last resort
+  if (u?.email) {
+    const emailName = u.email.split("@")[0];
+    return emailName.replace(/[._-]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+  
+  // Final fallback
+  return "User";
 }
 
 function portalStatusFromDetail(detail: TaskDetailApi): PortalTask["status"] {
@@ -202,13 +216,22 @@ function portalPriorityFromDetail(
 function mapServerTimeEntries(
   rows: TaskDetailTimeEntry[] | undefined,
   isBillingFinalized?: boolean,
+  billingFinalizedAt?: string | null,
 ): TimeEntryRow[] {
   if (!rows?.length) return [];
   return rows.map((r) => {
     const start = new Date(r.startTime);
     const end = r.endTime ? new Date(r.endTime) : start;
-    // Show "Finalized" status when task billing is finalized, otherwise "Paused"
-    const status = isBillingFinalized ? "Finalized" : "Paused";
+    
+    // Determine status based on when the entry was created vs when billing was finalized
+    let status = "Paused";
+    if (isBillingFinalized && billingFinalizedAt) {
+      const finalizedDate = new Date(billingFinalizedAt);
+      // If this time entry was created before the finalization date, it's finalized
+      // If it was created after, it's still paused (waiting for next finalization)
+      status = start < finalizedDate ? "Finalized" : "Paused";
+    }
+    
     return {
       id: r.id,
       user: r.userId.slice(0, 8),
@@ -261,7 +284,7 @@ function StatusHeaderDropdown({
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide transition hover:opacity-80",
+          "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-bold uppercase tracking-wide transition hover:opacity-80",
           current.bg, current.text, current.border,
         )}
       >
@@ -339,7 +362,7 @@ function PriorityHeaderDropdown({
         type="button"
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide transition hover:opacity-80",
+          "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-xs font-bold uppercase tracking-wide transition hover:opacity-80",
           current.bg, current.text, current.border,
         )}
       >
@@ -508,7 +531,7 @@ export function TaskDetailModal({  task,
 
   React.useEffect(() => {
     if (!detail || !task || detail.id !== task.id) return;
-    setTimeEntries(mapServerTimeEntries(detail.timeEntries, detail.isBillingFinalized));
+    setTimeEntries(mapServerTimeEntries(detail.timeEntries, detail.isBillingFinalized, detail.billingFinalizedAt));
     if (localTimerOnly.current) return;
     
     if (detail.timerStartedAt) {
@@ -883,14 +906,14 @@ export function TaskDetailModal({  task,
                     </div>
                     <div className="mt-3 flex flex-wrap items-center gap-2">
                       {/* Editable status dropdown in header */}
-                      <div className="relative">
+                      <div className="relative flex items-center">
                         <StatusHeaderDropdown
                           value={draftStatus}
                           onChange={setDraftStatus}
                           displayStatus={displayStatus}
                         />
                       </div>
-                      <div className="relative">
+                      <div className="relative flex items-center">
                         <PriorityHeaderDropdown
                           value={draftPriority}
                           onChange={setDraftPriority}
@@ -1380,8 +1403,32 @@ function AssigneeSearch({
     return () => document.removeEventListener("mousedown", handler);
   }, [open]);
 
-  const getLabel = (m: TeamMemberRow) => m.fullName?.trim() || m.email || m.id;
-  const getInitials = (m: TeamMemberRow) => getLabel(m).slice(0, 2).toUpperCase();
+  const getLabel = (m: TeamMemberRow) => {
+    const fullName = m.fullName?.trim();
+    if (fullName) return fullName;
+    
+    const firstName = m.firstName?.trim();
+    const lastName = m.lastName?.trim();
+    if (firstName || lastName) {
+      return [firstName, lastName].filter(Boolean).join(" ");
+    }
+    
+    // Extract name from email (before @) as last resort
+    if (m.email) {
+      const emailName = m.email.split("@")[0];
+      return emailName.replace(/[._-]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    }
+    
+    return "User";
+  };
+  const getInitials = (m: TeamMemberRow) => {
+    const label = getLabel(m);
+    const words = label.split(" ").filter(Boolean);
+    if (words.length >= 2) {
+      return (words[0][0] + words[1][0]).toUpperCase();
+    }
+    return label.slice(0, 2).toUpperCase();
+  };
 
   return (
     <div ref={ref} className="relative mt-1.5">
@@ -1501,29 +1548,38 @@ function AssigneeSearch({
 
       {/* Selected list below trigger (when closed) */}
       {!open && selectedIds.length > 0 && (
-        <div className="mt-2 space-y-1.5">
-          {selectedIds.map((id) => {
-            const m = eligible.find((x) => x.id === id);
-            if (!m) return null;
-            const label = getLabel(m);
-            const initials = getInitials(m);
-            return (
-              <div key={id} className="flex items-center gap-2.5 rounded-xl border border-border/50 bg-background px-3 py-2 dark:border-white/10">
-                <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#6366F1] text-xs font-bold text-white">
-                  {initials}
-                </div>
-                <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{label}</span>
-                <button
-                  type="button"
-                  onClick={() => toggle(id)}
-                  className="shrink-0 rounded-md p-1 text-muted-foreground transition hover:text-destructive"
-                  aria-label={`Remove ${label}`}
+        <div className="mt-2 space-y-2">
+          {/* Header with count */}
+          
+          
+          {/* Assignee pills */}
+          <div className="flex flex-wrap gap-2">
+            {selectedIds.map((id) => {
+              const m = eligible.find((x) => x.id === id);
+              if (!m) return null;
+              const label = getLabel(m);
+              const initials = getInitials(m);
+              return (
+                <div 
+                  key={id} 
+                  className="flex items-center gap-2 rounded-full border border-border/60 bg-background pl-1 pr-2 py-1 dark:border-white/10"
                 >
-                  <X className="size-3.5" />
-                </button>
-              </div>
-            );
-          })}
+                  <div className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#6366F1] text-[10px] font-bold text-white">
+                    {initials}
+                  </div>
+                  <span className="text-xs font-medium text-foreground">{label}</span>
+                  <button
+                    type="button"
+                    onClick={() => toggle(id)}
+                    className="shrink-0 rounded-full p-0.5 text-muted-foreground transition hover:bg-muted hover:text-destructive"
+                    aria-label={`Remove ${label}`}
+                  >
+                    <X className="size-3" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>
@@ -1928,19 +1984,6 @@ function TaskMetaSidebar({
 
           <div className="space-y-1">
             <label className="text-[10px] font-semibold uppercase text-muted-foreground">
-              Due date
-            </label>
-            <input
-              type="date"
-              className="h-10 w-full rounded-xl border border-border/60 bg-background px-3 text-sm text-foreground outline-none dark:border-white/10"
-              value={draftDueDate}
-              onChange={(e) => setDraftDueDate(e.target.value)}
-              disabled={!canEdit}
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-[10px] font-semibold uppercase text-muted-foreground">
               Start date
             </label>
             <input
@@ -1948,6 +1991,19 @@ function TaskMetaSidebar({
               className="h-10 w-full rounded-xl border border-border/60 bg-background px-3 text-sm text-foreground outline-none dark:border-white/10"
               value={draftStartDate}
               onChange={(e) => setDraftStartDate(e.target.value)}
+              disabled={!canEdit}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-[10px] font-semibold uppercase text-muted-foreground">
+              Due date
+            </label>
+            <input
+              type="date"
+              className="h-10 w-full rounded-xl border border-border/60 bg-background px-3 text-sm text-foreground outline-none dark:border-white/10"
+              value={draftDueDate}
+              onChange={(e) => setDraftDueDate(e.target.value)}
               disabled={!canEdit}
             />
           </div>
@@ -2071,6 +2127,19 @@ function DetailsTab({
   isUpdatingChecklist: boolean;
   isDeletingChecklist: boolean;
 }) {
+  const [isDescriptionExpanded, setIsDescriptionExpanded] = React.useState(false);
+  const descriptionRef = React.useRef<HTMLParagraphElement>(null);
+  const [showReadMore, setShowReadMore] = React.useState(false);
+
+  React.useEffect(() => {
+    if (descriptionRef.current && descriptionText) {
+      const lineHeight = parseFloat(getComputedStyle(descriptionRef.current).lineHeight);
+      const height = descriptionRef.current.scrollHeight;
+      const lines = height / lineHeight;
+      setShowReadMore(lines > 3);
+    }
+  }, [descriptionText]);
+
   return (
     <div className="space-y-6">
       <div>
@@ -2079,7 +2148,25 @@ function DetailsTab({
         </p>
         {descriptionText ? (
           <div className="rounded-xl border border-border/60 bg-muted/20 px-4 py-3 text-sm leading-relaxed text-foreground dark:border-white/10">
-            <p className="whitespace-pre-wrap break-words" style={{ overflowWrap: "break-word", wordBreak: "break-word" }}>{descriptionText}</p>
+            <p 
+              ref={descriptionRef}
+              className={cn(
+                "whitespace-pre-wrap break-words transition-all duration-300",
+                !isDescriptionExpanded && showReadMore && "line-clamp-3"
+              )} 
+              style={{ overflowWrap: "break-word", wordBreak: "break-word" }}
+            >
+              {descriptionText}
+            </p>
+            {showReadMore && (
+              <button
+                type="button"
+                onClick={() => setIsDescriptionExpanded(!isDescriptionExpanded)}
+                className="mt-2 text-xs font-medium text-[#6366F1] hover:text-[#5558E3] transition-colors"
+              >
+                {isDescriptionExpanded ? "Read Less" : "Read More..."}
+              </button>
+            )}
           </div>
         ) : (
           <div className="rounded-xl border border-border/60 bg-muted/20 px-4 py-8 text-center text-sm text-muted-foreground dark:border-white/10">

@@ -162,9 +162,6 @@ export function CsvImportModal({ open, onClose, resourceType, entityId, onSucces
                 </p>
               </div>
             </div>
-            <button onClick={handleClose} className="text-muted-foreground hover:text-foreground">
-              <X className="size-4" />
-            </button>
           </div>
 
           {/* Step indicators */}

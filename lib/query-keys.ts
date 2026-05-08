@@ -4,6 +4,8 @@ export const qk = {
   crmContacts: (q?: string) => ["crm", "contacts", q ?? ""] as const,
   tasks: (filters?: Record<string, string | undefined>) =>
     ["tasks", "list", filters ?? {}] as const,
+  taskDetail: (taskId: string) => ["tasks", "detail", taskId] as const,
+  taskSubtasks: (taskId: string) => ["tasks", "subtasks", taskId] as const,
   dashboardOverview: (range: string, metrics: string) =>
     ["dashboard", "overview", range, metrics] as const,
   /** GET /api/notifications — bell unread + history */
@@ -43,6 +45,9 @@ export const qk = {
     ["integrations", "email", "message", provider, messageId] as const,
   aiAssistantStatus: ["ai-assistant", "status"] as const,
   workflowAutomations: ["automation", "list"] as const,
+  serviceCatalogueItems: ["service-catalogue", "items"] as const,
+  serviceCataloguePackages: ["service-catalogue", "packages"] as const,
+  serviceCatalogueEngagements: ["service-catalogue", "engagements"] as const,
   qbConnectionStatus: ["integrations", "quickbooks", "status"] as const,
   qbContacts: (page: number, q?: string) => ["integrations", "quickbooks", "contacts", page, q ?? ""] as const,
   qbVendors: (page: number, q?: string) => ["integrations", "quickbooks", "vendors", page, q ?? ""] as const,
@@ -66,7 +71,4 @@ export const qk = {
   xpmTasks: (page: number, q?: string) => ["integrations", "xpm", "tasks", page, q ?? ""] as const,
   xpmTime: (page: number, q?: string) => ["integrations", "xpm", "time", page, q ?? ""] as const,
   xpmOnboarding: ["integrations", "xpm", "onboarding"] as const,
-  serviceCatalogueItems: ["service-catalogue", "items"] as const,
-  serviceCataloguePackages: ["service-catalogue", "packages"] as const,
-  serviceCatalogueEngagements: ["service-catalogue", "engagements"] as const,
 };

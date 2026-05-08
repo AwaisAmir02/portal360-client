@@ -22,4 +22,6 @@ export type PortalTask = {
   daysOffset: number;
   progress?: number;
   assignees?: string[];
+  /** True if this task is part of a recurring setup (template or instance) */
+  isRecurring?: boolean;
 };

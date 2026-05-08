@@ -359,6 +359,12 @@ export type AddEntityWizardPayload = {
 /** PATCH body for `/crm-v2/entities/:id` — same field surface as wizard entity. */
 export type CrmEntityUpdatePayload = AddEntityWizardPayload["entity"];
 
+/**
+ * Back-compat: some branches referenced this payload as `AddClientWizardPayload`
+ * (same shape as `AddEntityWizardPayload`).
+ */
+export type AddClientWizardPayload = AddEntityWizardPayload;
+
 /** Row from GET `/crm-activities-v2/timeline` (Prisma `CrmActivityV2`). */
 /** PATCH `/crm-activities-v2/:id` — partial update. */
 export type UpdateTimelinePayload = {

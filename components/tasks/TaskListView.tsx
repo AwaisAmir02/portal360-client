@@ -56,9 +56,6 @@ export function TaskListView({
                 <td className="px-4 py-3 font-mono text-xs font-semibold text-[#6366F1]">{task.code}</td>
                 <td className="max-w-[320px] px-4 py-3">
                   <div className="font-medium">{task.title}</div>
-                  {task.description ? (
-                    <div className="mt-1 line-clamp-2 text-xs text-muted-foreground">{task.description}</div>
-                  ) : null}
                 </td>
                 <td className="px-4 py-3">
                   <span

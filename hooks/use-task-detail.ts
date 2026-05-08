@@ -6,6 +6,7 @@ import { apiGet, apiPost } from "@/lib/api-client";
 import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
 import { qk } from "@/lib/query-keys";
+import type { Subtask } from "./use-subtasks";
 
 /** Subset of GET /api/tasks/:id response used by the task modal */
 export type TaskDetailComment = {
@@ -104,6 +105,7 @@ function normalizeTaskDetail(raw: unknown): TaskDetailApi {
     attachments: (t.attachments as TaskDetailApi["attachments"]) ?? [],
     timeEntries: (t.timeEntries as TaskDetailApi["timeEntries"]) ?? [],
     checklistItems: (t.checklistItems as TaskDetailApi["checklistItems"]) ?? [],
+    subtasks: (t.subtasks as TaskDetailApi["subtasks"]) ?? [],
   } as TaskDetailApi;
 }
 
@@ -135,7 +137,14 @@ export type TaskDetailApi = {
   attachments: TaskDetailAttachment[];
   timeEntries: TaskDetailTimeEntry[];
   checklistItems?: TaskDetailChecklistItem[];
+  subtasks?: Subtask[];
   billingMode?: string | null;
+  isBillingFinalized?: boolean;
+  billingFinalizedAt?: string | null;
+  isLodgement?: boolean;
+  lodgementId?: string | null;
+  isRecurring?: boolean;
+  recurrenceRule?: unknown;
 };
 
 export function useTaskDetailQuery(taskId: string | null, enabled: boolean) {
@@ -143,7 +152,7 @@ export function useTaskDetailQuery(taskId: string | null, enabled: boolean) {
     queryKey: ["tasks", "detail", taskId],
     queryFn: async () => {
       const raw = await apiGet<ApiSuccessEnvelope<unknown>>(
-        `/api/tasks/${taskId}`,
+        `/api/tasks/${taskId}?includeSubtasks=true`,
       );
       return normalizeTaskDetail(unwrapApiData(raw));
     },

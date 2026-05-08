@@ -199,7 +199,9 @@ export function TaskFiltersToolbar(props: Props) {
               </SelectField>
             </label>
             <label className="flex flex-col gap-1 text-[13px]">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Status</span>
+              <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <Filter className="size-3" /> Status
+              </span>
               <SelectField
                 className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
                 value={status}
@@ -214,7 +216,9 @@ export function TaskFiltersToolbar(props: Props) {
               </SelectField>
             </label>
             <label className="flex flex-col gap-1 text-[13px]">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Priority</span>
+              <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <Filter className="size-3" /> Priority
+              </span>
               <SelectField
                 className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
                 value={priority}
@@ -229,7 +233,9 @@ export function TaskFiltersToolbar(props: Props) {
               </SelectField>
             </label>
             <label className="flex flex-col gap-1 text-[13px]">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Assigned to</span>
+              <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <Filter className="size-3" /> Assigned to
+              </span>
               <SelectField
                 className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
                 value={assigned}
@@ -241,7 +247,9 @@ export function TaskFiltersToolbar(props: Props) {
               </SelectField>
             </label>
             <label className="flex flex-col gap-1 text-[13px]">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">View</span>
+              <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <Filter className="size-3" /> View
+              </span>
               <SelectField
                 className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
                 value={scope}

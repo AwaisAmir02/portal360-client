@@ -2,6 +2,7 @@ import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api-client";
 import { unwrapApiData } from "@/lib/api-envelope";
 import type {
   AddEntityWizardPayload,
+  AddClientWizardPayload,
   CreateCrmClientRecordPayload,
   CreateCrmContactPayload,
   CrmClientRecordV2Row,
@@ -13,7 +14,7 @@ import type {
   UpdateTimelinePayload,
 } from "./types";
 
-export async function createEntityWizard(payload: AddEntityWizardPayload) {
+export async function createEntityWizard(payload: AddEntityWizardPayload | AddClientWizardPayload) {
   const res = await apiPost("/api/crm-v2/entities/add-client-wizard", payload);
   return unwrapApiData(res);
 }
@@ -108,7 +109,6 @@ export async function submitEntityInvite(token: string, payload: AddEntityWizard
   const res = await apiPost(`/api/crm-v2/entity-invites/${encodeURIComponent(token)}/submit`, payload);
   return unwrapApiData<{ entity: { id: string; entityName: string } }>(res);
 }
-
 export async function createEntityFromXeroSyncedContact(body: { syncedRecordId: string }) {
   const res = await apiPost("/api/crm-v2/entities/from-xero-synced-contact", body);
   return unwrapApiData<{

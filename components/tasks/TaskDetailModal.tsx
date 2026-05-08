@@ -2339,7 +2339,7 @@ function CommentBody({ text }: { text: string }) {
   const LIMIT = 160;
   const isLong = text.length > LIMIT;
   return (
-    <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">
+    <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
       {isLong && !expanded ? `${text.slice(0, LIMIT).trimEnd()}…` : text}
       {isLong && (
         <button
@@ -2384,53 +2384,96 @@ function CommentsTab({
       }
     })();
   };
+
+  const getInitials = (name: string) =>
+    name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+
+  const formatTime = (dateStr: string) => {
+    const d = new Date(dateStr);
+    return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) +
+      " · " + d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  };
+
   return (
-    <div className="flex min-h-[320px] flex-col">
-      <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
-        <span className="size-2 rounded-full bg-[#6366F1]" />
-        Comments ({comments.length})
-      </div>
-      {showSuccess ? (
-        <p className="mb-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-          ✓ Comment added successfully.
-        </p>
-      ) : null}
-      {postError ? (
-        <p className="mb-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-          {postError}
-        </p>
-      ) : null}
-      <div className="min-h-[200px] flex-1 space-y-3 overflow-y-auto rounded-xl border border-border/60 p-3 dark:border-white/10">
-        {isLoading ? (
-          <p className="text-sm text-muted-foreground">Loading comments…</p>
-        ) : comments.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-10 text-center">
-            <MessageSquare className="size-12 text-muted-foreground/40" />
-            <p className="mt-3 text-sm font-medium text-muted-foreground">
-              No comments yet
-            </p>
-          </div>
-        ) : (
-          comments.map((c) => (
-            <div
-              key={c.id}
-              className="rounded-lg border border-border/50 bg-muted/10 px-3 py-2 text-sm dark:border-white/10"
-            >
-              <p className="text-xs font-semibold text-foreground">
-                {commentAuthorLabel(c.user)}
-              </p>
-              <CommentBody text={c.content} />
-              <p className="mt-1 text-[10px] text-muted-foreground">
-                {new Date(c.createdAt).toLocaleString()}
-              </p>
-            </div>
-          ))
+    <div className="flex min-h-[320px] flex-col gap-4">
+      {/* Header */}
+      <div className="flex items-center gap-2">
+        <MessageSquare className="size-4 text-[#6366F1]" />
+        <span className="text-sm font-semibold text-foreground">
+          Comments
+        </span>
+        {comments.length > 0 && (
+          <span className="rounded-full bg-[#6366F1]/10 px-2 py-0.5 text-xs font-semibold text-[#6366F1]">
+            {comments.length}
+          </span>
         )}
       </div>
-      <div className="mt-4 flex gap-2">
+
+      {/* Feedback banners */}
+      {showSuccess && (
+        <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+          ✓ Comment added successfully.
+        </p>
+      )}
+      {postError && (
+        <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          {postError}
+        </p>
+      )}
+
+      {/* Comments list */}
+      <div className="flex-1 space-y-3 overflow-y-auto">
+        {isLoading ? (
+          <div className="flex items-center justify-center py-10">
+            <Loader2 className="size-5 animate-spin text-muted-foreground" />
+          </div>
+        ) : comments.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border/60 py-12 text-center dark:border-white/10">
+            <MessageSquare className="size-10 text-muted-foreground/30" />
+            <p className="mt-3 text-sm font-medium text-muted-foreground">No comments yet</p>
+            <p className="mt-1 text-xs text-muted-foreground/60">Be the first to leave a comment</p>
+          </div>
+        ) : (
+          <AnimatePresence initial={false}>
+            {comments.map((c, i) => {
+              const author = commentAuthorLabel(c.user);
+              const initials = getInitials(author);
+              return (
+                <motion.div
+                  key={c.id}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: i * 0.04, duration: 0.2 }}
+                  className="flex items-start gap-3"
+                >
+                  {/* Avatar */}
+                  <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#6366F1]/15 text-[11px] font-bold text-[#6366F1]">
+                    {initials}
+                  </div>
+
+                  {/* Bubble */}
+                  <div className="min-w-0 flex-1">
+                    <div className="rounded-xl rounded-tl-sm border border-border/60 bg-muted/30 px-3.5 py-2.5 dark:border-white/10 dark:bg-white/5">
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-foreground">{author}</span>
+                        <span className="shrink-0 text-[10px] text-muted-foreground">{formatTime(c.createdAt)}</span>
+                      </div>
+                      <CommentBody text={c.content} />
+                    </div>
+                  </div>
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
+        )}
+      </div>
+
+      {/* Input area */}
+      <div className="rounded-xl border border-border/60 bg-background p-3 dark:border-white/10">
         <textarea
-          className="min-h-[80px] flex-1 resize-none rounded-xl border border-border/60 bg-background px-3 py-2 text-sm outline-none ring-[#6366F1]/0 transition focus:border-[#6366F1]/50 focus:ring-2 focus:ring-[#6366F1]/20 dark:border-white/10"
-          placeholder="Write a comment…"
+          className="w-full resize-none bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          placeholder="Write a comment… (Enter to send, Shift+Enter for new line)"
+          rows={3}
           value={draft}
           disabled={isPosting}
           onChange={(e) => setDraft(e.target.value)}
@@ -2441,20 +2484,29 @@ function CommentsTab({
             }
           }}
         />
-        <Button
-          type="button"
-          size="icon"
-          className="size-11 shrink-0 rounded-full bg-[#6366F1] hover:bg-[#5558E3]"
-          disabled={isPosting || !draft.trim()}
-          onClick={submit}
-        >
-          <Send className="size-4 text-white" />
-        </Button>
+        <div className="mt-2 flex items-center justify-between">
+          <p className="text-[10px] text-muted-foreground">Enter to send · Shift+Enter for new line</p>
+          <Button
+            type="button"
+            size="sm"
+            className="h-8 gap-1.5 rounded-lg bg-[#6366F1] px-4 text-xs font-semibold text-white hover:bg-[#5558E3] disabled:opacity-50"
+            disabled={isPosting || !draft.trim()}
+            onClick={submit}
+          >
+            {isPosting ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <>
+                <Send className="size-3.5" />
+                Send
+              </>
+            )}
+          </Button>
+        </div>
       </div>
     </div>
   );
 }
-
 function AttachmentsTab({
   taskId,
   taskTitle,

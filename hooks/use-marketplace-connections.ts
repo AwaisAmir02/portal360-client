@@ -1,0 +1,105 @@
+"use client";
+
+import { useCallback } from "react";
+import {
+  useIntegrationsQuery,
+  useXeroConnectionStatusQuery,
+  getOAuthAuthorizeUrl,
+  type IntegrationConnectionRow,
+} from "@/hooks/use-integrations-catalog";
+import { useVerifimeConnectionQuery } from "@/hooks/use-verifime";
+import { useXpmStatusQuery } from "@/hooks/use-xpm";
+import { type MarketplaceApp, MARKETPLACE_APPS } from "@/lib/marketplace-data";
+
+export type AppConnectionStatus = {
+  isConnected: boolean;
+  label: "Connected" | "Needs attention" | "Reconnect soon" | "Not connected" | "Needs PM scopes";
+  tone: "ok" | "warning" | "neutral";
+  conn?: IntegrationConnectionRow;
+  externalOrgName?: string;
+  lastSyncAt?: string;
+  lastSyncError?: string;
+};
+
+function healthFor(conn: IntegrationConnectionRow): AppConnectionStatus {
+  const base = {
+    conn,
+    externalOrgName: conn.externalOrgName ?? undefined,
+    lastSyncAt: conn.lastSyncAt ?? undefined,
+    lastSyncError: conn.lastSyncError ?? undefined,
+  };
+  if (conn.lastSyncError) {
+    return { ...base, isConnected: true, label: "Needs attention", tone: "warning" };
+  }
+  if (
+    conn.tokenExpiresAt &&
+    new Date(conn.tokenExpiresAt).getTime() < Date.now() + 15 * 60 * 1000
+  ) {
+    return { ...base, isConnected: true, label: "Reconnect soon", tone: "warning" };
+  }
+  return { ...base, isConnected: true, label: "Connected", tone: "ok" };
+}
+
+export function useMarketplaceConnections() {
+  const { data: connections = [], isLoading, refetch } = useIntegrationsQuery();
+  const hasXero = connections.some((c) => c.provider === "XERO");
+  const { data: xeroStatus } = useXeroConnectionStatusQuery(hasXero);
+  const { data: verifimeConn } = useVerifimeConnectionQuery();
+  const { data: xpmStatus } = useXpmStatusQuery();
+
+  const getAppStatus = useCallback(
+    (app: MarketplaceApp): AppConnectionStatus => {
+      // VerifiMe has its own connection API, not part of OAuth integrations
+      if (app.id === "verifime") {
+        if (verifimeConn?.isConnected) {
+          return { isConnected: true, label: "Connected", tone: "ok" };
+        }
+        return { isConnected: false, label: "Not connected", tone: "neutral" };
+      }
+
+      // XPM has its own independent backend — use its own status endpoint
+      if (app.id === "xpm") {
+        if (xpmStatus?.connected) {
+          return { isConnected: true, label: "Connected", tone: "ok" };
+        }
+        return { isConnected: false, label: "Not connected", tone: "neutral" };
+      }
+
+      // Demo / discovery-only apps have no real provider
+      if (!app.provider) {
+        return { isConnected: false, label: "Not connected", tone: "neutral" };
+      }
+
+      const conn = connections.find((c) => c.provider === app.provider);
+      if (!conn) return { isConnected: false, label: "Not connected", tone: "neutral" };
+      return healthFor(conn);
+    },
+    [connections, xeroStatus, verifimeConn, xpmStatus],
+  );
+
+  const connectedApps = MARKETPLACE_APPS.filter((a) => getAppStatus(a).isConnected);
+  const connectedIds = new Set(connectedApps.map((a) => a.id));
+
+  const warningApps = MARKETPLACE_APPS.filter((a) => {
+    const s = getAppStatus(a);
+    return s.isConnected && s.tone === "warning";
+  });
+
+  const connect = async (app: MarketplaceApp) => {
+    if (!app.oauthPath) return;
+    const { url } = await getOAuthAuthorizeUrl(app.oauthPath);
+    window.location.href = url;
+  };
+
+  return {
+    isLoading,
+    connections,
+    xeroStatus,
+    getAppStatus,
+    connectedApps,
+    connectedIds,
+    warningApps,
+    connect,
+    refetch,
+  };
+}

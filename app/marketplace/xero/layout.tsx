@@ -18,8 +18,7 @@ export default function XeroSectionLayout({ children }: { children: React.ReactN
         </Link>
         <h1 className="mt-3 text-2xl font-semibold tracking-tight text-foreground">Xero</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Accounting data, Practice Manager jobs/time, contacts, and invoices synced from Xero into Portal 360 (read from
-          your workspace database).
+          Contacts, invoices, and accounting data synced from Xero into Portal 360 (read from your workspace database).
         </p>
       </div>
       <XeroHubNav />

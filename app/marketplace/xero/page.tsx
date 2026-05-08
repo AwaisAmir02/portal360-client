@@ -81,7 +81,7 @@ export default function MarketplaceXeroOverviewPage() {
       const res = await enqueue.mutateAsync("XERO");
       if (res.ranInline) {
         setSyncHint(
-          "Sync finished on this server — accounting and Practice Manager data are updated when scopes allow. Check Contacts, Invoices, and Practice.",
+          "Sync finished — accounting data is updated. Check Contacts and Invoices.",
         );
       } else if (res.queued) {
         setSyncHint(
@@ -126,15 +126,6 @@ export default function MarketplaceXeroOverviewPage() {
           After you add or change contacts or invoices in Xero, use <strong className="text-foreground">Run full sync</strong>{" "}
           here so Portal 360 copies them into your workspace database. New rows do not appear automatically until a sync
           runs successfully.
-        </p>
-        <p className="mt-2">
-          <strong className="text-foreground">Practice Manager</strong> jobs, clients, staff, tasks, and time sync on
-          each full run when your app has PM OAuth scopes. Open the{" "}
-          <Link href="/marketplace/xero/practice" className="font-medium text-[#6366F1] hover:underline">
-            Practice
-          </Link>{" "}
-          tab after reconnecting Xero with <code className="rounded bg-muted px-1">XERO_INCLUDE_PM_SCOPES=true</code> (or
-          equivalent <code className="rounded bg-muted px-1">XERO_SCOPES</code>).
         </p>
       </div>
 
@@ -238,14 +229,8 @@ export default function MarketplaceXeroOverviewPage() {
           <span className="rounded-full border border-border/60 bg-muted/30 px-2.5 py-1">
             Accounting API: {status.data.readiness.accounting ? "ready" : "off"}
           </span>
-          <span className="rounded-full border border-border/60 bg-muted/30 px-2.5 py-1">
-            Practice Manager: {status.data.readiness.practiceManager ? "integrated" : "not integrated"}
-          </span>
         </div>
       ) : null}
-      <p className="text-xs text-muted-foreground">
-        Health means token/session state for Xero connection (healthy/warning/degraded). It is separate from Practice Manager features.
-      </p>
 
       {xeroConn?.lastSyncError ? (
         <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
@@ -269,7 +254,7 @@ export default function MarketplaceXeroOverviewPage() {
         <Link href="/marketplace/xero/billing" className={outlineLinkClass}>
           View invoices
         </Link>
-        <Link href="/marketplace/xero/practice" className={outlineLinkClass}>
+        <Link href="/marketplace/xpm" className={outlineLinkClass}>
           Practice Manager
         </Link>
       </div>
@@ -303,11 +288,11 @@ export default function MarketplaceXeroOverviewPage() {
         </div>
       </div>
       <div className="rounded-2xl border border-border/60 bg-card p-4 text-sm text-muted-foreground">
-        <p className="font-medium text-foreground">Practice Manager hub</p>
+        <p className="font-medium text-foreground">Xero Practice Manager</p>
         <p className="mt-2 leading-relaxed">
-          Browse synced PM jobs, clients, staff, tasks, and rolling time.{" "}
-          <Link href="/marketplace/xero/practice" className="font-medium text-[#6366F1] hover:underline">
-            Open Practice →
+          Browse synced XPM jobs, clients, staff, tasks, and rolling time in the dedicated Practice Manager hub.{" "}
+          <Link href="/marketplace/xpm" className="font-medium text-[#D97706] hover:underline">
+            Open XPM →
           </Link>
         </p>
       </div>

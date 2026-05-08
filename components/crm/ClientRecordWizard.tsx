@@ -436,8 +436,10 @@ export function ClientRecordWizard(props: {
                         {...form.register("clientName")}
                         className="h-10 rounded-xl"
                       />
-                      {form.formState.errors.clientName && (
-                        <p className="text-[10px] font-bold text-red-500 ml-1">{form.formState.errors.clientName.message}</p>
+                      {"clientName" in form.formState.errors && (form.formState.errors as any).clientName && (
+                        <p className="text-[10px] font-bold text-red-500 ml-1">
+                          {(form.formState.errors as any).clientName?.message}
+                        </p>
                       )}
                       <p className="text-[10px] text-muted-foreground italic">Use a household or group label. Legal names belong to Entity records.</p>
                     </div>

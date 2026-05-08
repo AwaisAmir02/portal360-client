@@ -95,7 +95,7 @@ export function ContactEditModal({ open, onClose, contactId, entityContextId }: 
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-5xl h-[88vh] flex flex-col p-0 gap-0 overflow-hidden bg-background">
+      <DialogContent className="max-w-7xl h-[92vh] flex flex-col p-0 gap-0 overflow-hidden bg-background">
         <DialogHeader className="px-6 py-4 border-b border-border/60 bg-muted/20">
           <DialogTitle className="text-xl">
             {profileLoading && needProfile

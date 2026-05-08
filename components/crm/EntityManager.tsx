@@ -4,15 +4,21 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useCrmEntities, useCrmHierarchy } from "@/hooks/crm/use-crm";
 import { useCrmMutations } from "@/hooks/crm/use-crm";
 import { useCrmStore } from "@/lib/crm/store";
+import { AnimatePresence, motion } from "framer-motion";
 import type { CrmEntityV2 } from "@/lib/crm/types";
 import { apiErrorMessage } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
+import { useQuery } from "@tanstack/react-query";
+import { listClientRecords, deleteClientRecord } from "@/lib/crm/api";
+import type { CrmClientRecordV2Row } from "@/lib/crm/types";
 import { SelectField } from "@/components/ui/select-field";
+import { Badge } from "@/components/ui/badge";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 import { CrmVisualHierarchy } from "@/components/crm/CrmVisualHierarchy";
 import { ConfirmDialog } from "@/components/common/AppDialog";
-import { AddClientWizard } from "@/components/crm/AddClientWizard";
+import { AddEntityWizard } from "@/components/crm/AddEntityWizard";
 import { EntityEditForm } from "@/components/crm/EntityEditForm";
 import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
 import { useTasksListQuery } from "@/hooks/use-tasks-list";
@@ -32,7 +38,16 @@ import {
   Table2,
   Trash2,
   Users,
+  Building,
+  Mail,
+  Phone,
+  Briefcase,
+  ExternalLink,
+  MoreVertical,
+  UserCog,
+  Lock,
 } from "lucide-react";
+import { ClientRecordManager } from "@/components/crm/ClientRecordManager";
 
 const STAR_KEY = "crm_v2_entity_stars_v1";
 const WORKSPACE_KEY = "crm_v2_entity_workspace_v1";
@@ -133,14 +148,23 @@ export function EntityManager(props: Props) {
   const [typeFilter, setTypeFilter] = useState<"ALL" | "COMPANY" | "INDIVIDUAL" | "TRUST">("ALL");
   const [editId, setEditId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [manageClientId, setManageClientId] = useState<string | null>(null);
   const [addWizardOpen, setAddWizardOpen] = useState(false);
   const [addWizardParentId, setAddWizardParentId] = useState<string | null>(null);
+  const [addWizardLinkToClientId, setAddWizardLinkToClientId] = useState<string | null>(null);
   const tableBodyRef = useRef<HTMLTableSectionElement>(null);
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [stars, setStars] = useState<Set<string>>(() => readJsonSet(STAR_KEY));
   const [workspaceOn, setWorkspaceOn] = useState<Record<string, boolean>>(() => readWorkspaceMap());
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
   const [expandedHierarchyRows, setExpandedHierarchyRows] = useState<Set<string>>(() => new Set());
+  const [expandedClientRows, setExpandedClientRows] = useState<Set<string>>(() => new Set());
+
+  const { data: clientRecordsData, refetch: refetchClients } = useQuery({
+    queryKey: ["crm", "client-records"],
+    queryFn: listClientRecords,
+  });
+  const clientRecords = (clientRecordsData?.rows ?? []) as CrmClientRecordV2Row[];
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -239,41 +263,48 @@ export function EntityManager(props: Props) {
     return map;
   }, [entities, worksheets, allTasks]);
   // Group entities by primary contact — the "client grouping" view
-  type ClientGroup = {
-    key: string;
-    contactName: string;
-    contactEmail: string;
-    contactId: string | null;
-    entities: CrmEntityV2[];
-  };
-  const clientGroups = useMemo((): ClientGroup[] => {
-    const map = new Map<string, ClientGroup>();
-    for (const entity of entities) {
-      const contacts = (entity as any).contacts ?? [];
-      const primary = contacts.find((c: any) => c.isPrimaryContact) ?? contacts[0] ?? null;
-      const key = primary ? (primary.id as string) : "__ungrouped__";
-      const name = primary
-        ? `${primary.firstName ?? ""} ${primary.lastName ?? ""}`.trim()
-        : "No primary contact";
-      const email = (primary?.email as string) ?? "";
-      if (!map.has(key)) {
-        map.set(key, { key, contactName: name, contactEmail: email, contactId: primary?.id ?? null, entities: [] });
-      }
-      map.get(key)!.entities.push(entity);
+  
+  // Unified table view: Parents are Client Records, children are their Entities
+  const tableData = useMemo(() => {
+    // We want a list that includes:
+    // 1. Client Records (as parents)
+    // 2. Standalone Entities (no client record link)
+    
+    // First, map entities to their client records
+    const entitiesByClientId = new Map<string, CrmEntityV2[]>();
+    const standaloneEntities: CrmEntityV2[] = [];
+    const linkedEntityIds = new Set<string>();
+    
+    // 1. Group visible entities by their parent client records
+    for (const cr of clientRecords) {
+      const links = cr.entityLinks ?? [];
+      const ids = new Set(links.map(l => l.entity.id));
+      const linked = entities.filter(e => ids.has(e.id));
+      entitiesByClientId.set(cr.id, linked);
+      linked.forEach(e => linkedEntityIds.add(e.id));
     }
-    return [...map.values()].sort((a, b) => a.contactName.localeCompare(b.contactName));
-  }, [entities]);
-
-  // Per-entity lookup: how many entities share the same primary contact
-  const entityGroupMap = useMemo(() => {
-    const m = new Map<string, { contactName: string; count: number; groupKey: string }>();
-    for (const group of clientGroups) {
-      for (const ent of group.entities) {
-        m.set(ent.id, { contactName: group.contactName, count: group.entities.length, groupKey: group.key });
-      }
+    
+    // 2. Identify standalone entities
+    for (const e of entities) {
+      if (!linkedEntityIds.has(e.id)) standaloneEntities.push(e);
     }
-    return m;
-  }, [clientGroups]);
+    
+    // 3. Filter client records to show:
+    //    - Those matching 'q' in their name
+    //    - Those containing at least one visible (filtered) entity
+    const lowerQ = q.trim().toLowerCase();
+    const finalClientRecords = clientRecords.filter(cr => {
+      const matchesName = cr.clientName.toLowerCase().includes(lowerQ);
+      const hasVisibleEntities = (entitiesByClientId.get(cr.id)?.length ?? 0) > 0;
+      return matchesName || hasVisibleEntities;
+    });
+    
+    return {
+      clientRecords: finalClientRecords,
+      entitiesByClientId,
+      standaloneEntities
+    };
+  }, [clientRecords, entities, q]);
 
   return (
     <div className="crm-surface overflow-hidden">
@@ -309,11 +340,38 @@ export function EntityManager(props: Props) {
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}
             >
-              <option value="ALL">All types</option>
-              <option value="COMPANY">Company</option>
-              <option value="INDIVIDUAL">Individual</option>
-              <option value="TRUST">Trust</option>
             </SelectField>
+            <div className="h-6 w-px bg-border/50 dark:bg-white/10 mx-1" />
+            <div className="flex bg-muted/30 p-1 rounded-lg border border-border/40 gap-1">
+              <Button
+                size="sm"
+                variant={viewMode === "table" ? "secondary" : "ghost"}
+                className="h-7 gap-1 text-[11px] px-2"
+                onClick={() => setViewMode("table")}
+              >
+                <LayoutList className="size-3" />
+                Table
+              </Button>
+              <Button
+                size="sm"
+                variant={viewMode === "hierarchy" ? "secondary" : "ghost"}
+                className="h-7 gap-1 text-[11px] px-2"
+                onClick={() => setViewMode("hierarchy")}
+              >
+                <GitFork className="size-3" />
+                Hierarchy
+              </Button>
+              <Button
+                size="sm"
+                variant={viewMode === "card" ? "secondary" : "ghost"}
+                className="h-7 gap-1 text-[11px] px-2"
+                onClick={() => setViewMode("card")}
+              >
+                <Grid2X2 className="size-3" />
+                Cards
+              </Button>
+            </div>
+            <div className="h-6 w-px bg-border/50 dark:bg-white/10 mx-1" />
             <Button
               size="sm"
               variant="outline"
@@ -372,144 +430,168 @@ export function EntityManager(props: Props) {
           </div>
         </div>
         {viewMode === "grouped" && (
-          <div className="space-y-3">
-            {clientGroups.length === 0 ? (
-              <p className="py-10 text-center text-sm text-muted-foreground">No clients found.</p>
-            ) : clientGroups.map((group) => {
-              const expanded = expandedGroups.has(group.key);
-              const initials = group.contactName
+          <div className="grid gap-6 sm:grid-cols-1 lg:grid-cols-2 xl:grid-cols-2">
+            {tableData.clientRecords.length === 0 ? (
+              <div className="col-span-full py-20 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+                  <Users className="size-6 text-muted-foreground" />
+                </div>
+                <h3 className="mt-4 text-sm font-semibold">No clients found</h3>
+                <p className="mt-1 text-xs text-muted-foreground">Try adjusting your search or filters.</p>
+              </div>
+            ) : tableData.clientRecords.map((cr) => {
+              const expanded = expandedGroups.has(cr.id);
+              const entitiesInGroup = tableData.entitiesByClientId.get(cr.id) ?? [];
+              const initials = cr.clientName
                 .split(/\s+/)
                 .map((w) => w[0])
                 .join("")
                 .slice(0, 2)
                 .toUpperCase() || "?";
+              
               return (
-                <div key={group.key} className="overflow-hidden rounded-xl border border-border/60 bg-card shadow-sm dark:border-white/10 dark:bg-neutral-900/90">
-                  {/* Client header — the PERSON */}
-                  <div className="flex items-center gap-3 px-4 py-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-500/15 text-sm font-bold text-indigo-700 dark:bg-indigo-500/25 dark:text-indigo-300">
-                      {initials}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="font-semibold text-foreground">{group.contactName}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {group.contactEmail || "No email"} &mdash;{" "}
-                        <span className="font-medium text-indigo-600 dark:text-indigo-400">
-                          {group.entities.length} {group.entities.length === 1 ? "entity" : "entities"}
-                        </span>
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {allowAddEntity && (
+                <motion.div
+                  key={cr.id}
+                  layout
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="group relative flex flex-col overflow-hidden rounded-[24px] border border-border/60 bg-white shadow-sm transition-all hover:border-indigo-500/30 hover:shadow-xl hover:shadow-indigo-500/5 dark:border-white/10 dark:bg-neutral-950/80"
+                >
+                  {/* Client Header Card */}
+                  <div className="relative p-5">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="flex items-center gap-4">
+                        <div className="relative">
+                          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-lg font-bold text-white shadow-lg shadow-indigo-500/20">
+                            {initials}
+                          </div>
+                          <div className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-emerald-500 text-white dark:border-neutral-950">
+                            <Star className="size-3 fill-current" />
+                          </div>
+                        </div>
+                        <div>
+                          <h3 className="text-base font-bold tracking-tight text-foreground">{cr.clientName}</h3>
+                          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                            <span className="flex items-center gap-1">
+                              <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 text-[10px] font-bold">{cr.clientStatus}</Badge>
+                            </span>
+                            <span className="flex items-center gap-1 font-medium text-indigo-600 dark:text-indigo-400">
+                              <Building className="size-3" /> {entitiesInGroup.length} {entitiesInGroup.length === 1 ? "Entity" : "Entities"}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      
+                      <div className="flex items-center gap-2">
                         <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 gap-1.5 border-indigo-200 text-xs text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/30 dark:text-indigo-300"
-                          onClick={() => { setAddWizardParentId(null); setAddWizardOpen(true); }}
+                          size="icon"
+                          variant="ghost"
+                          className="h-9 w-9 rounded-xl hover:bg-indigo-500/10 hover:text-indigo-600"
+                          onClick={() => {
+                            setExpandedGroups((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(cr.id)) next.delete(cr.id);
+                              else next.add(cr.id);
+                              return next;
+                            });
+                          }}
                         >
-                          <Plus className="size-3.5" /> Add entity
+                          {expanded ? <ChevronDown className="size-5" /> : <ChevronRight className="size-5" />}
                         </Button>
-                      )}
+                      </div>
+                    </div>
+
+                    <div className="mt-6 flex items-center gap-2">
                       <Button
                         size="sm"
-                        variant="ghost"
-                        className="h-8 gap-1.5 text-xs"
-                        onClick={() =>
-                          setExpandedGroups((prev) => {
-                            const next = new Set(prev);
-                            if (next.has(group.key)) next.delete(group.key);
-                            else next.add(group.key);
-                            return next;
-                          })
-                        }
+                        className="h-9 flex-1 gap-2 rounded-xl bg-indigo-600 font-semibold text-white shadow-lg shadow-indigo-500/25 hover:bg-indigo-700"
+                        onClick={() => {
+                          setAddWizardParentId(null);
+                          setAddWizardLinkToClientId(cr.id);
+                          setAddWizardOpen(true);
+                        }}
                       >
-                        {expanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-                        {expanded ? "Collapse" : "View entities"}
+                        <Plus className="size-4" /> Add Entity
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-9 rounded-xl gap-2 font-semibold"
+                        onClick={() => setManageClientId(cr.id)}
+                      >
+                        <Briefcase className="size-4" /> Client Profile
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-9 rounded-xl gap-2 font-semibold border-indigo-500/20 hover:bg-indigo-500/10 hover:text-indigo-600"
+                        onClick={() => {
+                          setManageClientId(cr.id);
+                        }}
+                      >
+                        <UserCog className="size-4" /> Manage Group
                       </Button>
                     </div>
                   </div>
 
-                  {/* Entity rows — collapsed by default */}
-                  {expanded && (
-                    <div className="border-t border-border/60 dark:border-white/[0.07]">
-                      {group.entities.map((entity, idx) => {
-                        const openTasks = worksheetStatsByEntityId.get(entity.id)?.openTasks ?? 0;
-                        const ENTITY_TYPE_COLOURS: Record<string, string> = {
-                          INDIVIDUAL: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
-                          SOLE_TRADER: "bg-teal-500/15 text-teal-700 dark:text-teal-300",
-                          COMPANY: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
-                          TRUST: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
-                          PARTNERSHIP: "bg-orange-500/15 text-orange-700 dark:text-orange-300",
-                          SUPERANNUATION_FUND: "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",
-                          ASSOCIATION: "bg-pink-500/15 text-pink-700 dark:text-pink-300",
-                          GOVERNMENT_ENTITY: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
-                          JOINT_VENTURE: "bg-lime-500/15 text-lime-700 dark:text-lime-300",
-                        };
-                        const typeColour = ENTITY_TYPE_COLOURS[entity.entityType] ?? "bg-muted text-muted-foreground";
-                        const typeLabel = entity.entityType
-                          .replace(/_/g, " ")
-                          .replace(/\w\S*/g, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
-                        return (
-                          <div
-                            key={entity.id}
-                            className={`flex items-center gap-3 px-4 py-2.5 ${idx !== group.entities.length - 1 ? "border-b border-border/40 dark:border-white/[0.05]" : ""} hover:bg-muted/40 dark:hover:bg-white/[0.03] transition-colors`}
-                          >
-                            <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${typeColour}`}>
-                              {typeLabel}
-                            </span>
-                            <span className="flex-1 text-sm font-medium text-foreground">{entity.entityName}</span>
-                            {entity.abn && (
-                              <span className="hidden text-[11px] text-muted-foreground sm:block">ABN {entity.abn}</span>
-                            )}
-                            <span
-                              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                                entity.status === "ACTIVE"
-                                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
-                                  : "bg-muted text-muted-foreground"
-                              }`}
-                            >
-                              {entity.status === "ACTIVE" ? "Active" : "Inactive"}
-                            </span>
-                            {openTasks > 0 && (
-                              <span className="shrink-0 text-[11px] font-medium text-amber-700 dark:text-amber-400">
-                                {openTasks} task{openTasks !== 1 ? "s" : ""}
-                              </span>
-                            )}
-                            <div className="flex shrink-0 items-center gap-1">
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="size-7"
-                                title="View"
-                                onClick={() => { setSelectedEntityId(entity.id); props.onViewEntity?.(entity.id); }}
-                              >
-                                <Eye className="size-3.5" />
-                              </Button>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="size-7"
-                                title="Edit"
-                                onClick={() => setEditId(entity.id)}
-                              >
-                                <Pencil className="size-3.5" />
-                              </Button>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="size-7 text-red-500 hover:text-red-600"
-                                title="Delete"
-                                onClick={() => setDeleteId(entity.id)}
-                              >
-                                <Trash2 className="size-3.5" />
-                              </Button>
+                  {/* Nested Entities */}
+                  <AnimatePresence>
+                    {expanded && (
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        transition={{ duration: 0.3, ease: "easeInOut" }}
+                        className="overflow-hidden border-t border-border/40 bg-muted/20 dark:border-white/5 dark:bg-white/5"
+                      >
+                        <div className="p-4 space-y-3">
+                          {entitiesInGroup.length === 0 ? (
+                            <div className="py-8 text-center text-xs italic text-muted-foreground">
+                              No entities linked to this group yet.
                             </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
+                          ) : entitiesInGroup.map((entity) => {
+                            const openTasks = worksheetStatsByEntityId.get(entity.id)?.openTasks ?? 0;
+                            return (
+                              <div
+                                key={entity.id}
+                                onClick={() => { setSelectedEntityId(entity.id); props.onViewEntity?.(entity.id); }}
+                                className="group/entity cursor-pointer flex items-center justify-between gap-4 rounded-2xl border border-border/40 bg-white p-3.5 transition-all hover:border-indigo-500/40 hover:shadow-md dark:border-white/5 dark:bg-neutral-900/50"
+                              >
+                                <div className="flex items-center gap-3">
+                                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600 group-hover/entity:bg-indigo-600 group-hover/entity:text-white transition-colors">
+                                    <Building className="size-5" />
+                                  </div>
+                                  <div>
+                                    <p className="text-sm font-bold text-foreground">{entity.entityName}</p>
+                                    <div className="mt-0.5 flex items-center gap-2">
+                                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">{entity.entityType}</span>
+                                      <span className="h-1 w-1 rounded-full bg-border" />
+                                      <span className={cn(
+                                        "text-[10px] font-bold uppercase tracking-wider",
+                                        entity.status === "ACTIVE" ? "text-emerald-500" : "text-muted-foreground"
+                                      )}>
+                                        {entity.status}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </div>
+                                
+                                <div className="flex items-center gap-3">
+                                  {openTasks > 0 && (
+                                    <div className="flex items-center gap-1 rounded-lg bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-600">
+                                      <RefreshCw className="size-3 animate-spin-slow" /> {openTasks} Tasks
+                                    </div>
+                                  )}
+                                  <ChevronRight className="size-4 text-muted-foreground transition-transform group-hover/entity:translate-x-1" />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </motion.div>
               );
             })}
           </div>
@@ -530,256 +612,204 @@ export function EntityManager(props: Props) {
               </colgroup>
               <thead className="sticky top-0 z-10 bg-muted/80 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground backdrop-blur-sm dark:bg-neutral-900/95 dark:text-slate-400">
                 <tr>
-                  <th className="px-3 py-3">Entity</th>
-                  <th className="px-3 py-3">Client Group</th>
-                  <th className="px-3 py-3">Status</th>
-                  <th className="px-3 py-3">Type</th>
-                  <th className="px-3 py-3">Workspace</th>
-                  <th className="px-3 py-3">Wsheets</th>
-                  <th className="px-3 py-3">Tasks</th>
-                  <th className="px-3 py-3">Email</th>
-                  <th className="px-3 py-3 text-right">Actions</th>
+                  <th className="px-4 py-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">Legal Entity</th>
+                  <th className="px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">Group</th>
+                  <th className="px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">Status</th>
+                  <th className="px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">Type</th>
+                  <th className="px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">Live</th>
+                  <th className="px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">WS</th>
+                  <th className="px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">Tasks</th>
+                  <th className="px-3 py-3 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">Email</th>
+                  <th className="px-3 py-3 text-right text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">Actions</th>
                 </tr>
               </thead>
               <tbody ref={tableBodyRef}>
-                {entities.length === 0 ? (
+                {tableData.clientRecords.length === 0 && tableData.standaloneEntities.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-8 text-center text-sm text-muted-foreground">
-                      No entities found.
+                    <td colSpan={9} className="py-20 text-center">
+                      <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted/50">
+                        <Users className="size-6 text-muted-foreground/40" />
+                      </div>
+                      <p className="mt-4 text-sm font-semibold text-foreground">No records found</p>
+                      <p className="text-xs text-muted-foreground">Adjust your filters or add a new client.</p>
                     </td>
                   </tr>
                 ) : (
-                  entities.map((e) => {
-                    const wsStats = worksheetStatsByEntityId.get(e.id);
-                    const wsCount = wsStats?.worksheetIds.size ?? 0;
-                    const openTaskCount = wsStats?.openTasks ?? 0;
-                    const initials = e.entityName
-                      .split(/\s+/)
-                      .map((w) => w[0])
-                      .join("")
-                      .slice(0, 2)
-                      .toUpperCase();
-                    const ws = workspaceOn[e.id] ?? true;
-                    const grp = entityGroupMap.get(e.id);
-                    const hierExpanded = expandedHierarchyRows.has(e.id);
-                    // Sibling entities sharing the same primary contact
-                    const siblings = grp && grp.count > 1
-                      ? clientGroups.find(g => g.key === grp.groupKey)?.entities.filter(ent => ent.id !== e.id) ?? []
-                      : [];
-                    // Parent/children via parentEntityId
-                    const parentEntity = e.parentEntityId
-                      ? rawEntities.find(r => r.id === e.parentEntityId)
-                      : null;
-                    const childEntities = rawEntities.filter(r => r.parentEntityId === e.id);
-                    const hasHierarchy = parentEntity || childEntities.length > 0 || siblings.length > 0;
-                    return (
-                      <Fragment key={e.id}>
-                      <tr
-                        className="border-t border-border/50 transition-colors hover:bg-muted/50 dark:border-white/[0.06] dark:hover:bg-white/[0.04]"
-                      >
-                        {/* Entity name */}
-                        <td className="px-3 py-2.5 max-w-0">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-500/15 text-[11px] font-bold text-indigo-700 dark:bg-indigo-500/25 dark:text-indigo-300">
-                              {initials || "?"}
-                            </span>
-                            <div className="min-w-0 flex-1 overflow-hidden">
-                              <p className="font-medium text-foreground leading-tight truncate" title={e.entityName}>{e.entityName}</p>
-                              {(e as any).tradingName && (e as any).tradingName !== e.entityName && (
-                                <p className="text-[10px] text-muted-foreground leading-tight truncate" title={(e as any).tradingName}>t/a {(e as any).tradingName}</p>
-                              )}
-                            </div>
-                            <button
-                              type="button"
-                              className="shrink-0 rounded p-0.5 text-amber-500 hover:bg-amber-500/10 dark:hover:bg-amber-500/15"
-                              aria-label="Star"
-                              onClick={() => toggleStar(e.id)}
-                            >
-                              <Star className={`size-3.5 ${stars.has(e.id) ? "fill-amber-400" : ""}`} />
-                            </button>
-                          </div>
-                        </td>
-                        {/* Client group */}
-                        <td className="px-3 py-2.5 max-w-0">
-                          {grp && grp.contactName !== "No primary contact" ? (
-                            <div className="flex flex-col gap-0.5 min-w-0">
-                              <span className="text-[12px] font-medium text-foreground leading-tight truncate" title={grp.contactName}>{grp.contactName}</span>
-                              {grp.count > 1 ? (
+                  <>
+                    {/* Render Client Records (Groups) */}
+                    {tableData.clientRecords.map((cr) => {
+                      const isOpen = expandedClientRows.has(cr.id);
+                      const nested = tableData.entitiesByClientId.get(cr.id) ?? [];
+                      return (
+                        <Fragment key={cr.id}>
+                          <tr className="group/client bg-indigo-50/30 hover:bg-indigo-50/60 dark:bg-indigo-500/[0.03] dark:hover:bg-indigo-500/[0.06] border-b border-indigo-100/50 dark:border-indigo-500/10">
+                            <td className="px-3 py-3" colSpan={2}>
+                              <div className="flex items-center gap-3">
                                 <button
-                                  type="button"
-                                  className="w-fit rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300 dark:hover:bg-indigo-500/30 transition-colors"
-                                  title={`${grp.contactName} has ${grp.count} entities — click to view grouped`}
-                                  onClick={() => {
-                                    setViewMode("grouped");
-                                    setExpandedGroups(new Set([grp.groupKey]));
-                                  }}
-                                >
-                                  {grp.count} entities →
-                                </button>
-                              ) : (
-                                <span className="text-[10px] text-muted-foreground">1 entity</span>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="text-[11px] text-muted-foreground">—</span>
-                          )}
-                        </td>
-                        {/* Status */}
-                        <td className="px-3 py-2.5">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                              e.status === "ACTIVE"
-                                ? "bg-emerald-500/15 text-emerald-800 ring-1 ring-emerald-500/25 dark:text-emerald-300 dark:ring-emerald-500/30"
-                                : "bg-muted text-muted-foreground ring-1 ring-border/60 dark:bg-white/10 dark:text-slate-400"
-                            }`}
-                          >
-                            {e.status === "ACTIVE" ? "Active" : "Inactive"}
-                          </span>
-                        </td>
-                        {/* Type */}
-                        <td className="px-3 py-2.5 max-w-0 text-muted-foreground text-[12px]">
-                          <span className="block truncate" title={entityLabel(e.entityType)}>{entityLabel(e.entityType)}</span>
-                        </td>
-                        {/* Workspace toggle */}
-                        <td className="px-3 py-2.5">
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={ws}
-                            onClick={() => toggleWorkspace(e.id, !ws)}
-                            className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition ${
-                              ws ? "bg-emerald-500" : "bg-muted dark:bg-neutral-700"
-                            }`}
-                          >
-                            <span
-                              className={`inline-block size-4 translate-y-0.5 rounded-full bg-white shadow transition ${
-                                ws ? "translate-x-4" : "translate-x-0.5"
-                              }`}
-                            />
-                          </button>
-                        </td>
-                        {/* Worksheets */}
-                        <td className="px-3 py-2.5 font-medium tabular-nums text-foreground">{wsCount}</td>
-                        {/* Open tasks */}
-                        <td className={`px-3 py-2.5 tabular-nums ${openTaskCount > 0 ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>
-                          {openTaskCount}
-                        </td>
-                        {/* Email */}
-                        <td className="px-3 py-2.5 max-w-0">
-                          {(e as { email?: string | null }).email ? (
-                            <a className="block truncate text-indigo-600 hover:underline dark:text-indigo-400 text-[12px]" href={`mailto:${(e as { email?: string }).email}`} title={(e as { email?: string }).email}>
-                              {(e as { email?: string }).email}
-                            </a>
-                          ) : (
-                            <span className="text-muted-foreground">—</span>
-                          )}
-                        </td>
-                        {/* Actions */}
-                        <td className="px-3 py-2.5">
-                          <div className="flex justify-end gap-1">
-                            {hasHierarchy && (
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className={`size-7 ${hierExpanded ? "bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300" : "text-muted-foreground"}`}
-                                title="Show related entities & hierarchy"
-                                onClick={() =>
-                                  setExpandedHierarchyRows((prev) => {
+                                  onClick={() => setExpandedClientRows(prev => {
                                     const next = new Set(prev);
-                                    if (next.has(e.id)) next.delete(e.id); else next.add(e.id);
+                                    if (next.has(cr.id)) next.delete(cr.id); else next.add(cr.id);
                                     return next;
-                                  })
-                                }
-                              >
-                                <GitFork className="size-3.5" />
-                              </Button>
-                            )}
-                            {allowAddEntity ? (
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="size-7 text-indigo-600 hover:bg-indigo-500/10 dark:text-indigo-400"
-                                title="Add entity under this one"
-                                onClick={() => { setAddWizardParentId(e.id); setAddWizardOpen(true); }}
-                              >
-                                <Plus className="size-3.5" />
-                              </Button>
-                            ) : null}
-                            <Button size="icon" variant="ghost" className="size-7" title="View"
-                              onClick={() => { setSelectedEntityId(e.id); props.onViewEntity?.(e.id); }}>
-                              <Eye className="size-3.5" />
-                            </Button>
-                            <Button size="icon" variant="ghost" className="size-7" title="Edit" onClick={() => setEditId(e.id)}>
-                              <Pencil className="size-3.5" />
-                            </Button>
-                            <Button size="icon" variant="ghost" className="size-7 text-red-600 hover:text-red-700 dark:text-red-400" title="Delete" onClick={() => setDeleteId(e.id)}>
-                              <Trash2 className="size-3.5" />
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                      {/* Inline hierarchy / related entities row */}
-                      {hierExpanded && (
-                        <tr key={`${e.id}-hier`} className="bg-indigo-50/60 dark:bg-indigo-500/[0.04]">
-                          <td colSpan={9} className="px-4 py-3">
-                            <div className="flex flex-wrap gap-4 text-[12px]">
-                              {parentEntity && (
-                                <div>
-                                  <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Parent entity</p>
-                                  <button
-                                    className="flex items-center gap-2 rounded-lg border border-indigo-200/70 bg-white px-3 py-1.5 shadow-sm hover:border-indigo-400 dark:border-indigo-500/30 dark:bg-neutral-900"
-                                    onClick={() => { setSelectedEntityId(parentEntity.id); props.onViewEntity?.(parentEntity.id); }}
-                                  >
-                                    <GitFork className="size-3.5 text-indigo-500" />
-                                    <span className="font-medium">{parentEntity.entityName}</span>
-                                    <span className="text-muted-foreground">({entityLabel(parentEntity.entityType)})</span>
-                                  </button>
+                                  })}
+                                  className="flex h-7 w-7 items-center justify-center rounded-lg border border-indigo-200 bg-white text-indigo-600 shadow-sm transition-transform hover:scale-105 dark:border-indigo-500/30 dark:bg-neutral-900 dark:text-indigo-400"
+                                >
+                                  {isOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                                </button>
+                                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-lg shadow-indigo-500/20">
+                                  <Users className="size-5" />
                                 </div>
-                              )}
-                              {childEntities.length > 0 && (
-                                <div>
-                                  <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">Child entities ({childEntities.length})</p>
-                                  <div className="flex flex-wrap gap-2">
-                                    {childEntities.map(child => (
-                                      <button
-                                        key={child.id}
-                                        className="flex items-center gap-2 rounded-lg border border-border/70 bg-white px-3 py-1.5 shadow-sm hover:border-indigo-300 dark:border-white/10 dark:bg-neutral-900"
-                                        onClick={() => { setSelectedEntityId(child.id); props.onViewEntity?.(child.id); }}
-                                      >
-                                        <span className="font-medium">{child.entityName}</span>
-                                        <span className="text-muted-foreground">({entityLabel(child.entityType)})</span>
-                                      </button>
-                                    ))}
-                                  </div>
+                                <div className="min-w-0">
+                                  <p className="text-sm font-bold tracking-tight text-foreground">{cr.clientName}</p>
+                                  <p className="text-[10px] font-bold uppercase tracking-widest text-indigo-600/70 dark:text-indigo-400/70">Client Group · {nested.length} Entities</p>
                                 </div>
+                              </div>
+                            </td>
+                            <td className="px-3 py-3">
+                              <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 text-[10px] font-bold">{cr.clientStatus}</Badge>
+                            </td>
+                            <td className="px-3 py-3 text-[11px] font-medium text-muted-foreground">{cr.clientType}</td>
+                            <td className="px-3 py-3" colSpan={3}></td>
+                            <td className="px-3 py-3 text-right" colSpan={2}>
+                              <div className="flex justify-end gap-1">
+                                <Button size="icon" variant="ghost" className="size-8 rounded-lg hover:bg-indigo-500/10" title="Add Entity to Group" onClick={() => { setAddWizardParentId(null); setAddWizardLinkToClientId(cr.id); setAddWizardOpen(true); }}>
+                                  <Plus className="size-4 text-indigo-600" />
+                                </Button>
+                                <Button size="icon" variant="ghost" className="size-8 rounded-lg hover:bg-indigo-500/10" title="Manage Client Group" onClick={() => setManageClientId(cr.id)}>
+                                  <UserCog className="size-4 text-indigo-600" />
+                                </Button>
+                                <Button size="icon" variant="ghost" className="size-8 rounded-lg hover:bg-red-500/10" onClick={() => {
+                                  if (confirm("Delete this entire client group?")) {
+                                    void deleteClientRecord(cr.id).then(() => refetchClients());
+                                  }
+                                }}>
+                                  <Trash2 className="size-4 text-red-500" />
+                                </Button>
+                              </div>
+                            </td>
+                          </tr>
+                          
+                          {/* Render Nested Entities */}
+                          {isOpen && (
+                            <>
+                              {nested.length === 0 ? (
+                                <tr>
+                                  <td colSpan={9} className="bg-indigo-50/10 py-3 pl-16 text-xs italic text-muted-foreground dark:bg-white/[0.01]">
+                                    No entities linked to this group yet.
+                                  </td>
+                                </tr>
+                              ) : (
+                                nested.map((e) => {
+                                  const wsStats = worksheetStatsByEntityId.get(e.id);
+                                  const wsCount = wsStats?.worksheetIds.size ?? 0;
+                                  const openTaskCount = wsStats?.openTasks ?? 0;
+                                  const ws = workspaceOn[e.id] ?? true;
+                                  return (
+                                    <tr key={e.id} className="group/entity border-b border-border/40 transition-colors hover:bg-muted/30 dark:border-white/[0.04] dark:hover:bg-white/[0.02]">
+                                      <td className="py-2.5 pl-14 pr-3">
+                                        <div className="flex items-center gap-3">
+                                          <div className="h-4 w-px bg-indigo-200/50 dark:bg-indigo-500/20" />
+                                          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-500/10 text-slate-600 dark:bg-slate-500/20 dark:text-slate-400">
+                                            <Building className="size-4" />
+                                          </div>
+                                          <p className="text-[13px] font-semibold text-foreground truncate">{e.entityName}</p>
+                                        </div>
+                                      </td>
+                                      <td className="px-3 py-2.5 text-[11px] text-muted-foreground">—</td>
+                                      <td className="px-3 py-2.5">
+                                        <Badge className={cn("text-[10px] px-2 py-0.5", e.status === "ACTIVE" ? "bg-emerald-500/10 text-emerald-600" : "bg-muted text-muted-foreground")}>
+                                          {e.status}
+                                        </Badge>
+                                      </td>
+                                      <td className="px-3 py-2.5 text-[11px] font-medium text-muted-foreground">{entityLabel(e.entityType)}</td>
+                                      <td className="px-3 py-2.5">
+                                        <button onClick={() => toggleWorkspace(e.id, !ws)} className={cn("relative inline-flex h-5 w-9 rounded-full transition", ws ? "bg-indigo-500" : "bg-muted")}>
+                                          <span className={cn("inline-block size-4 translate-y-0.5 rounded-full bg-white transition", ws ? "translate-x-4" : "translate-x-0.5")} />
+                                        </button>
+                                      </td>
+                                      <td className="px-3 py-2.5 tabular-nums font-bold text-foreground">{wsCount}</td>
+                                      <td className="px-3 py-2.5 tabular-nums">
+                                        <span className={cn("rounded-md px-1.5 py-0.5 text-[11px] font-bold", openTaskCount > 0 ? "bg-amber-500/10 text-amber-600" : "text-muted-foreground/40")}>
+                                          {openTaskCount}
+                                        </span >
+                                      </td>
+                                      <td className="px-3 py-2.5">
+                                        <p className="text-[11px] text-indigo-600 truncate dark:text-indigo-400">{e.email || "—"}</p>
+                                      </td>
+                                      <td className="px-3 py-2.5 text-right">
+                                        <div className="flex justify-end gap-1 opacity-0 group-hover/entity:opacity-100 transition-opacity">
+                                          <Button size="icon" variant="ghost" className="size-7 hover:bg-indigo-500/10" title="Manage Client Group" onClick={(ev) => { ev.stopPropagation(); setManageClientId(cr.id); }}>
+                                            <UserCog className="size-3.5 text-indigo-600" />
+                                          </Button>
+                                          <Button size="icon" variant="ghost" className="size-7" onClick={() => props.onViewEntity?.(e.id)}><Eye className="size-3.5" /></Button>
+                                          <Button size="icon" variant="ghost" className="size-7" onClick={() => setEditId(e.id)}><Pencil className="size-3.5" /></Button>
+                                          <Button size="icon" variant="ghost" className="size-7 text-red-500" onClick={() => setDeleteId(e.id)}><Trash2 className="size-3.5" /></Button>
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  );
+                                })
                               )}
-                              {siblings.length > 0 && (
-                                <div>
-                                  <p className="mb-1 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-                                    Other entities — {grp?.contactName} ({siblings.length})
-                                  </p>
-                                  <div className="flex flex-wrap gap-2">
-                                    {siblings.map(sib => (
-                                      <button
-                                        key={sib.id}
-                                        className="flex items-center gap-2 rounded-lg border border-violet-200/70 bg-white px-3 py-1.5 shadow-sm hover:border-violet-400 dark:border-violet-500/30 dark:bg-neutral-900"
-                                        onClick={() => { setSelectedEntityId(sib.id); props.onViewEntity?.(sib.id); }}
-                                      >
-                                        <Users className="size-3.5 text-violet-500" />
-                                        <span className="font-medium">{sib.entityName}</span>
-                                        <span className="text-muted-foreground">({entityLabel(sib.entityType)})</span>
-                                      </button>
-                                    ))}
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          </td>
+                            </>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+
+                    {/* Render Standalone Entities */}
+                    {tableData.standaloneEntities.length > 0 && (
+                      <>
+                        <tr className="bg-muted/10 border-y border-border/40">
+                          <td colSpan={9} className="px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60">Standalone Entities (No Group)</td>
                         </tr>
-                      )}
-                      </Fragment>
-                    );
-                  })
+                        {tableData.standaloneEntities.map((e) => {
+                          const wsStats = worksheetStatsByEntityId.get(e.id);
+                          const wsCount = wsStats?.worksheetIds.size ?? 0;
+                          const openTaskCount = wsStats?.openTasks ?? 0;
+                          const ws = workspaceOn[e.id] ?? true;
+                          return (
+                            <tr key={e.id} className="group/standalone border-b border-border/40 transition-colors hover:bg-muted/30 dark:border-white/[0.04] dark:hover:bg-white/[0.02]">
+                              <td className="px-3 py-3">
+                                <div className="flex items-center gap-3">
+                                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-500/10 text-slate-600 dark:bg-slate-500/20 dark:text-slate-400">
+                                    <Building className="size-5" />
+                                  </div>
+                                  <p className="text-sm font-bold text-foreground truncate">{e.entityName}</p>
+                                </div>
+                              </td>
+                              <td className="px-3 py-3" colSpan={1}></td>
+                              <td className="px-3 py-3">
+                                <Badge className={cn("text-[10px]", e.status === "ACTIVE" ? "bg-emerald-500/10 text-emerald-600" : "bg-muted text-muted-foreground")}>
+                                  {e.status}
+                                </Badge>
+                              </td>
+                              <td className="px-3 py-3 text-[11px] font-medium text-muted-foreground">{entityLabel(e.entityType)}</td>
+                              <td className="px-3 py-3">
+                                <button onClick={() => toggleWorkspace(e.id, !ws)} className={cn("relative inline-flex h-5 w-9 rounded-full transition", ws ? "bg-indigo-500" : "bg-muted")}>
+                                  <span className={cn("inline-block size-4 translate-y-0.5 rounded-full bg-white transition", ws ? "translate-x-4" : "translate-x-0.5")} />
+                                </button>
+                              </td>
+                              <td className="px-3 py-3 tabular-nums font-bold text-foreground">{wsCount}</td>
+                              <td className="px-3 py-3 tabular-nums">
+                                <span className={cn("rounded-md px-1.5 py-0.5 text-[11px] font-bold", openTaskCount > 0 ? "bg-amber-500/10 text-amber-600" : "text-muted-foreground/40")}>
+                                  {openTaskCount}
+                                </span>
+                              </td>
+                              <td className="px-3 py-3">
+                                <p className="text-[11px] text-indigo-600 truncate dark:text-indigo-400">{e.email || "—"}</p>
+                              </td>
+                              <td className="px-3 py-3 text-right">
+                                <div className="flex justify-end gap-1 opacity-0 group-hover/standalone:opacity-100 transition-opacity">
+                                  <Button size="icon" variant="ghost" className="size-8" title="View Details" onClick={() => props.onViewEntity?.(e.id)}><Eye className="size-4" /></Button>
+                                  <Button size="icon" variant="ghost" className="size-8" title="Edit Entity" onClick={() => setEditId(e.id)}><Pencil className="size-4" /></Button>
+                                  <Button size="icon" variant="ghost" className="size-8 text-red-500" title="Delete" onClick={() => setDeleteId(e.id)}><Trash2 className="size-4" /></Button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </>
+                    )}
+                  </>
                 )}
               </tbody>
             </table>
@@ -972,7 +1002,7 @@ export function EntityManager(props: Props) {
         )}
         {viewMode === "hierarchy" && (
           <div className="rounded-xl border border-border/60 bg-muted/20 p-1 text-sm dark:border-white/10 dark:bg-neutral-950/50">
-            <CrmVisualHierarchy data={{ ...hierarchyData, entities, clientGroups }} />
+            <CrmVisualHierarchy data={{ ...hierarchyData, entities, clientGroups: tableData.clientRecords }} />
           </div>
         )}
         <p className="text-xs text-muted-foreground">
@@ -1010,26 +1040,24 @@ export function EntityManager(props: Props) {
             setAddWizardOpen(false);
             setAddWizardParentId(null);
           }}
-          title="Add entity"
-          subtitle={
-            addWizardParentId
-              ? "Parent entity is pre-filled under Company information — change if you don’t need a link."
-              : "New legal entity in your workspace (use tabs in step 1 for several at once)."
-          }
-          maxWidth="max-w-5xl"
+          title="Add Entity"
+          subtitle="Register a new legal/business entity"
+          maxWidth="max-w-6xl"
           bodyClassName="max-h-[85vh] space-y-3"
           panelClassName="shadow-[0_25px_80px_-20px_rgba(67,56,202,0.35)] ring-1 ring-indigo-500/10 dark:shadow-[0_25px_80px_-20px_rgba(0,0,0,0.65)]"
         >
           {addWizardOpen ? (
-            <AddClientWizard
-              key={addWizardParentId ?? "new-entity"}
+            <AddEntityWizard
               seedParentEntityId={addWizardParentId}
+              linkToClientRecordId={addWizardLinkToClientId}
               onCreated={(opts) => {
                 if (!opts?.keepOpen) {
                   setAddWizardOpen(false);
                   setAddWizardParentId(null);
+                  setAddWizardLinkToClientId(null);
                 }
                 void refetch();
+                void refetchClients();
               }}
             />
           ) : null}
@@ -1058,6 +1086,20 @@ export function EntityManager(props: Props) {
           }
         }}
       />
+      <CrmModalShell
+        open={!!manageClientId}
+        onClose={() => setManageClientId(null)}
+        title="Manage Client Group"
+        subtitle="Manage legal entities, ownership structures, and portal access for this client."
+        maxWidth="max-w-6xl"
+      >
+        {manageClientId && (
+          <div className="py-4">
+            <ClientRecordManager filterByRecordId={manageClientId} />
+          </div>
+        )}
+      </CrmModalShell>
+
       {toast ? (
         <div
           className={`fixed bottom-4 right-4 z-[250] rounded-xl border px-4 py-3 text-sm shadow-lg ${

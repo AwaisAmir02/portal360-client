@@ -18,7 +18,7 @@ import { getApiTaskPriorityPresentation, getApiTaskStatusPresentation } from "@/
 import type { CrmTimelineItem } from "@/lib/crm/types";
 import { cn } from "@/lib/utils";
 import { useCrmStore } from "@/lib/crm/store";
-import { AddClientWizard } from "@/components/crm/AddClientWizard";
+import { AddEntityWizard } from "@/components/crm/AddEntityWizard";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 import { CrmProtectedFieldInline } from "@/components/crm/CrmProtectedFieldInline";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -1694,14 +1694,14 @@ export function EntityDetailWorkspace() {
       <CrmModalShell
         open={openAddEntityModal}
         onClose={() => setOpenAddEntityModal(false)}
-        title="Add entity"
-        subtitle="Adds another legal entity in this workspace (company, trust, individual). Contacts can be shared or new."
+        title="Add Entity"
+        subtitle="Register a new legal structure (can be nested under this parent)."
         maxWidth="max-w-5xl"
         bodyClassName="max-h-[85vh] space-y-3"
         panelClassName="shadow-[0_25px_80px_-20px_rgba(67,56,202,0.35)] ring-1 ring-indigo-500/10 dark:shadow-[0_25px_80px_-20px_rgba(0,0,0,0.65)]"
       >
         {openAddEntityModal ? (
-          <AddClientWizard
+          <AddEntityWizard
             key="detail-add-entity"
             onCreated={(opts) => {
               if (!opts?.keepOpen) setOpenAddEntityModal(false);

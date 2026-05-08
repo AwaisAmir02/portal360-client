@@ -156,7 +156,73 @@ export type CrmEntityV2ListRow = CrmEntityV2 & {
   contacts?: CrmContactV2Row[];
 };
 
-export type AddClientWizardPayload = {
+export type CrmClientRecordV2Row = {
+  id: string;
+  clientNumber?: string | null;
+  clientName: string;
+  clientType: string;
+  clientStatus: string;
+  clientSinceDate?: string | null;
+  primaryEntityId?: string | null;
+  primaryContactId?: string | null;
+  profile?: Record<string, unknown> | null;
+  updatedAt?: string;
+  entityLinks?: Array<{ entity: { id: string; entityName: string; entityType?: string | null; parentEntityId?: string | null } }>;
+  contactLinks?: Array<{ 
+    contact: { id: string; firstName?: string | null; lastName?: string | null; email?: string | null; phone?: string | null };
+    allowedEntityIds?: string[];
+  }>;
+};
+
+export type CreateCrmClientRecordPayload = {
+  identity: {
+    clientNumber?: string;
+    clientName: string;
+    clientType:
+      | "Individual / Couple"
+      | "Family Group"
+      | "Business Group"
+      | "SMSF Only"
+      | "Corporate Group";
+    clientStatus?: "Active" | "Inactive" | "On Hold" | "Ceased" | "Archived";
+    clientSinceDate?: string;
+    clientTier?: "Standard" | "Premium" | "Strategic" | "Key";
+    industry?: string;
+    tags?: string[];
+  };
+  relationships?: {
+    primaryContactId?: string;
+    secondaryContactId?: string;
+    primaryEntityId?: string;
+  };
+  comms?: {
+    preferredChannel?: "Email" | "Phone" | "Post" | "Portal";
+    correspondenceName?: string;
+    correspondenceAddress?: string;
+    newsletterOptIn?: boolean;
+    doNotMarket?: boolean;
+    languagePreference?: string;
+    specialCommunicationNotes?: string;
+  };
+  aml?: {
+    kycStatus?: "Not Started" | "In Progress" | "Verified" | "Needs Review" | "Failed";
+    kycLastVerifiedDate?: string;
+    kycNextReviewDue?: string;
+    amlRiskRating?: "Low" | "Medium" | "High";
+    amlRiskRatingDate?: string;
+    amlNotes?: string;
+  };
+  internal?: {
+    clientRiskRating?: string;
+    riskNotes?: string;
+    sensitiveClientFlag?: boolean;
+    sensitivityReason?: string;
+    partnerSignOffRequired?: boolean;
+    internalNotes?: string;
+  };
+};
+
+export type AddEntityWizardPayload = {
   entity: {
     entityName: string;
     tradingName?: string;
@@ -291,7 +357,7 @@ export type AddClientWizardPayload = {
 };
 
 /** PATCH body for `/crm-v2/entities/:id` — same field surface as wizard entity. */
-export type CrmEntityUpdatePayload = AddClientWizardPayload["entity"];
+export type CrmEntityUpdatePayload = AddEntityWizardPayload["entity"];
 
 /** Row from GET `/crm-activities-v2/timeline` (Prisma `CrmActivityV2`). */
 /** PATCH `/crm-activities-v2/:id` — partial update. */

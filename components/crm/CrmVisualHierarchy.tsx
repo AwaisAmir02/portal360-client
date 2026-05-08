@@ -292,9 +292,16 @@ function EntityTreeNode({ entity, depth = 0 }: { entity: HierarchyEntity; depth?
           <EntityIcon type={entity.entityType} className="size-3" />
         </div>
         <span className="text-sm font-medium truncate">{entity.entityName}</span>
-        <span className={cn("ml-auto text-[10px] font-medium shrink-0", typeColor.split(" ")[0])}>
-          {ENTITY_TYPE_LABELS[entity.entityType ?? ""] ?? ""}
-        </span>
+        <div className="flex gap-1.5 ml-auto shrink-0 items-center">
+          {entity.abn && (
+            <span className="text-[10px] text-muted-foreground bg-muted/30 px-1.5 py-0.5 rounded border border-border/40 font-mono">
+              {entity.abn}
+            </span>
+          )}
+          <span className={cn("text-[10px] font-medium", typeColor.split(" ")[0])}>
+            {ENTITY_TYPE_LABELS[entity.entityType ?? ""] ?? ""}
+          </span>
+        </div>
         {entity.status === "INACTIVE" && (
           <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] text-muted-foreground shrink-0">Inactive</span>
         )}
@@ -314,60 +321,70 @@ function EntityTreeNode({ entity, depth = 0 }: { entity: HierarchyEntity; depth?
 
 function ClientGroupCard({ group }: { group: ClientGroup }) {
   const [open, setOpen] = useState(true);
+  const initials = group.contactName
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase() || "?";
 
   return (
-    <div className="rounded-xl border border-border/60 bg-card overflow-hidden">
-      {/* Group header */}
-      <div
-        className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-muted/30 select-none"
-        onClick={() => setOpen((v) => !v)}
-      >
-        <div className="flex items-center justify-center size-8 rounded-full bg-gradient-to-br from-indigo-500 to-violet-600 text-white text-xs font-bold shrink-0">
-          {group.contactName.slice(0, 1).toUpperCase()}
+    <div className="group relative flex flex-col overflow-hidden rounded-[24px] border border-border/60 bg-white shadow-sm transition-all hover:border-indigo-500/30 hover:shadow-xl hover:shadow-indigo-500/5 dark:border-white/10 dark:bg-neutral-950/80">
+      <div className="p-5">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-base font-bold text-white shadow-lg shadow-indigo-500/20">
+              {initials}
+            </div>
+            <div>
+              <h3 className="text-sm font-bold tracking-tight text-foreground">{group.contactName}</h3>
+              <p className="text-[11px] text-muted-foreground truncate max-w-[180px]">
+                {group.contactEmail || "No email"}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Badge variant="outline" className="h-6 rounded-lg bg-indigo-500/5 text-indigo-600 border-indigo-500/20 text-[10px] font-bold">
+              {group.entities.length} {group.entities.length === 1 ? "Entity" : "Entities"}
+            </Badge>
+            <button
+              onClick={() => setOpen(!open)}
+              className="h-8 w-8 flex items-center justify-center rounded-xl hover:bg-indigo-500/10 hover:text-indigo-600 transition-colors"
+            >
+              {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+            </button>
+          </div>
         </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold truncate">{group.contactName}</p>
-          {group.contactEmail && (
-            <p className="text-[11px] text-muted-foreground truncate">{group.contactEmail}</p>
-          )}
-        </div>
-        <Badge className="shrink-0 bg-indigo-500/10 text-indigo-600 border-indigo-200/50 text-[10px] px-2 py-0.5">
-          {group.entities.length} entit{group.entities.length === 1 ? "y" : "ies"}
-        </Badge>
-        {open ? (
-          <ChevronDown className="size-4 text-muted-foreground shrink-0" />
-        ) : (
-          <ChevronRight className="size-4 text-muted-foreground shrink-0" />
-        )}
       </div>
 
-      {/* Entity list */}
       {open && (
-        <div className="border-t border-border/50 divide-y divide-border/40">
-          {group.entities.map((e) => {
-            const typeColor = ENTITY_TYPE_COLORS[e.entityType ?? ""] ?? "text-slate-500 bg-slate-500/10";
-            return (
-              <div key={e.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/20">
-                <div className={cn("flex items-center justify-center size-7 rounded-lg shrink-0", typeColor)}>
-                  <EntityIcon type={e.entityType} className="size-3.5" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium truncate">{e.entityName}</p>
-                  {e.abn && (
-                    <p className="text-[11px] text-muted-foreground">ABN {e.abn}</p>
-                  )}
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span className={cn("text-[10px] font-medium", typeColor.split(" ")[0])}>
-                    {ENTITY_TYPE_LABELS[e.entityType ?? ""] ?? ""}
-                  </span>
+        <div className="border-t border-border/40 bg-muted/20 dark:border-white/5 dark:bg-white/5">
+          <div className="p-3 space-y-2">
+            {group.entities.map((e) => {
+              const typeColor = ENTITY_TYPE_COLORS[e.entityType ?? ""] ?? "text-slate-500 bg-slate-500/10";
+              return (
+                <div 
+                  key={e.id} 
+                  className="flex items-center justify-between gap-3 rounded-xl border border-border/40 bg-white p-2.5 transition-all hover:border-indigo-500/40 hover:shadow-sm dark:border-white/5 dark:bg-neutral-900/50"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className={cn("flex items-center justify-center size-8 rounded-lg shrink-0", typeColor)}>
+                      <EntityIcon type={e.entityType} className="size-3.5" />
+                    </div>
+                    <div>
+                      <p className="text-[12.5px] font-bold text-foreground leading-tight">{e.entityName}</p>
+                      <p className="text-[10px] text-muted-foreground/80 font-medium uppercase tracking-wider">
+                        {ENTITY_TYPE_LABELS[e.entityType ?? ""] ?? "Entity"}
+                      </p>
+                    </div>
+                  </div>
                   {e.status === "INACTIVE" && (
-                    <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] text-muted-foreground">Inactive</span>
+                    <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-bold text-muted-foreground uppercase">Inactive</span>
                   )}
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       )}
     </div>
@@ -379,20 +396,48 @@ function ClientGroupCard({ group }: { group: ClientGroup }) {
 type ViewMode = "groups" | "graph" | "tree";
 
 export function CrmVisualHierarchy({ data }: { data: any }) {
-  const [viewMode, setViewMode] = useState<ViewMode>("groups");
+  const [viewMode, setViewMode] = useState<ViewMode>("tree");
 
   // ── Build tree from API data ────────────────────────────────────────────────
-  const tree: HierarchyEntity[] = useMemo(() => {
-    if (Array.isArray(data?.tree) && data.tree.length) return data.tree as HierarchyEntity[];
+  const tree: any[] = useMemo(() => {
     const all: HierarchyEntity[] = Array.isArray(data?.entities) ? data.entities : [];
+    const clientRecords: any[] = Array.isArray(data?.clientGroups) ? data.clientGroups : [];
+    
+    // First, build the legal entity parent-child tree
     const byId = new Map(all.map((e) => [e.id, { ...e, children: [] as HierarchyEntity[] }]));
-    const roots: HierarchyEntity[] = [];
+    const entityRoots: HierarchyEntity[] = [];
+    
     for (const e of all) {
       const node = byId.get(e.id)!;
-      if (!e.parentEntityId || !byId.has(e.parentEntityId)) roots.push(node);
-      else byId.get(e.parentEntityId)!.children!.push(node);
+      if (e.parentEntityId && byId.has(e.parentEntityId)) {
+        byId.get(e.parentEntityId)!.children!.push(node);
+      } else {
+        entityRoots.push(node);
+      }
     }
-    return roots;
+    
+    // If we have client records, use them as roots
+    if (clientRecords.length > 0) {
+      return clientRecords.map(cr => {
+        // Find which root entities belong to this client
+        // This is a bit tricky as entities are linked to client records via entityLinks
+        // But EntityManager passes clientGroups which already has entities array
+        const clientEntities = cr.entities ?? [];
+        const clientEntityIds = new Set(clientEntities.map((e: any) => e.id));
+        
+        // We only want the 'top level' entities of this client that don't have a parent WITHIN this client
+        const rootsForClient = entityRoots.filter(root => clientEntityIds.has(root.id));
+        
+        return {
+          id: `client-${cr.key}`,
+          isClientRecord: true,
+          clientName: cr.contactName,
+          children: rootsForClient
+        };
+      });
+    }
+
+    return entityRoots;
   }, [data]);
 
   const allEntities: HierarchyEntity[] = useMemo(() => {
@@ -506,14 +551,15 @@ export function CrmVisualHierarchy({ data }: { data: any }) {
 
       {/* ── By Client view (default) ── */}
       {viewMode === "groups" && (
-        <div className="space-y-3">
+        <div className="grid gap-6 sm:grid-cols-1 lg:grid-cols-2 xl:grid-cols-3">
           {clientGroups.length > 0 ? (
             clientGroups.map((group) => (
               <ClientGroupCard key={group.key} group={group} />
             ))
           ) : (
-            <div className="flex h-32 items-center justify-center rounded-xl border border-dashed border-border bg-muted/20">
-              <p className="text-sm text-muted-foreground">No entities yet. Add entities from the CRM.</p>
+            <div className="col-span-full flex h-40 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-border bg-muted/10">
+              <Users className="size-8 text-muted-foreground/30" />
+              <p className="text-sm text-muted-foreground">No client groups to display.</p>
             </div>
           )}
         </div>
@@ -526,26 +572,40 @@ export function CrmVisualHierarchy({ data }: { data: any }) {
             <div className="divide-y divide-border">
               {tree.map((root) => {
                 const childCount = countDescendants(root);
+                const isClient = root.isClientRecord;
+                const typeColor = isClient ? "text-indigo-600 bg-indigo-500/10" : (ENTITY_TYPE_COLORS[root.entityType ?? ""] ?? "text-slate-500 bg-slate-500/10");
+                
                 return (
-                  <div key={root.id} className="p-4">
-                    <div className="mb-2 flex items-center gap-2">
-                      <div className={cn("flex items-center justify-center rounded-lg p-1.5", ENTITY_TYPE_COLORS[root.entityType ?? ""] ?? "text-slate-500 bg-slate-500/10")}>
-                        <EntityIcon type={root.entityType} className="size-4" />
+                  <div key={root.id} className="p-4 hover:bg-muted/10 transition-colors">
+                    <div className="mb-2 flex items-center gap-3">
+                      <div className={cn("flex items-center justify-center rounded-xl p-2 shadow-sm", typeColor)}>
+                        {isClient ? <Users className="size-5" /> : <EntityIcon type={root.entityType} className="size-5" />}
                       </div>
-                      <span className="font-semibold text-sm">{root.entityName}</span>
-                      <Badge className="ml-1 text-[10px] px-2 py-0.5 bg-muted text-muted-foreground border-border">
-                        {ENTITY_TYPE_LABELS[root.entityType ?? ""] ?? "Entity"}
-                      </Badge>
-                      {childCount > 0 && (
-                        <Badge className="text-[10px] px-2 py-0.5 bg-indigo-500/10 text-indigo-600 border-indigo-200/50">
-                          {childCount} sub-entit{childCount === 1 ? "y" : "ies"}
-                        </Badge>
-                      )}
+                      <div>
+                        <span className="font-bold text-base tracking-tight">{isClient ? root.clientName : root.entityName}</span>
+                        <div className="flex gap-2 items-center mt-0.5">
+                          {isClient ? (
+                            <span className="text-[10px] font-bold uppercase tracking-widest text-indigo-600/70">Client Group</span>
+                          ) : (
+                            <>
+                              {root.abn && <span className="text-[10px] font-mono text-muted-foreground">{root.abn}</span>}
+                              <Badge className="text-[10px] px-2 py-0.5 bg-muted text-muted-foreground border-border font-bold">
+                                {ENTITY_TYPE_LABELS[root.entityType ?? ""] ?? "Entity"}
+                              </Badge>
+                            </>
+                          )}
+                          {childCount > 0 && (
+                            <Badge className="text-[10px] px-2 py-0.5 bg-indigo-500/10 text-indigo-600 border-indigo-200/50 font-bold">
+                              {childCount} {isClient ? "Entities" : "Sub-entities"}
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
                     </div>
                     {(root.children?.length ?? 0) > 0 && (
-                      <ul className="space-y-0.5 mt-2">
-                        {root.children!.map((child) => (
-                          <EntityTreeNode key={(child as HierarchyEntity).id} entity={child as HierarchyEntity} depth={1} />
+                      <ul className="space-y-1 mt-4 pl-4 border-l-2 border-indigo-100/50 dark:border-indigo-500/10">
+                        {root.children!.map((child: any) => (
+                          <EntityTreeNode key={child.id} entity={child} depth={0} />
                         ))}
                       </ul>
                     )}

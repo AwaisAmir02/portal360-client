@@ -28,7 +28,7 @@ export type CrmEntityV2ListRow = CrmEntityV2 & {
   contacts?: CrmContactV2Row[];
 };
 
-export type AddClientWizardPayload = {
+export type AddEntityWizardPayload = {
   entity: {
     entityName: string;
     tradingName?: string;
@@ -95,7 +95,7 @@ export type AddClientWizardPayload = {
 };
 
 /** PATCH body for `/crm-v2/entities/:id` — same field surface as wizard entity. */
-export type CrmEntityUpdatePayload = AddClientWizardPayload["entity"];
+export type CrmEntityUpdatePayload = AddEntityWizardPayload["entity"];
 
 /** Row from GET `/crm-activities-v2/timeline` (Prisma `CrmActivityV2`). */
 /** PATCH `/crm-activities-v2/:id` — partial update. */

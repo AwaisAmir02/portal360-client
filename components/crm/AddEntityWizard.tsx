@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import type { Resolver } from "react-hook-form";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -22,16 +23,23 @@ import {
   UserRound,
   UsersRound,
   X,
+  Mail,
+  UserPlus,
+  ArrowRight,
+  ArrowLeft,
+  CheckCircle2,
+  RefreshCw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCrmMutations } from "@/hooks/crm/use-crm";
 import { useCrmEntities } from "@/hooks/crm/use-crm";
 import { apiGet, apiErrorMessage } from "@/lib/api-client";
+import { linkClientRecordEntity, listClientRecords } from "@/lib/crm/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
 import { Button } from "@/components/ui/button";
-import type { AddClientWizardPayload } from "@/lib/crm/types";
+import type { AddEntityWizardPayload, CrmClientRecordV2Row } from "@/lib/crm/types";
 import {
   buildEntityPayloadFromForm,
   emptyToUndefined,
@@ -120,7 +128,7 @@ function contactsPortalIncomplete(rows: Contact[]): boolean {
   );
 }
 
-function normalizeContactForApi(c: Contact): AddClientWizardPayload["contacts"][number] {
+function normalizeContactForApi(c: Contact): AddEntityWizardPayload["contacts"][number] {
   const hasPortalAccess = Boolean(c.hasPortalAccess);
   const portalPassword = hasPortalAccess ? emptyToUndefined(c.portalPassword) : undefined;
   return {
@@ -150,13 +158,18 @@ function mergeContactsFromStorage(contacts: Contact[]): Contact[] {
   return contacts.map((c) => ({ ...c, portalPassword: undefined }));
 }
 
-export function AddClientWizard(props: {
+export function AddEntityWizard(props: {
   /** `lastEntityId` is the last created entity when one or more payloads ran successfully (multi-entity save included). */
   onCreated?: (opts?: { keepOpen?: boolean; lastEntityId?: string }) => void;
   /** Pre-fill parent entity (e.g. when adding from clients table). Optional — user can change. */
   seedParentEntityId?: string | null;
+  /** If provided, will automatically link the newly created entity to this client group. */
+  linkToClientRecordId?: string | null;
 }) {
+  const [wizardMode, setWizardMode] = useState<"select" | "invite" | "manual">("select");
   const [step, setStep] = useState(1);
+  const [inviteData, setInviteData] = useState({ firstName: "", lastName: "", email: "", role: "Director" as Contact["role"] });
+  const [isSubmittingInvite, setIsSubmittingInvite] = useState(false);
   const [stepError, setStepError] = useState<string | null>(null);
   const submitModeRef = useRef<"close" | "next">("close");
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -166,7 +179,15 @@ export function AddClientWizard(props: {
   const [ownerships, setOwnerships] = useState<Ownership[]>([
     { ownerType: "CONTACT", ownerId: "", ownershipPercentage: undefined, shares: undefined, shareClass: "Ordinary" },
   ]);
-  const { createEntityWizard } = useCrmMutations();
+  const [selectedClientRecordId, setSelectedClientRecordId] = useState<string | null>(props.linkToClientRecordId ?? null);
+  
+  const { data: clientRecordsData } = useQuery({
+    queryKey: ["crm", "client-records-list"],
+    queryFn: listClientRecords,
+  });
+  const clientRecordOptions = useMemo(() => (clientRecordsData?.rows ?? []) as CrmClientRecordV2Row[], [clientRecordsData]);
+
+  const { createEntityWizard, sendPortalInvite, createStandaloneContact } = useCrmMutations();
   const { data: entitiesData } = useCrmEntities();
   const entityOptions = useMemo(() => entitiesData?.rows ?? [], [entitiesData?.rows]);
   const contactOptions = useMemo(() => {
@@ -467,7 +488,7 @@ export function AddClientWizard(props: {
       return true;
     });
 
-  const buildPayload = (values: EntityFormValues, contactRows: Contact[]): AddClientWizardPayload => {
+  const buildPayload = (values: EntityFormValues, contactRows: Contact[]): AddEntityWizardPayload => {
     const complete = filterCompleteContacts(contactRows);
     const sanitizedContacts = complete.map((c) => normalizeContactForApi(c));
     return {
@@ -489,7 +510,7 @@ export function AddClientWizard(props: {
       const [primaryVals] = slotsOrdered.splice(primarySlotIndex, 1);
       if (primaryVals) slotsOrdered.unshift(primaryVals);
     }
-    const payloads: AddClientWizardPayload[] = slotsOrdered.map((slotValues) => buildPayload(slotValues, contacts));
+    const payloads: AddEntityWizardPayload[] = slotsOrdered.map((slotValues) => buildPayload(slotValues, contacts));
 
     try {
       let lastEntityId: string | undefined;
@@ -524,6 +545,16 @@ export function AddClientWizard(props: {
         if (res?.entity?.id) {
           lastEntityId = res.entity.id;
           if (i === 0) primaryCreatedId = res.entity.id;
+          
+          // Link to client record if requested
+          const linkId = props.linkToClientRecordId || selectedClientRecordId;
+          if (linkId) {
+            try {
+              await linkClientRecordEntity(linkId, res.entity.id);
+            } catch {
+              // Non-critical: entity was created, but link failed
+            }
+          }
         }
       }
       const keepOpen = submitModeRef.current === "next";
@@ -658,7 +689,7 @@ export function AddClientWizard(props: {
     }
     setIsLookupPending(true);
     try {
-      const res = await apiGet(`/crm-v2/abn-lookup/${cleanAbn}`) as any;
+      const res = (await apiGet(`/crm-v2/abn-lookup/${cleanAbn}`)) as any;
       const data = res?.data ?? res;
       if (data) {
         form.setValue("entityName", data.entityName, { shouldValidate: true, shouldDirty: true });
@@ -666,7 +697,7 @@ export function AddClientWizard(props: {
         if (data.state) form.setValue("state", data.state);
         if (data.postcode) form.setValue("postcode", data.postcode);
         if (data.gstRegistered) form.setValue("gstRegistered", true);
-        
+
         showToast({ type: "success", text: "ABN Lookup successful! Fields auto-filled." }, 3000);
       }
     } catch (err) {
@@ -676,280 +707,488 @@ export function AddClientWizard(props: {
     }
   };
 
+  const handleInviteSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteData.email || !EMAIL_RE.test(inviteData.email)) {
+      showToast({ type: "error", text: "Please enter a valid email address." });
+      return;
+    }
+    setIsSubmittingInvite(true);
+    try {
+      // 1. Create standalone contact first
+      await createStandaloneContact.mutateAsync({
+        firstName: inviteData.firstName || "-",
+        lastName: inviteData.lastName || "-",
+        email: inviteData.email,
+        role: inviteData.role,
+        hasPortalAccess: true,
+      });
+      // 2. Send portal invite
+      await sendPortalInvite.mutateAsync(inviteData.email);
+
+      showToast({ type: "success", text: "Invitation sent successfully!" });
+      props.onCreated?.({ keepOpen: false });
+    } catch (err) {
+      showToast({ type: "error", text: apiErrorMessage(err) || "Failed to send invitation." });
+    } finally {
+      setIsSubmittingInvite(false);
+    }
+  };
+
+  if (wizardMode === "select") {
+    return (
+      <div className="grid gap-4 py-6 sm:grid-cols-2">
+        <button
+          type="button"
+          onClick={() => setWizardMode("invite")}
+          className="group relative flex flex-col items-start gap-4 rounded-2xl border border-border/60 bg-gradient-to-br from-indigo-500/[0.03] to-transparent p-6 text-left transition-all hover:border-indigo-500/50 hover:bg-indigo-500/[0.06] hover:shadow-xl hover:shadow-indigo-500/10 dark:border-white/10 dark:from-indigo-500/10 dark:hover:border-indigo-500/40"
+        >
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600 transition-transform group-hover:scale-110 dark:bg-indigo-500/20 dark:text-indigo-400">
+            <Mail className="size-6" />
+          </div>
+          <div>
+            <h3 className="text-lg font-semibold text-foreground">Invite via Email</h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Send a quick portal invitation to your client. They can fill in their own details.
+            </p>
+          </div>
+          <div className="mt-4 flex items-center gap-2 text-sm font-medium text-indigo-600 dark:text-indigo-400">
+            Get started <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setWizardMode("manual")}
+          className="group relative flex flex-col items-start gap-4 rounded-2xl border border-border/60 bg-gradient-to-br from-violet-500/[0.03] to-transparent p-6 text-left transition-all hover:border-violet-500/50 hover:bg-violet-500/[0.06] hover:shadow-xl hover:shadow-violet-500/10 dark:border-white/10 dark:from-violet-500/10 dark:hover:border-violet-500/40"
+        >
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-violet-500/10 text-violet-600 transition-transform group-hover:scale-110 dark:bg-violet-500/20 dark:text-violet-400">
+            <UserPlus className="size-6" />
+          </div>
+          <div>
+            <h3 className="text-lg font-semibold text-foreground">Manual Setup</h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Enter all entity and contact details yourself for full control from the start.
+            </p>
+          </div>
+          <div className="mt-4 flex items-center gap-2 text-sm font-medium text-violet-600 dark:text-violet-400">
+            Open wizard <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" />
+          </div>
+        </button>
+      </div>
+    );
+  }
+
+  if (wizardMode === "invite") {
+    return (
+      <form onSubmit={handleInviteSubmit} className="space-y-6 py-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">First Name</label>
+            <Input
+              required
+              placeholder="e.g. John"
+              value={inviteData.firstName}
+              onChange={(e) => setInviteData({ ...inviteData, firstName: e.target.value })}
+              className="h-11 rounded-xl border-border/60 focus:ring-indigo-500/20"
+            />
+          </div>
+          <div className="space-y-2">
+            <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Last Name</label>
+            <Input
+              required
+              placeholder="e.g. Smith"
+              value={inviteData.lastName}
+              onChange={(e) => setInviteData({ ...inviteData, lastName: e.target.value })}
+              className="h-11 rounded-xl border-border/60 focus:ring-indigo-500/20"
+            />
+          </div>
+        </div>
+        <div className="space-y-2">
+          <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Email Address</label>
+          <div className="relative">
+            <Mail className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              required
+              type="email"
+              placeholder="client@example.com"
+              value={inviteData.email}
+              onChange={(e) => setInviteData({ ...inviteData, email: e.target.value })}
+              className="h-11 rounded-xl border-border/60 pl-10 focus:ring-indigo-500/20"
+            />
+          </div>
+        </div>
+        <div className="space-y-2">
+          <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Role</label>
+          <SelectField
+            value={inviteData.role}
+            onChange={(e) => setInviteData({ ...inviteData, role: e.target.value as any })}
+            className="h-11 rounded-xl border-border/60 focus:ring-indigo-500/20"
+          >
+            <option value="Director">Director</option>
+            <option value="Shareholder">Shareholder</option>
+            <option value="Employee">Employee</option>
+            <option value="Accountant">Accountant</option>
+            <option value="Other">Other</option>
+          </SelectField>
+        </div>
+
+        <div className="flex items-center justify-between border-t border-border/60 pt-6">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => setWizardMode("select")}
+            className="gap-2 text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="size-4" /> Back
+          </Button>
+          <Button
+            type="submit"
+            disabled={isSubmittingInvite}
+            className="h-11 gap-2 rounded-xl bg-indigo-600 px-8 font-semibold text-white shadow-lg shadow-indigo-500/25 hover:bg-indigo-700 disabled:opacity-70"
+          >
+            {isSubmittingInvite ? (
+              <RefreshCw className="size-4 animate-spin" />
+            ) : (
+              <Mail className="size-4" />
+            )}
+            Send Invitation
+          </Button>
+        </div>
+      </form>
+    );
+  }
+
 
   return (
     <form
       onSubmit={submit}
       className="space-y-4 [&_input]:h-10 [&_input]:rounded-lg [&_input]:border-border/60 [&_input]:bg-background [&_input]:text-[13px] [&_input]:shadow-sm dark:[&_input]:border-white/10 dark:[&_input]:bg-neutral-950 [&_select]:h-10 [&_select]:rounded-lg [&_select]:border-border/60 [&_select]:bg-background dark:[&_select]:border-white/10 dark:[&_select]:bg-neutral-950 [&_label]:text-[11px] [&_label]:font-medium [&_label]:text-muted-foreground"
     >
-      <div className="rounded-xl border border-border/50 bg-muted/20 px-4 py-3 dark:bg-white/[0.03]">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="relative mb-6">
+        <div className="flex items-center justify-between">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Progress</p>
-            <p className="text-sm text-muted-foreground">Step {step} of 3 · only name, type &amp; email required — rest later</p>
+            <h2 className="text-lg font-bold tracking-tight text-foreground">Add New Entity</h2>
+            <p className="text-xs text-muted-foreground">Step {step} of 3 · {step === 1 ? "Core Details" : step === 2 ? "Key Contacts" : "Ownership"}</p>
           </div>
-          <div className="h-2 w-32 max-w-full overflow-hidden rounded-full bg-muted">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-600 transition-all duration-300"
-              style={{ width: `${(step / 3) * 100}%` }}
-            />
+          <div className="flex items-center gap-1.5">
+            {[1, 2, 3].map((s) => (
+              <div
+                key={s}
+                className={cn(
+                  "h-1.5 w-8 rounded-full transition-all duration-500",
+                  step === s
+                    ? "w-12 bg-indigo-600 dark:bg-indigo-500"
+                    : step > s
+                    ? "bg-emerald-500"
+                    : "bg-muted dark:bg-white/10"
+                )}
+              />
+            ))}
           </div>
         </div>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {(["Entity", "Contacts", "Ownership"] as const).map((label, idx) => {
-            const stepNo = idx + 1;
-            const active = step === stepNo;
-            const done = step > stepNo;
-            return (
-              <span
-                key={label}
-                className={`rounded-full border px-3 py-1 text-[11px] font-medium transition ${
-                  active
-                    ? "border-indigo-500/50 bg-indigo-500/12 text-indigo-900 dark:border-indigo-400/35 dark:bg-indigo-500/15 dark:text-indigo-100"
-                    : done
-                      ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-900 dark:border-emerald-400/30 dark:text-emerald-200"
-                      : "border-border/40 text-muted-foreground"
-                }`}
-              >
-                {stepNo}. {label}
-              </span>
-            );
-          })}
-        </div>
+        
+        <button
+          type="button"
+          onClick={() => setWizardMode("select")}
+          className="absolute -top-12 right-0 text-[11px] font-bold uppercase tracking-widest text-indigo-600 hover:text-indigo-700 dark:text-indigo-400"
+        >
+          Change Method
+        </button>
       </div>
 
       {step === 1 && (
-        <div className="space-y-4">
-          <div className="rounded-2xl border border-indigo-200/55 bg-gradient-to-br from-indigo-500/[0.06] via-card to-card p-4 shadow-sm dark:border-indigo-500/25 dark:from-indigo-950/35">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                  Entity structure
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  Managing{" "}
-                  <span className="font-semibold text-foreground">{entitySlots.length}</span>{" "}
-                  {entitySlots.length === 1 ? "entity" : "entities"} — switch tabs for full details each (same contacts &
-                  ownership in steps 2–3).
-                </p>
+        <div className="space-y-6">
+          {/* Entity Tabs / Structure */}
+          <div className="relative overflow-hidden rounded-2xl border border-indigo-200/60 bg-white/50 p-1 shadow-sm backdrop-blur-xl dark:border-indigo-500/20 dark:bg-neutral-900/40">
+            <div className="flex items-center justify-between gap-3 p-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
+                  <Plus className="size-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold tracking-tight">Entity Group</h3>
+                  <p className="text-[11px] text-muted-foreground">Setup multiple entities at once</p>
+                </div>
               </div>
               <Button
                 type="button"
                 size="sm"
-                className="shrink-0 gap-1.5 bg-indigo-600 text-white shadow-sm hover:bg-indigo-700"
+                className="h-8 gap-1.5 rounded-lg bg-indigo-600 text-xs font-semibold text-white shadow-md shadow-indigo-500/20 hover:bg-indigo-700"
                 onClick={addEntitySlot}
               >
-                <Plus className="size-4" />
-                Add entity
+                <Plus className="size-3.5" />
+                Add Entity
               </Button>
             </div>
-            <div className="mt-4 flex flex-wrap gap-2">
+
+            <div className="flex flex-wrap gap-2 p-2">
               {entitySlots.map((slot, i) => {
                 const label = slot.entityName?.trim() || `Entity ${i + 1}`;
                 const isActive = i === activeSlot;
-                const tabKey = slotKeys[i] ?? `fallback_${i}`;
                 return (
                   <div
-                    key={tabKey}
+                    key={slotKeys[i] ?? i}
                     className={cn(
-                      "flex max-w-full items-stretch overflow-hidden rounded-xl border shadow-sm transition",
+                      "group relative flex items-center gap-2 rounded-xl border px-3 py-2 transition-all duration-300",
                       isActive
-                        ? "border-indigo-500 ring-2 ring-indigo-500/25 dark:border-indigo-400"
-                        : "border-border/60 bg-muted/20 dark:border-white/10",
+                        ? "border-indigo-500/50 bg-indigo-500/10 ring-4 ring-indigo-500/5 dark:border-indigo-500/40"
+                        : "border-border/40 bg-background/50 hover:border-indigo-500/30 hover:bg-white dark:border-white/10 dark:bg-neutral-950/50"
                     )}
                   >
                     <button
                       type="button"
                       onClick={() => goToSlot(i)}
-                      className={cn(
-                        "flex min-w-[100px] max-w-[220px] flex-1 items-center gap-2 px-3 py-2.5 text-left text-sm font-medium transition",
-                        isActive ? "bg-indigo-600 text-white" : "hover:bg-muted/60",
-                      )}
+                      className="flex items-center gap-2 text-left"
                     >
-                      <Building2 className="size-4 shrink-0 opacity-80" />
-                      <span className="min-w-0 truncate">{label}</span>
-                      {primarySlotIndex === i ? (
-                        <span
-                          className={cn(
-                            "shrink-0 rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase",
-                            isActive ? "bg-white/25 text-white" : "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300",
-                          )}
-                        >
-                          Primary
+                      <Building2 className={cn("size-4", isActive ? "text-indigo-600" : "text-muted-foreground")} />
+                      <div className="flex flex-col">
+                        <span className={cn("text-xs font-bold truncate max-w-[120px]", isActive ? "text-indigo-900 dark:text-indigo-100" : "text-muted-foreground")}>
+                          {label}
                         </span>
-                      ) : null}
+                        {primarySlotIndex === i && (
+                          <span className="text-[9px] font-bold uppercase tracking-wider text-indigo-600">Primary</span>
+                        )}
+                      </div>
                     </button>
-                    {entitySlots.length > 1 ? (
+                    {entitySlots.length > 1 && (
                       <button
                         type="button"
-                        className="border-l border-border/50 px-2.5 text-red-600 transition hover:bg-red-500/10 dark:border-white/10 dark:text-red-400"
-                        aria-label={`Remove ${label}`}
                         onClick={() => removeSlotAt(i)}
+                        className="ml-1 rounded-md p-1 opacity-0 group-hover:opacity-100 hover:bg-red-500/10 hover:text-red-600 transition-all"
                       >
-                        <Trash2 className="mx-auto size-4" />
+                        <Trash2 className="size-3.5" />
                       </button>
-                    ) : null}
+                    )}
                   </div>
                 );
               })}
             </div>
-            <div className="mt-4 flex flex-wrap gap-2 border-t border-border/40 pt-4 dark:border-white/10">
+
+            <div className="flex items-center gap-2 border-t border-border/40 bg-muted/30 p-2 px-3 dark:border-white/5 dark:bg-white/5">
               <Button
                 type="button"
-                variant="outline"
+                variant="ghost"
                 size="sm"
-                className="gap-1.5"
+                className="h-7 gap-1.5 text-[11px] font-bold text-indigo-600 hover:bg-indigo-500/10"
                 onClick={() => {
                   setPrimarySlotIndex(activeSlotRef.current);
-                  showToast({ type: "success", text: "Marked as primary entity for this setup." }, 2200);
+                  showToast({ type: "success", text: "Marked as primary entity for this setup." });
                 }}
               >
-                <Star className="size-4 text-amber-500" />
-                Set as primary
+                <Star className="size-3" /> Set as Primary
               </Button>
-              <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={duplicateActiveSlot}>
-                <Copy className="size-4" />
-                Duplicate
+              <div className="h-4 w-px bg-border/40" />
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 gap-1.5 text-[11px] font-bold text-muted-foreground hover:bg-muted"
+                onClick={duplicateActiveSlot}
+              >
+                <Copy className="size-3" /> Duplicate Active
               </Button>
             </div>
           </div>
 
-          {/* ABN Quick Start — at top so fields auto-fill before manual entry */}
-          <div className="rounded-xl border border-indigo-200/60 bg-indigo-500/[0.04] px-4 py-3 shadow-sm dark:border-indigo-500/25 dark:bg-indigo-950/20">
-            <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-400">
-              Start with ABN Lookup — auto-fills name, type &amp; GST status
-            </p>
-            <div className="flex items-center gap-2">
+          {/* ABN Quick Start */}
+          <div className="group relative overflow-hidden rounded-2xl border border-indigo-200/60 bg-gradient-to-r from-indigo-500/10 via-transparent to-violet-500/5 p-5 shadow-sm dark:border-indigo-500/20">
+            <div className="absolute right-0 top-0 -mr-6 -mt-6 size-24 rounded-full bg-indigo-500/10 blur-2xl transition-all group-hover:bg-indigo-500/20" />
+            
+            <div className="relative flex items-center gap-3 mb-4">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-lg shadow-indigo-500/20">
+                <Search className="size-4" />
+              </div>
+              <h3 className="text-sm font-bold tracking-tight">Smart ABN Lookup</h3>
+            </div>
+
+            <div className="relative flex items-center gap-2">
               <Input
                 inputMode="numeric"
-                placeholder="Enter ABN (11 digits) to pre-fill this form"
+                placeholder="Enter 11-digit ABN..."
                 {...form.register("abn")}
-                className="flex-1"
+                className="h-12 rounded-xl border-border/60 bg-white/50 pl-4 pr-32 text-sm shadow-inner backdrop-blur-sm focus:ring-indigo-500/20 dark:bg-neutral-950/50"
               />
               <Button
                 type="button"
                 size="sm"
-                className="shrink-0 gap-1.5 bg-indigo-600 text-white hover:bg-indigo-700"
+                className="absolute right-1.5 h-9 gap-1.5 rounded-lg bg-indigo-600 px-4 text-xs font-bold text-white shadow-md shadow-indigo-500/25 transition-transform hover:bg-indigo-700 active:scale-95"
                 onClick={handleAbnLookup}
                 disabled={isLookupPending}
               >
                 {isLookupPending ? (
-                  <div className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                  <RefreshCw className="size-4 animate-spin" />
                 ) : (
-                  <Search className="size-4" />
+                  <>Auto-fill Details</>
                 )}
-                {isLookupPending ? "Looking up…" : "Look up ABN"}
               </Button>
             </div>
-            <p className="mt-1.5 text-[11px] text-muted-foreground">
-              Pulls from ABR — entity name, type, GST registration &amp; address pre-filled automatically.
+            <p className="mt-2.5 text-[11px] leading-relaxed text-muted-foreground/80">
+              Instantly fetch entity name, type, and GST status from the Australian Business Register.
             </p>
           </div>
 
-          <Card className="rounded-xl border-border/60 shadow-sm dark:border-white/10 dark:bg-neutral-950/80">
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-base font-semibold">
-                <Building2 className="size-4 text-indigo-600" />
-                Basic information
-              </CardTitle>
-              <p className="text-xs font-normal text-muted-foreground">Defaults apply — expand sections below when you have time.</p>
-            </CardHeader>
-            <CardContent className="grid gap-3 md:grid-cols-2">
-            <div>
-              <Input placeholder="Legal / trading name (required)" {...form.register("entityName")} />
-              {form.formState.errors.entityName ? <p className="mt-1 text-[11px] text-red-600">Entity name is required.</p> : null}
-            </div>
-            <Input placeholder="Trading name (optional)" {...form.register("tradingName")} />
-            <div>
-              <SelectField {...form.register("entityType")}>
-                <option value="Company">Company (Ltd / Pty Ltd)</option>
-                <option value="Individual">Individual</option>
-                <option value="SoleTrader">Sole Trader</option>
-                <option value="Partnership">Partnership</option>
-                <option value="Trust">Trust</option>
-                <option value="SuperannuationFund">Superannuation Fund (SMSF)</option>
-                <option value="Association">Association</option>
-                <option value="GovernmentEntity">Government Entity</option>
-                <option value="JointVenture">Joint Venture</option>
-              </SelectField>
-              {form.formState.errors.entityType ? <p className="mt-1 text-[11px] text-red-600">Entity type is required.</p> : null}
-            </div>
-            {watchedEntityType === "Company" && (
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Company structure</label>
-                <SelectField {...form.register("companyCategory")}>
-                  <option value="Pty Ltd">Pty Ltd (Proprietary Limited)</option>
-                  <option value="Ltd">Ltd (Public Company)</option>
-                  <option value="NFP">NFP (Non-Profit / Not-for-Profit)</option>
-                  <option value="Foreign">Foreign Company</option>
-                  <option value="Strata">Strata Corporation</option>
-                  <option value="NL">NL (No Liability)</option>
-                </SelectField>
-              </div>
-            )}
-            {watchedEntityType === "Individual" && (
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Residency type</label>
-                <SelectField {...form.register("entitySubType")}>
-                  <option value="RESIDENT_INDIVIDUAL">Resident Individual</option>
-                  <option value="NON_RESIDENT_INDIVIDUAL">Non-Resident Individual</option>
-                </SelectField>
-              </div>
-            )}
-            {watchedEntityType === "Partnership" && (
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Partnership type</label>
-                <SelectField {...form.register("entitySubType")}>
-                  <option value="GENERAL_PARTNERSHIP">General Partnership</option>
-                  <option value="LIMITED_PARTNERSHIP">Limited Partnership (ARBN)</option>
-                </SelectField>
-              </div>
-            )}
-            {watchedEntityType === "Trust" && (
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Trust sub-type</label>
-                <SelectField {...form.register("trustSubType")}>
-                  <option value="">Select sub-type</option>
-                  <option value="FAMILY_TRUST">Family (Discretionary) Trust</option>
-                  <option value="UNIT_TRUST">Unit Trust</option>
-                  <option value="DISCRETIONARY_TRUST">Discretionary Trust</option>
-                  <option value="HYBRID_TRUST">Hybrid Trust</option>
-                  <option value="BARE_TRUST">Bare Trust</option>
-                  <option value="TESTAMENTARY_TRUST">Testamentary Trust</option>
-                  <option value="SPECIAL_DISABILITY_TRUST">Special Disability Trust</option>
-                </SelectField>
-                {form.formState.errors.trustSubType ? (
-                  <p className="mt-1 text-[11px] text-red-600">{form.formState.errors.trustSubType.message}</p>
-                ) : null}
-              </div>
-            )}
-            {watchedEntityType === "SuperannuationFund" && (
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Fund type</label>
-                <SelectField {...form.register("entitySubType")}>
-                  <option value="SMSF">SMSF (Self-Managed Super Fund)</option>
-                  <option value="SMALL_APRA_FUND">Small APRA Fund</option>
-                </SelectField>
-              </div>
-            )}
-            {watchedEntityType === "Association" && (
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-muted-foreground uppercase">Association type</label>
-                <SelectField {...form.register("entitySubType")}>
-                  <option value="INCORPORATED_ASSOCIATION">Incorporated Association (State-registered)</option>
-                  <option value="UNINCORPORATED_ASSOCIATION">Unincorporated Association</option>
-                </SelectField>
-              </div>
-            )}
-            <div>
-              <Input placeholder="Work email (required)" type="email" autoComplete="email" {...form.register("email")} />
-              {form.formState.errors.email ? <p className="mt-1 text-[11px] text-red-600">Valid email is required.</p> : null}
-            </div>
-            <Input placeholder="Phone (optional)" {...form.register("phone")} />
-            <Input placeholder="Currency (AUD)" {...form.register("currency")} />
-            <SelectField {...form.register("status")}><option value="Active">Active</option><option value="Inactive">Inactive</option></SelectField>
-            <Input className="md:col-span-2" placeholder="Short description (optional)" {...form.register("description")} />
-          </CardContent></Card>
+          {/* Form Content */}
+          <div className="grid gap-6">
+            <Card className="overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
+              <CardHeader className="bg-muted/30 px-5 py-4 dark:bg-white/5">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
+                    <Building2 className="size-4" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-sm font-bold">Identity & Type</CardTitle>
+                    <p className="text-[11px] text-muted-foreground">Legal identity and registration details</p>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="p-5 grid gap-4 md:grid-cols-2">
+                {/* Client Linkage */}
+                <div className="col-span-full mb-4 rounded-xl border border-indigo-500/10 bg-indigo-500/5 p-4 dark:border-indigo-500/20 dark:bg-indigo-500/10">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                    Client Group / Household
+                  </label>
+                  <p className="mb-3 text-[11px] text-muted-foreground">
+                    Link this entity to a group record for consolidated reporting.
+                  </p>
+                  <select
+                    className="h-10 w-full rounded-lg border border-border/60 bg-background px-3 text-sm focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 dark:border-white/10 dark:bg-slate-900"
+                    value={selectedClientRecordId ?? ""}
+                    onChange={(e) => setSelectedClientRecordId(e.target.value || null)}
+                    disabled={!!props.linkToClientRecordId}
+                  >
+                    <option value="">(Standalone — no group)</option>
+                    {clientRecordOptions.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.clientName}
+                      </option>
+                    ))}
+                  </select>
+                  {props.linkToClientRecordId && (
+                    <p className="mt-1.5 text-[10px] italic text-muted-foreground">
+                      Adding directly to group: {clientRecordOptions.find(o => o.id === props.linkToClientRecordId)?.clientName || "Locked"}
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Legal Name</label>
+                  <Input placeholder="e.g. Acme Corp Pty Ltd" {...form.register("entityName")} className="h-11 rounded-xl" />
+                  {form.formState.errors.entityName && <p className="text-[10px] text-red-500 font-medium">{form.formState.errors.entityName.message}</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Trading Name (Optional)</label>
+                  <Input placeholder="e.g. Acme Solutions" {...form.register("tradingName")} className="h-11 rounded-xl" />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Entity Type</label>
+                  <SelectField {...form.register("entityType")} className="h-11 rounded-xl">
+                    <option value="Company">Company (Ltd / Pty Ltd)</option>
+                    <option value="Individual">Individual</option>
+                    <option value="SoleTrader">Sole Trader</option>
+                    <option value="Partnership">Partnership</option>
+                    <option value="Trust">Trust</option>
+                    <option value="SuperannuationFund">SMSF</option>
+                    <option value="Association">Association</option>
+                    <option value="GovernmentEntity">Government</option>
+                    <option value="JointVenture">Joint Venture</option>
+                  </SelectField>
+                </div>
+                {/* Dynamic fields based on entity type */}
+                {watchedEntityType === "Company" && (
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Structure</label>
+                    <SelectField {...form.register("companyCategory")} className="h-11 rounded-xl">
+                      <option value="Pty Ltd">Pty Ltd</option>
+                      <option value="Ltd">Ltd</option>
+                      <option value="NFP">Non-Profit</option>
+                      <option value="Foreign">Foreign</option>
+                      <option value="Strata">Strata</option>
+                    </SelectField>
+                  </div>
+                )}
+                {watchedEntityType === "Individual" && (
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Residency</label>
+                    <SelectField {...form.register("entitySubType")} className="h-11 rounded-xl">
+                      <option value="RESIDENT_INDIVIDUAL">Resident</option>
+                      <option value="NON_RESIDENT_INDIVIDUAL">Non-Resident</option>
+                    </SelectField>
+                  </div>
+                )}
+                {watchedEntityType === "Partnership" && (
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Partnership Type</label>
+                    <SelectField {...form.register("entitySubType")} className="h-11 rounded-xl">
+                      <option value="GENERAL_PARTNERSHIP">General</option>
+                      <option value="LIMITED_PARTNERSHIP">Limited</option>
+                    </SelectField>
+                  </div>
+                )}
+                {watchedEntityType === "Trust" && (
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Trust Type</label>
+                    <SelectField {...form.register("trustSubType")} className="h-11 rounded-xl">
+                      <option value="">Select sub-type</option>
+                      <option value="FAMILY_TRUST">Family Trust</option>
+                      <option value="UNIT_TRUST">Unit Trust</option>
+                      <option value="DISCRETIONARY_TRUST">Discretionary</option>
+                      <option value="HYBRID_TRUST">Hybrid</option>
+                      <option value="BARE_TRUST">Bare Trust</option>
+                    </SelectField>
+                  </div>
+                )}
+                {watchedEntityType === "SuperannuationFund" && (
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Fund Type</label>
+                    <SelectField {...form.register("entitySubType")} className="h-11 rounded-xl">
+                      <option value="SMSF">SMSF</option>
+                      <option value="SMALL_APRA_FUND">Small APRA</option>
+                    </SelectField>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
+              <CardHeader className="bg-muted/30 px-5 py-4 dark:bg-white/5">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
+                    <Mail className="size-4" />
+                  </div>
+                  <div>
+                    <CardTitle className="text-sm font-bold">Contact & Core</CardTitle>
+                    <p className="text-[11px] text-muted-foreground">Primary contact and basic settings</p>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="p-5 grid gap-4 md:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Email Address</label>
+                  <Input placeholder="entity@example.com" type="email" {...form.register("email")} className="h-11 rounded-xl" />
+                  {form.formState.errors.email && <p className="text-[10px] text-red-500 font-medium">{form.formState.errors.email.message}</p>}
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Phone Number</label>
+                  <Input placeholder="+61..." {...form.register("phone")} className="h-11 rounded-xl" />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Currency</label>
+                  <Input placeholder="AUD" {...form.register("currency")} className="h-11 rounded-xl" />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Lifecycle Status</label>
+                  <SelectField {...form.register("status")} className="h-11 rounded-xl">
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                  </SelectField>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+
+          <div className="space-y-4 pt-4">
 
           <details className="group rounded-xl border border-border/60 bg-card shadow-sm open:ring-1 open:ring-indigo-500/15 dark:border-white/10 dark:bg-neutral-950">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
@@ -1220,138 +1459,8 @@ export function AddClientWizard(props: {
             </div>
             </div>
           </details>
-        </div>
-      )}
 
-      {step === 2 && (
-        <div className="space-y-3">
-          {watchedEntityType === "Individual" && (
-            <div className="rounded-lg border border-amber-200/80 bg-amber-50/90 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/25 dark:bg-amber-950/40 dark:text-amber-200/90">
-              Individual — only one contact is allowed for this entity. If you skip contacts here, we create one from the
-              entity name and email automatically. You can refine it later on the entity screen.
-            </div>
-          )}
-          {contacts.map((c, i) => (
-            <Card key={i} className="rounded-2xl border-slate-200 shadow-sm dark:border-white/10 dark:bg-slate-950">
-              <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle className="flex items-center gap-2 text-base"><UserRound className="size-4 text-indigo-600" /> Contact #{i + 1}</CardTitle>
-                {contacts.length > 1 && watchedEntityType !== "Individual" && (
-                  <Button type="button" variant="ghost" size="sm" className="text-red-500 hover:text-red-700" onClick={() => setContacts((arr) => arr.filter((_, idx) => idx !== i))}>
-                    Remove
-                  </Button>
-                )}
-              </CardHeader>
-              <CardContent className="grid gap-3 md:grid-cols-3">
-                <Input placeholder="First name (optional)" value={c.firstName} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, firstName: e.target.value } : x))} />
-                <Input placeholder="Last name (optional)" value={c.lastName} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, lastName: e.target.value } : x))} />
-                <Input placeholder="Email (required for this contact)" type="email" value={c.email} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, email: e.target.value } : x))} />
-                <Input placeholder="Phone (optional)" value={c.phone} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, phone: e.target.value } : x))} />
-                <SelectField value={c.role} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, role: e.target.value as Contact["role"] } : x))}>
-                  <option value="Director">Director</option><option value="Shareholder">Shareholder</option><option value="Employee">Employee</option><option value="Accountant">Accountant</option><option value="Other">Other</option>
-                </SelectField>
-                <div className="relative">
-                  <label className="mb-1 block text-[10px] font-medium text-muted-foreground uppercase">TFN <span className="text-amber-600">(protected)</span></label>
-                  <Input
-                    type="password"
-                    placeholder="Tax File Number"
-                    value={c.tfn ?? ""}
-                    onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, tfn: e.target.value } : x))}
-                  />
-                </div>
-                <Input placeholder="DIN (optional)" value={c.din ?? ""} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, din: e.target.value } : x))} />
-                <label className="text-xs flex items-center gap-2 rounded-md border p-2"><input type="checkbox" checked={c.hasPortalAccess ?? false} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, hasPortalAccess: e.target.checked } : x))} /> Portal Access</label>
-                {c.hasPortalAccess ? (
-                  <Input placeholder="Portal Password" type="password" value={c.portalPassword ?? ""} onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, portalPassword: e.target.value } : x))} />
-                ) : null}
-                <div className="md:col-span-3">
-                  <label className="mb-1 block text-[10px] font-medium text-muted-foreground uppercase">Contact Notes</label>
-                  <textarea
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100"
-                    rows={2}
-                    placeholder="Notes about this contact..."
-                    value={(c as Contact & { notes?: string }).notes ?? ""}
-                    onChange={(e) => setContacts((arr) => arr.map((x, idx) => idx === i ? { ...x, notes: e.target.value } : x))}
-                  />
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-          {watchedEntityType !== "Individual" && (
-            <Button type="button" variant="outline" size="sm" onClick={() => setContacts((arr) => [...arr, { firstName: "", lastName: "", email: "", phone: "", role: "Director" }])}>
-              <UsersRound className="mr-1 size-4" /> Add contact
-            </Button>
-          )}
-        </div>
-      )}
-
-      {step === 3 && (
-        <div className="space-y-3">
-          <p className="text-xs text-muted-foreground">
-            Ownership is optional. Link to a contact from step 2 using “Contacts in this form”, or pick an existing contact. Rows without a selected owner are ignored on save.
-          </p>
-          {ownerships.map((o, i) => (
-            <Card key={i} className="rounded-2xl border-slate-200 shadow-sm dark:border-white/10 dark:bg-slate-950">
-              <CardHeader><CardTitle className="flex items-center gap-2 text-base"><ShieldCheck className="size-4 text-indigo-600" /> Ownership #{i + 1}</CardTitle></CardHeader>
-              <CardContent className="grid gap-3 md:grid-cols-5">
-                <SelectField value={o.ownerType} onChange={(e) => setOwnerships((arr) => arr.map((x, idx) => idx === i ? { ...x, ownerType: e.target.value as Ownership["ownerType"] } : x))}>
-                  <option value="CONTACT">CONTACT</option><option value="ENTITY">ENTITY</option>
-                </SelectField>
-                {o.ownerType === "ENTITY" ? (
-                  <SelectField
-                    value={o.ownerId}
-                    onChange={(e) =>
-                      setOwnerships((arr) =>
-                        arr.map((x, idx) => (idx === i ? { ...x, ownerId: e.target.value } : x)),
-                      )
-                    }
-                  >
-                    <option value="">Select Owner Entity</option>
-                    {entityOptions.map((e: { id: string; entityName: string; entityType?: string }) => (
-                      <option key={e.id} value={e.id}>
-                        {e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢"} {e.entityName}
-                      </option>
-                    ))}
-                  </SelectField>
-                ) : (
-                  <SelectField
-                    value={o.ownerId}
-                    onChange={(e) =>
-                      setOwnerships((arr) =>
-                        arr.map((x, idx) => (idx === i ? { ...x, ownerId: e.target.value } : x)),
-                      )
-                    }
-                  >
-                    <option value="">Select Owner Contact</option>
-                    {wizardContactOwnershipOptions.length > 0 ? (
-                      <optgroup label="Contacts in this form">
-                        {wizardContactOwnershipOptions.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ) : null}
-                    {contactOptions.length > 0 ? (
-                      <optgroup label="Existing contacts">
-                        {contactOptions.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ) : null}
-                  </SelectField>
-                )}
-                <Input placeholder="Ownership Percentage" type="number" value={o.ownershipPercentage ?? ""} onChange={(e) => setOwnerships((arr) => arr.map((x, idx) => idx === i ? { ...x, ownershipPercentage: e.target.value ? Number(e.target.value) : undefined } : x))} />
-                <Input placeholder="Shares" type="number" value={o.shares ?? ""} onChange={(e) => setOwnerships((arr) => arr.map((x, idx) => idx === i ? { ...x, shares: e.target.value ? Number(e.target.value) : undefined } : x))} />
-                <Input placeholder="Share Class" value={o.shareClass ?? ""} onChange={(e) => setOwnerships((arr) => arr.map((x, idx) => idx === i ? { ...x, shareClass: e.target.value } : x))} />
-              </CardContent>
-            </Card>
-          ))}
-          <Button type="button" variant="outline" size="sm" onClick={() => setOwnerships((arr) => [...arr, { ownerType: "CONTACT", ownerId: "", ownershipPercentage: undefined, shares: undefined, shareClass: "Ordinary" }])}>
-            + Add ownership
-          </Button>
-                  <details className="group rounded-xl border border-border/60 bg-card shadow-sm open:ring-1 open:ring-indigo-500/15 dark:border-white/10 dark:bg-neutral-950">
+          <details className="group rounded-xl border border-border/60 bg-card shadow-sm open:ring-1 open:ring-indigo-500/15 dark:border-white/10 dark:bg-neutral-950">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
               <span className="flex items-center gap-2">
                 <FileText className="size-4 text-indigo-600" />
@@ -1506,7 +1615,237 @@ export function AddClientWizard(props: {
               </div>
             </div>
           </details>
-</div>
+        </div>
+      </div>
+    )}
+
+      {step === 2 && (
+        <div className="space-y-6">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-bold tracking-tight">Key Contacts</h3>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 gap-1.5 rounded-lg border-indigo-500/30 text-xs font-bold text-indigo-600 hover:bg-indigo-500/10"
+              onClick={() => setContacts((arr) => [...arr, { firstName: "", lastName: "", email: "", phone: "", role: "Director" }])}
+              disabled={watchedEntityType === "Individual"}
+            >
+              <Plus className="size-3.5" />
+              Add Contact
+            </Button>
+          </div>
+
+          {watchedEntityType === "Individual" && (
+            <div className="rounded-xl border border-amber-200/50 bg-amber-50/50 p-3 text-[11px] text-amber-800 dark:border-amber-500/20 dark:bg-amber-950/20 dark:text-amber-300">
+              <span className="font-bold">Note:</span> Individuals usually have a single primary contact. Details from Step 1 are auto-linked.
+            </div>
+          )}
+
+          <div className="grid gap-4">
+            {contacts.map((c, i) => (
+              <Card key={i} className="group relative overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md transition-all hover:border-indigo-500/30 dark:border-white/10 dark:bg-neutral-950/60">
+                <div className={cn(
+                  "absolute left-0 top-0 h-full w-1 transition-all",
+                  c.isPrimaryContact ? "bg-indigo-600" : "bg-transparent group-hover:bg-muted"
+                )} />
+                
+                <CardHeader className="flex flex-row items-center justify-between px-5 py-4 space-y-0 bg-muted/20 dark:bg-white/5">
+                  <div className="flex items-center gap-3">
+                    <div className={cn(
+                      "flex h-9 w-9 items-center justify-center rounded-xl shadow-sm transition-colors",
+                      c.isPrimaryContact ? "bg-indigo-600 text-white" : "bg-background border border-border/60 text-muted-foreground"
+                    )}>
+                      <UserRound className="size-4" />
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold tracking-tight">
+                        {c.firstName || c.lastName ? `${c.firstName} ${c.lastName}` : `New Contact`}
+                      </p>
+                      <p className="text-[10px] uppercase font-bold tracking-widest text-muted-foreground">{c.role}</p>
+                    </div>
+                  </div>
+                  
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setContacts(contacts.map((cx, idx) => ({ ...cx, isPrimaryContact: idx === i })))}
+                      className={cn(
+                        "flex items-center gap-1.5 px-2 py-1 rounded-md text-[10px] font-bold uppercase transition-all",
+                        c.isPrimaryContact 
+                          ? "bg-indigo-600 text-white shadow-lg shadow-indigo-500/20" 
+                          : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                      )}
+                    >
+                      <Star className={cn("size-3", c.isPrimaryContact && "fill-current")} />
+                      {c.isPrimaryContact ? "Primary" : "Set Primary"}
+                    </button>
+                    
+                    {contacts.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setContacts(contacts.filter((_, idx) => idx !== i))}
+                        className="p-1.5 rounded-md text-muted-foreground hover:bg-red-500/10 hover:text-red-600 transition-all"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </CardHeader>
+
+                <CardContent className="p-5 grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">First Name</label>
+                    <Input placeholder="John" value={c.firstName} onChange={(e) => setContacts(contacts.map((x, idx) => idx === i ? { ...x, firstName: e.target.value } : x))} className="h-10 rounded-xl" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Last Name</label>
+                    <Input placeholder="Doe" value={c.lastName} onChange={(e) => setContacts(contacts.map((x, idx) => idx === i ? { ...x, lastName: e.target.value } : x))} className="h-10 rounded-xl" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Email Address</label>
+                    <Input placeholder="john@example.com" value={c.email} onChange={(e) => setContacts(contacts.map((x, idx) => idx === i ? { ...x, email: e.target.value } : x))} className="h-10 rounded-xl" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Role</label>
+                    <SelectField value={c.role} onChange={(e) => setContacts(contacts.map((x, idx) => idx === i ? { ...x, role: e.target.value as any } : x))} className="h-10 rounded-xl">
+                      <option value="Director">Director</option>
+                      <option value="Shareholder">Shareholder</option>
+                      <option value="Employee">Employee</option>
+                      <option value="Accountant">Accountant</option>
+                      <option value="Other">Other</option>
+                    </SelectField>
+                  </div>
+
+                  <div className="sm:col-span-2 mt-2 pt-4 border-t border-border/40 dark:border-white/5">
+                    <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center gap-2">
+                        <div className={cn(
+                          "flex h-6 w-6 items-center justify-center rounded-lg shadow-sm",
+                          c.hasPortalAccess ? "bg-emerald-500/10 text-emerald-600" : "bg-muted text-muted-foreground"
+                        )}>
+                          <ShieldCheck className="size-3.5" />
+                        </div>
+                        <p className="text-[11px] font-bold uppercase tracking-wider">Client Portal Access</p>
+                      </div>
+                      <label className="relative inline-flex cursor-pointer items-center">
+                        <input
+                          type="checkbox"
+                          checked={c.hasPortalAccess ?? false}
+                          onChange={(e) => setContacts(contacts.map((x, idx) => idx === i ? { ...x, hasPortalAccess: e.target.checked } : x))}
+                          className="peer sr-only"
+                        />
+                        <div className="peer h-5 w-9 rounded-full bg-muted transition-all after:absolute after:left-[2px] after:top-[2px] after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-all peer-checked:bg-indigo-600 peer-checked:after:translate-x-full" />
+                      </label>
+                    </div>
+                    
+                    {c.hasPortalAccess && (
+                      <div className="animate-in fade-in slide-in-from-top-2 duration-300">
+                        <Input
+                          placeholder="Temporary password for portal"
+                          type="password"
+                          value={c.portalPassword ?? ""}
+                          onChange={(e) => setContacts(contacts.map((x, idx) => idx === i ? { ...x, portalPassword: e.target.value } : x))}
+                          className="h-10 rounded-xl bg-white/50 dark:bg-neutral-900/50"
+                        />
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {step === 3 && (
+        <div className="space-y-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-bold tracking-tight text-foreground">Ownership & Equity</h3>
+              <p className="text-[11px] text-muted-foreground">Define who owns these entities</p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-8 gap-1.5 rounded-lg border-indigo-500/30 text-xs font-bold text-indigo-600 hover:bg-indigo-500/10"
+              onClick={() => setOwnerships((arr) => [...arr, { ownerType: "CONTACT", ownerId: "", ownershipPercentage: undefined, shares: undefined, shareClass: "Ordinary" }])}
+            >
+              <Plus className="size-3.5" />
+              Add Owner
+            </Button>
+          </div>
+
+          <div className="grid gap-4">
+            {ownerships.map((o, i) => (
+              <Card key={i} className="overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
+                <CardHeader className="px-5 py-3 bg-muted/20 dark:bg-white/5 border-b border-border/40 flex flex-row items-center justify-between space-y-0">
+                  <div className="flex items-center gap-2">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
+                      <ShieldCheck className="size-3.5" />
+                    </div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider">Ownership Row #{i + 1}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setOwnerships(ownerships.filter((_, idx) => idx !== i))}
+                    className="p-1 rounded-md text-muted-foreground hover:bg-red-500/10 hover:text-red-600"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </button>
+                </CardHeader>
+                <CardContent className="p-5 grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Owner Type</label>
+                    <SelectField value={o.ownerType} onChange={(e) => setOwnerships(ownerships.map((x, idx) => idx === i ? { ...x, ownerType: e.target.value as any } : x))} className="h-10 rounded-xl">
+                      <option value="CONTACT">Contact</option>
+                      <option value="ENTITY">Entity</option>
+                    </SelectField>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Select {o.ownerType === "ENTITY" ? "Entity" : "Contact"}</label>
+                    <SelectField
+                      value={o.ownerId}
+                      onChange={(e) => setOwnerships(ownerships.map((x, idx) => idx === i ? { ...x, ownerId: e.target.value } : x))}
+                      className="h-10 rounded-xl"
+                    >
+                      <option value="">Choose...</option>
+                      {o.ownerType === "ENTITY" ? (
+                        entityOptions.map((e: any) => (
+                          <option key={e.id} value={e.id}>{e.entityName}</option>
+                        ))
+                      ) : (
+                        <>
+                          <optgroup label="New Contacts (Step 2)">
+                            {wizardContactOwnershipOptions.map((c) => (
+                              <option key={c.id} value={c.id}>{c.label}</option>
+                            ))}
+                          </optgroup>
+                          <optgroup label="Existing Contacts">
+                            {contactOptions.map((c) => (
+                              <option key={c.id} value={c.id}>{c.label}</option>
+                            ))}
+                          </optgroup>
+                        </>
+                      )}
+                    </SelectField>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4 sm:col-span-2">
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Ownership %</label>
+                      <Input type="number" placeholder="0" value={o.ownershipPercentage ?? ""} onChange={(e) => setOwnerships(ownerships.map((x, idx) => idx === i ? { ...x, ownershipPercentage: e.target.value ? Number(e.target.value) : undefined } : x))} className="h-10 rounded-xl" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Shares</label>
+                      <Input type="number" placeholder="0" value={o.shares ?? ""} onChange={(e) => setOwnerships(ownerships.map((x, idx) => idx === i ? { ...x, shares: e.target.value ? Number(e.target.value) : undefined } : x))} className="h-10 rounded-xl" />
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
       )}
 
       <div className="sticky bottom-2 z-10 flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white/95 p-3 backdrop-blur dark:border-white/10 dark:bg-slate-950/95">

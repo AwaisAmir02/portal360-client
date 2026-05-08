@@ -1,6 +1,8 @@
 "use client";
 
-import { AddClientWizard } from "./AddClientWizard";
+import { AddEntityWizard } from "@/components/crm/AddEntityWizard";
+import { ClientRecordWizard } from "./ClientRecordWizard";
+import { ClientRecordManager } from "./ClientRecordManager";
 import { CrmHubCharts } from "./CrmHubCharts";
 import { CrmSettingsPanel } from "./CrmSettingsPanel";
 import { EntityManager } from "./EntityManager";
@@ -80,6 +82,7 @@ export function CrmHub() {
     "clients",
   );
   const [openAddEntityModal, setOpenAddEntityModal] = useState(false);
+  const [openAddClientRecordModal, setOpenAddClientRecordModal] = useState(false);
   const [showImport, setShowImport] = useState<'crm_entities' | 'crm_contacts' | 'crm_leads' | null>(null);
   const [contactSearch, setContactSearch] = useState("");
   const [contactEntityFilter, setContactEntityFilter] = useState("ALL");
@@ -524,9 +527,13 @@ export function CrmHub() {
                 <Upload className="size-3" />
                 <span className="hidden sm:inline">Import</span>
               </Button>
-              <Button size="sm" className="h-7 gap-1 bg-indigo-600 text-xs hover:bg-indigo-700" onClick={() => setOpenAddEntityModal(true)}>
-                <Plus className="size-3" />
+              <Button size="sm" variant="outline" className="h-7 gap-1 text-xs border-indigo-200 bg-indigo-50/50 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/30 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20" onClick={() => setOpenAddClientRecordModal(true)}>
+                <UserRoundPlus className="size-3" />
                 <span className="hidden sm:inline">Add Client</span>
+              </Button>
+              <Button size="sm" className="h-7 gap-1 bg-indigo-600 text-xs hover:bg-indigo-700 shadow-sm shadow-indigo-500/20" onClick={() => setOpenAddEntityModal(true)}>
+                <Plus className="size-3" />
+                <span className="hidden sm:inline">Add Entity</span>
               </Button>
             </>
           )}
@@ -819,29 +826,57 @@ export function CrmHub() {
         <div className="space-y-4">
           {isStaff && (
             <div className="flex justify-end gap-2">
+              <Button
+                size="sm"
+                className="h-7 gap-1 bg-slate-900 text-xs text-white hover:bg-slate-800 dark:bg-white dark:text-black dark:hover:bg-white/90"
+                onClick={() => setOpenAddClientRecordModal(true)}
+              >
+                <Plus className="mr-1 size-3.5" />
+                Add Client
+              </Button>
               <Button size="sm" variant="outline" onClick={() => setShowImport('crm_entities')}>
                 <Upload className="mr-1 size-3.5" />
                 Import
               </Button>
             </div>
           )}
+          <ClientRecordManager />
           <EntityManager allowAddEntity={isStaff} onViewEntity={() => setTab("detail")} />
           {isStaff ? (
             <CrmModalShell
               open={openAddEntityModal}
               onClose={() => setOpenAddEntityModal(false)}
-              title="New client"
-              subtitle="Quick create — essentials first; BAS, bank & address stay optional below."
+              title="Add Entity"
+              subtitle="Create a legal/entity record (can be nested under a parent)."
               maxWidth="max-w-5xl"
               bodyClassName="max-h-[85vh] space-y-3"
               panelClassName="shadow-[0_25px_80px_-20px_rgba(67,56,202,0.35)] ring-1 ring-indigo-500/10 dark:shadow-[0_25px_80px_-20px_rgba(0,0,0,0.65)]"
             >
               {openAddEntityModal ? (
-                <AddClientWizard
+                <AddEntityWizard
                   key="add-entity-modal-open"
                   onCreated={(opts) => {
                     if (!opts?.keepOpen) setOpenAddEntityModal(false);
                     void refetchEntities();
+                  }}
+                />
+              ) : null}
+            </CrmModalShell>
+          ) : null}
+          {isStaff ? (
+            <CrmModalShell
+              open={openAddClientRecordModal}
+              onClose={() => setOpenAddClientRecordModal(false)}
+              title="Add Client"
+              subtitle="Group/household relationship record — not a legal entity."
+              maxWidth="max-w-4xl"
+              bodyClassName="max-h-[85vh] space-y-3"
+            >
+              {openAddClientRecordModal ? (
+                <ClientRecordWizard
+                  key="add-client-record-modal-open"
+                  onCreated={() => {
+                    setOpenAddClientRecordModal(false);
                   }}
                 />
               ) : null}
@@ -1480,6 +1515,7 @@ export function CrmHub() {
               </p>
             </div>
             <div>
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Clients</p>
               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Entity &amp; directory links
               </p>

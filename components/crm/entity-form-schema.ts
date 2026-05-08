@@ -1,6 +1,6 @@
 import type { FieldErrors } from "react-hook-form";
 import { z } from "zod";
-import type { AddClientWizardPayload } from "@/lib/crm/types";
+import type { AddEntityWizardPayload } from "@/lib/crm/types";
 
 export const entityFormSchema = z.object({
   entityName: z.string().min(1),
@@ -245,7 +245,7 @@ export function emptyToUndefined(value?: string): string | undefined {
 }
 
 /** Shared entity block for create wizard and PATCH update (validates with {@link entityFormSchema}). */
-export function buildEntityPayloadFromForm(raw: z.input<typeof entityFormSchema>): AddClientWizardPayload["entity"] {
+export function buildEntityPayloadFromForm(raw: z.input<typeof entityFormSchema>): AddEntityWizardPayload["entity"] {
   const values = entityFormSchema.parse(raw);
   const freqRaw = values.basFrequency?.trim();
   const basFrequency =

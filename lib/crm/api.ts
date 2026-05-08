@@ -1,8 +1,10 @@
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api-client";
 import { unwrapApiData } from "@/lib/api-envelope";
 import type {
-  AddClientWizardPayload,
+  AddEntityWizardPayload,
+  CreateCrmClientRecordPayload,
   CreateCrmContactPayload,
+  CrmClientRecordV2Row,
   CrmEntityUpdatePayload,
   CrmEntityV2,
   CrmHierarchyResponse,
@@ -11,9 +13,76 @@ import type {
   UpdateTimelinePayload,
 } from "./types";
 
-export async function createEntityWizard(payload: AddClientWizardPayload) {
+export async function createEntityWizard(payload: AddEntityWizardPayload) {
   const res = await apiPost("/api/crm-v2/entities/add-client-wizard", payload);
   return unwrapApiData(res);
+}
+
+export async function createClientRecord(payload: CreateCrmClientRecordPayload) {
+  const res = await apiPost("/api/crm-v2/client-records", payload);
+  return unwrapApiData<{ record: CrmClientRecordV2Row }>(res);
+}
+
+export async function listClientRecords() {
+  const res = await apiGet("/api/crm-v2/client-records");
+  return unwrapApiData<{ rows: CrmClientRecordV2Row[] }>(res);
+}
+
+export async function getClientRecord(id: string) {
+  const res = await apiGet(`/api/crm-v2/client-records/${encodeURIComponent(id)}`);
+  return unwrapApiData<{ record: CrmClientRecordV2Row & Record<string, unknown> }>(res);
+}
+
+export async function updateClientRecord(id: string, payload: Partial<CreateCrmClientRecordPayload>) {
+  const res = await apiPatch(`/api/crm-v2/client-records/${encodeURIComponent(id)}`, payload);
+  return unwrapApiData<{ record: CrmClientRecordV2Row }>(res);
+}
+
+export async function deleteClientRecord(id: string) {
+  const res = await apiDelete(`/api/crm-v2/client-records/${encodeURIComponent(id)}`);
+  return unwrapApiData<{ ok: boolean; deletedId: string }>(res);
+}
+
+export async function linkClientRecordEntity(recordId: string, entityId: string) {
+  const res = await apiPost(`/api/crm-v2/client-records/${encodeURIComponent(recordId)}/linked-entities`, { entityId });
+  return unwrapApiData(res);
+}
+
+export async function unlinkClientRecordEntity(recordId: string, entityId: string) {
+  const res = await apiDelete(
+    `/api/crm-v2/client-records/${encodeURIComponent(recordId)}/linked-entities/${encodeURIComponent(entityId)}`,
+  );
+  return unwrapApiData(res);
+}
+
+export async function linkClientRecordContact(recordId: string, contactId: string, allowedEntityIds?: string[]) {
+  const res = await apiPost(`/api/crm-v2/client-records/${encodeURIComponent(recordId)}/linked-contacts`, { 
+    contactId,
+    allowedEntityIds
+  });
+  return unwrapApiData(res);
+}
+
+export async function unlinkClientRecordContact(recordId: string, contactId: string) {
+  const res = await apiDelete(
+    `/api/crm-v2/client-records/${encodeURIComponent(recordId)}/linked-contacts/${encodeURIComponent(contactId)}`,
+  );
+  return unwrapApiData(res);
+}
+
+export async function sendClientRecordInvite(payload: { email: string; recordId?: string }) {
+  const res = await apiPost("/api/crm-v2/client-record-invites", payload);
+  return unwrapApiData<{ sent: boolean; token?: string; expiresAt?: string }>(res);
+}
+
+export async function fetchClientRecordInvite(token: string) {
+  const res = await apiGet(`/api/crm-v2/client-record-invites/${encodeURIComponent(token)}`);
+  return unwrapApiData<{ invite: { email: string; expiresAt: string; acceptedAt?: string | null; recordId?: string | null; payload?: unknown } }>(res);
+}
+
+export async function submitClientRecordInvite(token: string, payload: CreateCrmClientRecordPayload) {
+  const res = await apiPost(`/api/crm-v2/client-record-invites/${encodeURIComponent(token)}/submit`, payload);
+  return unwrapApiData<{ record: { id: string; clientName: string } }>(res);
 }
 
 export async function createEntityFromXeroSyncedContact(body: { syncedRecordId: string }) {
@@ -126,7 +195,7 @@ export async function fetchDirectoryContacts() {
 
 export async function createStandaloneContact(payload: CreateCrmContactPayload) {
   const res = await apiPost("/api/crm-v2/contacts", payload);
-  return unwrapApiData(res);
+  return unwrapApiData<{ id: string; firstName: string; lastName: string }>(res);
 }
 
 export async function updateEntityContact(

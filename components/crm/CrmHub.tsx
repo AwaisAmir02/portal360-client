@@ -1021,6 +1021,20 @@ export function CrmHub() {
                               <p className="font-semibold text-foreground">
                                 {`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "—"}
                               </p>
+                              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                <span className="inline-flex items-center rounded-full bg-indigo-500/10 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
+                                  {entityName}
+                                </span>
+                                {isDirRow ? (
+                                  <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                    Directory contact
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                                    Entity contact
+                                  </span>
+                                )}
+                              </div>
                               <p className="mt-0.5 text-muted-foreground">{c.role ?? "—"}</p>
                               <p className="mt-1 truncate text-[11px] text-foreground/90">{c.email ?? "—"}</p>
                               {c.phone ? (

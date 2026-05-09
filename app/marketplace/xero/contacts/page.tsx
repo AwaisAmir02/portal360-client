@@ -49,7 +49,7 @@ export default function MarketplaceXeroContactsPage() {
         {
           onSuccess: (res) => {
             if (res.entityId) {
-              router.push(`/crm?entity=${encodeURIComponent(res.entityId)}`);
+              router.push(`/crm/entities?entity=${encodeURIComponent(res.entityId)}`);
             }
           },
         },

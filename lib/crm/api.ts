@@ -76,9 +76,20 @@ export async function sendClientRecordInvite(payload: { email: string; recordId?
   return unwrapApiData<{ sent: boolean; token?: string; expiresAt?: string }>(res);
 }
 
+export type ClientRecordInviteTenant = { name: string; logoUrl?: string | null };
+
 export async function fetchClientRecordInvite(token: string) {
   const res = await apiGet(`/api/crm-v2/client-record-invites/${encodeURIComponent(token)}`);
-  return unwrapApiData<{ invite: { email: string; expiresAt: string; acceptedAt?: string | null; recordId?: string | null; payload?: unknown } }>(res);
+  return unwrapApiData<{
+    invite: {
+      email: string;
+      expiresAt: string;
+      acceptedAt?: string | null;
+      recordId?: string | null;
+      payload?: unknown;
+    };
+    tenant: ClientRecordInviteTenant;
+  }>(res);
 }
 
 export async function submitClientRecordInvite(token: string, payload: CreateCrmClientRecordPayload) {
@@ -102,6 +113,7 @@ export async function fetchEntityInvite(token: string) {
       seedParentEntityId?: string | null;
       payload?: unknown;
     };
+    tenant: ClientRecordInviteTenant;
   }>(res);
 }
 

@@ -155,6 +155,37 @@
   --blending-value: hard-light;
 }
 
+/* Add Entity wizard: force light semantic tokens even when rendered under `.dark` (explicit `dark:*` utilities may still apply). */
+.add-entity-wizard-light {
+  color-scheme: light;
+  --background: oklch(0.985 0.004 260);
+  --foreground: oklch(0.278 0.024 264);
+  --card: oklch(0.995 0.004 260);
+  --card-foreground: oklch(0.278 0.024 264);
+  --popover: oklch(0.995 0.004 260);
+  --popover-foreground: oklch(0.278 0.024 264);
+  --primary: #3a67ec;
+  --primary-foreground: #ffffff;
+  --secondary: oklch(0.984 0.008 260);
+  --secondary-foreground: #3a67ec;
+  --muted: oklch(0.965 0.012 262);
+  --muted-foreground: oklch(0.52 0.02 264);
+  --accent: oklch(0.932 0.041 264.695);
+  --accent-foreground: oklch(0.278 0.033 256.848);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.912 0.012 264.531);
+  --input: oklch(0.906 0.012 264.531);
+  --ring: #3a67ec;
+  --sidebar: oklch(0.985 0.01 264);
+  --sidebar-foreground: oklch(0.278 0.033 256.848);
+  --sidebar-primary: #3a67ec;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: oklch(0.963 0.022 264.542);
+  --sidebar-accent-foreground: oklch(0.278 0.033 256.848);
+  --sidebar-border: oklch(0.928 0.012 264.531);
+  --sidebar-ring: #3a67ec;
+}
+
 .dark {
   /* Dark SaaS palette */
   --background: #0b0f14;

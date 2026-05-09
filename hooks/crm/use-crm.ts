@@ -43,10 +43,11 @@ import type {
   UpdateTimelinePayload,
 } from "@/lib/crm/types";
 
-export function useCrmEntities(q?: string, listOpts?: { pageSize?: number }) {
+export function useCrmEntities(q?: string, listOpts?: { pageSize?: number; enabled?: boolean }) {
   return useQuery({
     queryKey: qk.crmEntities(q, listOpts?.pageSize),
     queryFn: () => fetchEntities(q, listOpts),
+    enabled: listOpts?.enabled ?? true,
   });
 }
 
@@ -66,10 +67,11 @@ export function useCrmContactProfile(contactId: string | undefined) {
   });
 }
 
-export function useCrmHubPreferences() {
+export function useCrmHubPreferences(enabled = true) {
   return useQuery({
     queryKey: qk.crmHubPreferences,
     queryFn: fetchHubPreferences,
+    enabled,
   });
 }
 

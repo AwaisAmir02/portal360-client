@@ -15,9 +15,24 @@ import { SelectField } from "@/components/ui/select-field";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { createClientRecord, sendClientRecordInvite, submitClientRecordInvite } from "@/lib/crm/api";
 import { Badge } from "@/components/ui/badge";
-import { useCrmDirectoryContacts, useCrmEntities, useCrmMutations } from "@/hooks/crm/use-crm";
+import { useCrmDirectoryContacts, useCrmEntities, useCrmHubPreferences, useCrmMutations } from "@/hooks/crm/use-crm";
 import type { CrmEntityV2ListRow } from "@/lib/crm/types";
 import type { CreateCrmClientRecordPayload } from "@/lib/crm/types";
+import {
+  DEFAULT_CLIENT_TYPES,
+  DEFAULT_CLIENT_TIERS,
+  clientTierOptionsFromHubPrefs,
+  clientTypeOptionsFromHubPrefs,
+} from "@/lib/crm/options";
+import { AddEntityWizard } from "@/components/crm/AddEntityWizard";
+import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
+import { GooglePlacesAddressInput } from "@/components/onboarding/GooglePlacesAddressInput";
+import {
+  ANZSIC_2006_DIVISIONS,
+  formatIndustryValue,
+  parseIndustryValue,
+  type IndustryStandardKey,
+} from "@/lib/crm/industry-standards";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   UserRound, 
@@ -26,7 +41,6 @@ import {
   Send, 
   ChevronRight, 
   ChevronLeft, 
-  ShieldCheck, 
   Building2, 
   Briefcase, 
   Tags, 
@@ -39,16 +53,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const clientTypeOptions = [
-  "Individual / Couple",
-  "Family Group",
-  "Business Group",
-  "SMSF Only",
-  "Corporate Group",
-] as const;
-
 const clientStatusOptions = ["Active", "Inactive", "On Hold", "Ceased", "Archived"] as const;
-const clientTierOptions = ["Standard", "Premium", "Strategic", "Key"] as const;
 const preferredChannelOptions = ["Email", "Phone", "Post", "Portal"] as const;
 const kycStatusOptions = ["Not Started", "In Progress", "Verified", "Needs Review", "Failed"] as const;
 const amlRiskOptions = ["Low", "Medium", "High"] as const;
@@ -75,12 +80,12 @@ const manualSchema = z.object({
 
   clientNumber: z.string().optional(),
   clientName: z.string().min(1, "Client name is required"),
-  clientType: z.enum(clientTypeOptions),
+  clientType: z.string().min(1, "Client type is required"),
   clientStatus: z.enum(clientStatusOptions).default("Active"),
   statusChangeDate: z.string().optional(),
   statusChangeReason: z.string().optional(),
   clientSinceDate: z.string().optional(),
-  clientTier: z.enum(clientTierOptions).optional(),
+  clientTier: z.string().optional(),
   industry: z.string().optional(),
   tagsCsv: z.string().optional(),
 
@@ -101,13 +106,6 @@ const manualSchema = z.object({
   amlRiskRating: z.enum(amlRiskOptions).optional(),
   amlRiskRatingDate: z.string().optional(),
   amlNotes: z.string().optional(),
-
-  clientRiskRating: z.string().optional(),
-  riskNotes: z.string().optional(),
-  sensitiveClientFlag: z.coerce.boolean().optional(),
-  sensitivityReason: z.string().optional(),
-  partnerSignOffRequired: z.coerce.boolean().optional(),
-  internalNotes: z.string().optional(),
 
   primaryEntityId: z.string().optional(),
   primaryContactId: z.string().optional(),
@@ -143,17 +141,36 @@ function tagsFromCsv(raw?: string): string[] | undefined {
   return t.length ? Array.from(new Set(t)) : undefined;
 }
 
-function buildPayload(v: ManualValues, resolvedPrimaryContactId?: string): CreateCrmClientRecordPayload {
-  return {
+function buildPayload(
+  v: ManualValues,
+  resolvedPrimaryContactId?: string,
+  opts?: { selfServeInvite?: boolean },
+): CreateCrmClientRecordPayload {
+  const self = Boolean(opts?.selfServeInvite);
+  const base: CreateCrmClientRecordPayload = {
+    ...(self &&
+    v.newPrimaryEmail?.trim() &&
+    v.newPrimaryFirstName?.trim() &&
+    v.newPrimaryLastName?.trim()
+      ? {
+          invitePrimaryContact: {
+            firstName: v.newPrimaryFirstName.trim(),
+            lastName: v.newPrimaryLastName.trim(),
+            email: v.newPrimaryEmail.trim(),
+            phone: v.newPrimaryPhone?.trim(),
+          },
+        }
+      : {}),
     identity: {
-      clientNumber: v.clientNumber?.trim() || undefined,
+      /* Client number is assigned by the server (AUTO-* / XPM sync) — not collected in the form */
+      clientNumber: undefined,
       clientName: v.clientName.trim(),
       clientType: v.clientType,
-      clientStatus: v.clientStatus,
-      clientSinceDate: v.clientSinceDate?.trim() || undefined,
-      clientTier: v.clientTier,
+      clientStatus: self ? "Active" : v.clientStatus,
+      clientSinceDate: self ? undefined : v.clientSinceDate?.trim() || undefined,
+      clientTier: self ? undefined : v.clientTier,
       industry: v.industry?.trim() || undefined,
-      tags: tagsFromCsv(v.tagsCsv),
+      tags: self ? undefined : tagsFromCsv(v.tagsCsv),
     },
     relationships: {
       primaryEntityId: v.primaryEntityId?.trim() || undefined,
@@ -169,6 +186,10 @@ function buildPayload(v: ManualValues, resolvedPrimaryContactId?: string): Creat
       languagePreference: v.languagePreference?.trim() || undefined,
       specialCommunicationNotes: v.specialCommunicationNotes?.trim() || undefined,
     },
+  };
+  if (self) return base;
+  return {
+    ...base,
     aml: {
       kycStatus: v.kycStatus,
       kycLastVerifiedDate: v.kycLastVerifiedDate?.trim() || undefined,
@@ -177,31 +198,44 @@ function buildPayload(v: ManualValues, resolvedPrimaryContactId?: string): Creat
       amlRiskRatingDate: v.amlRiskRatingDate?.trim() || undefined,
       amlNotes: v.amlNotes?.trim() || undefined,
     },
-    internal: {
-      clientRiskRating: v.clientRiskRating?.trim() || undefined,
-      riskNotes: v.riskNotes?.trim() || undefined,
-      sensitiveClientFlag: Boolean(v.sensitiveClientFlag),
-      sensitivityReason: v.sensitivityReason?.trim() || undefined,
-      partnerSignOffRequired: Boolean(v.partnerSignOffRequired),
-      internalNotes: v.internalNotes?.trim() || undefined,
-    },
   };
 }
 
 export function ClientRecordWizard(props: {
   inviteToken?: string;
+  /** Practice name / logo from invite API — client-facing flow only. */
+  tenantBranding?: { name: string; logoUrl?: string | null };
   onCreated?: (opts?: { keepOpen?: boolean }) => void;
 }) {
+  const isClientSelfServe = Boolean(props.inviteToken?.trim());
+  const { data: hubPrefs } = useCrmHubPreferences(!isClientSelfServe);
+  const tierOptions = useMemo(
+    () =>
+      isClientSelfServe ? [...DEFAULT_CLIENT_TIERS] : clientTierOptionsFromHubPrefs(hubPrefs),
+    [hubPrefs, isClientSelfServe],
+  );
+  const typeOptions = useMemo(
+    () =>
+      isClientSelfServe ? [...DEFAULT_CLIENT_TYPES] : clientTypeOptionsFromHubPrefs(hubPrefs),
+    [hubPrefs, isClientSelfServe],
+  );
+  const industryStandard = useMemo<IndustryStandardKey>(() => "ANZSIC_2006", []);
+  const divisions = ANZSIC_2006_DIVISIONS;
+  const [industryDivision, setIndustryDivision] = useState<string>(() => divisions[0]?.code ?? "A");
   const [step, setStep] = useState(props.inviteToken ? 1 : 0); // 0: Mode, 1: Identity, 2: Links, 3: Details
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState("");
   const [createdClientId, setCreatedClientId] = useState<string | null>(null);
+  const [createEntityOpen, setCreateEntityOpen] = useState(false);
   const router = useRouter();
   const qc = useQueryClient();
 
-  const { data: entitiesData } = useCrmEntities(undefined, { pageSize: 100 });
+  const { data: entitiesData } = useCrmEntities(undefined, {
+    pageSize: 100,
+    enabled: !isClientSelfServe,
+  });
   const entities = (entitiesData?.rows ?? []) as CrmEntityV2ListRow[];
   const { data: directoryContacts } = useCrmDirectoryContacts(!props.inviteToken);
 
@@ -213,7 +247,7 @@ export function ClientRecordWizard(props: {
     }));
   }, [directoryContacts]);
 
-  const { createStandaloneContact, syncPortalLoginFromContact } = useCrmMutations();
+  const { createStandaloneContact } = useCrmMutations();
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema) as unknown as Resolver<FormValues>,
@@ -229,6 +263,12 @@ export function ClientRecordWizard(props: {
     form.setValue("tagsCsv", tags.join(","));
   }, [tags, form]);
 
+  useEffect(() => {
+    if (!props.inviteToken?.trim()) return;
+    form.setValue("createPrimaryContact", true);
+    form.setValue("primaryContactId", "");
+  }, [props.inviteToken, form]);
+
   const mode = form.watch("mode");
   const inviteToken = useMemo(() => props.inviteToken?.trim() || form.watch("token")?.trim() || "", [props.inviteToken, form]);
 
@@ -240,6 +280,26 @@ export function ClientRecordWizard(props: {
   const onSubmit = form.handleSubmit(async (values) => {
     setBusy(true);
     try {
+      if (
+        values.mode === "manual" &&
+        props.inviteToken &&
+        isClientSelfServe
+      ) {
+        const m = values as ManualValues;
+        if (
+          !m.newPrimaryFirstName?.trim() ||
+          !m.newPrimaryLastName?.trim() ||
+          !m.newPrimaryEmail?.trim()
+        ) {
+          showToast(
+            { type: "error", text: "Please enter your name and email so your advisor can reach you." },
+            6000,
+          );
+          setBusy(false);
+          return;
+        }
+      }
+
       if (values.mode === "invite") {
         const email = values.inviteEmail.trim();
         const res = await sendClientRecordInvite({
@@ -254,8 +314,13 @@ export function ClientRecordWizard(props: {
 
       let primaryContactId = values.primaryContactId;
 
-      // Handle new contact creation
-      if (values.createPrimaryContact && values.newPrimaryEmail) {
+      // Handle new contact creation (authenticated CRM staff only — public invite uses invitePrimaryContact on the server)
+      if (
+        !props.inviteToken &&
+        values.mode === "manual" &&
+        values.createPrimaryContact &&
+        values.newPrimaryEmail
+      ) {
         const contactRes = await createStandaloneContact.mutateAsync({
           firstName: values.newPrimaryFirstName || "",
           lastName: values.newPrimaryLastName || "",
@@ -269,14 +334,17 @@ export function ClientRecordWizard(props: {
         }
       }
 
-      const payload = buildPayload(values, primaryContactId);
+      const payload = buildPayload(values, primaryContactId, {
+        selfServeInvite: isClientSelfServe,
+      });
       if (props.inviteToken) {
         await submitClientRecordInvite(props.inviteToken, payload);
-        showToast({ type: "success", text: "Submitted successfully." });
+        showToast({ type: "success", text: "Thank you — your profile was submitted." }, 6000);
         void qc.invalidateQueries({ queryKey: ["crm", "client-records"] });
         void qc.invalidateQueries({ queryKey: ["crm", "client-records-list"] });
         void qc.invalidateQueries({ queryKey: qk.crmHierarchy });
         void qc.invalidateQueries({ queryKey: ["crm", "entities"] });
+        setStep(4);
         props.onCreated?.({ keepOpen: false });
         return;
       }
@@ -294,26 +362,52 @@ export function ClientRecordWizard(props: {
       setBusy(false);
     }
   }, (errors) => {
-    const firstError = Object.values(errors)[0] as any;
-    showToast({ type: "error", text: firstError?.message || "Please fix the validation errors." }, 6000);
+    const first = Object.values(errors)[0] as unknown;
+    const msg =
+      first && typeof first === "object" && "message" in (first as Record<string, unknown>)
+        ? (first as { message?: unknown }).message
+        : null;
+    showToast(
+      { type: "error", text: typeof msg === "string" && msg.trim() ? msg : "Please fix the validation errors." },
+      6000,
+    );
   });
 
   const goNext = async () => {
-    let fields: any[] = [];
-    if (step === 1) fields = ["clientName", "clientType"];
+    let fields: Parameters<typeof form.trigger>[0] = undefined;
+    if (step === 1) fields = ["clientName", "clientType"] as const;
     
     const valid = await form.trigger(fields);
     if (valid) setStep((s) => s + 1);
   };
 
   return (
-    <form onSubmit={onSubmit} className="relative min-h-[500px] pb-20">
+    <form onSubmit={onSubmit} className="relative min-h-[500px]">
       {/* Header */}
       <div className="mb-6">
-        <h2 className="text-lg font-bold tracking-tight text-foreground">Add New Client</h2>
+        <h2 className="text-lg font-bold tracking-tight text-foreground">
+          {isClientSelfServe
+            ? props.tenantBranding?.name
+              ? `Profile for ${props.tenantBranding.name}`
+              : "Your client profile"
+            : "Add New Client"}
+        </h2>
         <p className="text-xs text-muted-foreground">
-          {step === 0 ? "Select setup method" : `Step ${step} of 3 · ${step === 1 ? "Identity" : step === 2 ? "Relationships" : "Advanced"}`}
+          {step === 4
+            ? "All set"
+            : step === 0
+              ? "Select setup method"
+              : isClientSelfServe
+                ? `Step ${step} of 2 · ${
+                    step === 1 ? "About your group" : "Your details & preferences"
+                  }`
+                : `Step ${step} of 3 · ${step === 1 ? "Identity" : step === 2 ? "Relationships" : "Advanced"}`}
         </p>
+        {isClientSelfServe && step < 4 ? (
+          <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+            Your advisor uses this information to set up your file. You don’t need a client number or internal codes — we’ll assign those on our side (and sync from XPM when connected).
+          </p>
+        ) : null}
       </div>
 
       <AnimatePresence mode="wait">
@@ -428,7 +522,9 @@ export function ClientRecordWizard(props: {
                       <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
                         <UserRound className="size-4" />
                       </div>
-                      <CardTitle className="text-sm font-bold">Identity & Classification</CardTitle>
+                      <CardTitle className="text-sm font-bold">
+                        {isClientSelfServe ? "About your group" : "Identity & Classification"}
+                      </CardTitle>
                     </div>
                   </CardHeader>
                   <CardContent className="p-5 grid gap-4 md:grid-cols-2">
@@ -441,51 +537,147 @@ export function ClientRecordWizard(props: {
                         {...form.register("clientName")}
                         className="h-10 rounded-xl"
                       />
-                      {"clientName" in form.formState.errors && (form.formState.errors as any).clientName && (
+                      {(() => {
+                        const errs = form.formState.errors as Record<string, { message?: unknown } | undefined>;
+                        const msg = errs.clientName?.message;
+                        if (typeof msg !== "string" || !msg.trim()) return null;
+                        return (
                         <p className="text-[10px] font-bold text-red-500 ml-1">
-                          {(form.formState.errors as any).clientName?.message}
+                          {msg}
                         </p>
-                      )}
+                        );
+                      })()}
                       <p className="text-[10px] text-muted-foreground italic">Use a household or group label. Legal names belong to Entity records.</p>
                     </div>
 
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Client Number</label>
-                      <Input placeholder="e.g. SMI001" {...form.register("clientNumber")} className="h-10 rounded-xl" />
-                    </div>
+                    {!isClientSelfServe ? (
+                      <div className="md:col-span-2 rounded-xl border border-border/60 bg-muted/25 px-3 py-2.5 text-[11px] leading-snug text-muted-foreground dark:border-white/10 dark:bg-white/[0.04]">
+                        <span className="font-semibold text-foreground">Client number</span> is generated automatically when you save
+                        (practice rules / XPM). You don&apos;t need to enter one here.
+                      </div>
+                    ) : null}
 
                     <div className="space-y-1.5">
                       <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Client Type</label>
                       <SelectField {...form.register("clientType")} className="h-10 rounded-xl">
-                        {clientTypeOptions.map((x) => <option key={x} value={x}>{x}</option>)}
+                        {/* If record value is no longer in the configured list, keep it selectable. */}
+                        {form.watch("clientType") &&
+                          !typeOptions.includes(form.watch("clientType") as string) && (
+                            <option value={form.watch("clientType") as string}>
+                              {form.watch("clientType") as string} (legacy)
+                            </option>
+                          )}
+                        {typeOptions.map((x) => <option key={x} value={x}>{x}</option>)}
                       </SelectField>
                     </div>
 
+                    {!isClientSelfServe ? (
                     <div className="space-y-1.5">
                       <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Status</label>
                       <SelectField {...form.register("clientStatus")} className="h-10 rounded-xl">
                         {clientStatusOptions.map((x) => <option key={x} value={x}>{x}</option>)}
                       </SelectField>
                     </div>
+                    ) : null}
 
+                    {!isClientSelfServe ? (
                     <div className="space-y-1.5">
                       <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Tier</label>
                       <SelectField {...form.register("clientTier")} className="h-10 rounded-xl">
                         <option value="">(optional)</option>
-                        {clientTierOptions.map((x) => <option key={x} value={x}>{x}</option>)}
+                        {/* If record value is no longer in the configured list, keep it selectable. */}
+                        {form.watch("clientTier") &&
+                          !tierOptions.includes(form.watch("clientTier") as string) && (
+                            <option value={form.watch("clientTier") as string}>
+                              {form.watch("clientTier") as string} (legacy)
+                            </option>
+                          )}
+                        {tierOptions.map((x) => <option key={x} value={x}>{x}</option>)}
                       </SelectField>
                     </div>
+                    ) : null}
 
+                    {!isClientSelfServe ? (
                     <div className="space-y-1.5">
                       <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Client Since</label>
                       <Input type="date" {...form.register("clientSinceDate")} className="h-10 rounded-xl" />
                     </div>
+                    ) : null}
 
                     <div className="space-y-1.5">
                       <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Industry</label>
-                      <Input placeholder="e.g. Professional Services" {...form.register("industry")} className="h-10 rounded-xl" />
+                      <div className="grid grid-cols-1 gap-2">
+                        <div className="grid grid-cols-2 gap-2">
+                          <SelectField
+                            value={industryDivision}
+                            onChange={(e) => setIndustryDivision(e.target.value)}
+                            className="h-10 rounded-xl"
+                            aria-label="Industry division"
+                          >
+                            {divisions.map((d) => (
+                              <option key={d.code} value={d.code}>
+                                {d.code} — {d.title}
+                              </option>
+                            ))}
+                          </SelectField>
+                          <SelectField
+                            value={(() => {
+                              const parsed = parseIndustryValue(form.watch("industry"));
+                              return parsed.code ? `${parsed.code}` : "";
+                            })()}
+                            onChange={(e) => {
+                              const code = e.target.value;
+                              if (!code) {
+                                form.setValue("industry", "");
+                                return;
+                              }
+                              const div = divisions.find((d) => d.code === industryDivision) ?? divisions[0];
+                              const sub = div?.subdivisions.find((s) => s.code === code);
+                              if (!sub) return;
+                              form.setValue("industry", formatIndustryValue({ standard: industryStandard, code: sub.code, title: sub.title }));
+                            }}
+                            className="h-10 rounded-xl"
+                            aria-label="Industry subdivision"
+                          >
+                            <option value="">(optional)</option>
+                            {/* Keep existing legacy value selectable if it doesn't match our code list. */}
+                            {(() => {
+                              const parsed = parseIndustryValue(form.watch("industry"));
+                              if (!parsed.code || !parsed.title) return null;
+                              const exists = divisions.some((d) =>
+                                d.subdivisions.some((s) => s.code === parsed.code && s.title === parsed.title),
+                              );
+                              if (exists) return null;
+                              return (
+                                <option value={parsed.code}>
+                                  {parsed.code} — {parsed.title} (legacy)
+                                </option>
+                              );
+                            })()}
+                            {(divisions.find((d) => d.code === industryDivision)?.subdivisions ?? []).map((s) => (
+                              <option key={s.code} value={s.code}>
+                                {s.code} — {s.title}
+                              </option>
+                            ))}
+                          </SelectField>
+                        </div>
+                        <p className="text-[10px] text-muted-foreground italic">
+                          {isClientSelfServe
+                            ? "Pick the industry that best describes your household or group (optional)."
+                            : (
+                              <>
+                                Stored as{" "}
+                                <span className="font-mono">
+                                  {industryStandard.replaceAll("_", " ")}:XX
+                                </span>{" "}
+                                (2-digit subdivision code).
+                              </>
+                            )}
+                        </p>
+                      </div>
                     </div>
 
+                    {!isClientSelfServe ? (
                     <div className="md:col-span-2 space-y-2 pt-2 border-t dark:border-white/10">
                       <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                         <Tags className="size-3" /> Client Tags
@@ -504,7 +696,7 @@ export function ClientRecordWizard(props: {
                           </Badge>
                         ))}
                       </div>
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <Input 
                           value={tagInput}
                           onChange={(e) => setTagInput(e.target.value)}
@@ -519,12 +711,12 @@ export function ClientRecordWizard(props: {
                             }
                           }}
                           placeholder="Type tag and press Enter..." 
-                          className="h-10 rounded-xl" 
+                          className="h-10 w-full max-w-[240px] shrink-0 rounded-xl sm:max-w-xs" 
                         />
                         <Button 
                           type="button" 
                           variant="outline" 
-                          className="h-10 px-3 rounded-xl border-dashed border-indigo-300 text-indigo-600 hover:bg-indigo-50"
+                          className="h-10 shrink-0 px-3 rounded-xl border-dashed border-indigo-300 text-indigo-600 hover:bg-indigo-50"
                           onClick={() => {
                             const val = tagInput.trim();
                             if (val && !tags.includes(val)) {
@@ -537,6 +729,7 @@ export function ClientRecordWizard(props: {
                         </Button>
                       </div>
                     </div>
+                    ) : null}
                   </CardContent>
                 </Card>
               </div>
@@ -544,9 +737,9 @@ export function ClientRecordWizard(props: {
           </motion.div>
         )}
 
-        {step === 2 && (
+        {step === 2 && !isClientSelfServe && (
           <motion.div
-            key="step2"
+            key="step2-staff"
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -20 }}
@@ -558,14 +751,26 @@ export function ClientRecordWizard(props: {
                   <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
                     <Users className="size-4" />
                   </div>
-                  <CardTitle className="text-sm font-bold">Primary Relationships</CardTitle>
+                  <CardTitle className="text-sm font-bold">
+                    {isClientSelfServe ? "Business & main contact" : "Primary Relationships"}
+                  </CardTitle>
                 </div>
               </CardHeader>
               <CardContent className="p-5 grid gap-6">
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <Building2 className="size-3" /> Primary Entity
-                  </label>
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                      <Building2 className="size-3" />{" "}
+                      {isClientSelfServe ? "Main legal entity" : "Primary Entity"}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setCreateEntityOpen(true)}
+                      className="text-[10px] font-bold text-indigo-600 hover:underline"
+                    >
+                      Create New
+                    </button>
+                  </div>
                   <SelectField {...form.register("primaryEntityId")} className="h-11 rounded-xl">
                     <option value="">Select primary entity...</option>
                     {entities.map((e) => (
@@ -574,44 +779,47 @@ export function ClientRecordWizard(props: {
                   </SelectField>
                   <div className="flex items-start gap-2 rounded-lg bg-indigo-500/5 p-3 text-[11px] text-indigo-600 dark:text-indigo-400">
                     <Info className="size-3.5 mt-0.5 shrink-0" />
-                    <p>This entity will be the root for the client’s visual hierarchy.</p>
+                    <p>
+                      {isClientSelfServe
+                        ? "Select the company or trust that belongs to this group, or use Create New. Your advisor can tidy this up later."
+                        : "This entity will be the root for the client’s visual hierarchy."}
+                    </p>
                   </div>
                 </div>
 
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className={cn("grid gap-4", !isClientSelfServe && "md:grid-cols-2")}>
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                        <UserCheck className="size-3" /> Primary Contact
+                        <UserCheck className="size-3" />{" "}
+                        {isClientSelfServe ? "Your contact details" : "Primary Contact"}
                       </label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const next = !form.getValues("createPrimaryContact");
-                          form.setValue("createPrimaryContact", next);
-                          if (next) {
-                            form.setValue("primaryContactId", "");
-                          } else {
-                            form.setValue("newPrimaryFirstName", "");
-                            form.setValue("newPrimaryLastName", "");
-                            form.setValue("newPrimaryEmail", "");
-                            form.setValue("newPrimaryPhone", "");
-                            form.setValue("newPrimaryHasPortal", false);
-                            form.setValue("newPrimaryPortalPassword", "");
-                          }
-                        }}
-                        className="text-[10px] font-bold text-indigo-600 hover:underline"
-                      >
-                        {form.watch("createPrimaryContact") ? "Select Existing" : "Create New"}
-                      </button>
+                      {!isClientSelfServe ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = !form.getValues("createPrimaryContact");
+                            form.setValue("createPrimaryContact", next);
+                            if (next) {
+                              form.setValue("primaryContactId", "");
+                            } else {
+                              form.setValue("newPrimaryFirstName", "");
+                              form.setValue("newPrimaryLastName", "");
+                              form.setValue("newPrimaryEmail", "");
+                              form.setValue("newPrimaryPhone", "");
+                              form.setValue("newPrimaryHasPortal", false);
+                              form.setValue("newPrimaryPortalPassword", "");
+                            }
+                          }}
+                          className="text-[10px] font-bold text-indigo-600 hover:underline"
+                        >
+                          {form.watch("createPrimaryContact") ? "Select Existing" : "Create New"}
+                        </button>
+                      ) : null}
                     </div>
 
-                    {!form.watch("createPrimaryContact") ? (
-                      <SelectField
-                        {...form.register("primaryContactId")}
-                        className="h-10 rounded-xl"
-                        disabled={Boolean(props.inviteToken)}
-                      >
+                    {!isClientSelfServe && !form.watch("createPrimaryContact") ? (
+                      <SelectField {...form.register("primaryContactId")} className="h-10 rounded-xl">
                         <option value="">Select primary contact...</option>
                         {contactOptions.map((c) => (
                           <option key={c.id} value={c.id}>
@@ -668,24 +876,136 @@ export function ClientRecordWizard(props: {
                     )}
                   </div>
 
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                      <UserRound className="size-3" /> Secondary Contact
-                    </label>
-                    <SelectField {...form.register("secondaryContactId")} className="h-10 rounded-xl" disabled={Boolean(props.inviteToken)}>
-                      <option value="">Select secondary contact...</option>
-                      {contactOptions.map((c) => (
-                        <option key={c.id} value={c.id}>{c.label}</option>
-                      ))}
-                    </SelectField>
-                  </div>
+                  {!isClientSelfServe ? (
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                        <UserRound className="size-3" /> Secondary Contact
+                      </label>
+                      <SelectField {...form.register("secondaryContactId")} className="h-10 rounded-xl">
+                        <option value="">Select secondary contact...</option>
+                        {contactOptions.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </SelectField>
+                    </div>
+                  ) : null}
                 </div>
               </CardContent>
             </Card>
           </motion.div>
         )}
 
-        {step === 3 && (
+        {step === 2 && isClientSelfServe && (
+          <motion.div
+            key="step2-invite"
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            className="space-y-6"
+          >
+            <Card className="overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
+              <CardHeader className="px-5 py-4 bg-muted/20 dark:bg-white/5 border-b border-border/40">
+                <CardTitle className="text-sm font-bold">Your details</CardTitle>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  Legal entities and internal codes are managed by your advisor — we don’t ask you to pick from their client list.
+                </p>
+              </CardHeader>
+              <CardContent className="p-5 grid gap-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      First name <span className="text-red-500">*</span>
+                    </label>
+                    <Input {...form.register("newPrimaryFirstName")} className="h-10 rounded-xl" placeholder="Given name" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      Last name <span className="text-red-500">*</span>
+                    </label>
+                    <Input {...form.register("newPrimaryLastName")} className="h-10 rounded-xl" placeholder="Family name" />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Email <span className="text-red-500">*</span>
+                  </label>
+                  <Input type="email" {...form.register("newPrimaryEmail")} className="h-10 rounded-xl" placeholder="you@example.com" />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Mobile / phone</label>
+                  <Input {...form.register("newPrimaryPhone")} className="h-10 rounded-xl" placeholder="Optional" />
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card className="overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
+              <CardHeader className="px-5 py-4 bg-muted/20 dark:bg-white/5 border-b border-border/40">
+                <div className="flex items-center gap-2">
+                  <Mail className="size-4 text-indigo-600" />
+                  <CardTitle className="text-sm font-bold">How should we reach you?</CardTitle>
+                </div>
+                <p className="mt-1 text-[11px] text-muted-foreground">All optional — helps your advisor send documents the way you prefer.</p>
+              </CardHeader>
+              <CardContent className="p-5 grid gap-3 md:grid-cols-2">
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Preferred channel</label>
+                  <SelectField {...form.register("preferredChannel")} className="h-10 rounded-xl">
+                    <option value="">(optional)</option>
+                    {preferredChannelOptions.map((x) => (
+                      <option key={x} value={x}>
+                        {x}
+                      </option>
+                    ))}
+                  </SelectField>
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Correspondence name</label>
+                  <Input
+                    placeholder='e.g. "The Smith Family"'
+                    {...form.register("correspondenceName")}
+                    className="h-10 rounded-xl"
+                  />
+                </div>
+                <div className="md:col-span-2 space-y-1.5">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Postal address</label>
+                  <GooglePlacesAddressInput
+                    value={form.watch("correspondenceAddress") ?? ""}
+                    onChange={(next) => form.setValue("correspondenceAddress", next)}
+                    placeholder="Start typing an address…"
+                  />
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
+        )}
+
+        <CrmModalShell
+          open={createEntityOpen && !isClientSelfServe}
+          onClose={() => setCreateEntityOpen(false)}
+          title="Add Entity"
+          subtitle="Create the legal/business entity for this client group"
+          maxWidth="max-w-6xl"
+          bodyClassName="max-h-[85vh] space-y-3"
+          panelClassName="shadow-[0_25px_80px_-20px_rgba(67,56,202,0.35)] ring-1 ring-indigo-500/10 dark:shadow-[0_25px_80px_-20px_rgba(0,0,0,0.65)]"
+        >
+          {createEntityOpen ? (
+            <AddEntityWizard
+              onCreated={(opts) => {
+                void qc.invalidateQueries({ queryKey: ["crm", "entities"] });
+                void qc.invalidateQueries({ queryKey: qk.crmHierarchy });
+                if (opts?.lastEntityId) {
+                  form.setValue("primaryEntityId", opts.lastEntityId);
+                }
+                if (!opts?.keepOpen) setCreateEntityOpen(false);
+              }}
+              linkToClientRecordId={createdClientId}
+            />
+          ) : null}
+        </CrmModalShell>
+
+        {step === 3 && !isClientSelfServe && (
           <motion.div
             key="step3"
             initial={{ opacity: 0, x: 20 }}
@@ -717,71 +1037,11 @@ export function ClientRecordWizard(props: {
                   </div>
                   <div className="md:col-span-2 space-y-1.5">
                     <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Address Override</label>
-                    <Input placeholder="Correspondence address..." {...form.register("correspondenceAddress")} className="h-10 rounded-xl" />
-                  </div>
-                </div>
-              </div>
-            </details>
-
-            <details className="group rounded-xl border border-border/60 bg-card shadow-sm open:ring-1 open:ring-indigo-500/15 dark:border-white/10 dark:bg-neutral-950/60">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-                <span className="flex items-center gap-2">
-                  <ShieldCheck className="size-4 text-indigo-600" />
-                  Compliance &amp; AML
-                  <span className="text-[10px] font-normal text-muted-foreground">(optional)</span>
-                </span>
-                <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
-              </summary>
-              <div className="border-t border-border/50 px-4 pb-4 pt-3 dark:border-white/10">
-                <div className="grid gap-3 md:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">KYC Status</label>
-                    <SelectField {...form.register("kycStatus")} className="h-10 rounded-xl">
-                      <option value="">Select status...</option>
-                      {kycStatusOptions.map((x) => <option key={x} value={x}>{x}</option>)}
-                    </SelectField>
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">AML Risk Rating</label>
-                    <SelectField {...form.register("amlRiskRating")} className="h-10 rounded-xl">
-                      <option value="">Select rating...</option>
-                      {amlRiskOptions.map((x) => <option key={x} value={x}>{x}</option>)}
-                    </SelectField>
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Last Verified</label>
-                    <Input type="date" {...form.register("kycLastVerifiedDate")} className="h-10 rounded-xl" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Next Review Due</label>
-                    <Input type="date" {...form.register("kycNextReviewDue")} className="h-10 rounded-xl" />
-                  </div>
-                </div>
-              </div>
-            </details>
-
-            <details className="group rounded-xl border border-border/60 bg-card shadow-sm open:ring-1 open:ring-indigo-500/15 dark:border-white/10 dark:bg-neutral-950/60">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-                <span className="flex items-center gap-2">
-                  <ShieldAlert className="size-4 text-indigo-600" />
-                  Internal Risk &amp; Notes
-                  <span className="text-[10px] font-normal text-muted-foreground">(optional)</span>
-                </span>
-                <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
-              </summary>
-              <div className="border-t border-border/50 px-4 pb-4 pt-3 dark:border-white/10">
-                <div className="grid gap-3 md:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Risk Rating</label>
-                    <Input placeholder="Low/Med/High" {...form.register("clientRiskRating")} className="h-10 rounded-xl" />
-                  </div>
-                  <div className="space-y-1.5 flex items-center gap-2 pt-6">
-                    <input type="checkbox" id="sensitive" {...form.register("sensitiveClientFlag")} className="size-4 rounded border-border" />
-                    <label htmlFor="sensitive" className="text-xs font-bold text-foreground cursor-pointer">Sensitive Client Flag</label>
-                  </div>
-                  <div className="md:col-span-2 space-y-1.5">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Internal Notes</label>
-                    <Input placeholder="Private practice notes..." {...form.register("internalNotes")} className="h-10 rounded-xl" />
+                    <GooglePlacesAddressInput
+                      value={form.watch("correspondenceAddress") ?? ""}
+                      onChange={(next) => form.setValue("correspondenceAddress", next)}
+                      placeholder="Start typing an address…"
+                    />
                   </div>
                 </div>
               </div>
@@ -799,41 +1059,52 @@ export function ClientRecordWizard(props: {
               <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600 shadow-xl shadow-emerald-500/10">
                 <CheckCircle2 className="size-10" />
               </div>
-              <h2 className="text-2xl font-bold tracking-tight text-foreground">Client Record Created!</h2>
-              <p className="mt-2 max-w-md text-sm text-muted-foreground">
-                <strong>{form.getValues("clientName")}</strong> has been added to your CRM. What would you like to do next?
-              </p>
-              
-              <div className="mt-8 grid w-full max-w-sm gap-3">
-                <Button 
-                  type="button"
-                  className="h-12 rounded-xl bg-indigo-600 font-bold text-white shadow-lg shadow-indigo-500/20 hover:bg-indigo-700"
-                  onClick={() => {
-                    // Navigate to worksheet creation for this client
-                    if (createdClientId) {
-                      router.push(`/crm/worksheets/new?clientId=${createdClientId}`);
-                    }
-                    props.onCreated?.({ keepOpen: false });
-                  }}
-                >
-                  <Briefcase className="mr-2 size-4" /> Create Worksheets
-                </Button>
-                <Button 
-                  type="button"
-                  variant="outline"
-                  className="h-12 rounded-xl border-border/60 font-semibold"
-                  onClick={() => props.onCreated?.({ keepOpen: false })}
-                >
-                  Return to Dashboard
-                </Button>
-              </div>
+              {isClientSelfServe ? (
+                <>
+                  <h2 className="text-2xl font-bold tracking-tight text-foreground">Thank you</h2>
+                  <p className="mt-2 max-w-md text-sm text-muted-foreground">
+                    Your details were sent securely to{" "}
+                    <strong>{props.tenantBranding?.name ?? "your advisor"}</strong>. You can close this window — they’ll follow up if anything else is needed.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h2 className="text-2xl font-bold tracking-tight text-foreground">Client Record Created!</h2>
+                  <p className="mt-2 max-w-md text-sm text-muted-foreground">
+                    <strong>{form.getValues("clientName")}</strong> has been added to your CRM. What would you like to do next?
+                  </p>
+
+                  <div className="mt-8 grid w-full max-w-sm gap-3">
+                    <Button
+                      type="button"
+                      className="h-12 rounded-xl bg-indigo-600 font-bold text-white shadow-lg shadow-indigo-500/20 hover:bg-indigo-700"
+                      onClick={() => {
+                        if (createdClientId) {
+                          router.push(`/crm/worksheets/new?clientId=${createdClientId}`);
+                        }
+                        props.onCreated?.({ keepOpen: false });
+                      }}
+                    >
+                      <Briefcase className="mr-2 size-4" /> Create Worksheets
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-12 rounded-xl border-border/60 font-semibold"
+                      onClick={() => props.onCreated?.({ keepOpen: false })}
+                    >
+                      Return to Dashboard
+                    </Button>
+                  </div>
+                </>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
 
-      {/* Footer Controls */}
+      {/* Footer Controls (inside modal, not fixed to viewport) */}
       {step < 4 && (
-        <div className="fixed bottom-0 left-0 right-0 z-20 flex flex-wrap items-center justify-between gap-3 bg-white/80 p-4 backdrop-blur-md dark:bg-neutral-950/80 border-t border-border/40">
+        <div className="sticky bottom-0 z-20 -mx-6 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border/40 bg-white/80 p-4 backdrop-blur-md dark:bg-neutral-950/80">
           <div className="flex items-center gap-2">
             {step > 0 && (
               <Button
@@ -848,7 +1119,9 @@ export function ClientRecordWizard(props: {
           </div>
 
           <div className="flex items-center gap-2">
-            {step > 0 && step < 3 && mode === "manual" && (
+            {step > 0 &&
+              mode === "manual" &&
+              step < (props.inviteToken ? 2 : 3) && (
               <Button
                 type="button"
                 onClick={goNext}
@@ -858,13 +1131,15 @@ export function ClientRecordWizard(props: {
               </Button>
             )}
 
-            {((step === 3 && mode === "manual") || (mode === "invite" && step === 1) || props.inviteToken) && (
+            {((step === 3 && mode === "manual" && !props.inviteToken) ||
+              (!props.inviteToken && mode === "invite" && step === 1) ||
+              (Boolean(props.inviteToken) && step === 2)) && (
               <Button
                 type="submit"
                 disabled={busy}
                 className="h-11 rounded-xl bg-indigo-600 px-10 font-bold text-white shadow-lg shadow-indigo-500/20 hover:bg-indigo-700 transition-all"
               >
-                {busy ? "Saving..." : props.inviteToken ? "Submit Profile" : mode === "invite" ? "Send Invitation" : "Create Client"}
+                {busy ? "Saving..." : props.inviteToken ? "Submit profile" : mode === "invite" ? "Send Invitation" : "Create Client"}
               </Button>
             )}
           </div>

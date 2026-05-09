@@ -46,6 +46,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import type { AddEntityWizardPayload, CrmClientRecordV2Row } from "@/lib/crm/types";
 import {
   buildEntityPayloadFromForm,
@@ -191,6 +199,7 @@ export function AddEntityWizard(props: {
   const [stepError, setStepError] = useState<string | null>(null);
   const submitModeRef = useRef<"close" | "next">("close");
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [saveSuccessDialog, setSaveSuccessDialog] = useState<{ title: string; description: string } | null>(null);
   const [contacts, setContacts] = useState<Contact[]>([
     { firstName: "", lastName: "", email: "", phone: "", role: "Director", isPrimaryContact: true },
   ]);
@@ -209,11 +218,12 @@ export function AddEntityWizard(props: {
   const { data: clientRecordsData } = useQuery({
     queryKey: ["crm", "client-records-list"],
     queryFn: listClientRecords,
+    enabled: !isPublicInvite,
   });
   const clientRecordOptions = useMemo(() => (clientRecordsData?.rows ?? []) as CrmClientRecordV2Row[], [clientRecordsData]);
 
   const { createEntityWizard, sendPortalInvite, createStandaloneContact } = useCrmMutations();
-  const { data: entitiesData } = useCrmEntities();
+  const { data: entitiesData } = useCrmEntities(undefined, { enabled: !isPublicInvite });
   const entityOptions = useMemo(() => entitiesData?.rows ?? [], [entitiesData?.rows]);
   const contactOptions = useMemo(() => {
     const out: Array<{ id: string; label: string }> = [];
@@ -311,6 +321,15 @@ export function AddEntityWizard(props: {
       })
       .finally(() => setPublicInviteLoading(false));
   }, [inviteToken, isPublicInvite]);
+
+  useEffect(() => {
+    if (!isPublicInvite) return;
+    setOwnerships((rows) =>
+      rows.map((o) =>
+        o.ownerType !== "CONTACT" ? { ...o, ownerType: "CONTACT" as const, ownerId: "" } : o,
+      ),
+    );
+  }, [isPublicInvite]);
 
   const watchedEntity = useWatch({ control: form.control });
   /** Stable snapshot so draft persistence does not fight stale `entitySlots` or loop renders. */
@@ -563,7 +582,10 @@ export function AddEntityWizard(props: {
         const payload = payloads[0];
         if (!payload) return;
         await submitEntityInvite(inviteToken, payload);
-        showToast({ type: "success", text: "Entity details submitted successfully." }, 3500);
+        setSaveSuccessDialog({
+          title: "Details submitted",
+          description: "Thank you. Your advisor has received your entity information.",
+        });
         clearLocalDraft();
         form.reset(defaultFormValues);
         setEntitySlots([{ ...defaultFormValues }]);
@@ -663,13 +685,22 @@ export function AddEntityWizard(props: {
       }
       const keepOpen = submitModeRef.current === "next";
       const n = payloads.length;
-      const successMsg =
+      setSaveSuccessDialog(
         n > 1
-          ? `${n} entities created.`
+          ? {
+              title: "Entities saved",
+              description: `${n} entities were added to your workspace.`,
+            }
           : keepOpen
-            ? "Entity saved. Add the next one."
-            : "Entity created successfully.";
-      showToast({ type: "success", text: successMsg }, 2800);
+            ? {
+                title: "Entity saved",
+                description: "You can add another entity below.",
+              }
+            : {
+                title: "Entity saved",
+                description: "The entity was added to your workspace.",
+              },
+      );
       clearLocalDraft();
       form.reset(defaultFormValues);
       setEntitySlots([{ ...defaultFormValues }]);
@@ -1068,14 +1099,20 @@ export function AddEntityWizard(props: {
 
 
   return (
+    <div className="add-entity-wizard-light w-full min-w-0">
     <form
       onSubmit={submit}
-      className="space-y-4 [&_input]:h-10 [&_input]:rounded-lg [&_input]:border-border/60 [&_input]:bg-background [&_input]:text-[13px] [&_input]:shadow-sm dark:[&_input]:border-white/10 dark:[&_input]:bg-neutral-950 [&_select]:h-10 [&_select]:rounded-lg [&_select]:border-border/60 [&_select]:bg-background dark:[&_select]:border-white/10 dark:[&_select]:bg-neutral-950 [&_label]:text-[11px] [&_label]:font-medium [&_label]:text-muted-foreground"
+      className={cn(
+        "space-y-4 [&_input]:h-10 [&_input]:rounded-lg [&_input]:text-[13px] [&_input]:shadow-sm [&_select]:h-10 [&_select]:rounded-lg [&_label]:text-[11px] [&_label]:font-medium [&_label]:text-muted-foreground",
+        "[&_input]:border-zinc-200 [&_input]:bg-white [&_input]:text-zinc-900 [&_select]:border-zinc-200 [&_select]:bg-white [&_select]:text-zinc-900 [&_textarea]:border-zinc-200 [&_textarea]:bg-white",
+      )}
     >
       <div className="relative mb-6">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-lg font-bold tracking-tight text-foreground">Add New Entity</h2>
+            <h2 className="text-lg font-bold tracking-tight text-foreground">
+              {isPublicInvite ? "Confirm your entity" : "Add New Entity"}
+            </h2>
             <p className="text-xs text-muted-foreground">Step {step} of 3 · {step === 1 ? "Core Details" : step === 2 ? "Key Contacts" : "Ownership"}</p>
           </div>
           <div className="flex items-center gap-1.5">
@@ -1085,10 +1122,10 @@ export function AddEntityWizard(props: {
                 className={cn(
                   "h-1.5 w-8 rounded-full transition-all duration-500",
                   step === s
-                    ? "w-12 bg-indigo-600 dark:bg-indigo-500"
+                    ? "w-12 bg-indigo-600"
                     : step > s
                     ? "bg-emerald-500"
-                    : "bg-muted dark:bg-white/10"
+                    : "bg-zinc-200"
                 )}
               />
             ))}
@@ -1108,7 +1145,7 @@ export function AddEntityWizard(props: {
 
       {step === 1 && (
         <div className="space-y-6">
-          {/* Entity Tabs / Structure */}
+          {!isPublicInvite ? (
           <div className="relative overflow-hidden rounded-2xl border border-indigo-200/60 bg-white/50 p-1 shadow-sm backdrop-blur-xl dark:border-indigo-500/20 dark:bg-neutral-900/40">
             <div className="flex items-center justify-between gap-3 p-3">
               <div className="flex items-center gap-3">
@@ -1120,17 +1157,15 @@ export function AddEntityWizard(props: {
                   <p className="text-[11px] text-muted-foreground">Setup multiple entities at once</p>
                 </div>
               </div>
-              {!isPublicInvite ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  className="h-8 gap-1.5 rounded-lg bg-indigo-600 text-xs font-semibold text-white shadow-md shadow-indigo-500/20 hover:bg-indigo-700"
-                  onClick={addEntitySlot}
-                >
-                  <Plus className="size-3.5" />
-                  Add Entity
-                </Button>
-              ) : null}
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 gap-1.5 rounded-lg bg-indigo-600 text-xs font-semibold text-white shadow-md shadow-indigo-500/20 hover:bg-indigo-700"
+                onClick={addEntitySlot}
+              >
+                <Plus className="size-3.5" />
+                Add Entity
+              </Button>
             </div>
 
             <div className="flex flex-wrap gap-2 p-2">
@@ -1202,10 +1237,19 @@ export function AddEntityWizard(props: {
               </Button>
             </div>
           </div>
+          ) : (
+            <div className="rounded-xl border border-indigo-100 bg-indigo-50/80 px-4 py-3 text-sm text-zinc-700">
+              <p className="font-semibold text-zinc-900">Your organisation</p>
+              <p className="mt-1 text-xs leading-relaxed text-zinc-600">
+                Enter the legal entity you’re confirming. Optional sections stay collapsed — add detail only if you have it.
+              </p>
+            </div>
+          )}
 
-          {/* ABN Quick Start */}
+          {!isPublicInvite ? (
+          /* ABN Quick Start — internal CRM only; public invitees enter ABN under Business numbers if needed */
           <div className="group relative overflow-hidden rounded-2xl border border-indigo-200/60 bg-gradient-to-r from-indigo-500/10 via-transparent to-violet-500/5 p-5 shadow-sm dark:border-indigo-500/20">
-            <div className="absolute right-0 top-0 -mr-6 -mt-6 size-24 rounded-full bg-indigo-500/10 blur-2xl transition-all group-hover:bg-indigo-500/20" />
+            <div className="pointer-events-none absolute right-0 top-0 -mr-6 -mt-6 size-24 rounded-full bg-indigo-500/10 blur-2xl transition-all group-hover:bg-indigo-500/20" />
             
             <div className="relative flex items-center gap-3 mb-4">
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-lg shadow-indigo-500/20">
@@ -1216,9 +1260,15 @@ export function AddEntityWizard(props: {
 
             <div className="relative flex items-center gap-2">
               <Input
+                name="abn"
                 inputMode="numeric"
                 placeholder="Enter 11-digit ABN..."
-                {...form.register("abn")}
+                value={typeof watchedEntity?.abn === "string" ? watchedEntity.abn : ""}
+                onChange={(e) =>
+                  form.setValue("abn", e.target.value, { shouldDirty: true, shouldValidate: true })
+                }
+                onBlur={() => void form.trigger("abn")}
+                aria-invalid={!!form.formState.errors.abn}
                 className="h-12 rounded-xl border-border/60 bg-white/50 pl-4 pr-32 text-sm shadow-inner backdrop-blur-sm focus:ring-indigo-500/20 dark:bg-neutral-950/50"
               />
               <Button
@@ -1239,13 +1289,19 @@ export function AddEntityWizard(props: {
               Instantly fetch entity name, type, and GST status from the Australian Business Register.
             </p>
           </div>
+          ) : null}
 
-          {/* Form Content */}
-          <div className="grid gap-6">
-            <Card className="overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
-              <CardHeader className="bg-muted/30 px-5 py-4 dark:bg-white/5">
+          {/* Form Content — public invite: two columns on large screens for a wider layout */}
+          <div
+            className={cn(
+              "grid w-full min-w-0 gap-6",
+              isPublicInvite && "lg:grid-cols-2 lg:items-start lg:gap-8",
+            )}
+          >
+            <Card className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm backdrop-blur-md [&_input]:border-zinc-200 [&_input]:bg-white [&_input]:text-zinc-900 [&_select]:border-zinc-200 [&_select]:bg-white">
+              <CardHeader className="bg-zinc-50/80 px-5 py-4">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600">
                     <Building2 className="size-4" />
                   </div>
                   <div>
@@ -1254,8 +1310,10 @@ export function AddEntityWizard(props: {
                   </div>
                 </div>
               </CardHeader>
-              <CardContent className="p-5 grid gap-4 md:grid-cols-2">
-                {/* Client Linkage */}
+              <CardContent
+                className={cn("grid gap-4 p-5", isPublicInvite ? "grid-cols-1" : "md:grid-cols-2")}
+              >
+                {!isPublicInvite ? (
                 <div className="col-span-full mb-4 rounded-xl border border-indigo-500/10 bg-indigo-500/5 p-4 dark:border-indigo-500/20 dark:bg-indigo-500/10">
                   <label className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
                     Client Group / Household
@@ -1281,7 +1339,7 @@ export function AddEntityWizard(props: {
                       Adding directly to group: {clientRecordOptions.find(o => o.id === props.linkToClientRecordId)?.clientName || "Locked"}
                     </p>
                   )}
-                  {!isPublicInvite && !props.linkToClientRecordId && !selectedClientRecordId ? (
+                  {!props.linkToClientRecordId && !selectedClientRecordId ? (
                     <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-lg border border-border/60 bg-background/80 p-3 dark:bg-neutral-950/60">
                       <input
                         type="checkbox"
@@ -1298,6 +1356,7 @@ export function AddEntityWizard(props: {
                     </label>
                   ) : null}
                 </div>
+                ) : null}
 
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Legal Name</label>
@@ -1378,10 +1437,10 @@ export function AddEntityWizard(props: {
               </CardContent>
             </Card>
 
-            <Card className="overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
-              <CardHeader className="bg-muted/30 px-5 py-4 dark:bg-white/5">
+            <Card className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm backdrop-blur-md [&_input]:border-zinc-200 [&_input]:bg-white [&_input]:text-zinc-900 [&_select]:border-zinc-200 [&_select]:bg-white">
+              <CardHeader className="bg-zinc-50/80 px-5 py-4">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600">
                     <Mail className="size-4" />
                   </div>
                   <div>
@@ -1390,7 +1449,9 @@ export function AddEntityWizard(props: {
                   </div>
                 </div>
               </CardHeader>
-              <CardContent className="p-5 grid gap-4 md:grid-cols-2">
+              <CardContent
+                className={cn("grid gap-4 p-5", isPublicInvite ? "grid-cols-1" : "md:grid-cols-2")}
+              >
                 <div className="space-y-1.5">
                   <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Email Address</label>
                   <Input placeholder="entity@example.com" type="email" {...form.register("email")} className="h-11 rounded-xl" />
@@ -1416,24 +1477,44 @@ export function AddEntityWizard(props: {
           </div>
 
 
-          <div className="space-y-4 pt-4">
+          <div className={cn("pt-4", isPublicInvite ? "grid gap-4 sm:grid-cols-2" : "space-y-4")}>
 
-          <details className="group rounded-xl border border-border/60 bg-card shadow-sm open:ring-1 open:ring-indigo-500/15 dark:border-white/10 dark:bg-neutral-950">
+          <details className={cn(
+            "group rounded-xl border shadow-sm open:ring-1 open:ring-indigo-500/15",
+            isPublicInvite
+              ? "border-zinc-200 bg-white"
+              : "border-border/60 bg-card dark:border-white/10 dark:bg-neutral-950",
+          )}>
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
               <span className="flex items-center gap-2">
                 <FileText className="size-4 text-indigo-600" />
                 Business numbers
-                <span className="text-[10px] font-normal text-muted-foreground">(ACN / TFN — ABN above)</span>
+                <span className="text-[10px] font-normal text-muted-foreground">
+                  {isPublicInvite ? "(ABN, ACN, TFN…)" : "(ACN / TFN — ABN above)"}
+                </span>
               </span>
               <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
             </summary>
             <div className="border-t border-border/50 px-4 pb-4 pt-1">
             <div className="grid gap-3 md:grid-cols-2 pt-2">
-            <div className="flex items-center gap-2">
-              <Input inputMode="numeric" placeholder="ABN (already entered above)" {...form.register("abn")} className="flex-1" />
+            <div className={cn("flex items-center gap-2", isPublicInvite && "md:col-span-2")}>
+              <Input
+                name="abn"
+                inputMode="numeric"
+                placeholder={isPublicInvite ? "ABN (11 digits)" : "ABN (already entered above)"}
+                value={typeof watchedEntity?.abn === "string" ? watchedEntity.abn : ""}
+                onChange={(e) =>
+                  form.setValue("abn", e.target.value, { shouldDirty: true, shouldValidate: true })
+                }
+                onBlur={() => void form.trigger("abn")}
+                aria-invalid={!!form.formState.errors.abn}
+                className="min-w-0 flex-1"
+              />
+              {!isPublicInvite ? (
               <Button type="button" variant="outline" size="sm" onClick={handleAbnLookup} disabled={isLookupPending}>
                 {isLookupPending ? <div className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Search className="size-4" />}
               </Button>
+              ) : null}
             </div>
             <Input inputMode="numeric" placeholder="ACN" {...form.register("acn")} />
             <div className="relative">
@@ -1475,27 +1556,32 @@ export function AddEntityWizard(props: {
             </div>
             <Input inputMode="numeric" placeholder="PAYG" {...form.register("payg")} />
             <Input type="date" placeholder="Incorporation Date" {...form.register("incorporationDate")} />
-            <SelectField {...form.register("parentEntityId")}>
-              <option value="">Top-level entity (no parent)</option>
-              {entitySlots.length > 1 && primarySlotIndex !== activeSlot ? (
-                <option value={WIZARD_PARENT_PRIMARY}>
-                  Under primary entity (this setup — saved first)
-                </option>
-              ) : null}
-              {entityOptions.map((e: { id: string; entityName: string }) => (
-                <option key={e.id} value={e.id}>
-                  Existing: {e.entityName}
-                </option>
-              ))}
-            </SelectField>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Your workspace is one account; existing rows are other CRM entities. Stack groups using parent — use “Under
-              primary” to attach this tab under the starred primary when saving several entities at once.
-            </p>
+            {!isPublicInvite ? (
+              <>
+                <SelectField {...form.register("parentEntityId")}>
+                  <option value="">Top-level entity (no parent)</option>
+                  {entitySlots.length > 1 && primarySlotIndex !== activeSlot ? (
+                    <option value={WIZARD_PARENT_PRIMARY}>
+                      Under primary entity (this setup — saved first)
+                    </option>
+                  ) : null}
+                  {entityOptions.map((e: { id: string; entityName: string }) => (
+                    <option key={e.id} value={e.id}>
+                      Existing: {e.entityName}
+                    </option>
+                  ))}
+                </SelectField>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  Your workspace is one account; existing rows are other CRM entities. Stack groups using parent — use “Under
+                  primary” to attach this tab under the starred primary when saving several entities at once.
+                </p>
+              </>
+            ) : null}
             </div>
             </div>
           </details>
 
+          {!isPublicInvite ? (
           <details className="group rounded-xl border border-border/60 bg-card shadow-sm open:ring-1 open:ring-indigo-500/15 dark:border-white/10 dark:bg-neutral-950">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
               <span className="flex items-center gap-2">
@@ -1530,8 +1616,14 @@ export function AddEntityWizard(props: {
             </div>
             </div>
           </details>
+          ) : null}
 
-          <details className="group rounded-xl border border-border/60 bg-card shadow-sm open:ring-1 open:ring-indigo-500/15 dark:border-white/10 dark:bg-neutral-950">
+          <details className={cn(
+            "group rounded-xl border shadow-sm open:ring-1 open:ring-indigo-500/15",
+            isPublicInvite
+              ? "border-zinc-200 bg-white"
+              : "border-border/60 bg-card dark:border-white/10 dark:bg-neutral-950",
+          )}>
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
               <span className="flex items-center gap-2">
                 <MapPin className="size-4 text-indigo-600" />
@@ -1554,6 +1646,8 @@ export function AddEntityWizard(props: {
             </div>
           </details>
 
+          {!isPublicInvite ? (
+          <>
           <details className="group rounded-xl border border-border/60 bg-card shadow-sm open:ring-1 open:ring-indigo-500/15 dark:border-white/10 dark:bg-neutral-950">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
               <span className="flex items-center gap-2">
@@ -1843,6 +1937,8 @@ export function AddEntityWizard(props: {
               </div>
             </div>
           </details>
+          </>
+          ) : null}
         </div>
       </div>
     )}
@@ -1945,6 +2041,7 @@ export function AddEntityWizard(props: {
                     </SelectField>
                   </div>
 
+                  {!isPublicInvite ? (
                   <div className="sm:col-span-2 mt-2 pt-4 border-t border-border/40 dark:border-white/5">
                     <div className="flex items-center justify-between mb-3">
                       <div className="flex items-center gap-2">
@@ -1979,6 +2076,7 @@ export function AddEntityWizard(props: {
                       </div>
                     )}
                   </div>
+                  ) : null}
                 </CardContent>
               </Card>
             ))}
@@ -1991,7 +2089,11 @@ export function AddEntityWizard(props: {
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-bold tracking-tight text-foreground">Ownership & Equity</h3>
-              <p className="text-[11px] text-muted-foreground">Define who owns these entities</p>
+              <p className="text-[11px] text-muted-foreground">
+                {isPublicInvite
+                  ? "Link ownership to the contacts you added in the previous step."
+                  : "Define who owns these entities"}
+              </p>
             </div>
             <Button
               type="button"
@@ -2024,37 +2126,48 @@ export function AddEntityWizard(props: {
                   </button>
                 </CardHeader>
                 <CardContent className="p-5 grid gap-4 sm:grid-cols-2">
+                  {!isPublicInvite ? (
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Owner Type</label>
-                    <SelectField value={o.ownerType} onChange={(e) => setOwnerships(ownerships.map((x, idx) => idx === i ? { ...x, ownerType: e.target.value as any } : x))} className="h-10 rounded-xl">
+                    <SelectField value={o.ownerType} onChange={(e) => setOwnerships(ownerships.map((x, idx) => idx === i ? { ...x, ownerType: e.target.value as any, ownerId: "" } : x))} className="h-10 rounded-xl">
                       <option value="CONTACT">Contact</option>
                       <option value="ENTITY">Entity</option>
                     </SelectField>
                   </div>
+                  ) : (
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Select {o.ownerType === "ENTITY" ? "Entity" : "Contact"}</label>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Owner</label>
+                    <p className="flex h-10 items-center rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-700">Contact from this form</p>
+                  </div>
+                  )}
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      {isPublicInvite ? "Select contact" : `Select ${o.ownerType === "ENTITY" ? "Entity" : "Contact"}`}
+                    </label>
                     <SelectField
                       value={o.ownerId}
                       onChange={(e) => setOwnerships(ownerships.map((x, idx) => idx === i ? { ...x, ownerId: e.target.value } : x))}
                       className="h-10 rounded-xl"
                     >
                       <option value="">Choose...</option>
-                      {o.ownerType === "ENTITY" ? (
+                      {o.ownerType === "ENTITY" && !isPublicInvite ? (
                         entityOptions.map((e: any) => (
                           <option key={e.id} value={e.id}>{e.entityName}</option>
                         ))
                       ) : (
                         <>
-                          <optgroup label="New Contacts (Step 2)">
+                          <optgroup label={isPublicInvite ? "Contacts (this form)" : "New Contacts (Step 2)"}>
                             {wizardContactOwnershipOptions.map((c) => (
                               <option key={c.id} value={c.id}>{c.label}</option>
                             ))}
                           </optgroup>
+                          {!isPublicInvite ? (
                           <optgroup label="Existing Contacts">
                             {contactOptions.map((c) => (
                               <option key={c.id} value={c.id}>{c.label}</option>
                             ))}
                           </optgroup>
+                          ) : null}
                         </>
                       )}
                     </SelectField>
@@ -2076,7 +2189,7 @@ export function AddEntityWizard(props: {
         </div>
       )}
 
-      <div className="sticky bottom-2 z-10 flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white/95 p-3 backdrop-blur dark:border-white/10 dark:bg-slate-950/95">
+      <div className="sticky bottom-2 z-10 flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-sm backdrop-blur">
         <Button type="button" variant="outline" disabled={step === 1} onClick={() => setStep((s) => Math.max(1, s - 1))}>Back</Button>
         {step < 3 ? (
           <Button type="button" onClick={goNext}>Next</Button>
@@ -2137,5 +2250,39 @@ export function AddEntityWizard(props: {
         </div>
       ) : null}
     </form>
+
+      <Dialog
+        open={Boolean(saveSuccessDialog)}
+        onOpenChange={(open) => {
+          if (!open) setSaveSuccessDialog(null);
+        }}
+      >
+        <DialogContent
+          showCloseButton
+          className="max-w-md border-zinc-200 bg-white text-zinc-900 shadow-xl sm:max-w-md"
+        >
+          <DialogHeader className="items-center text-center sm:text-center">
+            <div className="mb-2 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+              <CheckCircle2 className="size-8 stroke-[1.75]" />
+            </div>
+            <DialogTitle className="text-lg font-semibold text-zinc-900">
+              {saveSuccessDialog?.title ?? "Saved"}
+            </DialogTitle>
+            <DialogDescription className="text-center text-zinc-600">
+              {saveSuccessDialog?.description ?? ""}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="border-t-0 bg-transparent sm:justify-center">
+            <Button
+              type="button"
+              className="min-w-[120px] bg-indigo-600 text-white hover:bg-indigo-700"
+              onClick={() => setSaveSuccessDialog(null)}
+            >
+              OK
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

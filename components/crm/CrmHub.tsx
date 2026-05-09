@@ -24,7 +24,10 @@ import {
   persistHubPrefs,
   type CrmHubPrefs,
 } from "@/lib/crm/hub-preferences";
-import { useSearchParams } from "next/navigation";
+import { listClientRecords } from "@/lib/crm/api";
+import type { CrmEntityV2 } from "@/lib/crm/types";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -51,7 +54,6 @@ import {
   LayoutGrid,
   ListFilter,
   Mail,
-  PanelsTopLeft,
   Phone,
   Plus,
   Puzzle,
@@ -67,21 +69,33 @@ import {
   Zap,
 } from "lucide-react";
 import { CsvImportModal } from "@/components/import/CsvImportModal";
-import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
 
 type HubStat = { label: string; value: string; icon: LucideIcon; iconClass: string };
 
 const INSIGHTS_LEGACY_VISIBLE_KEY = "crm_v2_insights_visible";
-const INSIGHTS_CLIENT_KEY = "crm_v2_insights_client_id";
 
-export function CrmHub() {
+export type CrmHubSection =
+  | "overview"
+  | "clients"
+  | "entities"
+  | "contacts"
+  | "leads"
+  | "services"
+  | "settings";
+
+export type CrmHubLeadsPanel = "pipeline" | "contacts";
+
+export type CrmHubProps = {
+  section: CrmHubSection;
+  /** When `section === "leads"`, pipeline kanban vs contacts directory */
+  leadsPanel?: CrmHubLeadsPanel;
+};
+
+export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
   const { data } = usePortalSession();
   const { role } = derivePortalLabels(data);
   /** Firm CRM tools (Services tab, imports, etc.): workspace USER or ADMIN — not CLIENT portal. */
   const isStaff = role === "USER" || role === "ADMIN";
-  const [tab, setTab] = useState<"clients" | "detail" | "leads" | "contacts" | "services" | "settings">(
-    "clients",
-  );
   const [openAddClientRecordModal, setOpenAddClientRecordModal] = useState(false);
   const [showImport, setShowImport] = useState<'crm_entities' | 'crm_contacts' | 'crm_leads' | null>(null);
   const [contactSearch, setContactSearch] = useState("");
@@ -109,20 +123,43 @@ export function CrmHub() {
   const [contactPhone, setContactPhone] = useState("");
   const [contactRole, setContactRole] = useState("Director");
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
-  const [insightsClientId, setInsightsClientId] = useState<string>("ALL");
   const [hubPrefs, setHubPrefs] = useState<CrmHubPrefs>(CRM_HUB_DEFAULT_PREFS);
   const setSelectedEntityId = useCrmStore((s) => s.setSelectedEntityId);
-  const selectedEntityId = useCrmStore((s) => s.selectedEntityId);
-  const { data: worksheets = [] } = useWorksheetsListQuery();
+  const router = useRouter();
+  const pathname = usePathname();
+  const [entityDetailModalOpen, setEntityDetailModalOpen] = useState(false);
   const searchParams = useSearchParams();
   const entityIdFromUrl = searchParams.get("entity");
-  const tabFromUrl = searchParams.get("tab");
   const { createEntityContact, createStandaloneContact, updateEntityContact } = useCrmMutations();
   const { data: entitiesData, refetch: refetchEntities } = useCrmEntities();
   const { data: directoryContactRows = [] } = useCrmDirectoryContacts(isStaff);
   const { data: leads = [] } = useCrmLeadsQuery();
+  const { data: clientRecordsData } = useQuery({
+    queryKey: ["crm", "client-records"],
+    queryFn: listClientRecords,
+  });
+  /** Same shape as API + EntityManager / ClientRecordManager — never cache `.rows` alone or peer components see empty lists */
+  const clientRecords = clientRecordsData?.rows ?? [];
   const contactProfileQuery = useCrmContactProfile(viewContactId ?? undefined);
   const entities = useMemo(() => entitiesData?.rows ?? [], [entitiesData?.rows]);
+
+  const openEntityDetail = (id: string) => {
+    setSelectedEntityId(id);
+    setEntityDetailModalOpen(true);
+    const next = new URLSearchParams(searchParams.toString());
+    next.set("entity", id);
+    const q = next.toString();
+    router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
+  };
+
+  const closeEntityDetail = () => {
+    setEntityDetailModalOpen(false);
+    setSelectedEntityId(null);
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete("entity");
+    const q = next.toString();
+    router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
+  };
 
   const closeAddContact = () => {
     setOpenAddContact(false);
@@ -153,8 +190,6 @@ export function CrmHub() {
 
   useEffect(() => {
     try {
-      const c = localStorage.getItem(INSIGHTS_CLIENT_KEY);
-      if (c && c !== "") setInsightsClientId(c);
       let prefs = loadHubPrefs();
       const legacy = localStorage.getItem(INSIGHTS_LEGACY_VISIBLE_KEY);
       if (legacy === "0") {
@@ -173,41 +208,15 @@ export function CrmHub() {
   }, [hubPrefs]);
 
   useLayoutEffect(() => {
-    if (!entityIdFromUrl?.trim()) return;
-    setSelectedEntityId(entityIdFromUrl.trim());
-    setTab("detail");
+    const id = entityIdFromUrl?.trim();
+    if (!id) return;
+    setSelectedEntityId(id);
+    setEntityDetailModalOpen(true);
   }, [entityIdFromUrl, setSelectedEntityId]);
 
   useEffect(() => {
-    if (entityIdFromUrl?.trim()) return;
-    const t = tabFromUrl;
-    if (!t) return;
-    const map: Record<string, "clients" | "detail" | "leads" | "contacts" | "services" | "settings"> = {
-      clients: "clients",
-      detail: "detail",
-      leads: "leads",
-      contacts: "contacts",
-      services: "services",
-      settings: "settings",
-    };
-    const next = map[t];
-    if (!next) return;
-    if ((next === "services" || next === "settings") && !isStaff) return;
-    setTab(next);
-  }, [tabFromUrl, isStaff, entityIdFromUrl]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(INSIGHTS_CLIENT_KEY, insightsClientId);
-    } catch {
-      /* ignore */
-    }
-  }, [insightsClientId]);
-
-  useEffect(() => {
-    if (insightsClientId === "ALL") return;
-    if (!entities.some((e) => e.id === insightsClientId)) setInsightsClientId("ALL");
-  }, [entities, insightsClientId]);
+    if (!entityIdFromUrl?.trim()) setEntityDetailModalOpen(false);
+  }, [entityIdFromUrl]);
 
   const contacts = useMemo(() => {
     const fromEntities = entities.flatMap((entity) =>
@@ -227,33 +236,91 @@ export function CrmHub() {
     return [...fromDirectory, ...fromEntities];
   }, [entities, directoryContactRows, isStaff]);
 
-  const tabs = [
-    { id: "clients" as const, label: "Clients", icon: Briefcase },
-    { id: "detail" as const, label: "Detail", icon: PanelsTopLeft },
-    { id: "leads" as const, label: "Leads", icon: Funnel },
-    { id: "contacts" as const, label: "Contacts", icon: Users },
-    ...(isStaff ? [{ id: "services" as const, label: "Services", icon: Puzzle }] : []),
-    ...(isStaff
-      ? [{ id: "settings" as const, label: "CRM Settings", icon: Settings2 }]
-      : []),
-  ];
-  const activeTabConfig = tabs.find((item) => item.id === tab) ?? tabs[0]!;
-  const tabDescriptions: Record<(typeof tabs)[number]["id"], string> = {
-    clients: "Manage clients and their entities.",
-    detail: "Deep-dive into a single entity's details, compliance and activities.",
-    leads: "Pipeline and lead conversion activity in the same visual system.",
-    contacts: "People, roles, portal access, and bulk actions.",
-    services: "Catalogue, packages, and client engagements.",
-    settings: "CRM rules, saved filters, masking, and custom configuration.",
+  const primaryNav = useMemo(
+    () =>
+      [
+        { section: "overview" as const, href: "/crm", label: "Overview", icon: Sparkles },
+        { section: "clients" as const, href: "/crm/clients", label: "Clients", icon: Briefcase },
+        { section: "entities" as const, href: "/crm/entities", label: "Entities", icon: Building2 },
+        { section: "contacts" as const, href: "/crm/contacts", label: "Contacts", icon: Users },
+        { section: "leads" as const, href: "/crm/leads", label: "Leads", icon: Funnel },
+        ...(isStaff ? [{ section: "services" as const, href: "/crm/services", label: "Services", icon: Puzzle }] : []),
+        ...(isStaff ? [{ section: "settings" as const, href: "/crm/settings", label: "CRM Settings", icon: Settings2 }] : []),
+      ] as const,
+    [isStaff],
+  );
+
+  const navLinkActive = (href: string, navSection: CrmHubSection) => {
+    if (navSection === "overview") return pathname === "/crm";
+    if (navSection === "contacts") return pathname === "/crm/contacts";
+    return pathname.startsWith(href);
   };
 
+  const showContactsPanel = section === "contacts" || (section === "leads" && leadsPanel === "contacts");
+
   const stats = useMemo((): HubStat[] => {
-    if (tab === "clients") {
+    if (section === "overview") {
       return [
         {
-          label: "Total Clients",
-          value: String(entities.length),
+          label: "Clients",
+          value: String(clientRecords.length),
           icon: Briefcase,
+          iconClass: "bg-[#6366F1]/15 text-[#6366F1]",
+        },
+        {
+          label: "Entities",
+          value: String(entities.length),
+          icon: Building2,
+          iconClass: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
+        },
+        {
+          label: "Contacts",
+          value: String(contacts.length),
+          icon: Users,
+          iconClass: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+        },
+        {
+          label: "Leads",
+          value: String(leads.length),
+          icon: Funnel,
+          iconClass: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+        },
+      ];
+    }
+    if (section === "clients") {
+      return [
+        {
+          label: "Client records",
+          value: String(clientRecords.length),
+          icon: Briefcase,
+          iconClass: "bg-[#6366F1]/15 text-[#6366F1]",
+        },
+        {
+          label: "Entities",
+          value: String(entities.length),
+          icon: Building2,
+          iconClass: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
+        },
+        {
+          label: "Active entities",
+          value: String(entities.filter((x) => x.status === "ACTIVE").length),
+          icon: Sparkles,
+          iconClass: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+        },
+        {
+          label: "Contacts",
+          value: String(contacts.length),
+          icon: Users,
+          iconClass: "bg-slate-500/15 text-slate-600 dark:text-slate-300",
+        },
+      ];
+    }
+    if (section === "entities") {
+      return [
+        {
+          label: "Entities",
+          value: String(entities.length),
+          icon: Building2,
           iconClass: "bg-[#6366F1]/15 text-[#6366F1]",
         },
         {
@@ -276,7 +343,7 @@ export function CrmHub() {
         },
       ];
     }
-    if (tab === "leads") {
+    if (section === "leads" && leadsPanel === "pipeline") {
       return [
         {
           label: "Total Leads",
@@ -304,7 +371,7 @@ export function CrmHub() {
         },
       ];
     }
-    if (tab === "contacts") {
+    if (section === "contacts" || (section === "leads" && leadsPanel === "contacts")) {
       return [
         {
           label: "Total Contacts",
@@ -332,7 +399,7 @@ export function CrmHub() {
         },
       ];
     }
-    if (tab === "services") {
+    if (section === "services") {
       return [
         {
           label: "CRM entities",
@@ -360,7 +427,7 @@ export function CrmHub() {
         },
       ];
     }
-    if (tab === "settings") {
+    if (section === "settings") {
       return [
         {
           label: "Custom Fields",
@@ -388,33 +455,8 @@ export function CrmHub() {
         },
       ];
     }
-    return [
-      {
-        label: "Entities",
-        value: String(entities.length),
-        icon: Building2,
-        iconClass: "bg-[#6366F1]/15 text-[#6366F1]",
-      },
-      {
-        label: "Contacts",
-        value: String(contacts.length),
-        icon: Users,
-        iconClass: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
-      },
-      {
-        label: "Leads",
-        value: String(leads.length),
-        icon: Funnel,
-        iconClass: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
-      },
-      {
-        label: "Insights",
-        value: "CRM",
-        icon: Sparkles,
-        iconClass: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
-      },
-    ];
-  }, [tab, entities, contacts, leads]);
+    return [];
+  }, [section, leadsPanel, entities, contacts, leads, clientRecords]);
   const visibleContacts = useMemo(() => {
     const q = contactSearch.trim().toLowerCase();
     let rows = contacts;
@@ -521,22 +563,21 @@ export function CrmHub() {
           <Building2 className="size-3.5" />
         </div>
 
-        {/* Inline tabs */}
+        {/* Primary CRM routes */}
         <nav className="flex gap-0.5 overflow-x-auto">
-          {tabs.map(({ id, icon: Icon, label }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setTab(id)}
+          {primaryNav.map(({ section: navSection, href, icon: Icon, label }) => (
+            <Link
+              key={href}
+              href={href}
               className={`flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
-                tab === id
+                navLinkActive(href, navSection)
                   ? "bg-indigo-500/10 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
                   : "text-muted-foreground hover:bg-muted/50 hover:text-foreground dark:hover:bg-white/[0.05]"
               }`}
             >
               <Icon className="size-3.5 shrink-0" />
               <span className="hidden sm:inline">{label}</span>
-            </button>
+            </Link>
           ))}
         </nav>
 
@@ -544,7 +585,7 @@ export function CrmHub() {
 
         {/* Context action buttons */}
         <div className="flex shrink-0 items-center gap-1.5">
-          {isStaff && tab === "clients" && (
+          {isStaff && section === "clients" && (
             <>
               <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => setShowImport("crm_entities")}>
                 <Upload className="size-3" />
@@ -556,13 +597,19 @@ export function CrmHub() {
               </Button>
             </>
           )}
-          {isStaff && tab === "leads" && (
+          {isStaff && section === "entities" && (
+            <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => setShowImport("crm_entities")}>
+              <Upload className="size-3" />
+              <span className="hidden sm:inline">Import</span>
+            </Button>
+          )}
+          {isStaff && section === "leads" && (
             <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => setShowImport("crm_leads")}>
               <Upload className="size-3" />
               <span className="hidden sm:inline">Import</span>
             </Button>
           )}
-          {isStaff && tab === "contacts" && (
+          {isStaff && showContactsPanel && (
             <>
               <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => setShowImport("crm_contacts")}>
                 <Upload className="size-3" />
@@ -742,25 +789,97 @@ export function CrmHub() {
 
         {/* Main content */}
         <div className="flex-1 overflow-y-auto px-4 py-5">
+          {hubPrefs.showMetricsStrip && stats.length > 0 && section !== "overview" && section !== "settings" ? (
+            <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {stats.map((s) => (
+                <div
+                  key={s.label}
+                  className="crm-soft-surface flex items-center gap-3 rounded-xl border border-border/60 bg-card/80 p-4 dark:border-white/10"
+                >
+                  <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", s.iconClass)}>
+                    <s.icon className="size-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{s.label}</p>
+                    <p className="text-2xl font-semibold tabular-nums text-foreground">{s.value}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
           <AnimatePresence mode="wait">
         <motion.div
-          key={tab}
+          key={`${section}-${leadsPanel}`}
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -10 }}
           transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
         >
-      {tab === "clients" ? (
+      {section === "overview" ? (
+        <div className="space-y-6">
+          {hubPrefs.showMetricsStrip && stats.length > 0 ? (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {stats.map((s) => (
+                <div
+                  key={s.label}
+                  className="crm-soft-surface flex items-center gap-3 rounded-xl border border-border/60 bg-card/80 p-4 dark:border-white/10"
+                >
+                  <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", s.iconClass)}>
+                    <s.icon className="size-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{s.label}</p>
+                    <p className="text-2xl font-semibold tabular-nums text-foreground">{s.value}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+          {hubPrefs.showCrmCharts ? (
+            <CrmHubCharts entities={entities as CrmEntityV2[]} leads={leads} />
+          ) : null}
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <Link
+              href="/crm/clients"
+              className="crm-soft-surface rounded-xl border border-border/60 bg-card/80 p-4 transition-colors hover:border-indigo-500/40 dark:border-white/10"
+            >
+              <p className="font-semibold text-foreground">Clients</p>
+              <p className="mt-1 text-xs text-muted-foreground">Create client records and link people and entities.</p>
+            </Link>
+            <Link
+              href="/crm/contacts"
+              className="crm-soft-surface rounded-xl border border-border/60 bg-card/80 p-4 transition-colors hover:border-indigo-500/40 dark:border-white/10"
+            >
+              <p className="font-semibold text-foreground">Contacts</p>
+              <p className="mt-1 text-xs text-muted-foreground">People, roles, portal access, and firm directory.</p>
+            </Link>
+            <Link
+              href="/crm/entities"
+              className="crm-soft-surface rounded-xl border border-border/60 bg-card/80 p-4 transition-colors hover:border-indigo-500/40 dark:border-white/10"
+            >
+              <p className="font-semibold text-foreground">Entities</p>
+              <p className="mt-1 text-xs text-muted-foreground">Legal entities, structure, and verification.</p>
+            </Link>
+            <Link
+              href="/crm/leads"
+              className="crm-soft-surface rounded-xl border border-border/60 bg-card/80 p-4 transition-colors hover:border-indigo-500/40 dark:border-white/10"
+            >
+              <p className="font-semibold text-foreground">Leads</p>
+              <p className="mt-1 text-xs text-muted-foreground">Pipeline, qualification, and conversion.</p>
+            </Link>
+          </div>
+        </div>
+      ) : null}
+
+      {section === "clients" ? (
         <div className="space-y-4">
-          {/* Actions live in the header; avoid duplicate "Add Client" buttons */}
           <ClientRecordManager />
-          <EntityManager allowAddEntity={isStaff} onViewEntity={() => setTab("detail")} />
           {isStaff ? (
             <CrmModalShell
               open={openAddClientRecordModal}
               onClose={() => setOpenAddClientRecordModal(false)}
               title="Add Client"
-              subtitle="Group/household relationship record — not a legal entity."
+              subtitle="Your relationship record for this client — link contacts and entities next."
               maxWidth="max-w-4xl"
               bodyClassName="max-h-[85vh] space-y-3"
             >
@@ -777,31 +896,54 @@ export function CrmHub() {
         </div>
       ) : null}
 
-      {tab === "leads" ? (
-        <div className="space-y-3">
-          {isStaff && (
-            <div className="flex justify-end">
-              <Button size="sm" variant="outline" onClick={() => setShowImport('crm_leads')}>
-                <Upload className="mr-1 size-3.5" />
-                Import Leads
-              </Button>
+      {section === "entities" ? (
+        <EntityManager allowAddEntity={isStaff} onViewEntity={(id) => openEntityDetail(id)} />
+      ) : null}
+
+      {section === "leads" ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2 border-b border-border/60 pb-3 dark:border-white/10">
+            <Link
+              href="/crm/leads"
+              className={cn(
+                "rounded-lg px-3 py-1.5 text-xs font-semibold uppercase tracking-wide transition-colors",
+                leadsPanel === "pipeline"
+                  ? "bg-indigo-500/15 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              Leads
+            </Link>
+            <Link
+              href="/crm/leads/contacts"
+              className={cn(
+                "rounded-lg px-3 py-1.5 text-xs font-semibold uppercase tracking-wide transition-colors",
+                leadsPanel === "contacts"
+                  ? "bg-indigo-500/15 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              Contacts
+            </Link>
+          </div>
+          {leadsPanel === "pipeline" ? (
+            <div className="space-y-3">
+              <CrmLeadSection
+                overrideColumnOrder={hubPrefs.kanbanColumnOrder}
+                overrideColumnLabels={hubPrefs.kanbanColumnLabels}
+              />
             </div>
-          )}
-          <CrmLeadSection
-            overrideColumnOrder={hubPrefs.kanbanColumnOrder}
-            overrideColumnLabels={hubPrefs.kanbanColumnLabels}
-          />
+          ) : null}
         </div>
       ) : null}
-      {tab === "detail" ? <EntityDetailWorkspace /> : null}
 
-      {tab === "services" && isStaff ? (
+      {section === "services" && isStaff ? (
         <div className="mx-auto max-w-[1600px] animate-in fade-in slide-in-from-bottom-2 duration-300">
           <ServiceCatalogueSection />
         </div>
       ) : null}
 
-      {tab === "contacts" ? (
+      {showContactsPanel ? (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1 rounded-lg border border-border/60 bg-muted/30 p-1 dark:border-white/[0.09] dark:bg-slate-900/60">
@@ -1357,13 +1499,23 @@ export function CrmHub() {
         </section>
       ) : null}
 
-      {tab === "settings" && isStaff ? (
+      {section === "settings" && isStaff ? (
         <div className="crm-surface p-4 sm:p-6">
           <CrmSettingsPanel />
         </div>
       ) : null}
         </motion.div>
       </AnimatePresence>
+      <CrmModalShell
+        open={entityDetailModalOpen}
+        onClose={closeEntityDetail}
+        title="Entity"
+        subtitle="Details, compliance, and activity for this legal entity"
+        maxWidth="max-w-6xl"
+        bodyClassName="max-h-[min(92vh,960px)] overflow-y-auto p-0"
+      >
+        {entityDetailModalOpen ? <EntityDetailWorkspace /> : null}
+      </CrmModalShell>
       <CrmModalShell
         open={Boolean(viewContactId)}
         onClose={() => setViewContactId(null)}
@@ -1440,9 +1592,8 @@ export function CrmHub() {
                           variant="outline"
                           className="shrink-0 text-xs"
                           onClick={() => {
-                            setSelectedEntityId(m.entity!.id);
                             setViewContactId(null);
-                            setTab("detail");
+                            openEntityDetail(m.entity!.id);
                           }}
                         >
                           Open detail

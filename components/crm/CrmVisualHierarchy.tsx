@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import ReactFlow, {
   Controls,
   Background,
@@ -9,10 +9,12 @@ import ReactFlow, {
   MarkerType,
   Handle,
   Position,
+  ReactFlowProvider,
 } from "reactflow";
 import "reactflow/dist/style.css";
 import dagre from "dagre";
 import {
+  Briefcase,
   Building2,
   ChevronDown,
   ChevronRight,
@@ -23,7 +25,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import type { CrmClientRecordV2Row } from "@/lib/crm/types";
+import type { CrmClientRecordV2Row, CrmHierarchyEngagementRow } from "@/lib/crm/types";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -205,7 +207,125 @@ function EntityNode({ data, selected }: { data: NodeData; selected?: boolean }) 
   );
 }
 
-const nodeTypes = { entity: EntityNode };
+function ContactNode({
+  data,
+  selected,
+}: {
+  data: { label: string; role?: string | null; email?: string | null };
+  selected?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "relative flex min-w-[160px] max-w-[200px] flex-col gap-0.5 rounded-lg border-2 bg-teal-50/90 px-3 py-2 shadow-sm dark:bg-teal-950/40",
+        selected ? "border-teal-600" : "border-teal-200 dark:border-teal-700",
+      )}
+    >
+      <Handle type="target" position={Position.Top} style={{ opacity: 0, pointerEvents: "none" }} />
+      <div className="flex items-center gap-2">
+        <User className="size-3.5 shrink-0 text-teal-700 dark:text-teal-300" />
+        <span className="truncate text-[11px] font-semibold text-teal-900 dark:text-teal-100">{data.label}</span>
+      </div>
+      {data.role ? <p className="truncate text-[9px] text-teal-700/80">{data.role}</p> : null}
+      <Handle type="source" position={Position.Bottom} style={{ opacity: 0, pointerEvents: "none" }} />
+    </div>
+  );
+}
+
+function ClientRootNode({ data, selected }: { data: { label: string }; selected?: boolean }) {
+  return (
+    <div
+      className={cn(
+        "relative flex min-w-[180px] max-w-[220px] flex-col gap-1 rounded-xl border-2 bg-violet-50 px-3 py-2.5 shadow-md dark:bg-violet-950/50",
+        selected ? "border-violet-600" : "border-violet-300 dark:border-violet-700",
+      )}
+    >
+      <Handle type="target" position={Position.Top} style={{ opacity: 0, pointerEvents: "none" }} />
+      <div className="flex items-center gap-2">
+        <Users className="size-4 text-violet-600" />
+        <span className="truncate text-[12px] font-bold text-violet-900 dark:text-violet-100">{data.label}</span>
+      </div>
+      <span className="text-[9px] font-semibold uppercase tracking-wide text-violet-600/80">Client</span>
+      <Handle type="source" position={Position.Bottom} style={{ opacity: 0, pointerEvents: "none" }} />
+    </div>
+  );
+}
+
+function EngagementNode({
+  data,
+  selected,
+}: {
+  data: { label: string; status?: string; subtitle?: string };
+  selected?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "relative flex min-w-[170px] max-w-[210px] flex-col gap-0.5 rounded-lg border-2 bg-amber-50 px-3 py-2 shadow-sm dark:bg-amber-950/40",
+        selected ? "border-amber-600" : "border-amber-200 dark:border-amber-700",
+      )}
+    >
+      <Handle type="target" position={Position.Top} style={{ opacity: 0, pointerEvents: "none" }} />
+      <div className="flex items-center gap-2">
+        <Briefcase className="size-3.5 shrink-0 text-amber-700" />
+        <span className="truncate text-[11px] font-semibold text-amber-950">{data.label}</span>
+      </div>
+      {data.status ? <span className="text-[9px] font-medium text-amber-800/80">{data.status}</span> : null}
+      {data.subtitle ? <p className="truncate text-[9px] text-amber-800/70">{data.subtitle}</p> : null}
+      <Handle type="source" position={Position.Bottom} style={{ opacity: 0, pointerEvents: "none" }} />
+    </div>
+  );
+}
+
+const nodeTypes = {
+  entity: EntityNode,
+  contact: ContactNode,
+  clientRoot: ClientRootNode,
+  engagement: EngagementNode,
+};
+
+/** Must render under `<ReactFlowProvider />`; keeps node state in sync when layout data changes. */
+function HierarchyGraphCanvas({
+  layoutNodes,
+  layoutEdges,
+}: {
+  layoutNodes: Parameters<typeof useNodesState>[0];
+  layoutEdges: Parameters<typeof useEdgesState>[0];
+}) {
+  const [nodes, setNodes, onNodesChange] = useNodesState(layoutNodes);
+  const [edges, setEdges, onEdgesChange] = useEdgesState(layoutEdges);
+
+  useEffect(() => {
+    setNodes(layoutNodes);
+  }, [layoutNodes, setNodes]);
+
+  useEffect(() => {
+    setEdges(layoutEdges);
+  }, [layoutEdges, setEdges]);
+
+  return (
+    <div className="h-[60vh] min-h-[480px] w-full overflow-hidden rounded-xl border border-border/70 bg-slate-50/50 dark:border-white/10 dark:bg-neutral-950/60">
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
+        nodeTypes={nodeTypes}
+        fitView
+        fitViewOptions={{ padding: 0.35 }}
+        minZoom={0.1}
+        maxZoom={1.5}
+        proOptions={{ hideAttribution: true }}
+      >
+        <Background color="#e2e8f0" gap={20} size={1} />
+        <Controls
+          className="rounded-lg border border-border/70 bg-white shadow-sm dark:border-white/10 dark:bg-slate-900"
+          showInteractive={false}
+        />
+      </ReactFlow>
+    </div>
+  );
+}
 
 // ─── Dagre layout ─────────────────────────────────────────────────────────────
 
@@ -213,6 +333,24 @@ const NODE_W = 250;
 const NODE_H = 100;
 
 function applyDagreLayout(nodes: any[], edges: any[]) {
+  if (nodes.length === 0) return { nodes: [], edges: [] };
+  /* Dagre expects at least one edge for a sensible rank; lay out disconnected nodes in a simple grid */
+  if (edges.length === 0) {
+    const cols = Math.min(4, Math.max(1, Math.ceil(Math.sqrt(nodes.length))));
+    return {
+      nodes: nodes.map((n, i) => {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        return {
+          ...n,
+          targetPosition: Position.Top,
+          sourcePosition: Position.Bottom,
+          position: { x: col * (NODE_W + 48), y: row * (NODE_H + 48) },
+        };
+      }),
+      edges: [],
+    };
+  }
   const g = new dagre.graphlib.Graph();
   g.setDefaultEdgeLabel(() => ({}));
   g.setGraph({ rankdir: "TB", nodesep: 80, ranksep: 100 });
@@ -230,24 +368,53 @@ function applyDagreLayout(nodes: any[], edges: any[]) {
 
 // ─── Graph builder ────────────────────────────────────────────────────────────
 
-function buildGraph(tree: HierarchyEntity[], ownerships: Ownership[], allEntities: HierarchyEntity[]) {
+function buildGraph(
+  tree: HierarchyEntity[],
+  ownerships: Ownership[],
+  allEntities: HierarchyEntity[],
+  engagements: CrmHierarchyEngagementRow[],
+) {
   const rawNodes: any[] = [];
   const rawEdges: any[] = [];
-  const addedIds = new Set<string>();
+  const addedEntityIds = new Set<string>();
+  const graphNodeIds = new Set<string>();
   const entityById = new Map(allEntities.map((e) => [e.id, e]));
+  /** Entity ids that appear in the legal/ownership graph (excludes lone engagement targets). */
   const connectedIds = new Set<string>();
   const ownershipEdgeKeys = new Set<string>();
 
-  const addNode = (e: HierarchyEntity, isRoot = false) => {
-    if (addedIds.has(e.id)) return;
-    addedIds.add(e.id);
+  const ensureContactNode = (c: {
+    id: string;
+    firstName?: string | null;
+    lastName?: string | null;
+    role?: string | null;
+    email?: string | null;
+  }) => {
+    const nid = `contact:${c.id}`;
+    if (graphNodeIds.has(nid)) return nid;
+    graphNodeIds.add(nid);
+    const label =
+      `${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || c.email?.trim() || "Contact";
+    rawNodes.push({
+      id: nid,
+      type: "contact",
+      position: { x: 0, y: 0 },
+      data: { label, role: c.role, email: c.email },
+    });
+    return nid;
+  };
+
+  const addEntityNode = (e: HierarchyEntity, isRoot = false) => {
+    if (addedEntityIds.has(e.id)) return;
+    addedEntityIds.add(e.id);
+    graphNodeIds.add(e.id);
     connectedIds.add(e.id);
 
     const full = entityById.get(e.id) ?? e;
     const contacts = full.contacts ?? [];
     const contactNames = contacts
       .slice(0, 2)
-      .map((c) => `${c.firstName} ${c.lastName}`.trim())
+      .map((x) => `${x.firstName} ${x.lastName}`.trim())
       .join(", ");
 
     rawNodes.push({
@@ -265,7 +432,7 @@ function buildGraph(tree: HierarchyEntity[], ownerships: Ownership[], allEntitie
 
     if (e.children?.length) {
       for (const child of e.children) {
-        addNode(child as HierarchyEntity);
+        addEntityNode(child as HierarchyEntity);
         rawEdges.push({
           id: `par-${e.id}-${child.id}`,
           source: e.id,
@@ -278,13 +445,34 @@ function buildGraph(tree: HierarchyEntity[], ownerships: Ownership[], allEntitie
     }
   };
 
-  for (const root of tree as Array<HierarchyEntity & { isClientRecord?: boolean; children?: HierarchyEntity[] }>) {
-    if ((root as { isClientRecord?: boolean }).isClientRecord) {
+  for (const root of tree as Array<
+    HierarchyEntity & { isClientRecord?: boolean; clientName?: string; children?: HierarchyEntity[] }
+  >) {
+    if (root.isClientRecord) {
+      const clientNodeId = root.id;
+      if (!graphNodeIds.has(clientNodeId)) {
+        graphNodeIds.add(clientNodeId);
+        rawNodes.push({
+          id: clientNodeId,
+          type: "clientRoot",
+          position: { x: 0, y: 0 },
+          data: { label: root.clientName ?? "Client" },
+        });
+      }
       for (const child of root.children ?? []) {
-        addNode(child as HierarchyEntity, true);
+        const ce = child as HierarchyEntity;
+        addEntityNode(ce, false);
+        rawEdges.push({
+          id: `cli-${clientNodeId}-${ce.id}`,
+          source: clientNodeId,
+          target: ce.id,
+          type: "smoothstep",
+          style: { stroke: "#9333ea", strokeWidth: 1.5 },
+          markerEnd: { type: MarkerType.ArrowClosed, color: "#9333ea" },
+        });
       }
     } else {
-      addNode(root as HierarchyEntity, true);
+      addEntityNode(root as HierarchyEntity, true);
     }
   }
 
@@ -296,10 +484,10 @@ function buildGraph(tree: HierarchyEntity[], ownerships: Ownership[], allEntitie
 
     const ownerE = entityById.get(o.ownerEntityId);
     const targetE = entityById.get(o.entityId);
-    if (ownerE && !addedIds.has(o.ownerEntityId)) addNode(ownerE, true);
-    if (targetE && !addedIds.has(o.entityId)) addNode(targetE);
+    if (ownerE && !addedEntityIds.has(o.ownerEntityId)) addEntityNode(ownerE, true);
+    if (targetE && !addedEntityIds.has(o.entityId)) addEntityNode(targetE);
 
-    if (!addedIds.has(o.ownerEntityId) || !addedIds.has(o.entityId)) continue;
+    if (!addedEntityIds.has(o.ownerEntityId) || !addedEntityIds.has(o.entityId)) continue;
 
     rawEdges.push({
       id: `ow-${key}`,
@@ -315,8 +503,128 @@ function buildGraph(tree: HierarchyEntity[], ownerships: Ownership[], allEntitie
     });
   }
 
-  const orphans = allEntities.filter((e) => !connectedIds.has(e.id));
-  return { nodes: rawNodes, edges: rawEdges, orphans };
+  for (const e of allEntities) {
+    const clist = e.contacts ?? [];
+    if (clist.length === 0) continue;
+    if (!addedEntityIds.has(e.id)) addEntityNode(e, true);
+    for (const c of clist) {
+      const nid = ensureContactNode(c);
+      rawEdges.push({
+        id: `ec-${e.id}-${c.id}`,
+        source: e.id,
+        target: nid,
+        type: "smoothstep",
+        style: { stroke: "#0d9488", strokeWidth: 1.25, strokeDasharray: "4,3" },
+        markerEnd: { type: MarkerType.ArrowClosed, color: "#0d9488" },
+      });
+    }
+  }
+
+  for (const o of ownerships) {
+    if (!o.ownerContactId || !o.entityId) continue;
+    const key = `c:${o.ownerContactId}->${o.entityId}`;
+    if (ownershipEdgeKeys.has(key)) continue;
+    ownershipEdgeKeys.add(key);
+
+    const c = o.ownerContact;
+    ensureContactNode(
+      c
+        ? {
+            id: c.id,
+            firstName: c.firstName,
+            lastName: c.lastName,
+            role: null,
+            email: null,
+          }
+        : { id: o.ownerContactId, firstName: "", lastName: "" },
+    );
+    const nid = `contact:${o.ownerContactId}`;
+    if (!addedEntityIds.has(o.entityId)) {
+      const te = entityById.get(o.entityId);
+      if (te) addEntityNode(te, true);
+    }
+    if (!addedEntityIds.has(o.entityId)) continue;
+
+    rawEdges.push({
+      id: `owc-${o.ownerContactId}-${o.entityId}`,
+      source: nid,
+      target: o.entityId,
+      type: "smoothstep",
+      animated: true,
+      style: { stroke: "#6366f1", strokeWidth: 2 },
+      markerEnd: { type: MarkerType.ArrowClosed, color: "#6366f1" },
+      label: o.percentage != null ? `${o.percentage}%` : undefined,
+      labelStyle: { fontSize: 10, fill: "#4f46e5", fontWeight: 700 },
+      labelBgStyle: { fill: "#eef2ff", borderRadius: 4 },
+    });
+  }
+
+  for (const eng of engagements) {
+    const eid = eng.entityId?.trim();
+    if (!eid) continue;
+    if (!addedEntityIds.has(eid)) {
+      const ent = entityById.get(eid);
+      if (ent) addEntityNode(ent, true);
+    }
+    if (!addedEntityIds.has(eid)) continue;
+
+    const nid = `engagement:${eng.id}`;
+    if (!graphNodeIds.has(nid)) {
+      graphNodeIds.add(nid);
+      const pkgName = eng.package?.name?.trim();
+      const lineHint = (eng.lines ?? [])
+        .map((l) => l.customServiceName || l.catalogueItem?.name)
+        .filter(Boolean)
+        .slice(0, 2)
+        .join(", ");
+      const label = pkgName || lineHint || "Engagement";
+      rawNodes.push({
+        id: nid,
+        type: "engagement",
+        position: { x: 0, y: 0 },
+        data: {
+          label,
+          status: eng.status,
+          subtitle: pkgName && lineHint ? lineHint : !pkgName ? undefined : lineHint || undefined,
+        },
+      });
+    }
+
+    rawEdges.push({
+      id: `eng-${eng.id}-${eid}`,
+      source: nid,
+      target: eid,
+      type: "smoothstep",
+      style: { stroke: "#d97706", strokeWidth: 1.5 },
+      markerEnd: { type: MarkerType.ArrowClosed, color: "#d97706" },
+    });
+  }
+
+  const orphanList = allEntities.filter((e) => !connectedIds.has(e.id));
+  for (const e of orphanList) {
+    if (addedEntityIds.has(e.id)) continue;
+    addedEntityIds.add(e.id);
+    graphNodeIds.add(e.id);
+    const contacts = e.contacts ?? [];
+    const contactNames = contacts
+      .slice(0, 2)
+      .map((c) => `${c.firstName} ${c.lastName}`.trim())
+      .join(", ");
+    rawNodes.push({
+      id: e.id,
+      type: "entity",
+      position: { x: 0, y: 0 },
+      data: {
+        label: e.entityName,
+        entityType: e.entityType,
+        status: e.status,
+        contactNames: contactNames || undefined,
+        isRoot: true,
+      },
+    });
+  }
+
+  return { nodes: rawNodes, edges: rawEdges, orphans: [] };
 }
 
 // ─── Entity tree node (collapsible) ──────────────────────────────────────────
@@ -450,9 +758,24 @@ type ViewMode = "groups" | "graph" | "tree";
 export function CrmVisualHierarchy({ data }: { data: any }) {
   const [viewMode, setViewMode] = useState<ViewMode>("tree");
 
+  /** Table/list entities often omit `contacts`; merge from full hierarchy payload for graph links. */
+  const mergedEntities: HierarchyEntity[] = useMemo(() => {
+    const list: HierarchyEntity[] = Array.isArray(data?.entities) ? data.entities : [];
+    const src = Array.isArray((data as { hierarchyEntities?: HierarchyEntity[] })?.hierarchyEntities)
+      ? (data as { hierarchyEntities?: HierarchyEntity[] }).hierarchyEntities
+      : undefined;
+    if (!src?.length) return list;
+    const contactMap = new Map(src.map((e) => [e.id, e.contacts]));
+    return list.map((e) => {
+      const c = contactMap.get(e.id);
+      if (c?.length && !(e.contacts && e.contacts.length)) return { ...e, contacts: c };
+      return e;
+    });
+  }, [data]);
+
   // ── Build tree from API data ────────────────────────────────────────────────
   const tree: any[] = useMemo(() => {
-    const all: HierarchyEntity[] = Array.isArray(data?.entities) ? data.entities : [];
+    const all: HierarchyEntity[] = mergedEntities;
     const clientRecords: any[] = Array.isArray(data?.clientGroups) ? data.clientGroups : [];
     
     // First, build the legal entity parent-child tree
@@ -487,29 +810,30 @@ export function CrmVisualHierarchy({ data }: { data: any }) {
     }
 
     return entityRoots;
-  }, [data]);
+  }, [mergedEntities, data?.clientGroups]);
 
   const allEntities: HierarchyEntity[] = useMemo(() => {
     const fromTree: HierarchyEntity[] = [];
-    const walk = (nodes: HierarchyEntity[]) => { nodes.forEach((n) => { fromTree.push(n); walk(n.children ?? []); }); };
+    const walk = (nodes: HierarchyEntity[]) => {
+      nodes.forEach((n) => {
+        fromTree.push(n);
+        walk(n.children ?? []);
+      });
+    };
     walk(tree);
-    const extra: HierarchyEntity[] = Array.isArray(data?.entities) ? data.entities : [];
     const byId = new Map(fromTree.map((e) => [e.id, e]));
-    for (const e of extra) if (!byId.has(e.id)) fromTree.push(e);
+    for (const e of mergedEntities) if (!byId.has(e.id)) fromTree.push(e);
     return fromTree;
-  }, [tree, data]);
+  }, [tree, mergedEntities]);
 
   const ownerships: Ownership[] = useMemo(() => (Array.isArray(data?.ownerships) ? data.ownerships : []), [data]);
 
   // ── Client groups (passed from parent OR built from contacts) ───────────────
   const clientGroups: ClientGroup[] = useMemo(() => {
     const raw = Array.isArray(data?.clientGroups) ? data.clientGroups : [];
-    const flatEntities: HierarchyEntity[] = Array.isArray(data?.entities)
-      ? data.entities
-      : [];
     // EntityManager passes CRM client records — map to ClientGroup (contactName + entities[])
     if (raw.length > 0) {
-      return clientRecordsToClientGroups(raw as CrmClientRecordV2Row[], flatEntities);
+      return clientRecordsToClientGroups(raw as CrmClientRecordV2Row[], mergedEntities);
     }
     // Build from contacts on entities
     const map = new Map<string, ClientGroup>();
@@ -532,29 +856,45 @@ export function CrmVisualHierarchy({ data }: { data: any }) {
       map.get(key)!.entities.push(e);
     }
     return [...map.values()].sort((a, b) => a.contactName.localeCompare(b.contactName));
-  }, [allEntities, data]);
+  }, [allEntities, data, mergedEntities]);
 
   const hasEntityRows = allEntities.length > 0;
   const hasClientRows =
     Array.isArray(data?.clientGroups) && (data.clientGroups as unknown[]).length > 0;
 
-  // ── Graph (only entities with parent/ownership links) ──────────────────────
+  const engagements: CrmHierarchyEngagementRow[] = useMemo(
+    () =>
+      Array.isArray((data as { engagements?: CrmHierarchyEngagementRow[] })?.engagements)
+        ? ((data as { engagements?: CrmHierarchyEngagementRow[] }).engagements ?? [])
+        : [],
+    [data],
+  );
+
+  // ── Graph edges: parent, ownership, contacts, client bridge, engagements ───
   const hasParentLinks = useMemo(() => tree.some((r) => (r.children?.length ?? 0) > 0), [tree]);
   const hasOwnershipLinks = ownerships.length > 0;
-  const hasLinks = hasParentLinks || hasOwnershipLinks;
+  const hasContactLinks = useMemo(
+    () => allEntities.some((e) => (e.contacts?.length ?? 0) > 0),
+    [allEntities],
+  );
+  const hasEngagementLinks = engagements.length > 0;
+  const hasClientBridge = useMemo(() => tree.some((r: { isClientRecord?: boolean }) => r.isClientRecord), [tree]);
+  const hasLinks =
+    hasParentLinks ||
+    hasOwnershipLinks ||
+    hasContactLinks ||
+    hasEngagementLinks ||
+    hasClientBridge;
 
-  const { nodes: rawNodes, edges: rawEdges, orphans } = useMemo(
-    () => buildGraph(tree, ownerships, allEntities),
-    [tree, ownerships, allEntities],
+  const { nodes: rawNodes, edges: rawEdges } = useMemo(
+    () => buildGraph(tree, ownerships, allEntities, engagements),
+    [tree, ownerships, allEntities, engagements],
   );
 
   const { nodes: layoutNodes, edges: layoutEdges } = useMemo(
     () => (rawNodes.length ? applyDagreLayout(rawNodes, rawEdges) : { nodes: [], edges: [] }),
     [rawNodes, rawEdges],
   );
-
-  const [nodes, , onNodesChange] = useNodesState(layoutNodes);
-  const [edges, , onEdgesChange] = useEdgesState(layoutEdges);
 
   if (!hasEntityRows && !hasClientRows) {
     return (
@@ -594,14 +934,29 @@ export function CrmVisualHierarchy({ data }: { data: any }) {
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
           <span>{allEntities.length} entities · {clientGroups.length} clients</span>
           {hasLinks && (
-            <>
-              <span className="flex items-center gap-1">
-                <span className="h-px w-5 inline-block" style={{ borderTop: "2px solid #6366f1" }} /> Ownership
-              </span>
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {hasClientBridge ? (
+                <span className="flex items-center gap-1">
+                  <span className="h-px w-5 inline-block" style={{ borderTop: "2px solid #9333ea" }} /> Client
+                </span>
+              ) : null}
               <span className="flex items-center gap-1">
                 <span className="h-px w-5 inline-block" style={{ borderTop: "2px dashed #94a3b8" }} /> Parent
               </span>
-            </>
+              <span className="flex items-center gap-1">
+                <span className="h-px w-5 inline-block" style={{ borderTop: "2px solid #6366f1" }} /> Ownership
+              </span>
+              {hasContactLinks ? (
+                <span className="flex items-center gap-1">
+                  <span className="h-px w-5 inline-block" style={{ borderTop: "2px dashed #0d9488" }} /> Contact
+                </span>
+              ) : null}
+              {hasEngagementLinks ? (
+                <span className="flex items-center gap-1">
+                  <span className="h-px w-5 inline-block" style={{ borderTop: "2px solid #d97706" }} /> Package / engagement
+                </span>
+              ) : null}
+            </span>
           )}
         </div>
       </div>
@@ -681,57 +1036,18 @@ export function CrmVisualHierarchy({ data }: { data: any }) {
       {/* ── Graph view ── */}
       {viewMode === "graph" && (
         <>
-          {rawEdges.length > 0 ? (
-            <div className="h-[60vh] min-h-[480px] w-full overflow-hidden rounded-xl border border-border/70 bg-slate-50/50 dark:border-white/10 dark:bg-neutral-950/60">
-              <ReactFlow
-                nodes={nodes}
-                edges={edges}
-                onNodesChange={onNodesChange}
-                onEdgesChange={onEdgesChange}
-                nodeTypes={nodeTypes}
-                fitView
-                fitViewOptions={{ padding: 0.35 }}
-                minZoom={0.1}
-                maxZoom={1.5}
-                proOptions={{ hideAttribution: true }}
-              >
-                <Background color="#e2e8f0" gap={20} size={1} />
-                <Controls
-                  className="rounded-lg border border-border/70 bg-white shadow-sm dark:border-white/10 dark:bg-slate-900"
-                  showInteractive={false}
-                />
-              </ReactFlow>
-            </div>
+          {layoutNodes.length > 0 ? (
+            <ReactFlowProvider>
+              <HierarchyGraphCanvas layoutNodes={layoutNodes} layoutEdges={layoutEdges} />
+            </ReactFlowProvider>
           ) : (
             <div className="flex h-48 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border bg-muted/20">
-              <p className="text-sm text-muted-foreground">No ownership or parent-child links found.</p>
-              <p className="text-xs text-muted-foreground">Set a parent entity in the entity detail page to see connections here.</p>
+              <p className="text-sm text-muted-foreground">No entities to display in the graph.</p>
             </div>
           )}
-
-          {orphans.length > 0 && (
-            <div className="rounded-xl border border-border/60 bg-muted/20 p-4">
-              <p className="mb-3 text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                Standalone ({orphans.length}) — no ownership or parent links
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {orphans.map((e) => {
-                  const typeColor = ENTITY_TYPE_COLORS[e.entityType ?? ""] ?? "text-slate-500 bg-slate-500/10";
-                  return (
-                    <div key={e.id} className={cn("flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium", e.status === "INACTIVE" ? "opacity-50" : "")}>
-                      <div className={cn("flex items-center justify-center rounded p-0.5", typeColor)}>
-                        <EntityIcon type={e.entityType} className="size-3" />
-                      </div>
-                      <span>{e.entityName}</span>
-                      <span className={cn("text-[10px]", typeColor.split(" ")[0])}>
-                        {ENTITY_TYPE_LABELS[e.entityType ?? ""] ?? ""}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+          <p className="text-[11px] text-muted-foreground">
+            Purple: client record → entities. Gray dashed: legal parent → child. Indigo: ownership (%). Teal dashed: entity → contacts. Amber: service package / engagement → entity. Zoom or drag to explore.
+          </p>
         </>
       )}
     </div>

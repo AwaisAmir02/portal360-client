@@ -21,6 +21,7 @@ import { CrmModalShell } from "./modals/CrmModalShell";
 import { Plus, Lock, ShieldCheck, CheckCircle2, UserCog, Globe } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { SelectField } from "@/components/ui/select-field";
 
 type TreeNode = { id: string; entityName: string; children?: TreeNode[] };
 
@@ -39,6 +40,15 @@ function findNodeById(nodes: TreeNode[] | undefined, id: string): TreeNode | nul
     if (hit) return hit;
   }
   return null;
+}
+
+function collectTreeIds(node: TreeNode | null): Set<string> {
+  if (!node) return new Set();
+  const s = new Set<string>([node.id]);
+  for (const c of node.children ?? []) {
+    for (const id of collectTreeIds(c)) s.add(id);
+  }
+  return s;
 }
 
 function countNodes(n: TreeNode | null): number {
@@ -117,12 +127,16 @@ export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: s
     queryKey: ["crm", "client-records"],
     queryFn: listClientRecords,
   });
-  const allClientRecords = (clientRecordsData?.rows ?? []) as CrmClientRecordV2Row[];
+  const allClientRecords = (
+    Array.isArray(clientRecordsData)
+      ? clientRecordsData
+      : ((clientRecordsData as { rows?: CrmClientRecordV2Row[] } | undefined)?.rows ?? [])
+  ) as CrmClientRecordV2Row[];
   const clientRecords = filterByRecordId 
     ? allClientRecords.filter(r => r.id === filterByRecordId)
     : allClientRecords;
 
-  /** Legal entities not linked to any client group (same idea as EntityManager standalone). */
+  /** Legal entities not linked to any client record yet. */
   const standaloneEntities = useMemo(() => {
     const linked = new Set<string>();
     for (const cr of clientRecords) {
@@ -140,6 +154,10 @@ export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: s
     return new Set<string>();
   });
   const [detail, setDetail] = useState<Record<string, CrmClientRecordV2Row | undefined>>({});
+  /** Controlled placeholder resets for SelectField link pickers (per client row). */
+  const [selectPrimary, setSelectPrimary] = useState<Record<string, string>>({});
+  const [selectLinkEntity, setSelectLinkEntity] = useState<Record<string, string>>({});
+  const [selectLinkContact, setSelectLinkContact] = useState<Record<string, string>>({});
   const [addEntityToClientId, setAddEntityToClientId] = useState<string | null>(null);
   const [portalAccessContact, setPortalAccessContact] = useState<{ clientId: string; contactId: string } | null>(null);
   const toggle = (id: string) =>
@@ -160,7 +178,7 @@ export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: s
         <div className="flex items-start gap-2 text-sm">
           <AlertCircle className="size-4 shrink-0 text-destructive mt-0.5" />
           <div>
-            <p className="font-medium text-foreground">Could not load client groups</p>
+            <p className="font-medium text-foreground">Could not load clients</p>
             <p className="text-muted-foreground mt-1">
               {error instanceof Error ? error.message : "Request failed"}
             </p>
@@ -180,24 +198,23 @@ export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: s
         <div>
           <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Clients</p>
           <p className="text-sm text-muted-foreground">
-            <span className="font-medium text-foreground/90">Client groups</span> (household / billing group) — separate from legal entities in{" "}
-            <span className="font-medium text-foreground/90">Client Entities</span> below. Expand a row to see linked entities.
+            Each row is a <span className="font-medium text-foreground/90">client</span> (your relationship / billing anchor). Legal entities live on the{" "}
+            <span className="font-medium text-foreground/90">Entities</span> page — expand a row here to see linked entities.
           </p>
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <Building2 className="size-4" />
-          {clientRecords.length} group{clientRecords.length === 1 ? "" : "s"}
+          {clientRecords.length} client{clientRecords.length === 1 ? "" : "s"}
         </div>
       </div>
 
       {clientRecords.length === 0 && standaloneEntities.length > 0 ? (
         <div className="mt-3 space-y-3">
           <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] p-4 text-sm dark:bg-amber-500/[0.08]">
-            <p className="font-medium text-foreground">Legal entities exist, but no client group yet</p>
+            <p className="font-medium text-foreground">Legal entities exist, but no client record yet</p>
             <p className="mt-1.5 text-muted-foreground leading-relaxed">
-              The table below lists <strong className="text-foreground">companies / trusts</strong> you added as entities. The section above is for{" "}
-              <strong className="text-foreground">client groups</strong> (family or household name). Use{" "}
-              <strong className="text-foreground">Add Client</strong> to create a group, then link entities from the group row or entity actions.
+              You already have <strong className="text-foreground">entities</strong> in CRM. Use{" "}
+              <strong className="text-foreground">Add Client</strong> to create the client record, then link those entities from the client row or from the Entities page.
             </p>
           </div>
           <div className="rounded-xl border border-border/60 bg-muted/20 px-3 py-2 dark:bg-white/[0.03]">
@@ -218,9 +235,9 @@ export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: s
         </div>
       ) : clientRecords.length === 0 ? (
         <div className="mt-3 rounded-xl border border-dashed border-border/60 p-4 text-sm text-muted-foreground">
-          <p>No client groups yet. Use <span className="font-medium text-foreground">Add Client</span> to create a household / group record, then link legal entities to it.</p>
+          <p>No clients yet. Use <span className="font-medium text-foreground">Add Client</span> to create a client record, then link legal entities to it.</p>
           <p className="mt-2 text-xs text-muted-foreground/90">
-            If you only added companies under Client Entities, they stay there until you attach them to a client group.
+            Entities you added under <span className="font-medium text-foreground">Entities</span> stay there until you link them to a client.
           </p>
         </div>
       ) : (
@@ -236,6 +253,14 @@ export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: s
             const linkedSet = new Set(linkedEntities.map((x) => x.id));
             const linkedContacts = (recordDetail?.contactLinks ?? []).map((x) => x.contact);
             const linkedContactSet = new Set(linkedContacts.map((x) => x.id));
+            const hierarchyEntityIds = (() => {
+              const s = collectTreeIds(rootNode);
+              for (const le of linkedEntities) s.add(le.id);
+              return s;
+            })();
+            const ownershipForClient = ownerships.filter(
+              (o: { entityId?: string }) => o?.entityId && hierarchyEntityIds.has(o.entityId),
+            );
             return (
               <motion.div 
                 key={r.id} 
@@ -299,27 +324,27 @@ export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: s
                       <ClientOwnershipHierarchy
                         clientLabel={r.clientName}
                         root={rootNode as any}
-                        ownerships={ownerships as any}
+                        ownerships={ownershipForClient as any}
+                        entityRows={entities}
                       />
                     ) : (
                       <div className="flex flex-wrap items-center justify-between gap-2 px-2 py-2">
                       <p className="text-sm text-muted-foreground">
                         Link a <span className="font-medium text-foreground">Primary Entity</span> to see hierarchy here.
                       </p>
-                      <select
-                        className="h-9 rounded-lg border border-border/60 bg-background px-3 text-[12px] font-medium transition-colors hover:border-indigo-400 dark:border-white/10 dark:bg-slate-900"
-                        defaultValue=""
+                      <SelectField
+                        className="h-9 max-w-xs text-[12px]"
+                        value={selectPrimary[r.id] ?? ""}
                         onChange={async (ev) => {
                           const eid = ev.target.value;
+                          setSelectPrimary((m) => ({ ...m, [r.id]: eid }));
                           if (!eid) return;
                           setBusyKey(`${r.id}:primary`);
                           try {
-                            // Using local state update as a mock for now or calling an API if available
-                            // Usually this would be a PATCH to client-record
-                            // await updateClientRecord(r.id, { primaryEntityId: eid });
-                            // For now, let's just show toast or update local if we had a mutation
+                            // PATCH client-record when API is wired (primaryEntityId)
                           } finally {
                             setBusyKey(null);
+                            setSelectPrimary((m) => ({ ...m, [r.id]: "" }));
                           }
                         }}
                       >
@@ -329,7 +354,7 @@ export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: s
                             {e.entityName}
                           </option>
                         ))}
-                      </select>
+                      </SelectField>
                     </div>
                   )}
 
@@ -378,14 +403,15 @@ export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: s
                       </div>
 
                       <div className="mt-3 flex flex-wrap items-center gap-2 px-2">
-                        <select
-                          className="h-9 flex-1 rounded-lg border border-border/60 bg-background px-3 text-[13px] dark:border-white/10"
-                          defaultValue=""
+                        <SelectField
+                          className="h-9 min-w-[220px] flex-1 text-[13px]"
+                          value={selectLinkEntity[r.id] ?? ""}
                           onChange={async (ev) => {
                             const eid = ev.target.value;
+                            setSelectLinkEntity((m) => ({ ...m, [r.id]: eid }));
                             if (!eid) return;
                             if (linkedSet.has(eid)) {
-                              ev.target.value = "";
+                              setSelectLinkEntity((m) => ({ ...m, [r.id]: "" }));
                               return;
                             }
                             setBusyKey(`${r.id}:${eid}:add`);
@@ -408,7 +434,7 @@ export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: s
                               }
                             } finally {
                               setBusyKey(null);
-                              ev.target.value = "";
+                              setSelectLinkEntity((m) => ({ ...m, [r.id]: "" }));
                             }
                           }}
                           disabled={busyKey?.startsWith(`${r.id}:`) === true}
@@ -419,7 +445,7 @@ export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: s
                               {e.entityName}
                             </option>
                           ))}
-                        </select>
+                        </SelectField>
                       </div>
                     </div>
 
@@ -473,14 +499,15 @@ export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: s
                       </div>
 
                       <div className="mt-3 flex flex-wrap items-center gap-2 px-2">
-                        <select
-                          className="h-9 flex-1 rounded-lg border border-border/60 bg-background px-3 text-[13px] dark:border-white/10"
-                          defaultValue=""
+                        <SelectField
+                          className="h-9 min-w-[220px] flex-1 text-[13px]"
+                          value={selectLinkContact[r.id] ?? ""}
                           onChange={async (ev) => {
                             const cid = ev.target.value;
+                            setSelectLinkContact((m) => ({ ...m, [r.id]: cid }));
                             if (!cid) return;
                             if (linkedContactSet.has(cid)) {
-                              ev.target.value = "";
+                              setSelectLinkContact((m) => ({ ...m, [r.id]: "" }));
                               return;
                             }
                             setBusyKey(`${r.id}:${cid}:c_add`);
@@ -508,7 +535,7 @@ export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: s
                               }
                             } finally {
                               setBusyKey(null);
-                              ev.target.value = "";
+                              setSelectLinkContact((m) => ({ ...m, [r.id]: "" }));
                             }
                           }}
                           disabled={busyKey?.startsWith(`${r.id}:`) === true}
@@ -519,7 +546,7 @@ export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: s
                               {c.label}
                             </option>
                           ))}
-                        </select>
+                        </SelectField>
                       </div>
                     </div>
                   </div>
@@ -533,8 +560,8 @@ export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: s
       <CrmModalShell
         open={!!addEntityToClientId}
         onClose={() => setAddEntityToClientId(null)}
-        title="Add Entity to Group"
-        subtitle="Create a new legal entity and automatically link it to this client group."
+        title="Add entity to client"
+        subtitle="Create a new legal entity and link it to this client record."
         maxWidth="max-w-5xl"
       >
         {addEntityToClientId && (

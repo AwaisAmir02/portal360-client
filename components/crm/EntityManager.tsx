@@ -308,71 +308,19 @@ export function EntityManager(props: Props) {
   }, [clientRecords, entities, q]);
 
   return (
-    <div className="crm-surface overflow-hidden">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3.5 dark:border-white/[0.08]">
+    <div className="crm-surface">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3 dark:border-white/[0.08]">
         <div>
-          <h2 className="text-base font-medium text-foreground">Client Entities</h2>
+          <h2 className="text-base font-medium text-foreground">Entities</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Each row is a legal entity. One client (person) may have multiple entities — use{" "}
-            <strong>By Client</strong> view to group them.
+            Each row is a legal entity. Use <strong>By Client</strong> to group by client record.
           </p>
         </div>
       </div>
-      <div className="space-y-3 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap gap-2 items-center">
-            <Input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              className="h-9 w-56 text-xs dark:border-white/12 dark:bg-neutral-950/80 dark:text-foreground"
-              placeholder="Search clients by name…"
-            />
-            <SelectField
-              className="h-9 w-[140px] text-xs dark:border-white/12 dark:bg-neutral-950/80"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as "ALL" | "ACTIVE" | "INACTIVE")}
-            >
-              <option value="ALL">All statuses</option>
-              <option value="ACTIVE">Active</option>
-              <option value="INACTIVE">Inactive</option>
-            </SelectField>
-            <SelectField
-              className="h-9 w-[140px] text-xs dark:border-white/12 dark:bg-neutral-950/80"
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}
-            >
-            </SelectField>
-            <div className="h-6 w-px bg-border/50 dark:bg-white/10 mx-1" />
-            <div className="flex bg-muted/30 p-1 rounded-lg border border-border/40 gap-1">
-              <Button
-                size="sm"
-                variant={viewMode === "table" ? "secondary" : "ghost"}
-                className="h-7 gap-1 text-[11px] px-2"
-                onClick={() => setViewMode("table")}
-              >
-                <LayoutList className="size-3" />
-                Table
-              </Button>
-              <Button
-                size="sm"
-                variant={viewMode === "hierarchy" ? "secondary" : "ghost"}
-                className="h-7 gap-1 text-[11px] px-2"
-                onClick={() => setViewMode("hierarchy")}
-              >
-                <GitFork className="size-3" />
-                Hierarchy
-              </Button>
-              <Button
-                size="sm"
-                variant={viewMode === "card" ? "secondary" : "ghost"}
-                className="h-7 gap-1 text-[11px] px-2"
-                onClick={() => setViewMode("card")}
-              >
-                <Grid2X2 className="size-3" />
-                Cards
-              </Button>
-            </div>
-            <div className="h-6 w-px bg-border/50 dark:bg-white/10 mx-1" />
+
+      <div className="sticky top-0 z-30 border-b border-border/70 bg-background/95 px-4 py-3 backdrop-blur-md dark:border-white/[0.07] dark:bg-neutral-950/90">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               size="sm"
               variant="outline"
@@ -405,7 +353,7 @@ export function EntityManager(props: Props) {
               </Button>
             ) : null}
           </div>
-          <div className="flex items-center gap-0.5 rounded-lg border border-border bg-muted/40 p-0.5 dark:border-white/[0.09] dark:bg-slate-900/80">
+          <div className="flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/40 p-0.5 dark:border-white/[0.09] dark:bg-slate-900/80">
             {(
               [
                 { mode: "grouped", icon: Users, label: "By Client" },
@@ -420,7 +368,7 @@ export function EntityManager(props: Props) {
                 key={mode}
                 size="sm"
                 variant={viewMode === mode ? "default" : "ghost"}
-                className="gap-1 text-xs"
+                className="shrink-0 gap-1 text-xs"
                 title={label}
                 onClick={() => setViewMode(mode)}
               >
@@ -430,6 +378,67 @@ export function EntityManager(props: Props) {
             ))}
           </div>
         </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            className="h-9 w-full min-w-[180px] max-w-xs text-xs dark:border-white/12 dark:bg-neutral-950/80 dark:text-foreground"
+            placeholder="Search by name…"
+          />
+          <SelectField
+            className="h-9 w-[140px] shrink-0 text-xs dark:border-white/12 dark:bg-neutral-950/80"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as "ALL" | "ACTIVE" | "INACTIVE")}
+          >
+            <option value="ALL">All statuses</option>
+            <option value="ACTIVE">Active</option>
+            <option value="INACTIVE">Inactive</option>
+          </SelectField>
+          <SelectField
+            className="h-9 w-[140px] shrink-0 text-xs dark:border-white/12 dark:bg-neutral-950/80"
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)}
+          >
+            <option value="ALL">All types</option>
+            <option value="COMPANY">Company</option>
+            <option value="INDIVIDUAL">Individual</option>
+            <option value="TRUST">Trust</option>
+          </SelectField>
+          <div className="hidden h-6 w-px bg-border/50 sm:block dark:bg-white/10" />
+          <div className="flex shrink-0 gap-1 rounded-lg border border-border/40 bg-muted/30 p-1 dark:border-white/10">
+            <Button
+              size="sm"
+              variant={viewMode === "table" ? "secondary" : "ghost"}
+              className="h-7 gap-1 px-2 text-[11px]"
+              onClick={() => setViewMode("table")}
+            >
+              <LayoutList className="size-3" />
+              Table
+            </Button>
+            <Button
+              size="sm"
+              variant={viewMode === "hierarchy" ? "secondary" : "ghost"}
+              className="h-7 gap-1 px-2 text-[11px]"
+              onClick={() => setViewMode("hierarchy")}
+            >
+              <GitFork className="size-3" />
+              Hierarchy
+            </Button>
+            <Button
+              size="sm"
+              variant={viewMode === "card" ? "secondary" : "ghost"}
+              className="h-7 gap-1 px-2 text-[11px]"
+              onClick={() => setViewMode("card")}
+            >
+              <Grid2X2 className="size-3" />
+              Cards
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-3 p-4">
         {viewMode === "grouped" && (
           <div className="grid gap-6 sm:grid-cols-1 lg:grid-cols-2 xl:grid-cols-2">
             {tableData.clientRecords.length === 0 ? (
@@ -750,7 +759,7 @@ export function EntityManager(props: Props) {
                                         <p className="text-[11px] text-muted-foreground truncate">{e.abn || "—"}</p>
                                       </td>
                                       <td className="px-3 py-2.5 text-right">
-                                        <div className="flex justify-end gap-1 opacity-0 group-hover/entity:opacity-100 transition-opacity">
+                                        <div className="flex justify-end gap-1">
                                           <Button size="icon" variant="ghost" className="size-7 hover:bg-indigo-500/10" title="Manage Client Group" onClick={(ev) => { ev.stopPropagation(); setManageClientId(cr.id); }}>
                                             <UserCog className="size-3.5 text-indigo-600" />
                                           </Button>
@@ -821,7 +830,7 @@ export function EntityManager(props: Props) {
                                 <p className="text-[11px] text-muted-foreground truncate">{e.abn || "—"}</p>
                               </td>
                               <td className="px-3 py-3 text-right">
-                                <div className="flex justify-end gap-1 opacity-0 group-hover/standalone:opacity-100 transition-opacity">
+                                <div className="flex justify-end gap-1">
                                   <Button size="icon" variant="ghost" className="size-8" title="View Details" onClick={() => props.onViewEntity?.(e.id)}><Eye className="size-4" /></Button>
                                   <Button size="icon" variant="ghost" className="size-8" title="Edit Entity" onClick={() => setEditId(e.id)}><Pencil className="size-4" /></Button>
                                   <Button size="icon" variant="ghost" className="size-8 text-red-500" title="Delete" onClick={() => setDeleteId(e.id)}><Trash2 className="size-4" /></Button>
@@ -1025,7 +1034,14 @@ export function EntityManager(props: Props) {
         )}
         {viewMode === "hierarchy" && (
           <div className="rounded-xl border border-border/60 bg-muted/20 p-1 text-sm dark:border-white/10 dark:bg-neutral-950/50">
-            <CrmVisualHierarchy data={{ ...hierarchyData, entities, clientGroups: tableData.clientRecords }} />
+            <CrmVisualHierarchy
+              data={{
+                ...(hierarchy ?? {}),
+                entities,
+                hierarchyEntities: (hierarchy as { entities?: CrmEntityV2[] } | undefined)?.entities,
+                clientGroups: tableData.clientRecords,
+              }}
+            />
           </div>
         )}
         <p className="text-xs text-muted-foreground">

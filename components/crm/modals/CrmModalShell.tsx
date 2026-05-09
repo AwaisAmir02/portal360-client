@@ -45,7 +45,7 @@ export function CrmModalShell({
   return (
     <AnimatePresence>
       {open ? (
-        <motion.div className="fixed inset-0 z-[130] flex items-center justify-center p-4 sm:p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+        <motion.div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
           <button type="button" className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} aria-label="Close modal" />
           <motion.div
             initial={{ opacity: 0, y: 8, scale: 0.98 }}

@@ -139,7 +139,7 @@ export function XeroSyncedRecordsTable({
                       <td className="px-4 py-3 text-right">
                         {linkedEntityId ? (
                           <Link
-                            href={`/crm?entity=${encodeURIComponent(linkedEntityId)}`}
+                            href={`/crm/entities?entity=${encodeURIComponent(linkedEntityId)}`}
                             className="inline-flex h-8 items-center justify-center rounded-md bg-secondary px-3 text-xs font-medium text-secondary-foreground ring-offset-background transition-colors hover:bg-secondary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                           >
                             Open in CRM

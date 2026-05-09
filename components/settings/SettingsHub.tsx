@@ -1648,7 +1648,7 @@ function CrmPanel() {
       <CrmSettingsPanel layout="compact" />
       <div className="flex flex-wrap gap-3 border-t border-border/60 pt-4 dark:border-white/10">
         <Link
-          href="/crm?tab=settings"
+          href="/crm/settings"
           className="inline-flex h-10 items-center justify-center rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white hover:bg-[#5558E3]"
         >
           Open in CRM

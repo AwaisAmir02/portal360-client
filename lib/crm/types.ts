@@ -183,18 +183,22 @@ export type CrmClientRecordV2Row = {
 };
 
 export type CreateCrmClientRecordPayload = {
+  /** Public invite: server creates directory contact when primaryContactId is absent. */
+  invitePrimaryContact?: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    phone?: string;
+  };
   identity: {
     clientNumber?: string;
     clientName: string;
-    clientType:
-      | "Individual / Couple"
-      | "Family Group"
-      | "Business Group"
-      | "SMSF Only"
-      | "Corporate Group";
+    /** Configurable in CRM settings (hub preferences). */
+    clientType: string;
     clientStatus?: "Active" | "Inactive" | "On Hold" | "Ceased" | "Archived";
     clientSinceDate?: string;
-    clientTier?: "Standard" | "Premium" | "Strategic" | "Key";
+    /** Configurable in CRM settings (hub preferences). */
+    clientTier?: string;
     industry?: string;
     tags?: string[];
   };
@@ -406,6 +410,18 @@ export type CrmTimelineItem = {
 };
 
 /** GET `/api/crm-v2/entities/hierarchy` */
+export type CrmHierarchyEngagementRow = {
+  id: string;
+  entityId: string | null;
+  status: string;
+  packageId: string | null;
+  package: { id: string; name: string } | null;
+  lines: Array<{
+    customServiceName: string | null;
+    catalogueItem: { name: string } | null;
+  }>;
+};
+
 export type CrmHierarchyResponse = {
   entities: CrmEntityV2[];
   ownerships: Array<{
@@ -415,6 +431,8 @@ export type CrmHierarchyResponse = {
     percentage?: string | number | null;
   }>;
   tree: unknown[];
+  /** Service engagements linked to CRM entities (package / catalogue lines). */
+  engagements?: CrmHierarchyEngagementRow[];
 };
 
 export type CreateCrmContactPayload = {

@@ -821,9 +821,15 @@ export function AddClientWizard(props: {
             </p>
             <div className="flex items-center gap-2">
               <Input
+                name="abn"
                 inputMode="numeric"
                 placeholder="Enter ABN (11 digits) to pre-fill this form"
-                {...form.register("abn")}
+                value={typeof watchedEntity?.abn === "string" ? watchedEntity.abn : ""}
+                onChange={(e) =>
+                  form.setValue("abn", e.target.value, { shouldDirty: true, shouldValidate: true })
+                }
+                onBlur={() => void form.trigger("abn")}
+                aria-invalid={!!form.formState.errors.abn}
                 className="flex-1"
               />
               <Button
@@ -963,7 +969,18 @@ export function AddClientWizard(props: {
             <div className="border-t border-border/50 px-4 pb-4 pt-1">
             <div className="grid gap-3 md:grid-cols-2 pt-2">
             <div className="flex items-center gap-2">
-              <Input inputMode="numeric" placeholder="ABN (already entered above)" {...form.register("abn")} className="flex-1" />
+              <Input
+                name="abn"
+                inputMode="numeric"
+                placeholder="ABN (already entered above)"
+                value={typeof watchedEntity?.abn === "string" ? watchedEntity.abn : ""}
+                onChange={(e) =>
+                  form.setValue("abn", e.target.value, { shouldDirty: true, shouldValidate: true })
+                }
+                onBlur={() => void form.trigger("abn")}
+                aria-invalid={!!form.formState.errors.abn}
+                className="flex-1"
+              />
               <Button type="button" variant="outline" size="sm" onClick={handleAbnLookup} disabled={isLookupPending}>
                 {isLookupPending ? <div className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Search className="size-4" />}
               </Button>

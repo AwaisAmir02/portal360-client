@@ -3,19 +3,13 @@
 import { useMemo } from "react";
 
 import { OnboardingGate } from "@/components/auth/OnboardingGate";
+import { CrmLegacyQueryRedirect } from "@/components/crm/CrmLegacyQueryRedirect";
 import { PortalAppShell } from "@/components/portal/PortalAppShell";
-import { CrmHub } from "@/components/crm/CrmHub";
-import {
-  derivePortalLabels,
-  usePortalSession,
-} from "@/hooks/use-portal-session";
+import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 
-export default function CrmPage() {
+export default function CrmPortalLayout({ children }: { children: React.ReactNode }) {
   const { data } = usePortalSession();
-  const { displayName, companyName } = useMemo(
-    () => derivePortalLabels(data),
-    [data],
-  );
+  const { displayName, companyName } = useMemo(() => derivePortalLabels(data), [data]);
 
   return (
     <OnboardingGate>
@@ -27,7 +21,8 @@ export default function CrmPage() {
           pageTitle: "CRM",
         }}
       >
-        <CrmHub />
+        <CrmLegacyQueryRedirect />
+        {children}
       </PortalAppShell>
     </OnboardingGate>
   );

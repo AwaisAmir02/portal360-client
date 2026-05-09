@@ -557,7 +557,7 @@ export function PortalAppShell({
   const quickActionsFull = [
     { label: "Add Note", description: "Create a new note", href: "/communicationcenter?tab=notes" },
     { label: "Add Task", description: "Create a new task", href: "/tasks" },
-    { label: "Add Entity", description: "Create a new client entity", href: "/crm" },
+    { label: "Add Entity", description: "Create a new client entity", href: "/crm/entities" },
     { label: "Send Message", description: "Open communication center", href: "/communicationcenter?tab=chat" },
     { label: "AI Automation", description: "Open the automation studio", href: "/automation" },
     { label: "Reports", description: "Export workspace snapshot", href: "/reports" },
@@ -1265,8 +1265,9 @@ export function PortalAppShell({
                 </div>
               )}
             </main>
+            {/* Assistant z-40: below CRM/dialog overlays (z-50) so modal footers stay clickable. */}
             {!hideAssistantButton ? (
-              <div className="pointer-events-none fixed bottom-4 right-4 z-[130] flex flex-col-reverse items-end gap-2 sm:bottom-6 sm:right-6">
+              <div className="pointer-events-none fixed bottom-4 right-4 z-40 flex flex-col-reverse items-end gap-2 sm:bottom-6 sm:right-6">
                 <div className="pointer-events-auto">
                   <AiAssistantToggle
                     open={assistantOpen}

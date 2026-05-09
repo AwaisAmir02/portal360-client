@@ -139,7 +139,7 @@ export function CsvImportModal({ open, onClose, resourceType, entityId, onSucces
 
   return (
     <Dialog open={open} onOpenChange={v => { if (!v) handleClose(); }}>
-      <DialogContent className="max-w-2xl w-full max-h-[90vh] overflow-y-auto p-0">
+      <DialogContent showCloseButton={false} className="max-w-2xl w-full max-h-[90vh] overflow-y-auto p-0">
         {/* Header */}
         <DialogHeader className="px-6 pt-6 pb-4 border-b border-border">
           <div className="flex items-center justify-between">

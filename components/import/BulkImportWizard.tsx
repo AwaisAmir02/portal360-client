@@ -192,7 +192,7 @@ export function BulkImportWizard({ open, onClose, onSuccess }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={v => { if (!v) handleClose(); }}>
-      <DialogContent className="max-w-3xl w-full max-h-[92vh] overflow-hidden flex flex-col p-0">
+      <DialogContent showCloseButton={false} className="max-w-3xl w-full max-h-[92vh] overflow-hidden flex flex-col p-0">
         {/* Header */}
         <DialogHeader className="px-6 pt-6 pb-4 border-b border-border shrink-0">
           <div className="flex items-center justify-between">

@@ -50,7 +50,7 @@ export function CrmLeadSection({
   const [source, setSource] = useState("");
   const [notes, setNotes] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "NEW" | "CONTACTED" | "QUALIFIED" | "PROPOSAL" | "NEGOTIATION" | "CLOSED_WON" | "CLOSED_LOST">("ALL");
-  const [view, setView] = useState<"list" | "kanban" | "grid">("kanban");
+  const [view, setView] = useState<"list" | "kanban" | "grid">("list");
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [visibleCols, setVisibleCols] = useState({
     name: true,

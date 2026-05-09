@@ -10,7 +10,7 @@ type CrmState = {
 };
 
 export const useCrmStore = create<CrmState>((set) => ({
-  viewMode: "grouped",
+  viewMode: "table",
   selectedEntityId: null,
   setViewMode: (viewMode) => set({ viewMode }),
   setSelectedEntityId: (selectedEntityId) => set({ selectedEntityId }),

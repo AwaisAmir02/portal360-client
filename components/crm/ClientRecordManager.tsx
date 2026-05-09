@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, ChevronDown, ChevronRight, Building2, Users } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronRight, Building2, Users, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   getClientRecord,
@@ -17,6 +17,7 @@ import { useCrmDirectoryContacts, useCrmEntities, useCrmHierarchy } from "@/hook
 import type { CrmClientRecordV2Row, CrmEntityV2ListRow } from "@/lib/crm/types";
 import { ClientOwnershipHierarchy } from "./ClientOwnershipHierarchy";
 import { AddEntityWizard } from "./AddEntityWizard";
+import { EntityManager } from "./EntityManager";
 import { CrmModalShell } from "./modals/CrmModalShell";
 import { Plus, Lock, ShieldCheck, CheckCircle2, UserCog, Globe } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -97,7 +98,13 @@ function EntityTree({
   );
 }
 
-export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: string }) {
+export function ClientRecordManager({ 
+  filterByRecordId, 
+  onOpenEntityDetail 
+}: { 
+  filterByRecordId?: string; 
+  onOpenEntityDetail?: (id: string) => void;
+}) {
   const { data: entitiesData } = useCrmEntities(undefined, { pageSize: 100 });
   const entities = (entitiesData?.rows ?? []) as CrmEntityV2ListRow[];
   const entityTypeById = useMemo(() => new Map(entities.map((e) => [e.id, e.entityType ?? null])), [entities]);
@@ -241,320 +248,118 @@ export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: s
           </p>
         </div>
       ) : (
-        <div className="mt-4 space-y-3">
-          <AnimatePresence mode="popLayout">
-            {clientRecords.map((r, idx) => {
-              const isOpen = expanded.has(r.id);
-            const rootId = (r.primaryEntityId ?? "").trim();
-            const rootNode = rootId ? findNodeById(tree, rootId) : null;
-            const count = countNodes(rootNode);
-            const recordDetail = detail[r.id];
-            const linkedEntities = (recordDetail?.entityLinks ?? []).map((x) => x.entity);
-            const linkedSet = new Set(linkedEntities.map((x) => x.id));
-            const linkedContacts = (recordDetail?.contactLinks ?? []).map((x) => x.contact);
-            const linkedContactSet = new Set(linkedContacts.map((x) => x.id));
-            const hierarchyEntityIds = (() => {
-              const s = collectTreeIds(rootNode);
-              for (const le of linkedEntities) s.add(le.id);
-              return s;
-            })();
-            const ownershipForClient = ownerships.filter(
-              (o: { entityId?: string }) => o?.entityId && hierarchyEntityIds.has(o.entityId),
-            );
-            return (
-              <motion.div 
-                key={r.id} 
-                layout
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.98 }}
-                transition={{ delay: idx * 0.05 }}
-                className="rounded-xl border border-border/60 bg-muted/10 p-3 dark:border-white/10"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    toggle(r.id);
-                    if (!detail[r.id]) {
-                      void getClientRecord(r.id)
-                        .then((res) => setDetail((m) => ({ ...m, [r.id]: res.record as any })))
-                        .catch(() => {
-                          /* ignore */
-                        });
-                    }
-                  }}
-                  className="flex w-full items-center gap-2 text-left"
-                >
-                  <span className="inline-flex size-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
-                    <Users className="size-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{r.clientName}</p>
-                    <p className="truncate text-[12px] text-muted-foreground">
-                      {r.clientType} · {r.clientStatus}
-                      {r.clientNumber ? ` · ${r.clientNumber}` : ""}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <div className="text-right">
-                      <p className="text-[11px] font-semibold text-muted-foreground">{count ? `${count} entities` : "No primary entity"}</p>
-                    </div>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="size-7 rounded-lg hover:bg-indigo-500/10 hover:text-indigo-600"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setAddEntityToClientId(r.id);
-                      }}
+        <div className="mt-4 overflow-x-auto rounded-xl border border-border/60 dark:border-white/10">
+          <table className="w-full text-sm">
+            <thead className="bg-muted/30 dark:bg-slate-900/50">
+              <tr>
+                <th className="px-4 py-3 text-left font-semibold">Client Name</th>
+                <th className="px-4 py-3 text-left font-semibold">Type</th>
+                <th className="px-4 py-3 text-left font-semibold">Entities</th>
+                <th className="px-4 py-3 text-right font-semibold">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {clientRecords.map((r, idx) => {
+                const isOpen = expanded.has(r.id);
+                const rootId = (r.primaryEntityId ?? "").trim();
+                const rootNode = rootId ? findNodeById(tree, rootId) : null;
+                const count = countNodes(rootNode);
+                const recordDetail = detail[r.id];
+                const linkedEntities = (recordDetail?.entityLinks ?? []).map((x) => x.entity);
+
+                const hierarchyEntityIds = (() => {
+                  const s = collectTreeIds(rootNode);
+                  for (const le of linkedEntities) s.add(le.id);
+                  return s;
+                })();
+                const ownershipsForClient = ownerships.filter(
+                  (o: { entityId?: string }) => o?.entityId && hierarchyEntityIds.has(o.entityId),
+                );
+
+                return (
+                  <React.Fragment key={r.id}>
+                    <tr 
+                      className={cn(
+                        "group border-t border-border/60 transition-colors hover:bg-muted/20 dark:border-white/10",
+                        isOpen && "bg-muted/10"
+                      )}
                     >
-                      <Plus className="size-3.5" />
-                    </Button>
-                    {isOpen ? (
-                      <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
-                    ) : (
-                      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <span className="flex size-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300">
+                            <Users className="size-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold text-foreground">{r.clientName}</p>
+                            <p className="truncate text-[11px] text-muted-foreground">{r.clientNumber || "No client #"}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-muted-foreground">
+                        {r.clientType}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="rounded-full bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-foreground">
+                          {count ? `${count} entities` : "No primary"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 gap-1 px-2 text-[11px] font-bold border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/30 dark:text-indigo-300"
+                            onClick={() => {
+                              const eid = r.primaryEntityId || linkedEntities[0]?.id;
+                              if (eid && onOpenEntityDetail) {
+                                onOpenEntityDetail(eid);
+                              } else {
+                                toggle(r.id);
+                                if (!detail[r.id]) {
+                                  void getClientRecord(r.id)
+                                    .then((res) => setDetail((m) => ({ ...m, [r.id]: res.record as any })));
+                                }
+                              }
+                            }}
+                          >
+                            <Eye className="size-3" />
+                            Detail
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 w-7 p-0"
+                            onClick={() => toggle(r.id)}
+                          >
+                            {isOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                    {isOpen && (
+                      <tr>
+                        <td colSpan={4} className="bg-muted/5 px-4 py-4">
+                          <div className="rounded-xl border border-border/60 bg-background/50 p-4 shadow-inner dark:border-white/10">
+                            {/* Expansion content here */}
+                            {rootNode ? (
+                              <ClientOwnershipHierarchy
+                                clientLabel={r.clientName}
+                                root={rootNode as any}
+                                ownerships={ownershipsForClient as any}
+                                entityRows={entities}
+                              />
+                            ) : (
+                              <p className="text-xs text-muted-foreground">No primary entity set for this client.</p>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
                     )}
-                  </div>
-                </button>
-
-                {isOpen ? (
-                  <div className="mt-3 rounded-lg border border-border/50 bg-background/60 p-2 dark:border-white/10">
-                    {rootNode ? (
-                      <ClientOwnershipHierarchy
-                        clientLabel={r.clientName}
-                        root={rootNode as any}
-                        ownerships={ownershipForClient as any}
-                        entityRows={entities}
-                      />
-                    ) : (
-                      <div className="flex flex-wrap items-center justify-between gap-2 px-2 py-2">
-                      <p className="text-sm text-muted-foreground">
-                        Link a <span className="font-medium text-foreground">Primary Entity</span> to see hierarchy here.
-                      </p>
-                      <SelectField
-                        className="h-9 max-w-xs text-[12px]"
-                        value={selectPrimary[r.id] ?? ""}
-                        onChange={async (ev) => {
-                          const eid = ev.target.value;
-                          setSelectPrimary((m) => ({ ...m, [r.id]: eid }));
-                          if (!eid) return;
-                          setBusyKey(`${r.id}:primary`);
-                          try {
-                            // PATCH client-record when API is wired (primaryEntityId)
-                          } finally {
-                            setBusyKey(null);
-                            setSelectPrimary((m) => ({ ...m, [r.id]: "" }));
-                          }
-                        }}
-                      >
-                        <option value="">Set primary…</option>
-                        {entities.map((e) => (
-                          <option key={e.id} value={e.id}>
-                            {e.entityName}
-                          </option>
-                        ))}
-                      </SelectField>
-                    </div>
-                  )}
-
-                    <div className="mt-3 border-t border-border/40 pt-3 dark:border-white/10">
-                      <p className="px-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                        All linked entities
-                      </p>
-                      <div className="mt-2 flex flex-wrap gap-2 px-2">
-                        {linkedEntities.length === 0 ? (
-                          <span className="text-sm text-muted-foreground">None yet.</span>
-                        ) : (
-                          linkedEntities.map((e) => (
-                            <span
-                              key={e.id}
-                              className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/30 px-2.5 py-1 text-[12px] dark:border-white/10"
-                            >
-                              <span className="text-[11px]">{iconForEntityType(e.entityType ?? null)}</span>
-                              <span className="max-w-[240px] truncate">{e.entityName}</span>
-                              <button
-                                type="button"
-                                className="ml-1 text-muted-foreground hover:text-foreground"
-                                onClick={async () => {
-                                  setBusyKey(`${r.id}:${e.id}:del`);
-                                  try {
-                                    await unlinkClientRecordEntity(r.id, e.id);
-                                    setDetail((m) => {
-                                      const cur = m[r.id];
-                                      if (!cur) return m;
-                                      const next: CrmClientRecordV2Row = {
-                                        ...cur,
-                                        entityLinks: (cur.entityLinks ?? []).filter((x) => x.entity.id !== e.id),
-                                      };
-                                      return { ...m, [r.id]: next };
-                                    });
-                                  } finally {
-                                    setBusyKey(null);
-                                  }
-                                }}
-                                disabled={busyKey === `${r.id}:${e.id}:del`}
-                              >
-                                ×
-                              </button>
-                            </span>
-                          ))
-                        )}
-                      </div>
-
-                      <div className="mt-3 flex flex-wrap items-center gap-2 px-2">
-                        <SelectField
-                          className="h-9 min-w-[220px] flex-1 text-[13px]"
-                          value={selectLinkEntity[r.id] ?? ""}
-                          onChange={async (ev) => {
-                            const eid = ev.target.value;
-                            setSelectLinkEntity((m) => ({ ...m, [r.id]: eid }));
-                            if (!eid) return;
-                            if (linkedSet.has(eid)) {
-                              setSelectLinkEntity((m) => ({ ...m, [r.id]: "" }));
-                              return;
-                            }
-                            setBusyKey(`${r.id}:${eid}:add`);
-                            try {
-                              await linkClientRecordEntity(r.id, eid);
-                              const ent = entities.find((x) => x.id === eid);
-                              if (ent) {
-                                setDetail((m) => {
-                                  const cur = m[r.id];
-                                  if (!cur) return m;
-                                  const next: CrmClientRecordV2Row = {
-                                    ...cur,
-                                    entityLinks: [
-                                      ...(cur.entityLinks ?? []),
-                                      { entity: { id: ent.id, entityName: ent.entityName, entityType: ent.entityType, parentEntityId: ent.parentEntityId } },
-                                    ],
-                                  };
-                                  return { ...m, [r.id]: next };
-                                });
-                              }
-                            } finally {
-                              setBusyKey(null);
-                              setSelectLinkEntity((m) => ({ ...m, [r.id]: "" }));
-                            }
-                          }}
-                          disabled={busyKey?.startsWith(`${r.id}:`) === true}
-                        >
-                          <option value="">+ Link an entity…</option>
-                          {entities.map((e) => (
-                            <option key={e.id} value={e.id}>
-                              {e.entityName}
-                            </option>
-                          ))}
-                        </SelectField>
-                      </div>
-                    </div>
-
-                    <div className="mt-3 border-t border-border/40 pt-3 dark:border-white/10">
-                      <p className="px-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                        All linked contacts
-                      </p>
-                      <div className="mt-2 flex flex-wrap gap-2 px-2">
-                        {linkedContacts.length === 0 ? (
-                          <span className="text-sm text-muted-foreground">None yet.</span>
-                        ) : (
-                          linkedContacts.map((c) => (
-                            <div key={c.id} className="flex items-center">
-                              <span className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/30 px-2.5 py-1 text-[12px] dark:border-white/10">
-                                <span className="max-w-[240px] truncate">
-                                  {`${(c.firstName ?? "").trim()} ${(c.lastName ?? "").trim()}`.trim() || c.email || c.id}
-                                </span>
-                                <button
-                                  type="button"
-                                  className="ml-1 text-muted-foreground hover:text-foreground"
-                                  onClick={async () => {
-                                    try {
-                                      await unlinkClientRecordContact(r.id, c.id);
-                                      setDetail((m) => {
-                                        const cur = m[r.id];
-                                        if (!cur) return m;
-                                        const next: CrmClientRecordV2Row = {
-                                          ...cur,
-                                          contactLinks: (cur.contactLinks ?? []).filter((x) => x.contact.id !== c.id),
-                                        };
-                                        return { ...m, [r.id]: next };
-                                      });
-                                    } catch (e) { /* error */ }
-                                  }}
-                                >
-                                  ×
-                                </button>
-                              </span>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="size-6 rounded-md hover:bg-indigo-500/10 text-muted-foreground hover:text-indigo-600 ml-1"
-                                onClick={() => setPortalAccessContact({ clientId: r.id, contactId: c.id })}
-                                title="Manage Portal Access"
-                              >
-                                <Lock className="size-3" />
-                              </Button>
-                            </div>
-                          ))
-                        )}
-                      </div>
-
-                      <div className="mt-3 flex flex-wrap items-center gap-2 px-2">
-                        <SelectField
-                          className="h-9 min-w-[220px] flex-1 text-[13px]"
-                          value={selectLinkContact[r.id] ?? ""}
-                          onChange={async (ev) => {
-                            const cid = ev.target.value;
-                            setSelectLinkContact((m) => ({ ...m, [r.id]: cid }));
-                            if (!cid) return;
-                            if (linkedContactSet.has(cid)) {
-                              setSelectLinkContact((m) => ({ ...m, [r.id]: "" }));
-                              return;
-                            }
-                            setBusyKey(`${r.id}:${cid}:c_add`);
-                            try {
-                              await linkClientRecordContact(r.id, cid);
-                              const opt = contactOptions.find((x) => x.id === cid);
-                              if (opt) {
-                                const src = (directoryContacts ?? []) as Array<any>;
-                                const raw = src.find((x) => x.id === cid);
-                                setDetail((m) => {
-                                  const cur = m[r.id];
-                                  if (!cur) return m;
-                                  const next: CrmClientRecordV2Row = {
-                                    ...cur,
-                                    contactLinks: [
-                                      ...(cur.contactLinks ?? []),
-                                      { 
-                                        contact: { id: cid, firstName: raw?.firstName, lastName: raw?.lastName, email: raw?.email, phone: raw?.phone },
-                                        allowedEntityIds: [] 
-                                      },
-                                    ],
-                                  };
-                                  return { ...m, [r.id]: next };
-                                });
-                              }
-                            } finally {
-                              setBusyKey(null);
-                              setSelectLinkContact((m) => ({ ...m, [r.id]: "" }));
-                            }
-                          }}
-                          disabled={busyKey?.startsWith(`${r.id}:`) === true}
-                        >
-                          <option value="">+ Link a contact…</option>
-                          {contactOptions.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.label}
-                            </option>
-                          ))}
-                        </SelectField>
-                      </div>
-                    </div>
-                  </div>
-                ) : null}
-              </motion.div>
-            );
-          })}
-          </AnimatePresence>
+                  </React.Fragment>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
       <CrmModalShell

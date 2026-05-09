@@ -167,7 +167,15 @@ export type CrmClientRecordV2Row = {
   primaryContactId?: string | null;
   profile?: Record<string, unknown> | null;
   updatedAt?: string;
-  entityLinks?: Array<{ entity: { id: string; entityName: string; entityType?: string | null; parentEntityId?: string | null } }>;
+  entityLinks?: Array<{
+    entity: {
+      id: string;
+      entityName: string;
+      entityType?: string | null;
+      status?: string | null;
+      parentEntityId?: string | null;
+    };
+  }>;
   contactLinks?: Array<{ 
     contact: { id: string; firstName?: string | null; lastName?: string | null; email?: string | null; phone?: string | null };
     allowedEntityIds?: string[];

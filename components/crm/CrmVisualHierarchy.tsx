@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import type { CrmClientRecordV2Row } from "@/lib/crm/types";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -62,6 +63,49 @@ type ClientGroup = {
   contactId?: string | null;
   entities: HierarchyEntity[];
 };
+
+/** CRM passes client records as clientGroups — normalize to ClientGroup using live entity list */
+function clientRecordsToClientGroups(
+  records: CrmClientRecordV2Row[],
+  allFromApi: HierarchyEntity[],
+): ClientGroup[] {
+  const byId = new Map(allFromApi.map((e) => [e.id, e]));
+  return records.map((cr) => {
+    const ids = new Set<string>();
+    for (const l of cr.entityLinks ?? []) {
+      if (l?.entity?.id) ids.add(l.entity.id);
+    }
+    if (cr.primaryEntityId?.trim()) ids.add(cr.primaryEntityId.trim());
+    const entities = [...ids]
+      .map((id) => byId.get(id))
+      .filter((e): e is HierarchyEntity => Boolean(e));
+    return {
+      key: cr.id,
+      contactName: cr.clientName.trim() || "Client",
+      contactEmail: undefined,
+      contactId: cr.primaryContactId ?? null,
+      entities,
+    };
+  });
+}
+
+function linkedEntityIdsForClientRecord(cr: {
+  entityLinks?: Array<{ entity?: { id?: string } }>;
+  primaryEntityId?: string | null;
+  entities?: HierarchyEntity[];
+}): Set<string> {
+  const ids = new Set<string>();
+  if (Array.isArray(cr.entities)) {
+    for (const e of cr.entities) if (e?.id) ids.add(e.id);
+  }
+  for (const l of cr.entityLinks ?? []) {
+    const id = l?.entity?.id;
+    if (id) ids.add(id);
+  }
+  const pe = cr.primaryEntityId?.trim();
+  if (pe) ids.add(pe);
+  return ids;
+}
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -234,7 +278,15 @@ function buildGraph(tree: HierarchyEntity[], ownerships: Ownership[], allEntitie
     }
   };
 
-  for (const root of tree) addNode(root, true);
+  for (const root of tree as Array<HierarchyEntity & { isClientRecord?: boolean; children?: HierarchyEntity[] }>) {
+    if ((root as { isClientRecord?: boolean }).isClientRecord) {
+      for (const child of root.children ?? []) {
+        addNode(child as HierarchyEntity, true);
+      }
+    } else {
+      addNode(root as HierarchyEntity, true);
+    }
+  }
 
   for (const o of ownerships) {
     if (!o.ownerEntityId || !o.entityId) continue;
@@ -418,21 +470,18 @@ export function CrmVisualHierarchy({ data }: { data: any }) {
     
     // If we have client records, use them as roots
     if (clientRecords.length > 0) {
-      return clientRecords.map(cr => {
-        // Find which root entities belong to this client
-        // This is a bit tricky as entities are linked to client records via entityLinks
-        // But EntityManager passes clientGroups which already has entities array
-        const clientEntities = cr.entities ?? [];
-        const clientEntityIds = new Set(clientEntities.map((e: any) => e.id));
-        
-        // We only want the 'top level' entities of this client that don't have a parent WITHIN this client
-        const rootsForClient = entityRoots.filter(root => clientEntityIds.has(root.id));
-        
+      return clientRecords.map((cr: any) => {
+        const clientEntityIds = linkedEntityIdsForClientRecord(cr);
+
+        // Top-level entities for this client (roots of legal-entity tree that belong to the group)
+        const rootsForClient = entityRoots.filter((root) => clientEntityIds.has(root.id));
+
+        const label = (cr.clientName ?? cr.contactName ?? "Client") as string;
         return {
-          id: `client-${cr.key}`,
+          id: `client-${cr.id ?? cr.key}`,
           isClientRecord: true,
-          clientName: cr.contactName,
-          children: rootsForClient
+          clientName: label,
+          children: rootsForClient,
         };
       });
     }
@@ -454,9 +503,13 @@ export function CrmVisualHierarchy({ data }: { data: any }) {
 
   // ── Client groups (passed from parent OR built from contacts) ───────────────
   const clientGroups: ClientGroup[] = useMemo(() => {
-    // Prefer pre-computed groups from EntityManager
-    if (Array.isArray(data?.clientGroups) && data.clientGroups.length) {
-      return data.clientGroups as ClientGroup[];
+    const raw = Array.isArray(data?.clientGroups) ? data.clientGroups : [];
+    const flatEntities: HierarchyEntity[] = Array.isArray(data?.entities)
+      ? data.entities
+      : [];
+    // EntityManager passes CRM client records — map to ClientGroup (contactName + entities[])
+    if (raw.length > 0) {
+      return clientRecordsToClientGroups(raw as CrmClientRecordV2Row[], flatEntities);
     }
     // Build from contacts on entities
     const map = new Map<string, ClientGroup>();
@@ -481,6 +534,10 @@ export function CrmVisualHierarchy({ data }: { data: any }) {
     return [...map.values()].sort((a, b) => a.contactName.localeCompare(b.contactName));
   }, [allEntities, data]);
 
+  const hasEntityRows = allEntities.length > 0;
+  const hasClientRows =
+    Array.isArray(data?.clientGroups) && (data.clientGroups as unknown[]).length > 0;
+
   // ── Graph (only entities with parent/ownership links) ──────────────────────
   const hasParentLinks = useMemo(() => tree.some((r) => (r.children?.length ?? 0) > 0), [tree]);
   const hasOwnershipLinks = ownerships.length > 0;
@@ -499,11 +556,11 @@ export function CrmVisualHierarchy({ data }: { data: any }) {
   const [nodes, , onNodesChange] = useNodesState(layoutNodes);
   const [edges, , onEdgesChange] = useEdgesState(layoutEdges);
 
-  if (!allEntities.length) {
+  if (!hasEntityRows && !hasClientRows) {
     return (
       <div className="flex h-[500px] w-full flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border/80 bg-muted/20">
         <Building2 className="size-9 text-muted-foreground/50" strokeWidth={1.25} />
-        <p className="text-sm text-muted-foreground">No entities to display.</p>
+        <p className="text-sm text-muted-foreground">No clients or entities to display.</p>
       </div>
     );
   }

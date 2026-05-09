@@ -7,12 +7,33 @@ import { CRM_LEAD_STATUSES, type CrmLeadStatus } from "@/hooks/use-crm-leads";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
-import { Bookmark, ChevronDown, ChevronUp, Eye, Filter, GitBranch, GripVertical, KeyRound, Lock, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
+import {
+  Bookmark,
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  Filter,
+  GitBranch,
+  GripVertical,
+  KeyRound,
+  Lock,
+  ShieldCheck,
+  SlidersHorizontal,
+} from "lucide-react";
 
-export function CrmSettingsPanel() {
+export type CrmSettingsPanelLayout = "sidebar" | "compact";
+
+export function CrmSettingsPanel({
+  layout = "sidebar",
+}: {
+  /** `compact`: horizontal tabs — for Settings → CRM. `sidebar`: CRM Hub CRM Settings tab. */
+  layout?: CrmSettingsPanelLayout;
+}) {
   const { data: session } = usePortalSession();
   const { role } = derivePortalLabels(session);
-  const isStaff = role === "USER";
+  const isStaff = role === "USER" || role === "ADMIN";
   const [settingsTab, setSettingsTab] = useState<"fields" | "filters" | "masked" | "pipeline">("fields");
   const { customFields, savedFilters } = useCrmSettings();
   const customFieldsRows = (customFields.data ?? []) as Array<{ id: string; label: string; attachTo: string }>;
@@ -98,44 +119,21 @@ export function CrmSettingsPanel() {
     { id: "masked" as const, label: "Protected fields", desc: "TFN, bank details — mask until password entry", icon: Lock },
   ];
 
-  return (
-    <section className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
-      <aside className="crm-surface flex flex-col gap-1 p-2">
-        <p className="crm-section-title px-2 pt-1 text-[10px]">Configure</p>
-        {tabs.map((item) => {
-          const active = settingsTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setSettingsTab(item.id)}
-              className={`rounded-xl px-3 py-3 text-left transition-colors ${
-                active
-                  ? "bg-indigo-600 text-white shadow-md shadow-indigo-500/25 dark:bg-indigo-600"
-                  : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"
-              }`}
-            >
-              <span className="flex items-center gap-2">
-                <item.icon className={`size-4 shrink-0 ${active ? "text-white" : ""}`} />
-                <span className="text-sm font-semibold">{item.label}</span>
-              </span>
-              <span className={`mt-1 block pl-6 text-[11px] leading-snug ${active ? "text-indigo-100" : ""}`}>
-                {item.desc}
-              </span>
-            </button>
-          );
-        })}
-      </aside>
+  if (!isStaff) {
+    return (
+      <Card className="rounded-2xl border-border/60 shadow-sm dark:border-white/10">
+        <CardContent className="py-10 text-center text-sm text-muted-foreground">
+          CRM settings are available to firm staff only.
+        </CardContent>
+      </Card>
+    );
+  }
 
-      <div className="space-y-4">
-        <header className="crm-surface border-indigo-500/10 bg-gradient-to-br from-indigo-500/[0.06] to-card p-5 dark:border-indigo-400/10 dark:from-indigo-950/30">
-          <h3 className="text-lg font-semibold tracking-tight text-foreground">CRM settings</h3>
-          <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Tenant-level rules for fields, filters, and masked sensitive values. Changes apply for your firm&apos;s CRM workspace.
-          </p>
-        </header>
+  const activeTabMeta = tabs.find((t) => t.id === settingsTab);
 
-        {settingsTab === "fields" ? (
+  const renderPanelBody = () => (
+    <>
+      {settingsTab === "fields" ? (
           <div className="crm-surface space-y-4 p-5">
             <div>
               <p className="text-sm font-semibold text-foreground">Define a custom field</p>
@@ -411,6 +409,91 @@ export function CrmSettingsPanel() {
             </div>
           </div>
         ) : null}
+    </>
+  );
+
+  return (
+    <section
+      className={cn(layout === "compact" ? "space-y-4" : "grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]")}
+    >
+      {layout === "compact" ? (
+        <div className="flex flex-wrap gap-2">
+          {tabs.map((item) => {
+            const active = settingsTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSettingsTab(item.id)}
+                className={cn(
+                  "inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium transition-colors",
+                  active
+                    ? "border-primary bg-primary/10 text-primary"
+                    : "border-border/60 bg-background hover:bg-muted/60",
+                )}
+              >
+                <item.icon className="size-4 shrink-0" />
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <aside className="crm-surface flex flex-col gap-1 rounded-2xl border border-border/60 p-2 dark:border-white/10">
+          <p className="crm-section-title px-2 pt-1 text-[10px] text-muted-foreground">Configure</p>
+          {tabs.map((item) => {
+            const active = settingsTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSettingsTab(item.id)}
+                className={cn(
+                  "rounded-xl px-3 py-3 text-left transition-colors",
+                  active
+                    ? "bg-primary text-primary-foreground shadow-md"
+                    : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                )}
+              >
+                <span className="flex items-center gap-2">
+                  <item.icon className={cn("size-4 shrink-0", active && "text-primary-foreground")} />
+                  <span className="text-sm font-semibold">{item.label}</span>
+                </span>
+                <span
+                  className={cn(
+                    "mt-1 block pl-6 text-[11px] leading-snug",
+                    active && "text-primary-foreground/90",
+                  )}
+                >
+                  {item.desc}
+                </span>
+              </button>
+            );
+          })}
+        </aside>
+      )}
+
+      <div className="min-w-0 space-y-4">
+        {layout === "compact" ? (
+          <Card className="rounded-2xl border-border/60 shadow-sm dark:border-white/10">
+            <CardHeader className="space-y-1 pb-2">
+              <CardTitle className="text-base">{activeTabMeta?.label ?? "CRM settings"}</CardTitle>
+              <CardDescription className="text-xs leading-relaxed">{activeTabMeta?.desc}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4 pt-0">{renderPanelBody()}</CardContent>
+          </Card>
+        ) : (
+          <>
+            <header className="crm-surface rounded-2xl border border-indigo-500/10 bg-gradient-to-br from-indigo-500/[0.06] to-card p-5 dark:border-indigo-400/10 dark:from-indigo-950/30">
+              <h3 className="text-lg font-semibold tracking-tight text-foreground">CRM settings</h3>
+              <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+                Tenant-level rules for fields, filters, and masked sensitive values. Changes apply for your firm&apos;s
+                CRM workspace.
+              </p>
+            </header>
+            {renderPanelBody()}
+          </>
+        )}
 
         {toast ? (
           <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-200">

@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Building2, Users } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronRight, Building2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   getClientRecord,
@@ -107,7 +107,13 @@ export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: s
   const tree = (hierarchy as any)?.tree as TreeNode[] | undefined;
   const ownerships = ((hierarchy as any)?.ownerships ?? []) as any[];
 
-  const { data: clientRecordsData, isLoading } = useQuery({
+  const {
+    data: clientRecordsData,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ["crm", "client-records"],
     queryFn: listClientRecords,
   });
@@ -115,6 +121,19 @@ export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: s
   const clientRecords = filterByRecordId 
     ? allClientRecords.filter(r => r.id === filterByRecordId)
     : allClientRecords;
+
+  /** Legal entities not linked to any client group (same idea as EntityManager standalone). */
+  const standaloneEntities = useMemo(() => {
+    const linked = new Set<string>();
+    for (const cr of clientRecords) {
+      for (const l of cr.entityLinks ?? []) {
+        if (l?.entity?.id) linked.add(l.entity.id);
+      }
+      const pe = cr.primaryEntityId?.trim();
+      if (pe) linked.add(pe);
+    }
+    return entities.filter((e) => !linked.has(e.id));
+  }, [clientRecords, entities]);
 
   const [expanded, setExpanded] = useState<Set<string>>(() => {
     if (filterByRecordId) return new Set([filterByRecordId]);
@@ -135,6 +154,25 @@ export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: s
     return <p className="text-sm text-muted-foreground">Loading clients...</p>;
   }
 
+  if (isError) {
+    return (
+      <section className="crm-surface rounded-2xl border border-destructive/30 bg-destructive/5 p-4 shadow-sm">
+        <div className="flex items-start gap-2 text-sm">
+          <AlertCircle className="size-4 shrink-0 text-destructive mt-0.5" />
+          <div>
+            <p className="font-medium text-foreground">Could not load client groups</p>
+            <p className="text-muted-foreground mt-1">
+              {error instanceof Error ? error.message : "Request failed"}
+            </p>
+            <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => void refetch()}>
+              Retry
+            </Button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <>
     <section className="crm-surface rounded-2xl border border-border/60 bg-card p-4 shadow-sm dark:border-white/10">
@@ -142,18 +180,48 @@ export function ClientRecordManager({ filterByRecordId }: { filterByRecordId?: s
         <div>
           <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Clients</p>
           <p className="text-sm text-muted-foreground">
-            Group/household view — expand to see linked entity hierarchy.
+            <span className="font-medium text-foreground/90">Client groups</span> (household / billing group) — separate from legal entities in{" "}
+            <span className="font-medium text-foreground/90">Client Entities</span> below. Expand a row to see linked entities.
           </p>
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <Building2 className="size-4" />
-          {clientRecords.length} records
+          {clientRecords.length} group{clientRecords.length === 1 ? "" : "s"}
         </div>
       </div>
 
-      {clientRecords.length === 0 ? (
+      {clientRecords.length === 0 && standaloneEntities.length > 0 ? (
+        <div className="mt-3 space-y-3">
+          <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] p-4 text-sm dark:bg-amber-500/[0.08]">
+            <p className="font-medium text-foreground">Legal entities exist, but no client group yet</p>
+            <p className="mt-1.5 text-muted-foreground leading-relaxed">
+              The table below lists <strong className="text-foreground">companies / trusts</strong> you added as entities. The section above is for{" "}
+              <strong className="text-foreground">client groups</strong> (family or household name). Use{" "}
+              <strong className="text-foreground">Add Client</strong> to create a group, then link entities from the group row or entity actions.
+            </p>
+          </div>
+          <div className="rounded-xl border border-border/60 bg-muted/20 px-3 py-2 dark:bg-white/[0.03]">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground mb-2">
+              Unassigned entities ({standaloneEntities.length})
+            </p>
+            <ul className="flex flex-wrap gap-2">
+              {standaloneEntities.map((e) => (
+                <li
+                  key={e.id}
+                  className="rounded-lg border border-border/50 bg-card px-2.5 py-1 text-xs font-medium text-foreground"
+                >
+                  {e.entityName}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      ) : clientRecords.length === 0 ? (
         <div className="mt-3 rounded-xl border border-dashed border-border/60 p-4 text-sm text-muted-foreground">
-          No clients yet. Create one using <span className="font-medium text-foreground">Add Client</span>.
+          <p>No client groups yet. Use <span className="font-medium text-foreground">Add Client</span> to create a household / group record, then link legal entities to it.</p>
+          <p className="mt-2 text-xs text-muted-foreground/90">
+            If you only added companies under Client Entities, they stay there until you attach them to a client group.
+          </p>
         </div>
       ) : (
         <div className="mt-4 space-y-3">

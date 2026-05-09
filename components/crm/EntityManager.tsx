@@ -278,10 +278,11 @@ export function EntityManager(props: Props) {
     // 1. Group visible entities by their parent client records
     for (const cr of clientRecords) {
       const links = cr.entityLinks ?? [];
-      const ids = new Set(links.map(l => l.entity.id));
-      const linked = entities.filter(e => ids.has(e.id));
+      const ids = new Set(links.map((l) => l.entity.id));
+      if (cr.primaryEntityId?.trim()) ids.add(cr.primaryEntityId.trim());
+      const linked = entities.filter((e) => ids.has(e.id));
       entitiesByClientId.set(cr.id, linked);
-      linked.forEach(e => linkedEntityIds.add(e.id));
+      linked.forEach((e) => linkedEntityIds.add(e.id));
     }
     
     // 2. Identify standalone entities

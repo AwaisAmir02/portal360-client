@@ -77,7 +77,8 @@ const INSIGHTS_CLIENT_KEY = "crm_v2_insights_client_id";
 export function CrmHub() {
   const { data } = usePortalSession();
   const { role } = derivePortalLabels(data);
-  const isStaff = role === "USER";
+  /** Firm CRM tools (Services tab, imports, etc.): workspace USER or ADMIN — not CLIENT portal. */
+  const isStaff = role === "USER" || role === "ADMIN";
   const [tab, setTab] = useState<"clients" | "detail" | "leads" | "contacts" | "services" | "settings">(
     "clients",
   );
@@ -115,6 +116,7 @@ export function CrmHub() {
   const { data: worksheets = [] } = useWorksheetsListQuery();
   const searchParams = useSearchParams();
   const entityIdFromUrl = searchParams.get("entity");
+  const tabFromUrl = searchParams.get("tab");
   const { createEntityContact, createStandaloneContact, updateEntityContact } = useCrmMutations();
   const { data: entitiesData, refetch: refetchEntities } = useCrmEntities();
   const { data: directoryContactRows = [] } = useCrmDirectoryContacts(isStaff);
@@ -177,6 +179,24 @@ export function CrmHub() {
   }, [entityIdFromUrl, setSelectedEntityId]);
 
   useEffect(() => {
+    if (entityIdFromUrl?.trim()) return;
+    const t = tabFromUrl;
+    if (!t) return;
+    const map: Record<string, "clients" | "detail" | "leads" | "contacts" | "services" | "settings"> = {
+      clients: "clients",
+      detail: "detail",
+      leads: "leads",
+      contacts: "contacts",
+      services: "services",
+      settings: "settings",
+    };
+    const next = map[t];
+    if (!next) return;
+    if ((next === "services" || next === "settings") && !isStaff) return;
+    setTab(next);
+  }, [tabFromUrl, isStaff, entityIdFromUrl]);
+
+  useEffect(() => {
     try {
       localStorage.setItem(INSIGHTS_CLIENT_KEY, insightsClientId);
     } catch {
@@ -223,7 +243,7 @@ export function CrmHub() {
     detail: "Deep-dive into a single entity's details, compliance and activities.",
     leads: "Pipeline and lead conversion activity in the same visual system.",
     contacts: "People, roles, portal access, and bulk actions.",
-    services: "Service codes and billing items — connect your ledger in Marketplace.",
+    services: "Catalogue, packages, and client engagements.",
     settings: "CRM rules, saved filters, masking, and custom configuration.",
   };
 

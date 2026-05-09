@@ -7,6 +7,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
+import { qk } from "@/lib/query-keys";
 import { apiErrorMessage } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -274,6 +275,8 @@ export function ClientRecordWizard(props: {
         showToast({ type: "success", text: "Submitted successfully." });
         void qc.invalidateQueries({ queryKey: ["crm", "client-records"] });
         void qc.invalidateQueries({ queryKey: ["crm", "client-records-list"] });
+        void qc.invalidateQueries({ queryKey: qk.crmHierarchy });
+        void qc.invalidateQueries({ queryKey: ["crm", "entities"] });
         props.onCreated?.({ keepOpen: false });
         return;
       }
@@ -281,6 +284,8 @@ export function ClientRecordWizard(props: {
       showToast({ type: "success", text: "Client record created." });
       void qc.invalidateQueries({ queryKey: ["crm", "client-records"] });
       void qc.invalidateQueries({ queryKey: ["crm", "client-records-list"] });
+      void qc.invalidateQueries({ queryKey: qk.crmHierarchy });
+      void qc.invalidateQueries({ queryKey: ["crm", "entities"] });
       setCreatedClientId(res.record.id);
       setStep(4); // Success step
     } catch (e) {

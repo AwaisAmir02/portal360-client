@@ -49,7 +49,6 @@ import { isWorksheetLimitError } from "@/lib/limit-errors";
 import { GlobalTopLoader } from "@/components/common/GlobalTopLoader";
 import { PostLoginWelcomeOverlay } from "@/components/portal/PostLoginWelcomeOverlay";
 import { WorkspaceUsageChip } from "@/components/portal/WorkspaceUsageChip";
-import { GlobalClientSelector } from "@/components/portal/GlobalClientSelector";
 import { CallOverlay } from "@/components/calls/CallOverlay";
 import { CallUiProvider } from "@/contexts/call-ui-context";
 import { useCallsSession } from "@/hooks/use-calls-session";
@@ -780,7 +779,9 @@ export function PortalAppShell({
                       })
                     )}
                   </div>
-                  <p className="px-2 pt-2 text-[10px] text-muted-foreground">Client pe click karo, uske worksheets open hongay.</p>
+                  <p className="px-2 pt-2 text-[10px] text-muted-foreground">
+                    Expand a group to open its worksheets.
+                  </p>
                 </div>
               ) : (
                 <div className="mt-1 border-t border-border/60 px-2 pt-3 dark:border-white/10">
@@ -900,9 +901,6 @@ export function PortalAppShell({
             {!communicationFullMode ? (
               <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border/60 bg-background/90 px-3 shadow-sm shadow-black/[0.04] backdrop-blur-xl dark:border-white/10 dark:bg-neutral-950/92 dark:shadow-black/25 sm:gap-4 sm:px-4">
                 <div className="flex min-w-0 flex-1 items-center gap-2">
-                  <div className="hidden md:flex shrink-0">
-                    <GlobalClientSelector />
-                  </div>
                   <form
                     className="group relative flex min-w-0 flex-1 items-center rounded-2xl transition-shadow duration-200 focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.18)] dark:focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.28)]"
                     onSubmit={(e) => {

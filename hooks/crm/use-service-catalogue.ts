@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { qk } from "@/lib/query-keys";
-import { apiGet, apiPost } from "@/lib/api-client";
+import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api-client";
 import { unwrapApiData } from "@/lib/api-envelope";
 
 export function useServiceCatalogueItems() {
@@ -46,12 +46,62 @@ export function useServiceMutations() {
       mutationFn: (payload: any) => apiPost("/api/service-catalogue/items", payload),
       onSuccess: invalidate,
     }),
+    updateCatalogueItem: useMutation({
+      mutationFn: ({
+        id,
+        ...payload
+      }: {
+        id: string;
+        [key: string]: unknown;
+      }) =>
+        apiPatch(`/api/service-catalogue/items/${encodeURIComponent(id)}`, payload),
+      onSuccess: invalidate,
+    }),
+    deleteCatalogueItem: useMutation({
+      mutationFn: (id: string) =>
+        apiDelete(`/api/service-catalogue/items/${encodeURIComponent(id)}`),
+      onSuccess: invalidate,
+    }),
     createPackage: useMutation({
       mutationFn: (payload: any) => apiPost("/api/service-catalogue/packages", payload),
       onSuccess: invalidate,
     }),
+    updatePackage: useMutation({
+      mutationFn: ({
+        id,
+        ...payload
+      }: {
+        id: string;
+        replaceLines?: boolean;
+        [key: string]: unknown;
+      }) =>
+        apiPatch(`/api/service-catalogue/packages/${encodeURIComponent(id)}`, payload),
+      onSuccess: invalidate,
+    }),
+    deletePackage: useMutation({
+      mutationFn: (id: string) =>
+        apiDelete(`/api/service-catalogue/packages/${encodeURIComponent(id)}`),
+      onSuccess: invalidate,
+    }),
     createEngagement: useMutation({
       mutationFn: (payload: any) => apiPost("/api/service-catalogue/engagements", payload),
+      onSuccess: invalidate,
+    }),
+    updateEngagement: useMutation({
+      mutationFn: ({
+        id,
+        ...payload
+      }: {
+        id: string;
+        replaceLines?: boolean;
+        [key: string]: unknown;
+      }) =>
+        apiPatch(`/api/service-catalogue/engagements/${encodeURIComponent(id)}`, payload),
+      onSuccess: invalidate,
+    }),
+    deleteEngagement: useMutation({
+      mutationFn: (id: string) =>
+        apiDelete(`/api/service-catalogue/engagements/${encodeURIComponent(id)}`),
       onSuccess: invalidate,
     }),
   };

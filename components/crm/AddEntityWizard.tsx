@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Resolver } from "react-hook-form";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -36,6 +36,7 @@ import { useCrmEntities } from "@/hooks/crm/use-crm";
 import { apiGet, apiErrorMessage } from "@/lib/api-client";
 import {
   fetchEntityInvite,
+  createClientRecord,
   linkClientRecordEntity,
   listClientRecords,
   sendEntityInvite,
@@ -48,6 +49,7 @@ import { Button } from "@/components/ui/button";
 import type { AddEntityWizardPayload, CrmClientRecordV2Row } from "@/lib/crm/types";
 import {
   buildEntityPayloadFromForm,
+  describeFirstEntitySchemaIssue,
   emptyToUndefined,
   entityFormSchema,
   formatEntityValidationErrors,
@@ -196,6 +198,13 @@ export function AddEntityWizard(props: {
     { ownerType: "CONTACT", ownerId: "", ownershipPercentage: undefined, shares: undefined, shareClass: "Ordinary" },
   ]);
   const [selectedClientRecordId, setSelectedClientRecordId] = useState<string | null>(props.linkToClientRecordId ?? null);
+  /** When not linking to an existing group, create CrmClientRecordV2 so rows appear under Clients. */
+  const [alsoCreateClientGroup, setAlsoCreateClientGroup] = useState(true);
+  const qc = useQueryClient();
+
+  useEffect(() => {
+    if (selectedClientRecordId || props.linkToClientRecordId) setAlsoCreateClientGroup(false);
+  }, [selectedClientRecordId, props.linkToClientRecordId]);
   
   const { data: clientRecordsData } = useQuery({
     queryKey: ["crm", "client-records-list"],
@@ -569,6 +578,8 @@ export function AddEntityWizard(props: {
       }
       let lastEntityId: string | undefined;
       let primaryCreatedId: string | undefined;
+      const createdEntityIds: string[] = [];
+      const linkIdEarly = props.linkToClientRecordId || selectedClientRecordId;
       for (let i = 0; i < payloads.length; i++) {
         let payload = payloads[i]!;
         const rawParent = payload.entity.parentEntityId;
@@ -598,17 +609,56 @@ export function AddEntityWizard(props: {
         const res = (await createEntityWizard.mutateAsync(payload)) as { entity?: { id: string } };
         if (res?.entity?.id) {
           lastEntityId = res.entity.id;
+          createdEntityIds.push(res.entity.id);
           if (i === 0) primaryCreatedId = res.entity.id;
-          
+
           // Link to client record if requested
-          const linkId = props.linkToClientRecordId || selectedClientRecordId;
-          if (linkId) {
+          if (linkIdEarly) {
             try {
-              await linkClientRecordEntity(linkId, res.entity.id);
+              await linkClientRecordEntity(linkIdEarly, res.entity.id);
             } catch {
               // Non-critical: entity was created, but link failed
             }
           }
+        }
+      }
+
+      // New client group so the Clients panel lists this household (same tenant DB)
+      if (
+        !isPublicInvite &&
+        !linkIdEarly &&
+        alsoCreateClientGroup &&
+        createdEntityIds.length > 0 &&
+        primaryCreatedId
+      ) {
+        try {
+          const groupName = slotsOrdered[0]?.entityName?.trim() || "Client group";
+          const { record } = await createClientRecord({
+            identity: {
+              clientName: groupName,
+              clientType: "Family Group",
+              clientStatus: "Active",
+            },
+            relationships: { primaryEntityId: primaryCreatedId },
+          });
+          for (const eid of createdEntityIds) {
+            if (eid !== primaryCreatedId) {
+              await linkClientRecordEntity(record.id, eid);
+            }
+          }
+          void qc.invalidateQueries({ queryKey: ["crm", "client-records"] });
+          void qc.invalidateQueries({ queryKey: ["crm", "client-records-list"] });
+          void qc.invalidateQueries({ queryKey: ["crm", "hierarchy"] });
+        } catch (e) {
+          showToast(
+            {
+              type: "error",
+              text:
+                apiErrorMessage(e) ||
+                "Entities were saved, but creating the client group failed. Add one from Clients → Add Client.",
+            },
+            9000,
+          );
         }
       }
       const keepOpen = submitModeRef.current === "next";
@@ -653,8 +703,7 @@ export function AddEntityWizard(props: {
         if (!parsed.success) {
           form.reset(slotVals);
           setActiveSlot(i);
-          const msg =
-            parsed.error.issues[0]?.message ?? parsed.error.flatten().formErrors[0] ?? "Check fields";
+          const msg = describeFirstEntitySchemaIssue(parsed.error);
           showToast({ type: "error", text: `Entity ${i + 1}: ${msg}` }, 8000);
           return;
         }
@@ -1232,6 +1281,22 @@ export function AddEntityWizard(props: {
                       Adding directly to group: {clientRecordOptions.find(o => o.id === props.linkToClientRecordId)?.clientName || "Locked"}
                     </p>
                   )}
+                  {!isPublicInvite && !props.linkToClientRecordId && !selectedClientRecordId ? (
+                    <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-lg border border-border/60 bg-background/80 p-3 dark:bg-neutral-950/60">
+                      <input
+                        type="checkbox"
+                        className="mt-1 size-4 rounded border-border text-indigo-600 focus:ring-indigo-500"
+                        checked={alsoCreateClientGroup}
+                        onChange={(e) => setAlsoCreateClientGroup(e.target.checked)}
+                      />
+                      <span className="text-[12px] leading-snug text-foreground">
+                        <span className="font-semibold">Also show under Clients</span>
+                        <span className="block text-[11px] text-muted-foreground mt-0.5">
+                          Creates a client group named after the <strong className="text-foreground">primary</strong> entity and links all entities you save in this batch — so they appear in the Clients panel above.
+                        </span>
+                      </span>
+                    </label>
+                  ) : null}
                 </div>
 
                 <div className="space-y-1.5">

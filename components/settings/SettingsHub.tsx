@@ -37,6 +37,7 @@ import {
   useUpdateTaskTemplateMutation,
 } from "@/hooks/use-task-template-mutations";
 import { derivePortalLabels, portalSessionQueryKey, usePortalSession } from "@/hooks/use-portal-session";
+import { CrmSettingsPanel } from "@/components/crm/CrmSettingsPanel";
 import {
   FONT_OPTIONS,
   getStoredFontPreference,
@@ -91,7 +92,7 @@ export function SettingsHub() {
     notifications: "Alerts, live communication, and workspace prompts.",
     appearance: "Theme mode, eye comfort, and font preferences.",
     integrations: "Connected products and marketplace access.",
-    crm: "CRM defaults, rules, and operational settings.",
+    crm: "Custom fields, saved filters, lead pipeline, and protected sensitive fields.",
     tasks: "Task templates, checklist templates, and delivery standards.",
   };
 
@@ -1643,35 +1644,22 @@ function NotificationsPanel({ isClientPortalUser }: { isClientPortalUser: boolea
 
 function CrmPanel() {
   return (
-    <section className="space-y-4 rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
-      <h2 className="text-lg font-semibold text-foreground dark:text-white">CRM settings</h2>
-      <p className="text-sm text-muted-foreground">
-        Manage client visibility, portal access behavior, and workspace defaults from the CRM hub.
-      </p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-2xl border border-border/60 bg-background/70 p-4 dark:border-white/10 dark:bg-white/[0.03]">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-            Portal access policy
-          </p>
-          <p className="mt-2 text-sm text-foreground">
-            Clients get access to their own worksheets, can create tasks, and can update personal profile details.
-          </p>
-        </div>
-        <div className="rounded-2xl border border-border/60 bg-background/70 p-4 dark:border-white/10 dark:bg-white/[0.03]">
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-            File center sharing
-          </p>
-          <p className="mt-2 text-sm text-foreground">
-            Folder-level access can be granted to client portal users from the client File workspace.
-          </p>
-        </div>
+    <section className="space-y-5">
+      <CrmSettingsPanel layout="compact" />
+      <div className="flex flex-wrap gap-3 border-t border-border/60 pt-4 dark:border-white/10">
+        <Link
+          href="/crm?tab=settings"
+          className="inline-flex h-10 items-center justify-center rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white hover:bg-[#5558E3]"
+        >
+          Open in CRM
+        </Link>
+        <Link
+          href="/crm"
+          className="inline-flex h-10 items-center justify-center rounded-xl border border-border bg-background px-4 text-sm font-semibold hover:bg-muted"
+        >
+          CRM hub
+        </Link>
       </div>
-      <Link
-        href="/crm"
-        className="inline-flex h-10 items-center justify-center rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white hover:bg-[#5558E3]"
-      >
-        Open CRM & portal settings
-      </Link>
     </section>
   );
 }

@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import { useCrmHubPreferences, useCrmMutations, useCrmSettings } from "@/hooks/crm/use-crm";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 import { CRM_LEAD_STATUSES, type CrmLeadStatus } from "@/hooks/use-crm-leads";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_CLIENT_TIERS,
@@ -23,27 +24,197 @@ import {
   Filter,
   GitBranch,
   GripVertical,
-  KeyRound,
   Lock,
+  Plus,
+  RotateCcw,
+  Save,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
+  Tags,
+  X,
 } from "lucide-react";
 
 export type CrmSettingsPanelLayout = "sidebar" | "compact";
 
+type TagListEditorProps = {
+  title: string;
+  hint: string;
+  tags: string[];
+  setTags: Dispatch<SetStateAction<string[]>>;
+  draft: string;
+  setDraft: Dispatch<SetStateAction<string>>;
+  draftPlaceholder: string;
+  onSave: () => void;
+  onReset: () => void;
+  savePending: boolean;
+  saveLabel: string;
+};
+
+function SettingsBlock({
+  title,
+  description,
+  children,
+  icon: Icon,
+}: {
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+  icon?: typeof SlidersHorizontal;
+}) {
+  return (
+    <div className="rounded-2xl border border-border/60 bg-background/80 p-5 shadow-sm dark:border-white/10 dark:bg-slate-950/45 sm:p-6">
+      <div className="mb-5 flex items-start gap-3">
+        {Icon ? (
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-700 dark:text-indigo-300">
+            <Icon className="size-4" />
+          </div>
+        ) : null}
+        <div className="min-w-0">
+          <h3 className="text-base font-bold text-foreground">{title}</h3>
+          {description ? (
+            <p className="mt-1 text-sm leading-6 text-muted-foreground">{description}</p>
+          ) : null}
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function TagListEditor({
+  title,
+  hint,
+  tags,
+  setTags,
+  draft,
+  setDraft,
+  draftPlaceholder,
+  onSave,
+  onReset,
+  savePending,
+  saveLabel,
+}: TagListEditorProps) {
+  return (
+    <div className="rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-slate-950/40">
+      <div className="mb-4 flex items-start gap-3">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-violet-500/10 text-violet-700 dark:text-violet-300">
+          <Tags className="size-4" />
+        </div>
+        <div>
+          <h4 className="text-sm font-bold text-foreground">{title}</h4>
+          <p className="mt-1 text-xs leading-5 text-muted-foreground">{hint}</p>
+        </div>
+      </div>
+
+      <div className="mb-4 flex min-h-10 flex-wrap gap-2">
+        {tags.length === 0 ? (
+          <span className="rounded-xl border border-dashed border-border/70 px-3 py-2 text-xs italic text-muted-foreground dark:border-white/10">
+            None — add below
+          </span>
+        ) : (
+          tags.map((t) => (
+            <span
+              key={t}
+              className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/20 bg-indigo-500/10 px-3 py-1.5 text-xs font-semibold text-indigo-800 dark:text-indigo-200"
+            >
+              {t}
+              <button
+                type="button"
+                className="rounded-full p-0.5 text-indigo-700/70 transition hover:bg-indigo-500/15 hover:text-indigo-900 dark:text-indigo-200/70 dark:hover:text-white"
+                onClick={() => setTags((prev) => prev.filter((x) => x !== t))}
+                aria-label={`Remove ${t}`}
+              >
+                <X className="size-3" />
+              </button>
+            </span>
+          ))
+        )}
+      </div>
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <Input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder={draftPlaceholder}
+          className="h-10 rounded-xl sm:max-w-[260px]"
+        />
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          className="h-10 shrink-0 rounded-xl"
+          onClick={() => {
+            const v = draft.trim();
+            if (!v) return;
+            setTags((prev) => (prev.includes(v) ? prev : [...prev, v]));
+            setDraft("");
+          }}
+        >
+          <Plus className="mr-2 size-4" />
+          Add
+        </Button>
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-2 border-t border-border/50 pt-4 dark:border-white/10">
+        <Button
+          type="button"
+          size="sm"
+          className="h-10 rounded-xl bg-indigo-600 px-4 hover:bg-indigo-700"
+          onClick={onSave}
+          disabled={savePending}
+        >
+          <Save className="mr-2 size-4" />
+          {savePending ? "Saving…" : saveLabel}
+        </Button>
+
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="h-10 rounded-xl"
+          onClick={onReset}
+          disabled={savePending}
+        >
+          <RotateCcw className="mr-2 size-4" />
+          Reset
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function CrmSettingsPanel({
   layout: _layout = "sidebar",
 }: {
-  /** Legacy prop — all layouts now use top tabs + constrained width for readability */
   layout?: CrmSettingsPanelLayout;
 }) {
   const { data: session } = usePortalSession();
   const { role } = derivePortalLabels(session);
   const isStaff = role === "USER" || role === "ADMIN";
+
   const [settingsTab, setSettingsTab] = useState<"fields" | "filters" | "masked" | "pipeline">("fields");
   const { customFields, savedFilters } = useCrmSettings();
-  const customFieldsRows = (customFields.data ?? []) as Array<{ id: string; label: string; attachTo: string }>;
-  const savedFilterRows = (savedFilters.data ?? []) as Array<{ id: string; name: string }>;
+  const { data: hubPrefs } = useCrmHubPreferences();
+
+  const {
+    createCustomField,
+    createSavedFilter,
+    upsertProtectedFieldPolicy,
+    revealProtectedField,
+    patchHubPreferences,
+  } = useCrmMutations();
+
+  const customFieldsRows = (customFields.data ?? []) as Array<{
+    id: string;
+    label: string;
+    attachTo: string;
+  }>;
+
+  const savedFilterRows = (savedFilters.data ?? []) as Array<{
+    id: string;
+    name: string;
+  }>;
 
   const DEFAULT_LABELS: Record<CrmLeadStatus, string> = {
     NEW: "New",
@@ -55,32 +226,21 @@ export function CrmSettingsPanel({
     CLOSED_LOST: "Closed Lost",
   };
 
-  const moveStage = (idx: number, dir: -1 | 1) => {
-    setLeadOrderDraft((prev) => {
-      const next = [...prev];
-      const target = idx + dir;
-      if (target < 0 || target >= next.length) return prev;
-      [next[idx], next[target]] = [next[target], next[idx]];
-      return next;
-    });
-  };
-  const { data: hubPrefs } = useCrmHubPreferences();
-  const {
-    createCustomField,
-    createSavedFilter,
-    upsertProtectedFieldPolicy,
-    revealProtectedField,
-    patchHubPreferences,
-  } = useCrmMutations();
   const [label, setLabel] = useState("");
   const [filterName, setFilterName] = useState("");
-  const [attachTo, setAttachTo] = useState<"ENTITY" | "CONTACT" | "LEAD">("ENTITY");
+  const [attachTo, setAttachTo] = useState<"ENTITY" | "CONTACT" | "LEAD" | "CLIENT_RECORD">("ENTITY");
   const [fieldType, setFieldType] = useState<"TEXT" | "NUMBER" | "DROPDOWN" | "BOOLEAN">("TEXT");
+  const [fieldMarkSensitive, setFieldMarkSensitive] = useState(false);
+
   const [protectedFieldKey, setProtectedFieldKey] = useState("tfn");
+  const [protectedAttachTo, setProtectedAttachTo] = useState<"ENTITY" | "CONTACT">("ENTITY");
   const [revealPassword, setRevealPassword] = useState("");
+
   const [toast, setToast] = useState<string | null>(null);
+
   const [leadOrderDraft, setLeadOrderDraft] = useState<CrmLeadStatus[]>(() => [...CRM_LEAD_STATUSES]);
   const [leadLabelsDraft, setLeadLabelsDraft] = useState<Partial<Record<CrmLeadStatus, string>>>({});
+
   const [tierDraft, setTierDraft] = useState<string[]>(() => [...DEFAULT_CLIENT_TIERS]);
   const [tierNew, setTierNew] = useState("");
   const [typeDraft, setTypeDraft] = useState<string[]>(() => [...DEFAULT_CLIENT_TYPES]);
@@ -89,7 +249,9 @@ export function CrmSettingsPanel({
   useEffect(() => {
     const prefs = hubPrefs as Record<string, unknown> | undefined;
     const rawOrder = prefs?.leadStageOrder;
+
     let ordered: CrmLeadStatus[] = [];
+
     if (Array.isArray(rawOrder) && rawOrder.length) {
       ordered = rawOrder.filter((x): x is CrmLeadStatus => CRM_LEAD_STATUSES.includes(x as CrmLeadStatus));
     } else if (typeof rawOrder === "string" && rawOrder.trim()) {
@@ -98,12 +260,13 @@ export function CrmSettingsPanel({
         .map((s) => s.trim().toUpperCase() as CrmLeadStatus)
         .filter((x) => CRM_LEAD_STATUSES.includes(x));
     }
+
     const seen = new Set(ordered);
-    const full = [...ordered, ...CRM_LEAD_STATUSES.filter((s) => !seen.has(s))];
-    const nextLeadOrderDraft = full;
+    const nextLeadOrderDraft = [...ordered, ...CRM_LEAD_STATUSES.filter((s) => !seen.has(s))];
 
     const rawLabels = prefs?.leadStageLabels;
     let nextLeadLabelsDraft: Partial<Record<CrmLeadStatus, string>> | null = null;
+
     if (rawLabels && typeof rawLabels === "object" && !Array.isArray(rawLabels)) {
       const labels: Partial<Record<CrmLeadStatus, string>> = {};
       for (const k of CRM_LEAD_STATUSES) {
@@ -112,9 +275,10 @@ export function CrmSettingsPanel({
       }
       nextLeadLabelsDraft = labels;
     }
+
     const nextTiers = clientTierOptionsFromHubPrefs(hubPrefs);
     const nextTypes = clientTypeOptionsFromHubPrefs(hubPrefs);
-    // React 19 lint rule: do state updates inside a callback (effect = sync w/ external data).
+
     queueMicrotask(() => {
       setLeadOrderDraft(nextLeadOrderDraft);
       if (nextLeadLabelsDraft) setLeadLabelsDraft(nextLeadLabelsDraft);
@@ -123,21 +287,68 @@ export function CrmSettingsPanel({
     });
   }, [hubPrefs]);
 
-  const tabs = [
-    { id: "fields" as const, label: "Custom fields", desc: "Definitions for extra data on entities, contacts & leads", icon: SlidersHorizontal },
-    { id: "filters" as const, label: "Saved filters", desc: "Reusable list filters for your team", icon: Filter },
-    ...(isStaff
-      ? [
-          {
-            id: "pipeline" as const,
-            label: "Lead pipeline",
-            desc: "Column order for the Kanban board (shared for your firm)",
-            icon: GitBranch,
-          },
-        ]
-      : []),
-    { id: "masked" as const, label: "Protected fields", desc: "TFN, bank details — mask until password entry", icon: Lock },
-  ];
+  const moveStage = (idx: number, dir: -1 | 1) => {
+    setLeadOrderDraft((prev) => {
+      const next = [...prev];
+      const target = idx + dir;
+
+      if (target < 0 || target >= next.length) return prev;
+
+      [next[idx], next[target]] = [next[target], next[idx]];
+      return next;
+    });
+  };
+
+  function attachToLabel(a: string) {
+    switch (a) {
+      case "ENTITY":
+        return "Entity";
+      case "CONTACT":
+        return "Contact";
+      case "LEAD":
+        return "Lead";
+      case "CLIENT_RECORD":
+        return "Client record";
+      default:
+        return a;
+    }
+  }
+
+  const tabs = useMemo(
+    () => [
+      {
+        id: "fields" as const,
+        label: "Custom fields",
+        desc: "Extra fields on entities, contacts, leads, and client records. Client tiers and types power Add Client forms.",
+        icon: SlidersHorizontal,
+      },
+      {
+        id: "filters" as const,
+        label: "Saved filters",
+        desc: "Create reusable presets for CRM entity lists.",
+        icon: Filter,
+      },
+      ...(isStaff
+        ? [
+            {
+              id: "pipeline" as const,
+              label: "Lead pipeline",
+              desc: "Control Kanban board stage order and labels across your firm.",
+              icon: GitBranch,
+            },
+          ]
+        : []),
+      {
+        id: "masked" as const,
+        label: "Protected fields",
+        desc: "Mask sensitive fields like TFN, bank details, and director IDs.",
+        icon: Lock,
+      },
+    ],
+    [isStaff],
+  );
+
+  const activeTabMeta = tabs.find((t) => t.id === settingsTab);
 
   if (!isStaff) {
     return (
@@ -149,343 +360,285 @@ export function CrmSettingsPanel({
     );
   }
 
-  const activeTabMeta = tabs.find((t) => t.id === settingsTab);
-
   const renderPanelBody = () => (
     <>
       {settingsTab === "fields" ? (
-          <div className="crm-surface space-y-4 p-5">
-            <div>
-              <p className="text-sm font-semibold text-foreground">Define a custom field</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Appears on forms once saved — pick entity vs contact and a storage type.
-              </p>
-            </div>
-            <div className="flex max-w-xl flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-end">
-              <Input
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                className="h-9 w-full min-w-0 sm:max-w-xs sm:flex-1"
-                placeholder="Field label (e.g. ASIC agent)"
-              />
-              <SelectField className="lg:w-36" value={attachTo} onChange={(e) => setAttachTo(e.target.value as "ENTITY" | "CONTACT" | "LEAD")}>
-                <option value="ENTITY">Entity</option>
-                <option value="CONTACT">Contact</option>
-                <option value="LEAD">Lead</option>
-              </SelectField>
-              <SelectField className="lg:w-40" value={fieldType} onChange={(e) => setFieldType(e.target.value as typeof fieldType)}>
-                <option value="TEXT">Text</option>
-                <option value="NUMBER">Number</option>
-                <option value="DROPDOWN">Dropdown</option>
-                <option value="BOOLEAN">Boolean</option>
-              </SelectField>
-              <Button
-                size="sm"
-                className="bg-indigo-600 hover:bg-indigo-700"
-                disabled={label.trim().length < 2 || createCustomField.isPending}
-                onClick={() =>
-                  createCustomField.mutate(
-                    { attachTo, name: label.toLowerCase().replace(/\s+/g, "_"), label, type: fieldType },
-                    {
-                      onSuccess: () => {
-                        setToast("Custom field added.");
-                        setLabel("");
-                        setTimeout(() => setToast(null), 1800);
+        <div className="space-y-6">
+          <SettingsBlock
+            title="Add custom field"
+            description="Create CRM fields for entities, contacts, leads, or client records."
+            icon={SlidersHorizontal}
+          >
+            <div className="grid gap-4 lg:grid-cols-12 lg:items-end">
+              <div className="space-y-2 lg:col-span-5">
+                <Label htmlFor="crm-cf-label" className="text-xs font-semibold text-muted-foreground">
+                  Field label
+                </Label>
+                <Input
+                  id="crm-cf-label"
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                  className="h-11 rounded-xl"
+                  placeholder="e.g. ASIC agent"
+                />
+              </div>
+
+              <div className="space-y-2 lg:col-span-3">
+                <Label htmlFor="crm-cf-attach" className="text-xs font-semibold text-muted-foreground">
+                  Applies to
+                </Label>
+                <SelectField
+                  id="crm-cf-attach"
+                  className="h-11 rounded-xl"
+                  value={attachTo}
+                  onChange={(e) => setAttachTo(e.target.value as typeof attachTo)}
+                >
+                  <option value="ENTITY">Entity</option>
+                  <option value="CONTACT">Contact</option>
+                  <option value="LEAD">Lead</option>
+                  <option value="CLIENT_RECORD">Client record</option>
+                </SelectField>
+              </div>
+
+              <div className="space-y-2 lg:col-span-2">
+                <Label htmlFor="crm-cf-type" className="text-xs font-semibold text-muted-foreground">
+                  Type
+                </Label>
+                <SelectField
+                  id="crm-cf-type"
+                  className="h-11 rounded-xl"
+                  value={fieldType}
+                  onChange={(e) => setFieldType(e.target.value as typeof fieldType)}
+                >
+                  <option value="TEXT">Text</option>
+                  <option value="NUMBER">Number</option>
+                  <option value="DROPDOWN">Dropdown</option>
+                  <option value="BOOLEAN">Boolean</option>
+                </SelectField>
+              </div>
+
+              <div className="lg:col-span-2">
+                <Button
+                  className="h-11 w-full rounded-xl bg-indigo-600 hover:bg-indigo-700"
+                  disabled={label.trim().length < 2 || createCustomField.isPending}
+                  onClick={() =>
+                    createCustomField.mutate(
+                      {
+                        attachTo,
+                        name: label.toLowerCase().replace(/\s+/g, "_"),
+                        label,
+                        type: fieldType,
+                        isMasked: fieldMarkSensitive,
                       },
+                      {
+                        onSuccess: () => {
+                          setToast("Custom field added.");
+                          setLabel("");
+                          setFieldMarkSensitive(false);
+                          setTimeout(() => setToast(null), 1800);
+                        },
+                      },
+                    )
+                  }
+                >
+                  <Plus className="mr-2 size-4" />
+                  {createCustomField.isPending ? "Adding…" : "Add field"}
+                </Button>
+              </div>
+            </div>
+
+            <label className="mt-4 flex cursor-pointer items-center gap-2 rounded-xl border border-border/60 bg-muted/25 px-3 py-3 text-xs font-medium text-muted-foreground dark:border-white/10">
+              <input
+                type="checkbox"
+                className="size-4 rounded border-border"
+                checked={fieldMarkSensitive}
+                onChange={(e) => setFieldMarkSensitive(e.target.checked)}
+              />
+              Sensitive field — mask in UI where supported
+            </label>
+          </SettingsBlock>
+
+          <SettingsBlock
+            title="Your custom fields"
+            description="Review fields already configured for this CRM workspace."
+            icon={Sparkles}
+          >
+            {customFieldsRows.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-border/70 px-4 py-10 text-center dark:border-white/10">
+                <p className="text-sm font-semibold text-foreground">No custom fields yet</p>
+                <p className="mt-1 text-sm text-muted-foreground">Add your first CRM field above.</p>
+              </div>
+            ) : (
+              <div className="overflow-hidden rounded-2xl border border-border/60 dark:border-white/10">
+                <ul className="divide-y divide-border/50 dark:divide-white/10">
+                  {customFieldsRows.map((f) => (
+                    <li
+                      key={f.id}
+                      className="flex flex-wrap items-center justify-between gap-3 bg-card/40 px-4 py-3"
+                    >
+                      <span className="text-sm font-bold text-foreground">{f.label}</span>
+                      <span className="rounded-full border border-indigo-500/20 bg-indigo-500/10 px-3 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                        {attachToLabel(f.attachTo)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </SettingsBlock>
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            <TagListEditor
+              title="Client tiers"
+              hint="Dropdown options when adding or editing a client."
+              tags={tierDraft}
+              setTags={setTierDraft}
+              draft={tierNew}
+              setDraft={setTierNew}
+              draftPlaceholder="e.g. Gold"
+              savePending={patchHubPreferences.isPending}
+              saveLabel="Save tiers"
+              onSave={() =>
+                patchHubPreferences.mutate(
+                  { clientTierOptions: Array.from(new Set(tierDraft.map((x) => x.trim()).filter(Boolean))) },
+                  {
+                    onSuccess: () => {
+                      setToast("Client tiers updated.");
+                      setTimeout(() => setToast(null), 1800);
                     },
-                  )
-                }
-              >
-                {createCustomField.isPending ? "Adding…" : "Add field"}
-              </Button>
-            </div>
-            <div className="overflow-hidden rounded-xl border border-border/60 dark:border-white/10">
-              <table className="portal-data-table">
-                <thead>
-                  <tr>
-                    <th>Label</th>
-                    <th>Attached to</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {customFieldsRows.length === 0 ? (
-                    <tr>
-                      <td colSpan={2} className="py-10 text-center text-sm text-muted-foreground">
-                        No custom fields yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    customFieldsRows.map((f) => (
-                      <tr key={f.id}>
-                        <td className="font-medium">{f.label}</td>
-                        <td>
-                          <span className="crm-pill">{f.attachTo}</span>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                  },
+                )
+              }
+              onReset={() => setTierDraft([...DEFAULT_CLIENT_TIERS])}
+            />
 
-            <Card className="rounded-2xl border-border/60 shadow-sm dark:border-white/10">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base">Client tiers</CardTitle>
-                <CardDescription>
-                  Options shown in CRM forms (e.g. Add client). Stored in CRM settings and shared for your workspace.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex flex-wrap gap-2">
-                  {tierDraft.length === 0 ? (
-                    <span className="text-sm text-muted-foreground">No tiers configured.</span>
-                  ) : (
-                    tierDraft.map((t) => (
-                      <span
-                        key={t}
-                        className="inline-flex items-center gap-2 rounded-full border border-border bg-muted/30 px-3 py-1 text-xs"
-                      >
-                        <span className="font-medium">{t}</span>
-                        <button
-                          type="button"
-                          className="text-muted-foreground hover:text-foreground"
-                          onClick={() => setTierDraft((prev) => prev.filter((x) => x !== t))}
-                          aria-label={`Remove ${t}`}
-                        >
-                          ×
-                        </button>
-                      </span>
-                    ))
-                  )}
-                </div>
-
-                <div className="flex gap-2">
-                  <Input
-                    value={tierNew}
-                    onChange={(e) => setTierNew(e.target.value)}
-                    placeholder="Add tier (e.g. Gold)"
-                    className="h-9"
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-9"
-                    onClick={() => {
-                      const v = tierNew.trim();
-                      if (!v) return;
-                      setTierDraft((prev) => (prev.includes(v) ? prev : [...prev, v]));
-                      setTierNew("");
-                    }}
-                  >
-                    Add
-                  </Button>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    className="h-9 bg-indigo-600 hover:bg-indigo-700"
-                    onClick={() =>
-                      patchHubPreferences.mutate(
-                        { clientTierOptions: Array.from(new Set(tierDraft.map((x) => x.trim()).filter(Boolean))) },
-                        {
-                          onSuccess: () => {
-                            setToast("Client tiers updated.");
-                            setTimeout(() => setToast(null), 1800);
-                          },
-                        },
-                      )
-                    }
-                    disabled={patchHubPreferences.isPending}
-                  >
-                    {patchHubPreferences.isPending ? "Saving…" : "Save tiers"}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-9"
-                    onClick={() => setTierDraft([...DEFAULT_CLIENT_TIERS])}
-                    disabled={patchHubPreferences.isPending}
-                  >
-                    Reset default
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="rounded-2xl border-border/60 shadow-sm dark:border-white/10">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base">Client types</CardTitle>
-                <CardDescription>
-                  Options shown in CRM forms (Client type dropdown). Stored per workspace.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex flex-wrap gap-2">
-                  {typeDraft.length === 0 ? (
-                    <span className="text-sm text-muted-foreground">No client types configured.</span>
-                  ) : (
-                    typeDraft.map((t) => (
-                      <span
-                        key={t}
-                        className="inline-flex items-center gap-2 rounded-full border border-border bg-muted/30 px-3 py-1 text-xs"
-                      >
-                        <span className="font-medium">{t}</span>
-                        <button
-                          type="button"
-                          className="text-muted-foreground hover:text-foreground"
-                          onClick={() => setTypeDraft((prev) => prev.filter((x) => x !== t))}
-                          aria-label={`Remove ${t}`}
-                        >
-                          ×
-                        </button>
-                      </span>
-                    ))
-                  )}
-                </div>
-
-                <div className="flex gap-2">
-                  <Input
-                    value={typeNew}
-                    onChange={(e) => setTypeNew(e.target.value)}
-                    placeholder="Add type (e.g. Trust Group)"
-                    className="h-9"
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-9"
-                    onClick={() => {
-                      const v = typeNew.trim();
-                      if (!v) return;
-                      setTypeDraft((prev) => (prev.includes(v) ? prev : [...prev, v]));
-                      setTypeNew("");
-                    }}
-                  >
-                    Add
-                  </Button>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    className="h-9 bg-indigo-600 hover:bg-indigo-700"
-                    onClick={() =>
-                      patchHubPreferences.mutate(
-                        { clientTypeOptions: Array.from(new Set(typeDraft.map((x) => x.trim()).filter(Boolean))) },
-                        {
-                          onSuccess: () => {
-                            setToast("Client types updated.");
-                            setTimeout(() => setToast(null), 1800);
-                          },
-                        },
-                      )
-                    }
-                    disabled={patchHubPreferences.isPending}
-                  >
-                    {patchHubPreferences.isPending ? "Saving…" : "Save types"}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-9"
-                    onClick={() => setTypeDraft([...DEFAULT_CLIENT_TYPES])}
-                    disabled={patchHubPreferences.isPending}
-                  >
-                    Reset default
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
+            <TagListEditor
+              title="Client types"
+              hint="Client type dropdown in client forms."
+              tags={typeDraft}
+              setTags={setTypeDraft}
+              draft={typeNew}
+              setDraft={setTypeNew}
+              draftPlaceholder="e.g. Trust group"
+              savePending={patchHubPreferences.isPending}
+              saveLabel="Save types"
+              onSave={() =>
+                patchHubPreferences.mutate(
+                  { clientTypeOptions: Array.from(new Set(typeDraft.map((x) => x.trim()).filter(Boolean))) },
+                  {
+                    onSuccess: () => {
+                      setToast("Client types updated.");
+                      setTimeout(() => setToast(null), 1800);
+                    },
+                  },
+                )
+              }
+              onReset={() => setTypeDraft([...DEFAULT_CLIENT_TYPES])}
+            />
           </div>
-        ) : null}
+        </div>
+      ) : null}
 
-        {settingsTab === "filters" ? (
-          <div className="crm-surface space-y-4 p-5">
-            <div>
-              <p className="text-sm font-semibold text-foreground">Saved filters</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Quick presets for the entity list (starting template: Active status).
-              </p>
-            </div>
-            <div className="flex max-w-xl flex-col gap-2 sm:flex-row sm:items-end">
+      {settingsTab === "filters" ? (
+        <SettingsBlock
+          title="Saved filters"
+          description="Create quick presets for CRM entity list views."
+          icon={Filter}
+        >
+          <div className="mb-5 flex max-w-2xl flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="flex-1 space-y-2">
+              <Label className="text-xs font-semibold text-muted-foreground">Filter name</Label>
               <Input
                 value={filterName}
                 onChange={(e) => setFilterName(e.target.value)}
-                className="h-9 w-full max-w-sm flex-1"
-                placeholder="Filter name"
+                className="h-11 rounded-xl"
+                placeholder="e.g. Active entities"
               />
-              <Button
-                size="sm"
-                className="bg-indigo-600 hover:bg-indigo-700"
-                disabled={filterName.trim().length < 2 || createSavedFilter.isPending}
-                onClick={() =>
-                  createSavedFilter.mutate(
-                    { name: filterName, attachTo: "ENTITY", filterJson: { status: "ACTIVE" } },
-                    {
-                      onSuccess: () => {
-                        setToast("Saved filter created.");
-                        setFilterName("");
-                        setTimeout(() => setToast(null), 1800);
-                      },
-                    },
-                  )
-                }
-              >
-                {createSavedFilter.isPending ? "Saving…" : "Save filter"}
-              </Button>
             </div>
-            <ul className="divide-y divide-border/50 rounded-xl border border-border/60 dark:border-white/10 dark:divide-white/10">
+
+            <Button
+              className="h-11 rounded-xl bg-indigo-600 px-5 hover:bg-indigo-700"
+              disabled={filterName.trim().length < 2 || createSavedFilter.isPending}
+              onClick={() =>
+                createSavedFilter.mutate(
+                  { name: filterName, attachTo: "ENTITY", filterJson: { status: "ACTIVE" } },
+                  {
+                    onSuccess: () => {
+                      setToast("Saved filter created.");
+                      setFilterName("");
+                      setTimeout(() => setToast(null), 1800);
+                    },
+                  },
+                )
+              }
+            >
+              <Save className="mr-2 size-4" />
+              {createSavedFilter.isPending ? "Saving…" : "Save filter"}
+            </Button>
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-border/60 dark:border-white/10">
+            <ul className="divide-y divide-border/50 dark:divide-white/10">
               {savedFilterRows.length === 0 ? (
-                <li className="px-4 py-8 text-center text-sm text-muted-foreground">No saved filters yet.</li>
+                <li className="px-4 py-10 text-center text-sm text-muted-foreground">
+                  No saved filters yet.
+                </li>
               ) : (
                 savedFilterRows.map((f) => (
-                  <li key={f.id} className="flex items-center gap-3 px-4 py-3">
-                    <Bookmark className="size-4 text-indigo-600 opacity-80 dark:text-indigo-400" />
-                    <span className="font-medium">{f.name}</span>
+                  <li key={f.id} className="flex items-center gap-3 bg-card/40 px-4 py-3">
+                    <div className="flex size-9 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-700 dark:text-indigo-300">
+                      <Bookmark className="size-4" />
+                    </div>
+                    <span className="font-semibold text-foreground">{f.name}</span>
                   </li>
                 ))
               )}
             </ul>
           </div>
-        ) : null}
+        </SettingsBlock>
+      ) : null}
 
-        {settingsTab === "pipeline" && isStaff ? (
-          <div className="crm-surface space-y-5 p-5">
-            <div>
-              <p className="text-sm font-semibold text-foreground">Kanban column order &amp; labels</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Drag ↑↓ to reorder. Edit the label to rename a column heading on the Kanban board.
-              </p>
-            </div>
-
-            <div className="divide-y divide-border/50 rounded-xl border border-border/60 dark:border-white/10">
+      {settingsTab === "pipeline" && isStaff ? (
+        <SettingsBlock
+          title="Kanban column order & labels"
+          description="Reorder lead stages and rename how they appear on the CRM Kanban board."
+          icon={GitBranch}
+        >
+          <div className="overflow-hidden rounded-2xl border border-border/60 dark:border-white/10">
+            <div className="divide-y divide-border/50 dark:divide-white/10">
               {leadOrderDraft.map((stage, idx) => (
-                <div key={stage} className="flex items-center gap-3 px-3 py-2.5">
-                  <GripVertical className="size-4 shrink-0 text-muted-foreground/50" />
-                  <span className="w-36 shrink-0 font-mono text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">{stage}</span>
+                <div
+                  key={stage}
+                  className="grid gap-3 bg-card/40 px-4 py-3 md:grid-cols-[auto_170px_minmax(0,1fr)_auto] md:items-center"
+                >
+                  <GripVertical className="hidden size-4 text-muted-foreground/50 md:block" />
+
+                  <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+                    {stage}
+                  </span>
+
                   <Input
-                    className="h-8 max-w-md flex-1 text-sm"
+                    className="h-10 rounded-xl text-sm"
                     placeholder={DEFAULT_LABELS[stage] ?? stage}
                     value={leadLabelsDraft[stage] ?? ""}
-                    onChange={(e) =>
-                      setLeadLabelsDraft((prev) => ({ ...prev, [stage]: e.target.value }))
-                    }
+                    onChange={(e) => setLeadLabelsDraft((prev) => ({ ...prev, [stage]: e.target.value }))}
                   />
-                  <div className="flex gap-0.5">
+
+                  <div className="flex gap-1">
                     <button
                       type="button"
                       disabled={idx === 0}
                       onClick={() => moveStage(idx, -1)}
-                      className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition hover:bg-muted disabled:opacity-30"
+                      className="flex size-9 items-center justify-center rounded-xl border border-border/60 text-muted-foreground transition hover:bg-muted disabled:opacity-30 dark:border-white/10"
                     >
                       <ChevronUp className="size-4" />
                     </button>
+
                     <button
                       type="button"
                       disabled={idx === leadOrderDraft.length - 1}
                       onClick={() => moveStage(idx, 1)}
-                      className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition hover:bg-muted disabled:opacity-30"
+                      className="flex size-9 items-center justify-center rounded-xl border border-border/60 text-muted-foreground transition hover:bg-muted disabled:opacity-30 dark:border-white/10"
                     >
                       <ChevronDown className="size-4" />
                     </button>
@@ -493,155 +646,225 @@ export function CrmSettingsPanel({
                 </div>
               ))}
             </div>
-
-            <Button
-              size="sm"
-              className="bg-indigo-600 hover:bg-indigo-700"
-              disabled={patchHubPreferences.isPending}
-              onClick={() => {
-                const cleanLabels: Partial<Record<CrmLeadStatus, string>> = {};
-                for (const k of CRM_LEAD_STATUSES) {
-                  const v = leadLabelsDraft[k];
-                  if (v?.trim()) cleanLabels[k] = v.trim();
-                }
-                patchHubPreferences.mutate(
-                  { leadStageOrder: leadOrderDraft, leadStageLabels: cleanLabels },
-                  {
-                    onSuccess: () => {
-                      setToast("Pipeline settings saved.");
-                      setTimeout(() => setToast(null), 1800);
-                    },
-                    onError: () => {
-                      setToast("Could not save pipeline settings.");
-                      setTimeout(() => setToast(null), 2200);
-                    },
-                  },
-                );
-              }}
-            >
-              {patchHubPreferences.isPending ? "Saving…" : "Save pipeline settings"}
-            </Button>
           </div>
-        ) : null}
 
-        {settingsTab === "masked" ? (
-          <div className="crm-surface space-y-6 p-5">
-            <div className="flex items-start gap-3 rounded-xl border border-amber-500/20 bg-amber-500/[0.06] p-4 dark:border-amber-500/25 dark:bg-amber-950/30">
-              <ShieldCheck className="mt-0.5 size-5 shrink-0 text-amber-700 dark:text-amber-400" />
-              <div className="text-sm">
-                <p className="font-semibold text-foreground">Sensitive fields stay masked</p>
-                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                  Register keys such as <code className="rounded bg-muted px-1 py-0.5 text-[11px]">tfn</code> or{" "}
-                  <code className="rounded bg-muted px-1 py-0.5 text-[11px]">accountNumber</code>. Viewing raw values requires your{" "}
-                  <span className="font-medium text-foreground">account password</span> for this session — same pattern as banking apps.
-                </p>
-              </div>
-            </div>
+          <Button
+            className="mt-5 h-11 rounded-xl bg-indigo-600 px-5 hover:bg-indigo-700"
+            disabled={patchHubPreferences.isPending}
+            onClick={() => {
+              const cleanLabels: Partial<Record<CrmLeadStatus, string>> = {};
 
-            <div className="grid gap-6 lg:grid-cols-2">
-              <div className="space-y-3 rounded-xl border border-border/60 bg-muted/20 p-4 dark:border-white/10">
-                <p className="flex items-center gap-2 text-sm font-semibold">
-                  <Lock className="size-4 text-indigo-600 dark:text-indigo-400" />
-                  Step 1 — Protect a field key
-                </p>
-                <Input
-                  value={protectedFieldKey}
-                  onChange={(e) => setProtectedFieldKey(e.target.value)}
-                  placeholder="e.g. tfn, accountNumber"
-                  className="max-w-md font-mono text-sm"
-                />
+              for (const k of CRM_LEAD_STATUSES) {
+                const v = leadLabelsDraft[k];
+                if (v?.trim()) cleanLabels[k] = v.trim();
+              }
+
+              patchHubPreferences.mutate(
+                { leadStageOrder: leadOrderDraft, leadStageLabels: cleanLabels },
+                {
+                  onSuccess: () => {
+                    setToast("Pipeline settings saved.");
+                    setTimeout(() => setToast(null), 1800);
+                  },
+                  onError: () => {
+                    setToast("Could not save pipeline settings.");
+                    setTimeout(() => setToast(null), 2200);
+                  },
+                },
+              );
+            }}
+          >
+            <Save className="mr-2 size-4" />
+            {patchHubPreferences.isPending ? "Saving…" : "Save pipeline settings"}
+          </Button>
+        </SettingsBlock>
+      ) : null}
+
+      {settingsTab === "masked" ? (
+        <SettingsBlock
+          title="Protected fields"
+          description="Require password confirmation before sensitive CRM values are revealed."
+          icon={Lock}
+        >
+          <div className="mb-6 flex gap-3 rounded-2xl border border-amber-500/20 bg-amber-500/[0.07] px-4 py-4 text-sm dark:bg-amber-950/25">
+            <ShieldCheck className="mt-0.5 size-5 shrink-0 text-amber-700 dark:text-amber-400" />
+            <p className="text-xs leading-6 text-muted-foreground">
+              Built-in columns only. Entity examples:{" "}
+              <code className="rounded bg-background/80 px-1.5 py-0.5 font-mono text-[11px]">tfn</code>,{" "}
+              <code className="rounded bg-background/80 px-1.5 py-0.5 font-mono text-[11px]">accountNumber</code>.
+              Contact example:{" "}
+              <code className="rounded bg-background/80 px-1.5 py-0.5 font-mono text-[11px]">din</code>.
+            </p>
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            <div className="rounded-2xl border border-border/60 bg-card/60 p-5 dark:border-white/10">
+              <h4 className="mb-4 text-sm font-bold text-foreground">Protection rule</h4>
+
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label className="text-xs font-semibold text-muted-foreground">Record type</Label>
+                  <SelectField
+                    value={protectedAttachTo}
+                    onChange={(e) => setProtectedAttachTo(e.target.value as "ENTITY" | "CONTACT")}
+                    className="h-11 rounded-xl"
+                  >
+                    <option value="ENTITY">Entity</option>
+                    <option value="CONTACT">Contact</option>
+                  </SelectField>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="crm-protect-key" className="text-xs font-semibold text-muted-foreground">
+                    Field key
+                  </Label>
+                  <Input
+                    id="crm-protect-key"
+                    value={protectedFieldKey}
+                    onChange={(e) => setProtectedFieldKey(e.target.value)}
+                    placeholder="tfn"
+                    className="h-11 rounded-xl font-mono text-sm"
+                  />
+                </div>
+
                 <Button
-                  size="sm"
-                  className="w-full bg-indigo-600 hover:bg-indigo-700"
+                  className="h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700"
                   disabled={upsertProtectedFieldPolicy.isPending}
                   onClick={() =>
                     upsertProtectedFieldPolicy.mutate({
-                      attachTo: "ENTITY",
+                      attachTo: protectedAttachTo,
                       fieldKey: protectedFieldKey,
                       isProtected: true,
                       requirePassword: true,
                     })
                   }
                 >
-                  {upsertProtectedFieldPolicy.isPending ? "Saving…" : "Require password to view"}
+                  <Lock className="mr-2 size-4" />
+                  {upsertProtectedFieldPolicy.isPending ? "Saving…" : "Require password"}
                 </Button>
               </div>
+            </div>
 
-              <div className="space-y-3 rounded-xl border border-border/60 bg-muted/20 p-4 dark:border-white/10">
-                <p className="flex items-center gap-2 text-sm font-semibold">
-                  <KeyRound className="size-4 text-indigo-600 dark:text-indigo-400" />
-                  Step 2 — Reveal (masked as ****)
-                </p>
-                <Input
-                  value={revealPassword}
-                  onChange={(e) => setRevealPassword(e.target.value)}
-                  type="password"
-                  autoComplete="current-password"
-                  placeholder="Your login password"
-                  className="max-w-md"
-                />
+            <div className="rounded-2xl border border-border/60 bg-card/60 p-5 dark:border-white/10">
+              <h4 className="mb-4 text-sm font-bold text-foreground">Reveal value once</h4>
+
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label className="text-xs font-semibold text-muted-foreground">Your login password</Label>
+                  <Input
+                    value={revealPassword}
+                    onChange={(e) => setRevealPassword(e.target.value)}
+                    type="password"
+                    autoComplete="current-password"
+                    placeholder="Enter password"
+                    className="h-11 rounded-xl"
+                  />
+                </div>
+
                 <Button
-                  size="sm"
                   variant="outline"
-                  className="w-full"
+                  className="h-11 rounded-xl"
                   disabled={revealPassword.trim().length === 0 || revealProtectedField.isPending}
                   onClick={() =>
                     revealProtectedField.mutate({
-                      attachTo: "ENTITY",
+                      attachTo: protectedAttachTo,
                       fieldKey: protectedFieldKey,
                       password: revealPassword,
                     })
                   }
                 >
-                  <Eye className="mr-2 size-4 opacity-70" />
-                  {revealProtectedField.isPending ? "Checking…" : "Reveal value"}
+                  <Eye className="mr-2 size-4" />
+                  {revealProtectedField.isPending ? "Checking…" : "Reveal"}
                 </Button>
               </div>
             </div>
           </div>
-        ) : null}
+        </SettingsBlock>
+      ) : null}
     </>
   );
 
   return (
-    <section className="space-y-4">
-      <div className="-mx-1 flex gap-1 overflow-x-auto border-b border-border/60 pb-2 scrollbar-thin dark:border-white/10">
-        {tabs.map((item) => {
-          const active = settingsTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setSettingsTab(item.id)}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-t-lg border-b-2 px-3 py-2 text-sm font-medium transition-colors",
-                active
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:border-border hover:text-foreground",
-              )}
-            >
-              <item.icon className="size-4 shrink-0 opacity-80" />
-              {item.label}
-            </button>
-          );
-        })}
+    <section className="w-full">
+      <div className="mb-5 overflow-hidden rounded-2xl border border-border/50 bg-card px-5 py-5 shadow-sm dark:border-white/10 dark:bg-slate-950/80 sm:px-6 sm:py-5">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
+          <div className="flex items-center gap-2 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+            <Sparkles className="size-3.5 shrink-0 opacity-80" aria-hidden />
+            <span>Firm-wide CRM</span>
+          </div>
+        </div>
+        <h2 className="mt-2 text-xl font-bold tracking-tight text-foreground sm:text-2xl">Settings</h2>
+        <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+          Custom fields, list filters, lead pipeline, and how sensitive values are shown.
+        </p>
       </div>
 
-      <div className="mx-auto w-full max-w-3xl space-y-4">
-        <Card className="rounded-2xl border-border/60 shadow-sm dark:border-white/10">
-          <CardHeader className="space-y-1 pb-2">
-            <CardTitle className="text-base">{activeTabMeta?.label ?? "CRM settings"}</CardTitle>
-            <CardDescription className="text-xs leading-relaxed">{activeTabMeta?.desc}</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4 pt-0">{renderPanelBody()}</CardContent>
-        </Card>
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,220px)_minmax(0,1fr)]">
+        <nav
+          className="h-fit rounded-2xl border border-border/50 bg-card/90 p-2 shadow-sm dark:border-white/10 dark:bg-slate-950/70"
+          aria-label="CRM settings sections"
+        >
+          <div className="space-y-1">
+            {tabs.map((item) => {
+              const active = settingsTab === item.id;
 
-        {toast ? (
-          <p className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-200">
-            {toast}
-          </p>
-        ) : null}
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  title={item.desc}
+                  onClick={() => setSettingsTab(item.id)}
+                  className={cn(
+                    "flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-sm font-semibold transition-colors",
+                    active
+                      ? "border-indigo-500/25 bg-indigo-500/10 text-foreground"
+                      : "border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground dark:hover:bg-white/[0.04]",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "flex size-8 shrink-0 items-center justify-center rounded-lg",
+                      active
+                        ? "bg-indigo-600 text-white"
+                        : "bg-muted/80 text-muted-foreground dark:bg-slate-900",
+                    )}
+                  >
+                    <item.icon className="size-3.5" />
+                  </span>
+                  <span className="min-w-0 truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+
+        <div className="min-w-0 overflow-hidden rounded-2xl border border-border/50 bg-card/90 shadow-sm dark:border-white/10 dark:bg-slate-950/70">
+          <div className="border-b border-border/50 bg-muted/15 px-4 py-4 dark:border-white/10 sm:px-6">
+            <div className="flex items-start gap-3">
+              {activeTabMeta ? (
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-700 dark:text-indigo-300">
+                  <activeTabMeta.icon className="size-4" />
+                </div>
+              ) : null}
+
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-foreground sm:text-lg">{activeTabMeta?.label}</h3>
+                {activeTabMeta?.desc ? (
+                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{activeTabMeta.desc}</p>
+                ) : null}
+              </div>
+            </div>
+          </div>
+
+          <div className="p-4 sm:p-6">{renderPanelBody()}</div>
+        </div>
       </div>
+
+      {toast ? (
+        <div className="fixed bottom-5 right-5 z-[250] rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm font-semibold text-emerald-800 shadow-lg backdrop-blur dark:text-emerald-200">
+          {toast}
+        </div>
+      ) : null}
     </section>
   );
 }

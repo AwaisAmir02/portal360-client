@@ -3,6 +3,7 @@
 // Entity creation is handled inside <EntityManager /> (single source of truth).
 import { ClientRecordWizard } from "./ClientRecordWizard";
 import { ClientRecordManager } from "./ClientRecordManager";
+import { AddEntityWizard } from "./AddEntityWizard";
 import { CrmHubCharts } from "./CrmHubCharts";
 import { CrmSettingsPanel } from "./CrmSettingsPanel";
 import { EntityManager } from "./EntityManager";
@@ -24,16 +25,18 @@ import {
   persistHubPrefs,
   type CrmHubPrefs,
 } from "@/lib/crm/hub-preferences";
-import { listClientRecords } from "@/lib/crm/api";
+import { getClientRecord, listClientRecords } from "@/lib/crm/api";
+import { CrmSearchBar } from "@/components/crm/CrmSearchBar";
 import type { CrmEntityV2 } from "@/lib/crm/types";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
+import { CrmSearchableSelect, type CrmSearchableOption } from "@/components/crm/CrmSearchableSelect";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/common/AppDialog";
 import type { LucideIcon } from "lucide-react";
@@ -51,11 +54,9 @@ import {
   EyeOff,
   FileText,
   Funnel,
-  Grid3X3,
   KeyRound,
-  LayoutGrid,
-  ListFilter,
   Mail,
+  Pencil,
   Phone,
   Plus,
   Puzzle,
@@ -69,10 +70,24 @@ import {
   UserRoundPlus,
   Users,
   Zap,
+  Table2,
+  LayoutGrid,
+  KanbanSquare,
 } from "lucide-react";
 import { CsvImportModal } from "@/components/import/CsvImportModal";
+import { CrmSectionHero } from "@/components/crm/CrmSectionHero";
+import { CrmStatGrid } from "@/components/crm/CrmStatGrid";
 
 type HubStat = { label: string; value: string; icon: LucideIcon; iconClass: string };
+
+const CONTACT_KANBAN_ROLES = ["Director", "Shareholder", "Employee", "Accountant", "Other"] as const;
+type ContactKanbanCol = (typeof CONTACT_KANBAN_ROLES)[number] | "__OTHER__";
+
+function contactRoleKanbanColumn(c: { role?: string | null }): ContactKanbanCol {
+  const r = (c.role ?? "").trim();
+  if ((CONTACT_KANBAN_ROLES as readonly string[]).includes(r)) return r as ContactKanbanCol;
+  return "__OTHER__";
+}
 
 const INSIGHTS_LEGACY_VISIBLE_KEY = "crm_v2_insights_visible";
 
@@ -101,18 +116,23 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
   const [openAddClientRecordModal, setOpenAddClientRecordModal] = useState(false);
   const [showImport, setShowImport] = useState<'crm_entities' | 'crm_contacts' | 'crm_leads' | null>(null);
   const [contactSearch, setContactSearch] = useState("");
-  const [contactEntityFilter, setContactEntityFilter] = useState("ALL");
-  const [contactRoleFilter, setContactRoleFilter] = useState("ALL");
+  /** All | linked to entities | directory-only (staff) */
+  const [contactScope, setContactScope] = useState<"ALL" | "ON_ENTITIES" | "DIRECTORY">("ALL");
+  /** When scope is ON_ENTITIES, optional filter by entity name (empty = all linked). */
+  const [contactEntityPick, setContactEntityPick] = useState("");
   const [contactSort, setContactSort] = useState<"NAME_ASC" | "NAME_DESC" | "ENTITY_ASC">("NAME_ASC");
-  const [contactViewMode, setContactViewMode] = useState<"CARDS" | "GROUPED" | "TABLE">("TABLE");
   const [bulkRole, setBulkRole] = useState("Director");
   const [selectedContactIds, setSelectedContactIds] = useState<string[]>([]);
   const [tablePage, setTablePage] = useState(1);
   const [pendingBulkAction, setPendingBulkAction] = useState<{
-    label: string;
+    title: string;
+    description: string;
+    confirmLabel: string;
     run: () => Promise<void>;
   } | null>(null);
   const [editContactId, setEditContactId] = useState<string | null>(null);
+  /** Entity to invalidate after save when editing from the global contacts table (not entity workspace). */
+  const [editContactEntityContextId, setEditContactEntityContextId] = useState<string | null>(null);
   const [viewContactId, setViewContactId] = useState<string | null>(null);
   const [linkContactId, setLinkContactId] = useState<string | null>(null);
   const [linkToEntityId, setLinkToEntityId] = useState("");
@@ -126,13 +146,26 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
   const [contactRole, setContactRole] = useState("Director");
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [hubPrefs, setHubPrefs] = useState<CrmHubPrefs>(CRM_HUB_DEFAULT_PREFS);
+  const contactViewMode: "table" | "cards" | "kanban" =
+    hubPrefs.contactViewMode === "cards" || hubPrefs.contactViewMode === "kanban"
+      ? hubPrefs.contactViewMode
+      : "table";
+  const setContactViewMode = (mode: "table" | "cards" | "kanban") => {
+    setHubPrefs((p) => ({ ...p, contactViewMode: mode }));
+  };
+  const selectedEntityId = useCrmStore((s) => s.selectedEntityId);
   const setSelectedEntityId = useCrmStore((s) => s.setSelectedEntityId);
   const router = useRouter();
   const pathname = usePathname();
   // viewingEntityId is used for the full-screen detail view
   const [viewingEntityId, setViewingEntityId] = useState<string | null>(null);
+  const [viewingClientRecordId, setViewingClientRecordId] = useState<string | null>(null);
+  const [editingClientRecordId, setEditingClientRecordId] = useState<string | null>(null);
+  const [addEntityForClientRecordId, setAddEntityForClientRecordId] = useState<string | null>(null);
   const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
   const entityIdFromUrl = searchParams.get("entity");
+  const clientFilterForEntitiesTab = searchParams.get("client")?.trim() ?? null;
   const { createEntityContact, createStandaloneContact, updateEntityContact } = useCrmMutations();
   const { data: entitiesData, refetch: refetchEntities } = useCrmEntities();
   const { data: directoryContactRows = [] } = useCrmDirectoryContacts(isStaff);
@@ -146,12 +179,84 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
   const contactProfileQuery = useCrmContactProfile(viewContactId ?? undefined);
   const entities = useMemo(() => entitiesData?.rows ?? [], [entitiesData?.rows]);
 
+  /** Which entity this contact belongs to — used as ContactEditModal cache scope when not inside entity workspace. */
+  function resolveEntityIdForContact(contactId: string): string | null {
+    for (const e of entities) {
+      const cs = (e as { contacts?: Array<{ id: string }> }).contacts;
+      if (cs?.some((c) => c.id === contactId)) return e.id;
+    }
+    return null;
+  }
+
+  const activeClientRecordId = viewingClientRecordId ?? editingClientRecordId;
+  const { data: activeClientRecordPayload } = useQuery({
+    queryKey: ["crm", "client-record", activeClientRecordId],
+    queryFn: () => getClientRecord(activeClientRecordId!),
+    enabled: Boolean(activeClientRecordId),
+  });
+
+  const entityNameOptions = useMemo(() => {
+    const names = new Set<string>();
+    for (const e of entities) {
+      if (e.entityName?.trim()) names.add(e.entityName.trim());
+    }
+    return [...names].sort((a, b) => a.localeCompare(b));
+  }, [entities]);
+
+  const contactEntityNameFilterOptions = useMemo((): CrmSearchableOption[] => {
+    return [
+      { value: "", label: "All linked entities" },
+      ...entityNameOptions.map((n) => ({ value: n, label: n, searchText: n })),
+    ];
+  }, [entityNameOptions]);
+
+  useEffect(() => {
+    if (!viewingClientRecordId) return;
+    const rec = activeClientRecordPayload?.record;
+    if (!rec) return;
+
+    const linked = new Set<string>();
+    const pid = rec.primaryEntityId?.trim();
+    if (pid) linked.add(pid);
+    for (const l of rec.entityLinks ?? []) {
+      if (l.entity?.id) linked.add(l.entity.id);
+    }
+
+    if (linked.size === 0) {
+      setSelectedEntityId(null);
+      return;
+    }
+
+    if (selectedEntityId && linked.has(selectedEntityId)) {
+      return;
+    }
+
+    if (pid) setSelectedEntityId(pid);
+    else setSelectedEntityId([...linked][0] ?? null);
+  }, [viewingClientRecordId, activeClientRecordPayload?.record, selectedEntityId, setSelectedEntityId]);
+
   const openEntityDetail = (id: string) => {
+    setViewingClientRecordId(null);
     setSelectedEntityId(id);
     setViewingEntityId(id);
   };
 
+  const openClientWorkspace = (recordId: string) => {
+    setViewingEntityId(null);
+    setViewingClientRecordId(recordId);
+    const next = new URLSearchParams(searchParams.toString());
+    next.delete("entity");
+    const q = next.toString();
+    router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
+  };
+
+  const closeClientWorkspace = () => {
+    setViewingClientRecordId(null);
+    setSelectedEntityId(null);
+  };
+
   const closeEntityDetail = () => {
+    setViewingClientRecordId(null);
     setViewingEntityId(null);
     setSelectedEntityId(null);
     const next = new URLSearchParams(searchParams.toString());
@@ -186,6 +291,23 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
     }
     return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
   }, [entities]);
+
+  const entityGroupedSearchOptions = useMemo((): CrmSearchableOption[] => {
+    const rows: CrmSearchableOption[] = [{ value: "", label: "Select entity…" }];
+    for (const group of entityClientGroups) {
+      for (const e of group.entities) {
+        const icon =
+          e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢";
+        rows.push({
+          value: e.id,
+          label: `${icon} ${e.entityName}`,
+          group: group.name,
+          searchText: [e.entityName, group.name].filter(Boolean).join(" "),
+        });
+      }
+    }
+    return rows;
+  }, [entityClientGroups]);
 
   useEffect(() => {
     try {
@@ -247,6 +369,20 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
         ...(isStaff ? [{ section: "settings" as const, href: "/crm/settings", label: "CRM Settings", icon: Settings2 }] : []),
       ] as const,
     [isStaff],
+  );
+
+  /** Short hints — V2-style clarity without merging “client” and “entity” in one label. */
+  const navTooltip = useMemo(
+    (): Partial<Record<CrmHubSection, string>> => ({
+      overview: "CRM home and shortcuts",
+      clients: "Client records: relationship hub — link legal entities and contacts under each client",
+      entities: "Legal entities: companies, trusts — ABN, registration, worksheets live here",
+      contacts: "People: directors, owners, portal users — tied to clients and entities",
+      leads: "Pipeline before conversion; won leads become client records",
+      services: "Integrations and service catalogue",
+      settings: "Fields, filters, and CRM preferences",
+    }),
+    [],
   );
 
   const navLinkActive = (href: string, navSection: CrmHubSection) => {
@@ -459,13 +595,17 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
   const visibleContacts = useMemo(() => {
     const q = contactSearch.trim().toLowerCase();
     let rows = contacts;
-    if (contactEntityFilter === "DIRECTORY_ONLY") {
+    if (contactScope === "DIRECTORY") {
       rows = rows.filter((c) => (c as { contactSource?: string }).contactSource === "directory");
-    } else if (contactEntityFilter !== "ALL") {
-      rows = rows.filter((c) => c.entityName === contactEntityFilter);
-    }
-    if (contactRoleFilter !== "ALL") {
-      rows = rows.filter((c) => (c.role ?? "Other") === contactRoleFilter);
+    } else if (contactScope === "ON_ENTITIES") {
+      rows = rows.filter(
+        (c) =>
+          (c as { contactSource?: string }).contactSource !== "directory" &&
+          Boolean(c.entityName?.trim()),
+      );
+      if (contactEntityPick.trim()) {
+        rows = rows.filter((c) => c.entityName === contactEntityPick);
+      }
     }
     rows = rows.filter((c) => {
       const dirTag = (c as { contactSource?: string }).contactSource === "directory" ? "directory" : "";
@@ -480,7 +620,18 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
       return nameA.localeCompare(nameB);
     });
     return sorted;
-  }, [contacts, contactSearch, contactEntityFilter, contactRoleFilter, contactSort]);
+  }, [contacts, contactSearch, contactScope, contactEntityPick, contactSort]);
+
+  const contactKanbanColumns = useMemo(() => {
+    const full = [
+      ...CONTACT_KANBAN_ROLES.map((key) => ({ key, label: key })),
+      { key: "__OTHER__" as const, label: "Other role" },
+    ];
+    const used = new Set(visibleContacts.map((c) => contactRoleKanbanColumn(c)));
+    const visible = full.filter((c) => used.has(c.key));
+    return visible.length > 0 ? visible : full;
+  }, [visibleContacts]);
+
   const PAGE_SIZE = 12;
   const pagedVisibleContacts = useMemo(() => {
     const start = (tablePage - 1) * PAGE_SIZE;
@@ -490,19 +641,9 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
   useEffect(() => {
     if (tablePage > totalTablePages) setTablePage(totalTablePages);
   }, [tablePage, totalTablePages]);
-  const contactsByEntity = useMemo(() => {
-    const map = new Map<string, typeof visibleContacts>();
-    for (const c of visibleContacts) {
-      const src = (c as { contactSource?: string }).contactSource;
-      const key =
-        c.entityName ??
-        (src === "directory" ? "Directory contacts" : "Unknown entity");
-      const list = map.get(key) ?? [];
-      list.push(c);
-      map.set(key, list);
-    }
-    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
-  }, [visibleContacts]);
+  useEffect(() => {
+    setTablePage(1);
+  }, [contactViewMode]);
   const viewContact = contacts.find((c) => c.id === viewContactId) ?? null;
   const allVisibleSelected =
     visibleContacts.length > 0 &&
@@ -525,6 +666,24 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
     if (tc.entity) n++;
     return n;
   }, [tc.phone, tc.primary, tc.portal, tc.entity]);
+
+  const contactStatItems = useMemo(() => {
+    const vis = visibleContacts;
+    const portalOn = vis.filter((c) =>
+      Boolean((c as { hasPortalAccess?: boolean }).hasPortalAccess),
+    ).length;
+    const directors = vis.filter((c) =>
+      String(c.role ?? "")
+        .toLowerCase()
+        .includes("director"),
+    ).length;
+    return [
+      { label: "In this view", value: vis.length, icon: Users, tint: "indigo" as const },
+      { label: "Portal access", value: portalOn, icon: KeyRound, tint: "emerald" as const },
+      { label: "Directors (view)", value: directors, icon: Briefcase, tint: "violet" as const },
+      { label: "Selected", value: selectedContactIds.length, icon: Eye, tint: "amber" as const },
+    ];
+  }, [visibleContacts, selectedContactIds.length]);
 
   const exportVisibleContactsCsv = () => {
     const headers = ["Name", "Email", "Phone", "Role", "Primary", "Portal", "Entity"];
@@ -568,6 +727,7 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
             <Link
               key={href}
               href={href}
+              title={navTooltip[navSection]}
               className={`flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
                 navLinkActive(href, navSection)
                   ? "bg-indigo-500/10 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
@@ -788,7 +948,18 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
 
         {/* Main content */}
         <div className="flex-1 overflow-y-auto px-4 py-5">
-          {hubPrefs.showMetricsStrip && stats.length > 0 && section !== "overview" && section !== "settings" ? (
+          {(section === "clients" ||
+            section === "entities" ||
+            section === "contacts" ||
+            section === "leads") && <CrmSectionHero activeSection={section} />}
+          {hubPrefs.showMetricsStrip &&
+          stats.length > 0 &&
+          section !== "overview" &&
+          section !== "settings" &&
+          section !== "clients" &&
+          section !== "entities" &&
+          section !== "contacts" &&
+          section !== "services" ? (
             <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {stats.map((s) => (
                 <div
@@ -870,7 +1041,78 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
         </div>
       ) : null}
 
-      {viewingEntityId && (
+      {viewingClientRecordId && (
+        <div className="absolute inset-0 z-[50] flex flex-col bg-background/95 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-200">
+          <div className="sticky top-0 z-10 flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/40 bg-background/90 px-4 py-2 backdrop-blur-md sm:h-16 sm:px-6">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-10 gap-2 rounded-xl border border-border/60 bg-card shadow-sm hover:bg-muted"
+              onClick={closeClientWorkspace}
+            >
+              <ChevronRight className="size-4 rotate-180" />
+              <span className="font-bold">Back</span>
+            </Button>
+            <div className="min-w-0 flex-1 px-2 text-center sm:text-left">
+              <p className="truncate text-sm font-semibold text-foreground">
+                {activeClientRecordPayload?.record?.clientName ?? "Client"}
+              </p>
+              <p className="truncate text-[11px] text-muted-foreground">
+                Client workspace · primary entity detail, timeline & contacts
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              className="shrink-0 gap-1.5"
+              type="button"
+              onClick={() => setEditingClientRecordId(viewingClientRecordId)}
+            >
+              <Pencil className="size-3.5" />
+              Edit client
+            </Button>
+            {isStaff ? (
+              <Button
+                size="sm"
+                className="shrink-0 gap-1.5 bg-indigo-600 hover:bg-indigo-700"
+                type="button"
+                onClick={() => setAddEntityForClientRecordId(viewingClientRecordId)}
+              >
+                <Plus className="size-3.5" />
+                Add entity
+              </Button>
+            ) : null}
+          </div>
+          <div className="flex-1 overflow-hidden bg-background">
+            {activeClientRecordPayload?.record?.primaryEntityId?.trim() ? (
+              <EntityDetailWorkspace
+                scopedClientRecordId={viewingClientRecordId ?? null}
+                onEditContact={(id) => {
+                  setEditContactEntityContextId(selectedEntityId);
+                  setEditContactId(id);
+                }}
+                onRequestAddContact={() => {
+                  if (selectedEntityId) {
+                    setContactEntityId(selectedEntityId);
+                    setOpenAddContact(true);
+                  }
+                }}
+              />
+            ) : (
+              <div className="flex flex-col items-center justify-center gap-4 px-6 py-16 text-center">
+                <p className="max-w-md text-sm text-muted-foreground">
+                  No primary entity is linked yet. Edit this client and assign a primary entity to load the full workspace (tasks, notes, meetings, portal access).
+                </p>
+                <Button type="button" onClick={() => setEditingClientRecordId(viewingClientRecordId)}>
+                  Edit client record
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {!viewingClientRecordId && viewingEntityId && (
         <div className="absolute inset-0 z-[50] flex flex-col bg-background/95 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-200">
           <div className="sticky top-0 z-10 flex h-16 items-center justify-between border-b border-border/40 bg-background/50 px-6 backdrop-blur-md">
             <Button
@@ -888,14 +1130,29 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
             </div>
           </div>
           <div className="flex-1 overflow-hidden bg-background">
-            <EntityDetailWorkspace onEditContact={(id) => setEditContactId(id)} />
+            <EntityDetailWorkspace
+                onEditContact={(id) => {
+                  setEditContactEntityContextId(selectedEntityId);
+                  setEditContactId(id);
+                }}
+                onRequestAddContact={() => {
+                  if (selectedEntityId) {
+                    setContactEntityId(selectedEntityId);
+                    setOpenAddContact(true);
+                  }
+                }}
+              />
           </div>
         </div>
       )}
 
-      {!viewingEntityId && section === "clients" ? (
+      {!viewingEntityId && !viewingClientRecordId && section === "clients" ? (
         <div className="space-y-4">
-          <ClientRecordManager onOpenEntityDetail={openEntityDetail} />
+          <ClientRecordManager
+            onOpenEntityDetail={openEntityDetail}
+            onOpenClientWorkspace={openClientWorkspace}
+            onEditClientRecord={(id) => setEditingClientRecordId(id)}
+          />
           {isStaff ? (
             <CrmModalShell
               open={openAddClientRecordModal}
@@ -918,8 +1175,18 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
         </div>
       ) : null}
 
-      {!viewingEntityId && section === "entities" ? (
-        <EntityManager allowAddEntity={isStaff} onViewEntity={(id) => openEntityDetail(id)} />
+      {!viewingEntityId && !viewingClientRecordId && section === "entities" ? (
+        <EntityManager
+          allowAddEntity={isStaff}
+          onViewEntity={(id) => openEntityDetail(id)}
+          linkedClientRecordId={clientFilterForEntitiesTab}
+          onClearLinkedClientFilter={() => {
+            const next = new URLSearchParams(searchParams.toString());
+            next.delete("client");
+            const q = next.toString();
+            router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
+          }}
+        />
       ) : null}
 
       {section === "leads" ? (
@@ -967,24 +1234,12 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
 
       {showContactsPanel ? (
         <section className="space-y-4">
+          <CrmStatGrid items={contactStatItems} />
+          <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1 rounded-lg border border-border/60 bg-muted/30 p-1 dark:border-white/[0.09] dark:bg-slate-900/60">
-              {([["CARDS", LayoutGrid, "Cards"], ["TABLE", ListFilter, "Table"], ["GROUPED", Grid3X3, "By entity"]] as const).map(([mode, Icon, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setContactViewMode(mode)}
-                  className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                    contactViewMode === mode
-                      ? "bg-background text-foreground shadow-sm dark:bg-white/[0.08]"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <Icon className="size-3.5" />
-                  {label}
-                </button>
-              ))}
-            </div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Contacts
+            </p>
             {isStaff && (
               <div className="flex gap-2">
                 <Button size="sm" variant="outline" onClick={() => setShowImport('crm_contacts')}>
@@ -999,45 +1254,47 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
 
           <div className="crm-contacts-toolbar">
             <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-              <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-              <Input
-                className="min-w-0 sm:min-w-[220px] sm:flex-1 md:max-w-md dark:border-white/10 dark:bg-slate-900 dark:text-slate-100"
+              <div className="flex min-w-0 flex-1 flex-col gap-2 lg:flex-row lg:flex-wrap lg:items-center">
+              <CrmSearchBar
                 value={contactSearch}
-                onChange={(e) => setContactSearch(e.target.value)}
-                placeholder="Search by name, email, or entity"
+                onChange={setContactSearch}
+                placeholder="Search name, email, or entity…"
+                className="max-w-xl"
+                aria-label="Search contacts"
               />
-              <SelectField
-                className="sm:w-56 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100"
-                value={contactEntityFilter}
-                onChange={(e) => setContactEntityFilter(e.target.value)}
-              >
-                <option value="ALL">All entities &amp; directory</option>
-                {isStaff ? <option value="DIRECTORY_ONLY">Directory only</option> : null}
-                {entityClientGroups.map((group) => (
-                  <optgroup key={group.key} label={group.name}>
-                    {group.entities.map((e) => (
-                      <option key={e.id} value={e.entityName}>
-                        {e.entityName}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </SelectField>
-              <div className="flex items-center gap-1 rounded-lg border border-border/60 bg-background p-1">
-                {["ALL", "Director", "Accountant", "Employee", "Other"].map((role) => (
+              <div className="flex flex-wrap items-center gap-2">
+                {([
+                  ["ALL", "All"],
+                  ["ON_ENTITIES", "By entity"],
+                  ...(isStaff ? ([["DIRECTORY", "Directory"]] as const) : []),
+                ] as const).map(([val, label]) => (
                   <Button
-                    key={role}
+                    key={val}
                     size="sm"
-                    variant={contactRoleFilter === role ? "secondary" : "ghost"}
-                    className="h-7 px-2 text-[11px] font-medium"
-                    onClick={() => setContactRoleFilter(role)}
+                    type="button"
+                    variant={contactScope === val ? "secondary" : "outline"}
+                    className="h-8 px-3 text-[11px] font-semibold"
+                    onClick={() => {
+                      setContactScope(val);
+                      if (val !== "ON_ENTITIES") setContactEntityPick("");
+                    }}
                   >
-                    {role === "ALL" ? "All Roles" : role}
+                    {label}
                   </Button>
                 ))}
               </div>
+              {contactScope === "ON_ENTITIES" ? (
+                <CrmSearchableSelect
+                  options={contactEntityNameFilterOptions}
+                  value={contactEntityPick}
+                  onValueChange={setContactEntityPick}
+                  placeholder="All linked entities"
+                  searchPlaceholder="Search by entity name…"
+                  triggerClassName="min-h-10 min-w-[200px] sm:w-64 dark:border-white/10 dark:bg-slate-900"
+                />
+              ) : null}
 
-              <div className="flex items-center gap-1 rounded-lg border border-border/60 bg-background p-1">
+              <div className="flex flex-wrap items-center gap-2">
                 {[
                   { value: "NAME_ASC", label: "A-Z" },
                   { value: "NAME_DESC", label: "Z-A" },
@@ -1046,9 +1303,9 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                   <Button
                     key={s.value}
                     size="sm"
-                    variant={contactSort === s.value ? "secondary" : "ghost"}
+                    variant={contactSort === s.value ? "secondary" : "outline"}
                     className="h-7 px-2 text-[11px] font-medium"
-                    onClick={() => setContactSort(s.value as any)}
+                    onClick={() => setContactSort(s.value as "NAME_ASC" | "NAME_DESC" | "ENTITY_ASC")}
                   >
                     {s.label}
                   </Button>
@@ -1058,207 +1315,57 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                 <Download className="mr-1 size-4" />
                 Export CSV
               </Button>
+              <div className="flex items-center gap-0.5 rounded-lg border border-border/60 bg-muted/20 p-1 dark:border-white/10">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={contactViewMode === "table" ? "secondary" : "ghost"}
+                  className="h-8 w-8 p-0"
+                  title="Table"
+                  onClick={() => setContactViewMode("table")}
+                  aria-label="Table view"
+                >
+                  <Table2 className="size-4" />
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={contactViewMode === "cards" ? "secondary" : "ghost"}
+                  className="h-8 w-8 p-0"
+                  title="Cards"
+                  onClick={() => setContactViewMode("cards")}
+                  aria-label="Card view"
+                >
+                  <LayoutGrid className="size-4" />
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={contactViewMode === "kanban" ? "secondary" : "ghost"}
+                  className="h-8 w-8 p-0"
+                  title="Kanban by role"
+                  onClick={() => setContactViewMode("kanban")}
+                  aria-label="Kanban by role"
+                >
+                  <KanbanSquare className="size-4" />
+                </Button>
+              </div>
               </div>
             </div>
           </div>
-          {contactViewMode === "CARDS" ? (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {visibleContacts.map((c) => {
-                const isDir = (c as { contactSource?: string }).contactSource === "directory";
-                const initials =
-                  `${c.firstName?.[0] ?? ""}${c.lastName?.[0] ?? ""}`.toUpperCase() || "?";
-                return (
-                  <div
-                    key={c.id}
-                    className="group relative overflow-hidden rounded-2xl border border-border/60 bg-gradient-to-br from-card via-card to-indigo-500/[0.04] p-4 shadow-sm transition-all hover:border-indigo-500/25 hover:shadow-md dark:border-white/10 dark:from-slate-950 dark:to-indigo-950/30"
-                  >
-                    <div className="pointer-events-none absolute -right-10 -top-10 size-28 rounded-full bg-indigo-500/15 blur-3xl" aria-hidden />
-                    <div className="relative flex items-start gap-3">
-                      <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-sm font-bold text-white shadow-inner">
-                        {initials}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate font-semibold leading-snug text-foreground">
-                          {`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "—"}
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-muted-foreground">{c.role ?? "Contact"}</p>
-                        <span
-                          className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                            isDir
-                              ? "bg-amber-500/15 text-amber-900 dark:text-amber-200"
-                              : "border border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-400/40 dark:bg-indigo-500/10 dark:text-indigo-300"
-                          }`}
-                        >
-                          {isDir ? "Directory" : c.entityName ?? "Entity"}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="relative mt-4 space-y-2 border-t border-border/50 pt-3 text-xs dark:border-white/10">
-                      {c.email ? (
-                        <a
-                          href={`mailto:${c.email}`}
-                          className="flex items-center gap-2 truncate text-indigo-600 hover:underline dark:text-indigo-400"
-                        >
-                          <Mail className="size-3.5 shrink-0 opacity-70" />
-                          {c.email}
-                        </a>
-                      ) : (
-                        <span className="text-muted-foreground">No email</span>
-                      )}
-                      {c.phone ? (
-                        <p className="flex items-center gap-2 text-muted-foreground">
-                          <Phone className="size-3.5 shrink-0 opacity-70" />
-                          {c.phone}
-                        </p>
-                      ) : null}
-                    </div>
-                    <div className="relative mt-4 flex flex-wrap gap-2">
-                      <Button size="sm" variant="outline" className="min-w-[4rem] flex-1" type="button" onClick={() => setViewContactId(c.id)}>
-                        View
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        className="min-w-[4rem] flex-1"
-                        type="button"
-                        onClick={() => setEditContactId(c.id)}
-                      >
-                        Edit
-                      </Button>
-                      {isStaff && isDir ? (
-                        <Button
-                          size="sm"
-                          variant="default"
-                          className="w-full"
-                          type="button"
-                          onClick={() => {
-                            setLinkContactId(c.id);
-                            setLinkToEntityId("");
-                          }}
-                        >
-                          Link to entity
-                        </Button>
-                      ) : null}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : null}
-          {contactViewMode === "GROUPED" ? (
-            <div className="crm-surface p-4 sm:p-5">
-              <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="crm-section-title">Grouped</p>
-                  <h4 className="text-sm font-semibold text-foreground">By entity</h4>
-                </div>
-                <span className="rounded-full border border-border/60 bg-muted/30 px-3 py-1 text-xs text-muted-foreground">
-                  {contactsByEntity.length} entit{contactsByEntity.length === 1 ? "y" : "ies"}
-                </span>
-              </div>
-              {contactsByEntity.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-border/60 bg-muted/20 px-4 py-8 text-center text-sm text-muted-foreground">
-                  No contacts match this filter.
-                </p>
-              ) : (
-                contactsByEntity.map(([entityName, entityContacts]) => (
-                  <details key={entityName} className="group overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm open:shadow-md dark:border-white/10">
-                    <summary className="crm-entity-group-summary list-none">
-                      <div className="flex items-center gap-2">
-                        <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/15 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
-                          <Building2 className="size-4" />
-                        </span>
-                        <div>
-                          <p className="text-sm font-semibold text-foreground">{entityName}</p>
-                          <p className="text-[11px] text-muted-foreground">
-                            {entityContacts.length} contact{entityContacts.length === 1 ? "" : "s"}
-                          </p>
-                        </div>
-                      </div>
-                      <ChevronDown className="size-4 shrink-0 text-muted-foreground transition group-open:rotate-180" />
-                    </summary>
-                    <div className="border-t border-border/50 bg-muted/10 p-3 dark:border-white/5">
-                      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-                        {entityContacts.map((c) => {
-                          const isDirRow =
-                            (c as { contactSource?: string }).contactSource === "directory";
-                          return (
-                          <div
-                            key={c.id}
-                            className="flex flex-col gap-2 rounded-xl border border-border/50 bg-background/90 p-3 text-xs shadow-sm sm:flex-row sm:items-center sm:justify-between dark:bg-slate-950/50"
-                          >
-                            <div className="min-w-0 flex-1">
-                              <p className="font-semibold text-foreground">
-                                {`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "—"}
-                              </p>
-                              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                                <span className="inline-flex items-center rounded-full bg-indigo-500/10 px-2 py-0.5 text-[10px] font-semibold text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
-                                  {entityName}
-                                </span>
-                                {isDirRow ? (
-                                  <span className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                                    Directory contact
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
-                                    Entity contact
-                                  </span>
-                                )}
-                              </div>
-                              <p className="mt-0.5 text-muted-foreground">{c.role ?? "—"}</p>
-                              <p className="mt-1 truncate text-[11px] text-foreground/90">{c.email ?? "—"}</p>
-                              {c.phone ? (
-                                <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-                                  <Phone className="size-3 shrink-0" />
-                                  {c.phone}
-                                </p>
-                              ) : null}
-                            </div>
-                            <div className="flex shrink-0 flex-wrap gap-2">
-                              <Button size="sm" variant="outline" onClick={() => setViewContactId(c.id)}>
-                                View
-                              </Button>
-                              <Button size="sm" variant="secondary" onClick={() => setEditContactId(c.id)}>
-                                Edit
-                              </Button>
-                              {isStaff && isDirRow ? (
-                                <Button
-                                  size="sm"
-                                  variant="default"
-                                  onClick={() => {
-                                    setLinkContactId(c.id);
-                                    setLinkToEntityId("");
-                                  }}
-                                >
-                                  Link
-                                </Button>
-                              ) : null}
-                            </div>
-                          </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </details>
-                ))
-              )}
-              </div>
-            </div>
-          ) : null}
-          {contactViewMode === "TABLE" ? (
-            <div className="portal-table-wrap">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-muted/30 px-3 py-2.5 dark:border-white/10 dark:bg-slate-900/80">
-                <p className="text-xs text-muted-foreground">
-                  {selectedContactIds.length} selected
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex gap-1 rounded-lg border border-border/40 bg-muted/20 p-1 dark:border-white/10">
+          <div className="portal-table-wrap border-t border-border/40 pt-4 dark:border-white/10">
+              <div className="flex flex-col gap-2 pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-muted-foreground">
+                    {selectedContactIds.length} selected
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap gap-2">
                     {(["Director", "Shareholder", "Employee", "Accountant", "Other"] as const).map((r) => (
                       <Button
                         key={r}
                         size="sm"
-                        variant={bulkRole === r ? "secondary" : "ghost"}
+                        variant={bulkRole === r ? "secondary" : "outline"}
                         className="h-7 px-2 text-[10px] font-bold"
                         onClick={() => setBulkRole(r)}
                       >
@@ -1271,8 +1378,11 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                     variant="outline"
                     disabled={selectedContactIds.length === 0 || updateEntityContact.isPending}
                     onClick={() => {
+                      const n = selectedContactIds.length;
                       setPendingBulkAction({
-                        label: `Apply role "${bulkRole}" to ${selectedContactIds.length} contacts`,
+                        title: "Change role",
+                        description: `Set the Role column to “${bulkRole}” for ${n} selected contact(s).`,
+                        confirmLabel: `Apply ${bulkRole}`,
                         run: async () => {
                           await Promise.all(
                             selectedContactIds.map((id) =>
@@ -1282,9 +1392,9 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                               }),
                             ),
                           );
-                          setToast({ type: "success", text: "Bulk role updated." });
+                          setToast({ type: "success", text: `Role updated to ${bulkRole} (${n} contacts).` });
                           setSelectedContactIds([]);
-                          setTimeout(() => setToast(null), 1800);
+                          setTimeout(() => setToast(null), 2200);
                         },
                       });
                     }}
@@ -1296,33 +1406,11 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                     variant="outline"
                     disabled={selectedContactIds.length === 0 || updateEntityContact.isPending}
                     onClick={() => {
+                      const n = selectedContactIds.length;
                       setPendingBulkAction({
-                        label: `Enable portal for ${selectedContactIds.length} contacts`,
-                        run: async () => {
-                          await Promise.all(
-                            selectedContactIds.map((id) =>
-                              updateEntityContact.mutateAsync({
-                                contactId: id,
-                                payload: { hasPortalAccess: true },
-                              }),
-                            ),
-                          );
-                          setToast({ type: "success", text: "Portal enabled for selected." });
-                          setSelectedContactIds([]);
-                          setTimeout(() => setToast(null), 1800);
-                        },
-                      });
-                    }}
-                  >
-                    Enable Portal
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={selectedContactIds.length === 0 || updateEntityContact.isPending}
-                    onClick={() => {
-                      setPendingBulkAction({
-                        label: `Disable portal for ${selectedContactIds.length} contacts`,
+                        title: "Disable portal",
+                        description: `Turn off portal login for ${n} selected contact(s).`,
+                        confirmLabel: "Disable",
                         run: async () => {
                           await Promise.all(
                             selectedContactIds.map((id) =>
@@ -1332,9 +1420,9 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                               }),
                             ),
                           );
-                          setToast({ type: "success", text: "Portal disabled for selected." });
+                          setToast({ type: "success", text: `Portal off for ${n} contact(s).` });
                           setSelectedContactIds([]);
-                          setTimeout(() => setToast(null), 1800);
+                          setTimeout(() => setToast(null), 2200);
                         },
                       });
                     }}
@@ -1356,8 +1444,17 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                     <Mail className="size-3.5" />
                     Email selected
                   </Link>
+                  </div>
                 </div>
+                <p className="text-[11px] leading-snug text-muted-foreground">
+                  <span className="font-medium text-foreground/80">Portal access:</span> open a contact →{" "}
+                  <span className="font-medium text-foreground/80">Edit</span>, turn on portal and set a password (login email is the contact email). Use{" "}
+                  <span className="font-medium text-foreground/80">Disable portal</span> above to revoke access for ticked rows — there is no bulk “enable” here on purpose.
+                </p>
               </div>
+              <div key={contactViewMode} className="min-w-0">
+              {contactViewMode === "table" ? (
+              <>
               <table className="portal-data-table min-w-[720px]">
                 <thead>
                   <tr>
@@ -1396,11 +1493,19 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                     </tr>
                   ) : (
                     pagedVisibleContacts.map((c) => (
-                      <tr key={c.id}>
+                      <tr
+                        key={c.id}
+                        className="cursor-pointer transition-colors hover:bg-muted/50"
+                        onClick={() => {
+                          setEditContactEntityContextId(resolveEntityIdForContact(c.id));
+                          setEditContactId(c.id);
+                        }}
+                      >
                         <td>
                           <input
                             type="checkbox"
                             checked={selectedContactIds.includes(c.id)}
+                            onClick={(e) => e.stopPropagation()}
                             onChange={(e) => {
                               setSelectedContactIds((prev) =>
                                 e.target.checked
@@ -1455,11 +1560,18 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                           </td>
                         ) : null}
                         <td className="text-right">
-                          <div className="flex flex-wrap justify-end gap-1.5">
+                          <div className="flex flex-wrap justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
                             <Button size="sm" variant="outline" onClick={() => setViewContactId(c.id)}>
                               View
                             </Button>
-                            <Button size="sm" variant="secondary" onClick={() => setEditContactId(c.id)}>
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => {
+                                setEditContactEntityContextId(resolveEntityIdForContact(c.id));
+                                setEditContactId(c.id);
+                              }}
+                            >
                               Edit
                             </Button>
                             {isStaff &&
@@ -1505,8 +1617,217 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                   </Button>
                 </div>
               </div>
-            </div>
-          ) : null}
+              </>
+              ) : contactViewMode === "cards" ? (
+                visibleContacts.length === 0 ? (
+                  <p className="py-12 text-center text-sm text-muted-foreground">No contacts found.</p>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    {visibleContacts.map((c) => (
+                      <div
+                        key={c.id}
+                        className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm transition-colors hover:border-indigo-400/35 dark:bg-slate-950/40"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <input
+                            type="checkbox"
+                            checked={selectedContactIds.includes(c.id)}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => {
+                              setSelectedContactIds((prev) =>
+                                e.target.checked
+                                  ? Array.from(new Set([...prev, c.id]))
+                                  : prev.filter((id) => id !== c.id),
+                              );
+                            }}
+                            aria-label="Select contact"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          className="mt-2 w-full text-left"
+                          onClick={() => {
+                            setEditContactEntityContextId(resolveEntityIdForContact(c.id));
+                            setEditContactId(c.id);
+                          }}
+                        >
+                          <p className="line-clamp-2 font-semibold text-foreground">
+                            {`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "—"}
+                          </p>
+                          <p className="mt-1 truncate text-sm text-muted-foreground">{c.email ?? "—"}</p>
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                            <Badge variant="outline" className="text-[10px] font-semibold">
+                              {c.role ?? "—"}
+                            </Badge>
+                            {(c as { hasPortalAccess?: boolean }).hasPortalAccess ? (
+                              <Badge className="border-violet-300/50 bg-violet-500/15 text-[10px] text-violet-800 dark:text-violet-200">
+                                Portal on
+                              </Badge>
+                            ) : (
+                              <span className="text-[10px] text-muted-foreground">Portal off</span>
+                            )}
+                          </div>
+                          {tc.entity ? (
+                            <div className="mt-2">
+                              {(c as { contactSource?: string }).contactSource === "directory" ? (
+                                <span className="crm-pill border-amber-500/30 bg-amber-500/10 text-[10px] text-amber-900 dark:text-amber-200">
+                                  Directory
+                                </span>
+                              ) : (
+                                <span className="line-clamp-2 text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
+                                  {c.entityName ?? "—"}
+                                </span>
+                              )}
+                            </div>
+                          ) : null}
+                          {tc.phone ? (
+                            <p className="mt-1.5 truncate text-xs text-muted-foreground">{c.phone ?? "—"}</p>
+                          ) : null}
+                        </button>
+                        <div
+                          className="mt-3 flex flex-wrap gap-1.5 border-t border-border/40 pt-3"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setViewContactId(c.id)}>
+                            View
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            className="h-8 text-xs"
+                            onClick={() => {
+                              setEditContactEntityContextId(resolveEntityIdForContact(c.id));
+                              setEditContactId(c.id);
+                            }}
+                          >
+                            Edit
+                          </Button>
+                          {isStaff && (c as { contactSource?: string }).contactSource === "directory" ? (
+                            <Button
+                              size="sm"
+                              className="h-8 text-xs"
+                              onClick={() => {
+                                setLinkContactId(c.id);
+                                setLinkToEntityId("");
+                              }}
+                            >
+                              Link
+                            </Button>
+                          ) : null}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )
+              ) : (
+                <div className="flex gap-4 overflow-x-auto pb-2 [scrollbar-width:thin]">
+                  {contactKanbanColumns.map((col) => {
+                    const items = visibleContacts.filter((c) => contactRoleKanbanColumn(c) === col.key);
+                    return (
+                      <div
+                        key={col.key}
+                        className="flex w-[min(100vw-2rem,280px)] shrink-0 flex-col overflow-hidden rounded-2xl border border-border/60 bg-muted/20 shadow-sm dark:bg-slate-900/50"
+                      >
+                        <div className="border-b border-border/50 bg-muted/40 px-3 py-2.5 text-[11px] font-bold uppercase tracking-wide text-muted-foreground dark:bg-slate-900/80">
+                          {col.label}{" "}
+                          <span className="tabular-nums text-foreground">({items.length})</span>
+                        </div>
+                        <div className="flex max-h-[min(60vh,560px)] flex-col gap-2 overflow-y-auto p-2.5">
+                          {items.length === 0 ? (
+                            <p className="py-6 text-center text-xs text-muted-foreground">No contacts</p>
+                          ) : (
+                            items.map((c) => (
+                              <div
+                                key={c.id}
+                                className="rounded-xl border border-border/60 bg-card p-3 shadow-sm dark:bg-slate-950/60"
+                              >
+                                <div className="flex gap-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={selectedContactIds.includes(c.id)}
+                                    onChange={(e) => {
+                                      setSelectedContactIds((prev) =>
+                                        e.target.checked
+                                          ? Array.from(new Set([...prev, c.id]))
+                                          : prev.filter((id) => id !== c.id),
+                                      );
+                                    }}
+                                    aria-label="Select contact"
+                                    className="mt-1 shrink-0"
+                                  />
+                                  <button
+                                    type="button"
+                                    className="min-w-0 flex-1 text-left"
+                                    onClick={() => {
+                                      setEditContactEntityContextId(resolveEntityIdForContact(c.id));
+                                      setEditContactId(c.id);
+                                    }}
+                                  >
+                                    <p className="line-clamp-2 text-sm font-semibold text-foreground">
+                                      {`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "—"}
+                                    </p>
+                                    <p className="truncate text-[11px] text-muted-foreground">{c.email ?? "—"}</p>
+                                    <div className="mt-1.5 flex flex-wrap gap-1">
+                                      {(c as { hasPortalAccess?: boolean }).hasPortalAccess ? (
+                                        <Badge variant="outline" className="px-1 py-0 text-[9px]">
+                                          Portal
+                                        </Badge>
+                                      ) : null}
+                                      {tc.entity && (c as { contactSource?: string }).contactSource === "directory" ? (
+                                        <span className="text-[9px] font-medium text-amber-700 dark:text-amber-300">Dir</span>
+                                      ) : tc.entity && c.entityName ? (
+                                        <span className="line-clamp-1 text-[10px] text-indigo-600 dark:text-indigo-400">
+                                          {c.entityName}
+                                        </span>
+                                      ) : null}
+                                    </div>
+                                  </button>
+                                </div>
+                                <div className="mt-2 flex flex-wrap gap-1" onClick={(e) => e.stopPropagation()}>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 px-2 text-[10px]"
+                                    onClick={() => setViewContactId(c.id)}
+                                  >
+                                    View
+                                  </Button>
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    className="h-7 px-2 text-[10px]"
+                                    onClick={() => {
+                                      setEditContactEntityContextId(resolveEntityIdForContact(c.id));
+                                      setEditContactId(c.id);
+                                    }}
+                                  >
+                                    Edit
+                                  </Button>
+                                  {isStaff && (c as { contactSource?: string }).contactSource === "directory" ? (
+                                    <Button
+                                      size="sm"
+                                      className="h-7 px-2 text-[10px]"
+                                      onClick={() => {
+                                        setLinkContactId(c.id);
+                                        setLinkToEntityId("");
+                                      }}
+                                    >
+                                      Link
+                                    </Button>
+                                  ) : null}
+                                </div>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              </div>
+          </div>
+          </div>
         </section>
       ) : null}
 
@@ -1659,23 +1980,14 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
         <div className="space-y-4 p-1">
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground">Entity</label>
-            <SelectField
-              className="dark:border-white/10 dark:bg-slate-950 dark:text-slate-100"
+            <CrmSearchableSelect
+              options={entityGroupedSearchOptions}
               value={linkToEntityId}
-              onChange={(e) => setLinkToEntityId(e.target.value)}
-            >
-              <option value="">Select entity…</option>
-              {entityClientGroups.map((group) => (
-                <optgroup key={group.key} label={group.name}>
-                  {group.entities.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢"}{" "}
-                      {e.entityName}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </SelectField>
+              onValueChange={setLinkToEntityId}
+              placeholder="Select entity…"
+              searchPlaceholder="Search entities…"
+              triggerClassName="dark:border-white/10 dark:bg-slate-950"
+            />
           </div>
           <div className="flex flex-wrap justify-end gap-2 border-t border-border/50 pt-3">
             <Button
@@ -1714,10 +2026,51 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
           </div>
         </div>
       </CrmModalShell>
+      <CrmModalShell
+        open={Boolean(editingClientRecordId)}
+        onClose={() => setEditingClientRecordId(null)}
+        title="Edit client"
+        subtitle="Update identity, relationships, communications, and compliance — same steps as when adding a client."
+        maxWidth="max-w-4xl"
+        bodyClassName="max-h-[85vh] space-y-3"
+      >
+        {editingClientRecordId ? (
+          <ClientRecordWizard
+            key={editingClientRecordId}
+            editRecordId={editingClientRecordId}
+            onUpdated={() => setEditingClientRecordId(null)}
+          />
+        ) : null}
+      </CrmModalShell>
+      <CrmModalShell
+        open={Boolean(addEntityForClientRecordId)}
+        onClose={() => setAddEntityForClientRecordId(null)}
+        title="Add entity to client"
+        subtitle="Creates a new legal entity and links it to this client record."
+        maxWidth="max-w-5xl"
+        bodyClassName="max-h-[85vh] overflow-y-auto"
+      >
+        {addEntityForClientRecordId ? (
+          <AddEntityWizard
+            key={addEntityForClientRecordId}
+            linkToClientRecordId={addEntityForClientRecordId}
+            onCreated={() => {
+              setAddEntityForClientRecordId(null);
+              void queryClient.invalidateQueries({ queryKey: ["crm", "client-records"] });
+              void queryClient.invalidateQueries({ queryKey: ["crm", "client-record", addEntityForClientRecordId] });
+              void refetchEntities();
+            }}
+          />
+        ) : null}
+      </CrmModalShell>
       <ContactEditModal
         open={Boolean(editContactId)}
-        onClose={() => setEditContactId(null)}
+        onClose={() => {
+          setEditContactId(null);
+          setEditContactEntityContextId(null);
+        }}
         contactId={editContactId}
+        entityContextId={editContactEntityContextId ?? selectedEntityId}
       />
       {showImport && (
         <CsvImportModal
@@ -1758,18 +2111,14 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
           {addContactScope === "entity" ? (
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground">Entity *</label>
-            <SelectField className="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" value={contactEntityId} onChange={(e) => setContactEntityId(e.target.value)}>
-              <option value="">Select entity…</option>
-              {entityClientGroups.map((group) => (
-                <optgroup key={group.key} label={group.name}>
-                  {group.entities.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢"} {e.entityName}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </SelectField>
+            <CrmSearchableSelect
+              options={entityGroupedSearchOptions}
+              value={contactEntityId}
+              onValueChange={setContactEntityId}
+              placeholder="Select entity…"
+              searchPlaceholder="Search entities…"
+              triggerClassName="dark:border-white/10 dark:bg-slate-900"
+            />
           </div>
           ) : (
           <div className="md:col-span-2 rounded-lg border border-dashed border-amber-500/30 bg-amber-500/[0.06] px-3 py-2 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
@@ -1877,9 +2226,9 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
         onOpenChange={(open) => {
           if (!open) setPendingBulkAction(null);
         }}
-        title="Confirm bulk action"
-        description={pendingBulkAction?.label ?? "Apply selected action?"}
-        confirmLabel="Apply"
+        title={pendingBulkAction?.title ?? "Continue?"}
+        description={pendingBulkAction?.description ?? ""}
+        confirmLabel={pendingBulkAction?.confirmLabel ?? "OK"}
         loading={updateEntityContact.isPending}
         onConfirm={async () => {
           if (!pendingBulkAction) return;

@@ -13,9 +13,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SelectField } from "@/components/ui/select-field";
+import { CrmSearchableSelect, type CrmSearchableOption } from "@/components/crm/CrmSearchableSelect";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 import { cn } from "@/lib/utils";
 import { apiErrorMessage } from "@/lib/api-client";
+import { crmEntityLabel } from "@/lib/crm/display-labels";
 import { ConfirmDialog } from "@/components/common/AppDialog";
 import {
   CheckSquare,
@@ -527,6 +529,23 @@ function EngagementForm({
 
   const set = (k: string, v: any) => setForm((f) => ({ ...f, [k]: v }));
 
+  const entitySearchOptions = useMemo((): CrmSearchableOption[] => {
+    const rows: CrmSearchableOption[] = [{ value: "", label: "Select entity…" }];
+    for (const group of entityClientGroups) {
+      for (const e of group.entities) {
+        const icon =
+          e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢";
+        rows.push({
+          value: e.id,
+          label: `${icon} ${crmEntityLabel(e)}`,
+          group: group.name,
+          searchText: [crmEntityLabel(e), group.name].filter(Boolean).join(" "),
+        });
+      }
+    }
+    return rows;
+  }, [entityClientGroups]);
+
   const toggleItem = (id: string) =>
     setSelectedItemIds((prev) => {
       const next = new Set(prev);
@@ -560,27 +579,14 @@ function EngagementForm({
           <Label>
             Client entity <span className="text-red-500">*</span>
           </Label>
-          <SelectField
+          <CrmSearchableSelect
+            options={entitySearchOptions}
             value={form.entityId}
-            onChange={(e) => set("entityId", e.target.value)}
-            className="h-9 w-full text-sm"
-          >
-            <option value="">Select entity…</option>
-            {entityClientGroups.map((group) => (
-              <optgroup key={group.key} label={group.name}>
-                {group.entities.map((e: any) => (
-                  <option key={e.id} value={e.id}>
-                    {e.entityType === "INDIVIDUAL"
-                      ? "👤"
-                      : e.entityType === "TRUST"
-                        ? "🛡️"
-                        : "🏢"}{" "}
-                    {e.entityName}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </SelectField>
+            onValueChange={(v) => set("entityId", v)}
+            placeholder="Select entity…"
+            searchPlaceholder="Search entities…"
+            triggerClassName="h-9 w-full min-h-9 rounded-md border text-sm"
+          />
         </div>
         <div className="space-y-1.5">
           <Label>Status</Label>

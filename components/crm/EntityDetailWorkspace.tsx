@@ -1,78 +1,113 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import {
   useCrmEntityBillingSummary,
   useCrmEntityDetail,
   useCrmEntities,
+  useCrmHierarchy,
   useCrmMutations,
   useCrmTimeline,
 } from "@/hooks/crm/use-crm";
+import { useQuery } from "@tanstack/react-query";
+import { getClientRecord } from "@/lib/crm/api";
 import { apiErrorMessage } from "@/lib/api-client";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
-import { useTasksListQuery } from "@/hooks/use-tasks-list";
+import { useTasksListQuery, type ApiTaskRow } from "@/hooks/use-tasks-list";
 import { cn } from "@/lib/utils";
+import Link from "next/link";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useCrmStore } from "@/lib/crm/store";
-import { AddEntityWizard } from "@/components/crm/AddEntityWizard";
+import { EntityEditForm } from "@/components/crm/EntityEditForm";
+import { CrmVisualHierarchy } from "@/components/crm/CrmVisualHierarchy";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 import { CrmProtectedFieldInline } from "@/components/crm/CrmProtectedFieldInline";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
+import { SelectField } from "@/components/ui/select-field";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import type { CrmTimelineItem } from "@/lib/crm/types";
+import { crmEntityLabel } from "@/lib/crm/display-labels";
 import {
   AlertTriangle,
   BadgeDollarSign,
   Building2,
-  ChevronDown,
-  ChevronRight,
   Clock,
   ExternalLink,
   Globe,
   KeyRound,
   Landmark,
+  LayoutGrid,
+  ListTodo,
   Loader2,
   Mail,
   MapPin,
-  Phone,
   Plus,
-  Receipt,
+  RefreshCw,
   Shield,
   ShieldCheck,
   StickyNote,
-  TrendingUp,
-  User,
-  UserCog,
   Users,
   Pencil,
-  Eye,
   Calendar,
   Wallet,
   CheckCircle2,
-  DollarSign,
+  Video,
+  GitBranch,
+  Search,
+  Star,
 } from "lucide-react";
 
 interface EntityDetailWorkspaceProps {
   onEditContact?: (id: string) => void;
+  /** Opens the global “add contact” flow scoped to the current entity (set by parent). */
+  onRequestAddContact?: () => void;
+  /** When opened from the client workspace, scope hierarchy to that client’s linked entities. */
+  scopedClientRecordId?: string | null;
 }
 
-function DetailRow({ label, value, icon: Icon, isProtected, onReveal }: { label: string; value?: string | null; icon?: any; isProtected?: boolean; onReveal?: () => Promise<string|null> }) {
+function entityInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
+  return `${(parts[0]![0] ?? "").toUpperCase()}${(parts[1]![0] ?? "").toUpperCase()}`;
+}
+
+function DetailRow({
+  label,
+  value,
+  icon: Icon,
+  isProtected,
+  onRevealWithPassword,
+}: {
+  label: string;
+  value?: string | null;
+  icon?: ComponentType<{ className?: string }>;
+  isProtected?: boolean;
+  onRevealWithPassword?: (password: string) => Promise<string | null | undefined>;
+}) {
   return (
-    <div className="flex items-center justify-between py-3 border-b border-border/40 last:border-0 group">
-      <div className="flex items-center gap-3 min-w-0">
-        {Icon && <Icon className="size-4 text-muted-foreground/50" />}
-        <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground/70 w-36 shrink-0">{label}</span>
-        {isProtected ? (
-          <div className="text-sm font-semibold truncate">
-            <CrmProtectedFieldInline 
-              fieldKey={label.toLowerCase().replace(/\s/g, '_')} 
-              onReveal={onReveal!} 
+    <div className="grid grid-cols-1 gap-1 border-b border-border/35 py-2.5 last:border-0 sm:grid-cols-[minmax(0,11rem)_1fr] sm:items-start sm:gap-4">
+      <div className="flex items-center gap-2 text-muted-foreground">
+        {Icon ? <Icon className="size-3.5 shrink-0 opacity-60" /> : null}
+        <span className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground/85">{label}</span>
+      </div>
+      <div className="min-w-0 sm:text-right">
+        {isProtected && onRevealWithPassword ? (
+          <div className="text-sm font-semibold sm:inline-flex sm:max-w-full sm:justify-end">
+            <CrmProtectedFieldInline
               label={label}
+              displayValue={value}
+              isProtected
+              onReveal={onRevealWithPassword}
             />
           </div>
         ) : (
-          <span className="text-sm font-semibold text-foreground truncate">{value || "—"}</span>
+          <span className="break-words text-sm font-semibold leading-snug text-foreground">{value || "—"}</span>
         )}
       </div>
     </div>
@@ -84,6 +119,151 @@ function activityTypeMeta(type: "TASK" | "MEETING" | "NOTE" | "EMAIL_LOG") {
   if (type === "MEETING") return { label: "Meeting", dot: "bg-violet-500", icon: Users };
   if (type === "EMAIL_LOG") return { label: "Email", dot: "bg-amber-500", icon: Mail };
   return { label: "Note", dot: "bg-slate-500", icon: StickyNote };
+}
+
+function TimelineEntryRow({ item }: { item: CrmTimelineItem }) {
+  const meta = activityTypeMeta(item.type);
+  const at = item.happenedAt;
+  const when = at
+    ? `${new Date(at).toLocaleDateString()} · ${new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`
+    : "—";
+  const snippet =
+    [item.content, item.notes, item.body, item.description].find((s) => typeof s === "string" && String(s).trim()) ?? "";
+  const preview = snippet.trim().length > 140 ? `${snippet.trim().slice(0, 140)}…` : snippet.trim();
+
+  return (
+    <div className="relative flex gap-4 pb-6 last:pb-0">
+      <div
+        className={cn(
+          "flex size-10 shrink-0 items-center justify-center rounded-xl border border-border/80 bg-card shadow-sm",
+        )}
+      >
+        <meta.icon className={cn("size-4", meta.dot.replace("bg-", "text-"))} />
+      </div>
+      <div className="min-w-0 flex-1 border-b border-border/40 pb-6 last:border-b-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+            {meta.label}
+          </span>
+          <span className="text-xs text-muted-foreground">{when}</span>
+        </div>
+        <p className="mt-1.5 text-sm font-semibold leading-snug text-foreground">{item.title}</p>
+        {preview ? <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{preview}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+function EntityActivityComposerBar({
+  activityType,
+  onActivityTypeChange,
+  activityTitle,
+  onActivityTitleChange,
+  activityPlaceholder,
+  compact,
+  disabled,
+  isPosting,
+  onPost,
+  footer,
+}: {
+  activityType: "TASK" | "MEETING" | "NOTE" | "EMAIL_LOG";
+  onActivityTypeChange: (t: "TASK" | "MEETING" | "NOTE" | "EMAIL_LOG") => void;
+  activityTitle: string;
+  onActivityTitleChange: (s: string) => void;
+  activityPlaceholder: string;
+  compact?: boolean;
+  disabled: boolean;
+  isPosting: boolean;
+  onPost: () => void;
+  footer?: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "rounded-2xl border border-border/60 bg-card p-4 shadow-sm",
+        compact && "p-3",
+      )}
+    >
+      {!compact ? (
+        <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Add to CRM timeline</p>
+      ) : null}
+      <div className={cn("flex flex-col gap-3", !compact && "lg:flex-row lg:items-end")}>
+        <div
+          role="tablist"
+          aria-label="Activity type"
+          className="flex shrink-0 gap-1 rounded-xl border border-border/60 bg-muted/30 p-1"
+        >
+          {(
+            [
+              { key: "NOTE" as const, label: "Note" },
+              { key: "TASK" as const, label: "CRM task" },
+              { key: "MEETING" as const, label: "Meeting" },
+            ] as const
+          ).map(({ key, label }) => (
+            <Button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={activityType === key}
+              size="sm"
+              variant={activityType === key ? "default" : "ghost"}
+              className={cn(
+                "h-9 rounded-lg px-3 text-xs font-semibold",
+                activityType === key && "bg-indigo-600 text-white hover:bg-indigo-600",
+              )}
+              onClick={() => onActivityTypeChange(key)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+        <Input
+          placeholder={activityPlaceholder}
+          className="h-11 min-w-0 flex-1 rounded-xl border-border/60 bg-background"
+          value={activityTitle}
+          onChange={(e) => onActivityTitleChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && activityTitle.trim() && !disabled) {
+              e.preventDefault();
+              onPost();
+            }
+          }}
+        />
+        <Button
+          type="button"
+          className="h-11 shrink-0 rounded-xl bg-indigo-600 px-6 font-semibold text-white hover:bg-indigo-700"
+          disabled={disabled || !activityTitle.trim()}
+          onClick={onPost}
+        >
+          {isPosting ? "Posting…" : "Post"}
+        </Button>
+      </div>
+      {footer ? <div className="mt-3 text-[11px] leading-relaxed text-muted-foreground">{footer}</div> : null}
+    </div>
+  );
+}
+
+const entityTabTriggerCls =
+  "gap-2 rounded-none border-b-2 border-transparent px-4 py-3 text-sm font-semibold text-muted-foreground shadow-none data-[state=active]:border-indigo-600 data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none";
+
+type EntityMainTab = "overview" | "structure" | "tasks" | "meetings" | "notes";
+type TaskSortMode = "due" | "priority" | "updated" | "title";
+
+function timelineSortKey(item: CrmTimelineItem): number {
+  for (const c of [item.happenedAt, item.meetingDate, item.dueDate]) {
+    if (!c) continue;
+    const t = new Date(c).getTime();
+    if (!Number.isNaN(t)) return t;
+  }
+  return 0;
+}
+
+function sortTimelineDesc(items: CrmTimelineItem[]): CrmTimelineItem[] {
+  return [...items].sort((a, b) => {
+    const d = timelineSortKey(b) - timelineSortKey(a);
+    if (d !== 0) return d;
+    return String(b.id).localeCompare(String(a.id));
+  });
 }
 
 function formatBillingAmount(n: number | null | undefined, currency: string) {
@@ -98,7 +278,14 @@ function formatBillingAmount(n: number | null | undefined, currency: string) {
   }
 }
 
-export function EntityDetailWorkspace({ onEditContact }: EntityDetailWorkspaceProps) {
+export function EntityDetailWorkspace({
+  onEditContact,
+  onRequestAddContact,
+  scopedClientRecordId,
+}: EntityDetailWorkspaceProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const { selectedEntityId, setSelectedEntityId } = useCrmStore();
   const { data: session } = usePortalSession();
   const { role } = derivePortalLabels(session);
@@ -110,54 +297,282 @@ export function EntityDetailWorkspace({ onEditContact }: EntityDetailWorkspacePr
   const { data: entityRaw, isLoading: detailLoading } = useCrmEntityDetail(selectedEntityId ?? undefined);
   const { data: billing } = useCrmEntityBillingSummary(selectedEntityId ?? undefined, isStaff);
   const { data: timeline } = useCrmTimeline(selectedEntityId ?? undefined);
+  const { data: hierarchyApi, isLoading: hierarchyLoading } = useCrmHierarchy();
+  const { data: scopedClientPayload, isLoading: scopedClientLoading } = useQuery({
+    queryKey: ["crm", "client-record", scopedClientRecordId],
+    queryFn: () => getClientRecord(scopedClientRecordId!),
+    enabled: Boolean(scopedClientRecordId?.trim()),
+  });
+
+  const structureHierarchyData = useMemo(() => {
+    const hs = hierarchyApi?.entities ?? [];
+    const ownershipsRaw = hierarchyApi?.ownerships ?? [];
+    const engagementsRaw = hierarchyApi?.engagements ?? [];
+
+    if (scopedClientRecordId?.trim() && scopedClientPayload?.record) {
+      const cr = scopedClientPayload.record;
+      const linked = new Set<string>();
+      if (cr.primaryEntityId?.trim()) linked.add(cr.primaryEntityId.trim());
+      for (const l of cr.entityLinks ?? []) {
+        if (l.entity?.id) linked.add(l.entity.id);
+      }
+      const entities = hs.filter((e) => linked.has(e.id));
+      const ownerships = ownershipsRaw.filter(
+        (o) => linked.has(o.entityId) || (o.ownerEntityId && linked.has(o.ownerEntityId)),
+      );
+      const engagements = (engagementsRaw ?? []).filter((en) => en.entityId && linked.has(en.entityId));
+      return {
+        entities,
+        hierarchyEntities: hs,
+        ownerships,
+        engagements,
+        clientGroups: [scopedClientPayload.record],
+      };
+    }
+
+    if (!selectedEntityId) {
+      return {
+        entities: hs,
+        hierarchyEntities: hs,
+        ownerships: ownershipsRaw,
+        engagements: engagementsRaw ?? [],
+        clientGroups: [],
+      };
+    }
+
+    const subtreeIds = new Set<string>();
+    const walkDown = (pid: string) => {
+      subtreeIds.add(pid);
+      for (const e of hs) {
+        if (e.parentEntityId === pid) walkDown(e.id);
+      }
+    };
+    walkDown(selectedEntityId);
+    const entities = hs.filter((e) => subtreeIds.has(e.id));
+    const ownerships = ownershipsRaw.filter(
+      (o) => subtreeIds.has(o.entityId) || (o.ownerEntityId && subtreeIds.has(o.ownerEntityId)),
+    );
+    const engagements = (engagementsRaw ?? []).filter((en) => en.entityId && subtreeIds.has(en.entityId));
+    return {
+      entities,
+      hierarchyEntities: hs,
+      ownerships,
+      engagements,
+      clientGroups: [],
+    };
+  }, [hierarchyApi, selectedEntityId, scopedClientRecordId, scopedClientPayload?.record]);
 
   const entity = (entityRaw ?? {}) as any;
 
-  const { createTimelineItem, revealProtectedField } = useCrmMutations();
+  const { createTimelineItem, revealProtectedField, syncPortalLoginFromContact } = useCrmMutations();
   const [activityTitle, setActivityTitle] = useState("");
   const [activityType, setActivityType] = useState<"TASK" | "MEETING" | "NOTE" | "EMAIL_LOG">("NOTE");
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [entitySwitcherOpen, setEntitySwitcherOpen] = useState(false);
+  const [entitySwitcherSearch, setEntitySwitcherSearch] = useState("");
+  const [editEntityOpen, setEditEntityOpen] = useState(false);
+  const [portalSyncContactId, setPortalSyncContactId] = useState<string | null>(null);
+  const [mainTab, setMainTab] = useState<EntityMainTab>("overview");
 
   const addressLine = [entity.street, entity.suburb, entity.state, entity.postcode].filter(Boolean).join(", ");
-  const entityPrefix = `${entity.entityName ?? ""} / `;
-  const entityWorksheets = useMemo(() => worksheets.filter((w) => w.name.startsWith(entityPrefix)), [worksheets, entityPrefix]);
+  /** Tasks lists worksheets by naming convention — DB worksheet has no entityId (see Prisma `Worksheet`). */
+  const entityDisplayName = String(entity.entityName ?? "").trim();
+  const entityWorksheets = useMemo(() => {
+    if (!entityDisplayName) return [];
+    const canonical = `${entityDisplayName} /`;
+    const lower = entityDisplayName.toLowerCase();
+    return worksheets
+      .filter((w) => {
+        const n = w.name.trim();
+        if (n.startsWith(canonical)) return true;
+        if (n.startsWith(`${entityDisplayName}/`)) return true;
+        if (n.toLowerCase() === lower) return true;
+        return false;
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [worksheets, entityDisplayName]);
   const entityTasks = useMemo(() => {
     const ids = new Set(entityWorksheets.map((w) => w.id));
     return allTasks.filter((t) => ids.has(t.worksheetId));
   }, [allTasks, entityWorksheets]);
 
+  const [taskSort, setTaskSort] = useState<TaskSortMode>("due");
+
+  const productivityTasksOrdered = useMemo(() => {
+    const copy = [...entityTasks] as ApiTaskRow[];
+    const pri = (p: string | undefined) =>
+      ({ URGENT: 0, HIGH: 1, MEDIUM: 2, LOW: 3 } as Record<string, number>)[p ?? ""] ?? 9;
+    const incompleteFirst = (a: ApiTaskRow, b: ApiTaskRow) => {
+      const ac = a.status === "COMPLETED" ? 1 : 0;
+      const bc = b.status === "COMPLETED" ? 1 : 0;
+      return ac - bc;
+    };
+    if (taskSort === "due") {
+      copy.sort((a, b) => {
+        const ic = incompleteFirst(a, b);
+        if (ic !== 0) return ic;
+        const da = a.dueDate ? new Date(a.dueDate).getTime() : Infinity;
+        const db = b.dueDate ? new Date(b.dueDate).getTime() : Infinity;
+        if (da !== db) return da - db;
+        return a.title.localeCompare(b.title);
+      });
+    } else if (taskSort === "priority") {
+      copy.sort((a, b) => {
+        const ic = incompleteFirst(a, b);
+        if (ic !== 0) return ic;
+        const pd = pri(a.priority) - pri(b.priority);
+        if (pd !== 0) return pd;
+        const da = a.dueDate ? new Date(a.dueDate).getTime() : Infinity;
+        const db = b.dueDate ? new Date(b.dueDate).getTime() : Infinity;
+        return da - db;
+      });
+    } else if (taskSort === "updated") {
+      copy.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+    } else {
+      copy.sort((a, b) => a.title.localeCompare(b.title));
+    }
+    return copy;
+  }, [entityTasks, taskSort]);
+
+  const contactsSorted = useMemo(() => {
+    const list = [...(((entity as any).contacts ?? []) as any[])];
+    list.sort((a: any, b: any) => {
+      if (a.isPrimaryContact && !b.isPrimaryContact) return -1;
+      if (!a.isPrimaryContact && b.isPrimaryContact) return 1;
+      const an = `${a.lastName ?? ""} ${a.firstName ?? ""}`.trim().toLowerCase();
+      const bn = `${b.lastName ?? ""} ${b.firstName ?? ""}`.trim().toLowerCase();
+      return an.localeCompare(bn);
+    });
+    return list;
+  }, [entity]);
+
   const activeTasksOpen = entityTasks.filter((t) => t.status !== "COMPLETED").length;
   const overdueTaskCount = entityTasks.filter((t) => t.dueDate && t.status !== "COMPLETED" && new Date(t.dueDate) < new Date()).length;
   const pendingClientApprovals = entityTasks.filter((t) => t.status !== "COMPLETED" && t.clientApproval === false).length;
 
+  const outstandingBalanceDisplay = useMemo(() => {
+    if (!billing) return "—";
+    if (!billing.linked) return "Not linked";
+    return formatBillingAmount(billing.unpaidTotal, billing.currency || entity.currency || "AUD");
+  }, [billing, entity.currency]);
+
+  const activityPlaceholder =
+    activityType === "TASK"
+      ? "Task title…"
+      : activityType === "MEETING"
+        ? "Meeting title or subject…"
+        : "Note title or summary…";
+
   const entityGroups = useMemo(() => {
-    const map = new Map<string, { key: string; name: string; entities: any[] }>();
+    if (scopedClientRecordId?.trim() && scopedClientPayload?.record) {
+      const cr = scopedClientPayload.record;
+      const linkedIds = new Set<string>();
+      if (cr.primaryEntityId?.trim()) linkedIds.add(cr.primaryEntityId.trim());
+      for (const l of cr.entityLinks ?? []) {
+        if (l.entity?.id) linkedIds.add(l.entity.id);
+      }
+      const scoped = entities.filter((e) => linkedIds.has(e.id));
+      const label = cr.clientName?.trim() || "Entities for this client";
+      return [{ key: "__scoped_client__", name: label, entities: scoped }];
+    }
+    const map = new Map<string, { key: string; name: string; entities: typeof entities }>();
     for (const e of entities) {
-      const contacts = (e as any).contacts ?? [];
-      const primary = contacts.find((c: any) => c.isPrimaryContact) ?? contacts[0] ?? null;
-      const key = (primary?.id as string) ?? "__none__";
+      const contacts = (e as { contacts?: Array<{ id: string; firstName?: string; lastName?: string; isPrimaryContact?: boolean }> }).contacts ?? [];
+      const primary = contacts.find((c) => c.isPrimaryContact) ?? contacts[0] ?? null;
+      const key = primary?.id ?? "__none__";
       const name = primary ? `${primary.firstName ?? ""} ${primary.lastName ?? ""}`.trim() : "No primary contact";
       if (!map.has(key)) map.set(key, { key, name, entities: [] });
       map.get(key)!.entities.push(e);
     }
     return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [entities]);
+  }, [entities, scopedClientRecordId, scopedClientPayload?.record]);
 
-  const onRevealField = async (fieldKey: string) => {
-    if (!selectedEntityId) return null;
+  const clientWorkspaceEntities = useMemo(() => {
+    if (!scopedClientRecordId?.trim() || !scopedClientPayload?.record) return [];
+    const cr = scopedClientPayload.record;
+    const linkedIds = new Set<string>();
+    if (cr.primaryEntityId?.trim()) linkedIds.add(cr.primaryEntityId.trim());
+    for (const l of cr.entityLinks ?? []) {
+      if (l.entity?.id) linkedIds.add(l.entity.id);
+    }
+    return entities
+      .filter((e) => linkedIds.has(e.id))
+      .sort((a, b) => (a.entityName ?? "").localeCompare(b.entityName ?? ""));
+  }, [scopedClientRecordId, scopedClientPayload?.record, entities]);
+
+  const primaryEntityIdForClient = (scopedClientPayload?.record?.primaryEntityId ?? "").trim();
+
+  const entityCustomFieldRows = useMemo(() => {
+    const raw = (entity as { customFieldValues?: unknown[] }).customFieldValues;
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((x): x is { id: string; label: string; value: string | null } => {
+      return (
+        x != null &&
+        typeof x === "object" &&
+        "id" in x &&
+        "label" in x &&
+        typeof (x as { id: unknown }).id === "string"
+      );
+    });
+  }, [entity]);
+
+  const entitySwitcherFilteredGroups = useMemo(() => {
+    const q = entitySwitcherSearch.trim().toLowerCase();
+    const qDigits = q.replace(/\D/g, "");
+    if (!q) return entityGroups;
+    return entityGroups
+      .map((g) => ({
+        ...g,
+        entities: g.entities.filter((e) => {
+          const name = (e.entityName ?? "").toLowerCase();
+          const abnDigits = (e.abn ?? "").replace(/\D/g, "");
+          if (name.includes(q)) return true;
+          if (qDigits.length >= 3 && abnDigits.includes(qDigits)) return true;
+          const email = (e.email ?? "").toLowerCase();
+          return email.includes(q);
+        }),
+      }))
+      .filter((g) => g.entities.length > 0);
+  }, [entityGroups, entitySwitcherSearch]);
+
+  const timelineSorted = useMemo(() => sortTimelineDesc(timeline ?? []), [timeline]);
+
+  const postActivity = async () => {
+    if (!selectedEntityId || !activityTitle.trim()) return;
     try {
-      const res = await revealProtectedField.mutateAsync({
-        attachTo: "ENTITY",
-        fieldKey,
+      await createTimelineItem.mutateAsync({
         entityId: selectedEntityId,
-        password: "", 
-      }) as any;
-      return res?.value ?? null;
-    } catch (e) {
-      return null;
+        type: activityType,
+        title: activityTitle.trim(),
+      });
+      setActivityTitle("");
+      setToast({ type: "success", text: "Activity logged" });
+      setTimeout(() => setToast(null), 2000);
+    } catch (err) {
+      setToast({ type: "error", text: apiErrorMessage(err) });
+      setTimeout(() => setToast(null), 4000);
     }
   };
+
+  const timelineMeetings = useMemo(() => timelineSorted.filter((i) => i.type === "MEETING"), [timelineSorted]);
+
+  const timelineNotes = useMemo(
+    () => timelineSorted.filter((i) => i.type === "NOTE" || i.type === "EMAIL_LOG"),
+    [timelineSorted],
+  );
+
+  useEffect(() => {
+    setMainTab("overview");
+  }, [selectedEntityId]);
+
+  useEffect(() => {
+    if (!entitySwitcherOpen) setEntitySwitcherSearch("");
+  }, [entitySwitcherOpen]);
+
+  useEffect(() => {
+    if (mainTab === "meetings") setActivityType("MEETING");
+    else if (mainTab === "notes") setActivityType("NOTE");
+  }, [mainTab]);
 
   if (detailLoading) {
     return (
@@ -167,262 +582,865 @@ export function EntityDetailWorkspace({ onEditContact }: EntityDetailWorkspacePr
     );
   }
 
+  const displayTitle = entity.entityName || "Unnamed Entity";
+
   return (
-    <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-950">
-      {/* 1. FIXED HEADER */}
-      <div className="flex items-center justify-between border-b border-border/40 bg-white dark:bg-slate-900 px-8 py-6 shadow-sm">
-        <div className="flex items-center gap-6">
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-xl shadow-indigo-500/20">
-            <Building2 className="size-7" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-black tracking-tight text-foreground">{entity.entityName || "Unnamed Entity"}</h1>
-            <div className="mt-1 flex items-center gap-3">
-              <Badge variant="outline" className="rounded-full bg-indigo-500/10 text-indigo-700 border-indigo-500/20 text-xs font-bold uppercase">{entity.entityType}</Badge>
-              <Badge variant="secondary" className="rounded-full text-xs font-bold uppercase">{entity.status}</Badge>
+    <div className="flex min-h-0 flex-col h-full bg-gradient-to-b from-slate-100/80 via-muted/20 to-background dark:from-slate-950 dark:via-slate-950 dark:to-slate-950">
+      <div className="relative shrink-0 overflow-hidden border-b border-border/50 bg-gradient-to-br from-card via-card to-indigo-500/[0.06] shadow-sm dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/30">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_50%_at_100%_-20%,rgba(99,102,241,0.12),transparent)] dark:bg-[radial-gradient(ellipse_80%_50%_at_100%_-20%,rgba(99,102,241,0.18),transparent)]" />
+        <div className="relative flex flex-col gap-6 px-5 py-6 md:flex-row md:items-start md:justify-between md:px-8 md:py-7">
+          <div className="flex min-w-0 gap-4 md:gap-5">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-lg font-bold tracking-tight text-white shadow-lg shadow-indigo-500/25 md:h-[4.5rem] md:w-[4.5rem] md:text-xl">
+              {entityInitials(displayTitle)}
             </div>
-          </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <Button variant="outline" className="h-11 rounded-xl font-bold text-sm px-6" onClick={() => setEntitySwitcherOpen(true)}>
-            <Users className="mr-2 size-4 text-indigo-500" /> Switch Entity
-          </Button>
-          {isStaff && (
-            <Button className="h-11 rounded-xl bg-indigo-600 font-bold text-sm px-6 shadow-lg shadow-indigo-500/20">
-              <Plus className="mr-2 size-4" /> New Worksheet
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* 2. SCROLLABLE SURFACE */}
-      <div className="flex-1 overflow-y-auto p-8 space-y-10">
-        
-        {/* STATS STRIP */}
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
-          {[
-            { label: "Active Tasks", value: activeTasksOpen, icon: Clock, color: "text-blue-500", bg: "bg-blue-500/10" },
-            { label: "Overdue", value: overdueTaskCount, icon: AlertTriangle, color: "text-red-500", bg: "bg-red-500/10" },
-            { label: "Approvals", value: pendingClientApprovals, icon: CheckCircle2, color: "text-amber-500", bg: "bg-amber-500/10" },
-            { label: "Outstanding Balance", value: formatBillingAmount(billing?.totalOutstanding, entity.currency || "AUD"), icon: Wallet, color: "text-emerald-500", bg: "bg-emerald-500/10" },
-          ].map((stat, i) => (
-            <Card key={i} className="rounded-3xl border-border/40 shadow-sm bg-white dark:bg-slate-900/50">
-              <CardContent className="p-6 flex items-center gap-5">
-                <div className={cn("flex h-12 w-12 items-center justify-center rounded-2xl", stat.bg)}>
-                  <stat.icon className={cn("size-6", stat.color)} />
-                </div>
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground/60">{stat.label}</p>
-                  <p className="text-2xl font-black text-foreground">{stat.value}</p>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-
-        <div className="grid gap-10 lg:grid-cols-12">
-          
-          {/* COLUMN A: REGISTRATION & COMPLIANCE */}
-          <div className="lg:col-span-8 space-y-10">
-            <div className="grid gap-10 md:grid-cols-2">
-              <Card className="rounded-[40px] border-border/60 shadow-xl shadow-indigo-500/5 bg-white dark:bg-slate-900/40">
-                <CardHeader className="pb-4 border-b border-border/40">
-                  <CardTitle className="text-xs font-black uppercase tracking-[0.2em] text-indigo-600">Entity Registration</CardTitle>
-                </CardHeader>
-                <CardContent className="pt-2">
-                  <DetailRow label="Legal Name" value={entity.entityName} icon={Building2} />
-                  <DetailRow label="Trading As" value={entity.tradingName} />
-                  <DetailRow label="ABN" value={entity.abn} icon={Globe} />
-                  <DetailRow label="ACN" value={entity.acn} icon={Landmark} />
-                  <DetailRow label="Incorp Date" value={entity.incorporationDate ? new Date(entity.incorporationDate).toLocaleDateString() : null} icon={Calendar} />
-                  <DetailRow label="Address" value={addressLine} icon={MapPin} />
-                </CardContent>
-              </Card>
-
-              <Card className="rounded-[40px] border-border/60 shadow-xl shadow-indigo-500/5 bg-white dark:bg-slate-900/40">
-                <CardHeader className="pb-4 border-b border-border/40">
-                  <CardTitle className="text-xs font-black uppercase tracking-[0.2em] text-amber-600">Tax & Banking</CardTitle>
-                </CardHeader>
-                <CardContent className="pt-2">
-                  <DetailRow label="TFN" isProtected onReveal={() => onRevealField("tfn")} icon={Shield} />
-                  <DetailRow label="AusKey" isProtected onReveal={() => onRevealField("auskey")} icon={KeyRound} />
-                  <DetailRow label="Bank" value={entity.bankName} icon={Landmark} />
-                  <DetailRow label="BSB" value={entity.bsb} />
-                  <DetailRow label="Account #" value={entity.accountNumber} />
-                  <DetailRow label="BAS Frequency" value={entity.basFrequency} />
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* CONTACTS */}
-            <Card className="rounded-[40px] border-border/60 shadow-xl shadow-indigo-500/5 bg-white dark:bg-slate-900/40 overflow-hidden">
-              <CardHeader className="border-b border-border/40 pb-6">
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-xs font-black uppercase tracking-[0.2em] text-muted-foreground/60">Contacts & Portal Access</CardTitle>
-                  <Button variant="ghost" className="h-9 rounded-xl text-xs font-bold uppercase text-indigo-600 hover:bg-indigo-50">
-                    <Plus className="mr-2 size-4" /> Add Contact
-                  </Button>
-                </div>
-              </CardHeader>
-              <CardContent className="p-0">
-                <table className="w-full text-sm">
-                  <thead className="bg-muted/30">
-                    <tr>
-                      <th className="px-8 py-4 text-left text-xs font-black uppercase tracking-widest text-muted-foreground/50">Name</th>
-                      <th className="px-8 py-4 text-left text-xs font-black uppercase tracking-widest text-muted-foreground/50">Role</th>
-                      <th className="px-8 py-4 text-left text-xs font-black uppercase tracking-widest text-muted-foreground/50">Portal</th>
-                      <th className="px-8 py-4 text-right text-xs font-black uppercase tracking-widest text-muted-foreground/50">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/40">
-                    {(entity.contacts || []).map((c: any) => (
-                      <tr key={c.id} className="hover:bg-muted/10 transition-colors group">
-                        <td className="px-8 py-5">
-                          <p className="font-bold text-foreground text-sm">{c.firstName} {c.lastName}</p>
-                          <p className="text-xs text-muted-foreground font-medium">{c.email}</p>
-                        </td>
-                        <td className="px-8 py-5">
-                          <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-3 py-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">{c.role || "Contact"}</span>
-                        </td>
-                        <td className="px-8 py-5">
-                          <Badge variant={c.hasPortalAccess ? "default" : "outline"} className={cn(
-                            "rounded-full text-[10px] font-black uppercase px-3 py-1",
-                            c.hasPortalAccess ? "bg-emerald-500/10 text-emerald-700 border-emerald-500/20" : ""
-                          )}>
-                            {c.hasPortalAccess ? "Active Access" : "No Access"}
-                          </Badge>
-                        </td>
-                        <td className="px-8 py-5 text-right">
-                          <div className="flex justify-end gap-2">
-                            <Button size="icon" variant="ghost" className="h-9 w-9 rounded-xl" onClick={() => onEditContact?.(c.id)}>
-                              <Pencil className="size-4" />
-                            </Button>
-                            <Button size="icon" variant="ghost" className="h-9 w-9 rounded-xl">
-                              <ShieldCheck className="size-4" />
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* COLUMN B: ACTIVITY & TOOLS */}
-          <div className="lg:col-span-4 space-y-10">
-            <div className="space-y-4">
-              <p className="text-xs font-black uppercase tracking-[0.2em] text-muted-foreground/60 px-4">Tools & Actions</p>
-              <div className="grid grid-cols-1 gap-3">
-                <Button variant="outline" className="h-14 justify-start gap-4 rounded-3xl border-border/60 bg-white dark:bg-slate-900/40 hover:bg-indigo-50 shadow-sm">
-                  <Mail className="size-5 text-indigo-500" /> <span className="text-sm font-bold">Email Communications</span>
-                </Button>
-                <Button variant="outline" className="h-14 justify-start gap-4 rounded-3xl border-border/60 bg-white dark:bg-slate-900/40 hover:bg-emerald-50 shadow-sm">
-                  <BadgeDollarSign className="size-5 text-emerald-500" /> <span className="text-sm font-bold">Invoicing & Billing</span>
-                </Button>
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                Entity workspace
+              </p>
+              <h1 className="mt-1 break-words text-2xl font-bold tracking-tight text-foreground md:text-3xl">{displayTitle}</h1>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <Badge
+                  variant="outline"
+                  className="rounded-full border-indigo-500/25 bg-indigo-500/10 text-[10px] font-bold uppercase text-indigo-800 dark:text-indigo-200"
+                >
+                  {(entity.entityType ?? "").replace(/_/g, " ")}
+                </Badge>
+                <Badge
+                  variant="secondary"
+                  className={cn(
+                    "rounded-full text-[10px] font-bold uppercase",
+                    entity.status === "ACTIVE" &&
+                      "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200",
+                  )}
+                >
+                  {entity.status}
+                </Badge>
+              </div>
+              <div className="mt-3 flex flex-col gap-1.5 text-sm text-muted-foreground sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-1">
+                {entity.email?.trim() ? (
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <Mail className="size-3.5 shrink-0 opacity-70" />
+                    <span className="truncate font-medium text-foreground/90">{entity.email}</span>
+                  </span>
+                ) : null}
+                {addressLine ? (
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <MapPin className="size-3.5 shrink-0 opacity-70" />
+                    <span className="line-clamp-2">{addressLine}</span>
+                  </span>
+                ) : null}
+                {entity.currency ? (
+                  <span className="flex items-center gap-1.5">
+                    <Wallet className="size-3.5 shrink-0 opacity-70" />
+                    <span className="font-medium tabular-nums text-foreground/90">{String(entity.currency)}</span>
+                  </span>
+                ) : null}
               </div>
             </div>
-
-            <Card className="rounded-[40px] border-border/60 shadow-xl shadow-indigo-500/5 bg-white dark:bg-slate-900/40">
-              <CardHeader className="pb-4 border-b border-border/40">
-                <CardTitle className="text-xs font-black uppercase tracking-[0.2em] text-muted-foreground/60">Timeline Activity</CardTitle>
-              </CardHeader>
-              <CardContent className="pt-6 space-y-8">
-                <div className="space-y-4">
-                  <div className="flex gap-1.5 rounded-2xl border border-border/40 bg-muted/20 p-1.5">
-                    {(["NOTE", "TASK", "MEETING"] as const).map((t) => (
-                      <Button
-                        key={t}
-                        size="sm"
-                        variant={activityType === t ? "secondary" : "ghost"}
-                        className="h-9 flex-1 rounded-xl text-[10px] font-black uppercase tracking-widest"
-                        onClick={() => setActivityType(t)}
-                      >
-                        {t}
-                      </Button>
-                    ))}
-                  </div>
-                  <Input
-                    placeholder="Log a quick update..."
-                    className="h-12 rounded-2xl bg-white dark:bg-slate-950 border-border/60 text-sm shadow-sm"
-                    value={activityTitle}
-                    onChange={(e) => setActivityTitle(e.target.value)}
-                  />
-                  <Button 
-                    className="w-full h-12 rounded-2xl bg-indigo-600 font-black text-sm shadow-xl shadow-indigo-500/20"
-                    disabled={!activityTitle.trim()}
-                    onClick={async () => {
-                      if (!selectedEntityId || !activityTitle.trim()) return;
-                      await createTimelineItem.mutateAsync({
-                        entityId: selectedEntityId,
-                        type: activityType,
-                        title: activityTitle.trim(),
-                      });
-                      setActivityTitle("");
-                      setToast({ type: "success", text: "Activity logged" });
-                      setTimeout(() => setToast(null), 2000);
-                    }}
-                  >
-                    Post Activity
-                  </Button>
-                </div>
-
-                <div className="relative space-y-8 pt-4">
-                  <div className="absolute left-[17px] top-8 bottom-0 w-px bg-border/50" />
-                  {(timeline ?? []).slice(0, 5).map((item) => {
-                    const meta = activityTypeMeta(item.type as any);
-                    return (
-                      <div key={item.id} className="relative flex gap-5 pl-10">
-                        <div className={cn("absolute left-0 top-1 size-9 rounded-2xl flex items-center justify-center bg-white border border-border shadow-md")}>
-                          <meta.icon className={cn("size-4", meta.dot.replace("bg-", "text-"))} />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold leading-tight text-foreground">{item.title}</p>
-                          <p className="text-xs font-medium text-muted-foreground mt-1">{new Date(item.createdAt).toLocaleDateString()} at {new Date(item.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </CardContent>
-            </Card>
+          </div>
+          <div className="flex flex-wrap items-stretch gap-2 md:justify-end">
+            {isStaff && selectedEntityId ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10 rounded-xl border-border/60 bg-background/80 px-4 text-sm font-semibold shadow-sm backdrop-blur-sm dark:bg-slate-950/50"
+                onClick={() => setEditEntityOpen(true)}
+              >
+                <Pencil className="mr-2 size-4 text-indigo-500" /> Edit
+              </Button>
+            ) : null}
+            <Button
+              variant="outline"
+              className="h-10 rounded-xl border-border/60 bg-background/80 px-4 text-sm font-semibold shadow-sm backdrop-blur-sm dark:bg-slate-950/50"
+              onClick={() => setEntitySwitcherOpen(true)}
+            >
+              <Users className="mr-2 size-4 text-indigo-500" /> Switch
+            </Button>
+            {isStaff && entityDisplayName ? (
+              <Link
+                href={`/tasks?q=${encodeURIComponent(entityDisplayName)}`}
+                title="Opens Productivity Centre — when creating a worksheet, choose this entity so the title starts with “Entity / …”"
+                className={cn(
+                  buttonVariants({ variant: "default", size: "lg" }),
+                  "inline-flex h-10 rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 hover:bg-indigo-700",
+                )}
+              >
+                <Plus className="mr-2 size-4" /> Tasks
+              </Link>
+            ) : null}
           </div>
         </div>
       </div>
+
+      {clientWorkspaceEntities.length > 0 ? (
+        <div className="shrink-0 border-b border-border/50 bg-gradient-to-r from-muted/40 via-background to-muted/30 px-4 py-3 dark:from-slate-900 dark:via-slate-950 dark:to-slate-900 md:px-8">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              Entities in this client — select to load details
+            </p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 rounded-lg text-[11px] font-semibold text-indigo-600 dark:text-indigo-400"
+              onClick={() => setEntitySwitcherOpen(true)}
+            >
+              Search all…
+            </Button>
+          </div>
+          <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]">
+            {clientWorkspaceEntities.map((e) => {
+              const active = e.id === selectedEntityId;
+              const isPrimary = Boolean(primaryEntityIdForClient && e.id === primaryEntityIdForClient);
+              return (
+                <button
+                  key={e.id}
+                  type="button"
+                  onClick={() => setSelectedEntityId(e.id)}
+                  className={cn(
+                    "flex min-w-0 max-w-[240px] shrink-0 flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left transition-all",
+                    active
+                      ? "border-indigo-500/50 bg-indigo-600 text-white shadow-md shadow-indigo-500/20"
+                      : "border-border/60 bg-card/90 hover:border-indigo-400/40 hover:bg-indigo-50/60 dark:bg-slate-950/80 dark:hover:bg-indigo-500/10",
+                  )}
+                >
+                  <span className="flex w-full min-w-0 items-center gap-1.5">
+                    {isPrimary ? (
+                      <Star
+                        className={cn(
+                          "size-3.5 shrink-0",
+                          active ? "fill-amber-200 text-amber-100" : "fill-amber-400 text-amber-600",
+                        )}
+                        aria-hidden
+                      />
+                    ) : null}
+                    <span className="truncate text-sm font-bold">{crmEntityLabel(e)}</span>
+                  </span>
+                  <span
+                    className={cn(
+                      "truncate text-[10px] font-medium tabular-nums",
+                      active ? "text-white/80" : "text-muted-foreground",
+                    )}
+                  >
+                    {(e.entityType ?? "").replace(/_/g, " ")}
+                    {(e.abn ?? "").trim() ? ` · ABN ${e.abn}` : ""}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+
+      <Tabs
+        value={mainTab}
+        onValueChange={(v) => setMainTab(v as EntityMainTab)}
+        className="flex min-h-0 flex-1 flex-col bg-muted/25 dark:bg-slate-950"
+      >
+        <div className="shrink-0 border-b border-border/60 bg-background px-4 md:px-8">
+          <TabsList variant="line" className="h-auto min-h-11 w-full flex-wrap justify-start gap-1 rounded-none border-0 bg-transparent p-0">
+            <TabsTrigger value="overview" className={entityTabTriggerCls}>
+              <LayoutGrid className="size-4 shrink-0" />
+              Overview
+            </TabsTrigger>
+            <TabsTrigger value="structure" className={entityTabTriggerCls}>
+              <GitBranch className="size-4 shrink-0" />
+              Structure
+            </TabsTrigger>
+            <TabsTrigger value="tasks" className={entityTabTriggerCls}>
+              <ListTodo className="size-4 shrink-0" />
+              Productivity tasks
+              <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold tabular-nums text-muted-foreground">
+                {entityTasks.length}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger value="meetings" className={entityTabTriggerCls}>
+              <Video className="size-4 shrink-0" />
+              Meetings
+              <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold tabular-nums text-muted-foreground">
+                {timelineMeetings.length}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger value="notes" className={entityTabTriggerCls}>
+              <StickyNote className="size-4 shrink-0" />
+              Notes
+              <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold tabular-nums text-muted-foreground">
+                {timelineNotes.length}
+              </span>
+            </TabsTrigger>
+          </TabsList>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <TabsContent value="overview" className="m-0 mt-0 space-y-8 p-4 pb-12 md:p-8">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {[
+                { label: "Active worksheet tasks", value: activeTasksOpen, icon: Clock, color: "text-blue-600", bg: "bg-blue-500/15" },
+                { label: "Overdue", value: overdueTaskCount, icon: AlertTriangle, color: "text-red-600", bg: "bg-red-500/15" },
+                { label: "Approvals pending", value: pendingClientApprovals, icon: CheckCircle2, color: "text-amber-600", bg: "bg-amber-500/15" },
+                { label: "Outstanding balance", value: outstandingBalanceDisplay, icon: Wallet, color: "text-emerald-600", bg: "bg-emerald-500/15" },
+              ].map((stat, i) => (
+                <Card key={i} className="rounded-2xl border-border/50 shadow-sm">
+                  <CardContent className="flex items-center gap-4 p-5">
+                    <div className={cn("flex h-11 w-11 items-center justify-center rounded-xl", stat.bg)}>
+                      <stat.icon className={cn("size-5", stat.color)} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{stat.label}</p>
+                      <p className="text-2xl font-bold tabular-nums tracking-tight text-foreground">{stat.value}</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+
+            {isStaff && entityWorksheets.length === 0 ? (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/[0.08] px-4 py-3 text-sm dark:bg-amber-500/10">
+                <p className="font-semibold text-amber-950 dark:text-amber-100">Worksheet tasks won&apos;t appear until names match</p>
+                <p className="mt-1 text-muted-foreground">
+                  Each worksheet title should start with{" "}
+                  <code className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium">
+                    {entityDisplayName ? `${entityDisplayName} / …` : "EntityName / …"}
+                  </code>
+                  . Pick the entity when creating a worksheet in{" "}
+                  <Link href="/tasks" className="font-semibold text-indigo-600 underline underline-offset-2 dark:text-indigo-400">
+                    Tasks
+                  </Link>
+                  .
+                </p>
+              </div>
+            ) : null}
+
+            <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_280px] xl:items-start">
+              <div className="min-w-0 space-y-8">
+                <div className="grid gap-6 md:grid-cols-2">
+                  <Card className="rounded-2xl border-border/60 shadow-sm">
+                    <CardHeader className="border-b border-border/40 pb-3">
+                      <CardTitle className="text-xs font-bold uppercase tracking-wider text-indigo-600">Registration</CardTitle>
+                    </CardHeader>
+                    <CardContent className="pt-1">
+                      <DetailRow label="Legal Name" value={entity.entityName} icon={Building2} />
+                      <DetailRow label="Trading As" value={entity.tradingName} />
+                      <DetailRow label="ABN" value={entity.abn} icon={Globe} />
+                      <DetailRow label="ACN" value={entity.acn} icon={Landmark} />
+                      <DetailRow
+                        label="Incorp Date"
+                        value={entity.incorporationDate ? new Date(entity.incorporationDate).toLocaleDateString() : null}
+                        icon={Calendar}
+                      />
+                      <DetailRow label="Address" value={addressLine} icon={MapPin} />
+                    </CardContent>
+                  </Card>
+
+                  <Card className="rounded-2xl border-border/60 shadow-sm">
+                    <CardHeader className="border-b border-border/40 pb-3">
+                      <CardTitle className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-500">Tax & banking</CardTitle>
+                    </CardHeader>
+                    <CardContent className="pt-1">
+                      <DetailRow
+                        label="TFN"
+                        value={entity.tfn}
+                        icon={Shield}
+                        isProtected
+                        onRevealWithPassword={async (password) => {
+                          if (!selectedEntityId) return null;
+                          const res = (await revealProtectedField.mutateAsync({
+                            attachTo: "ENTITY",
+                            fieldKey: "tfn",
+                            entityId: selectedEntityId,
+                            password,
+                          })) as { value?: string | null };
+                          return res?.value ?? null;
+                        }}
+                      />
+                      <DetailRow
+                        label="AusKey"
+                        value={entity.ausKey}
+                        icon={KeyRound}
+                        isProtected
+                        onRevealWithPassword={async (password) => {
+                          if (!selectedEntityId) return null;
+                          const res = (await revealProtectedField.mutateAsync({
+                            attachTo: "ENTITY",
+                            fieldKey: "ausKey",
+                            entityId: selectedEntityId,
+                            password,
+                          })) as { value?: string | null };
+                          return res?.value ?? null;
+                        }}
+                      />
+                      <DetailRow label="Bank" value={entity.bankName} icon={Landmark} />
+                      <DetailRow label="BSB" value={entity.bsb} />
+                      <DetailRow label="Account #" value={entity.accountNumber} />
+                      <DetailRow label="BAS Frequency" value={entity.basFrequency} />
+                    </CardContent>
+                  </Card>
+                </div>
+
+                {entityCustomFieldRows.length > 0 ? (
+                  <Card className="rounded-2xl border border-indigo-500/20 bg-indigo-500/[0.04] shadow-sm dark:border-indigo-500/25 dark:bg-indigo-500/[0.07]">
+                    <CardHeader className="border-b border-border/40 pb-3">
+                      <CardTitle className="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                        Custom fields
+                      </CardTitle>
+                      <p className="text-[11px] leading-relaxed text-muted-foreground">
+                        Values on this entity. Configure definitions in CRM Settings → Custom fields.
+                      </p>
+                    </CardHeader>
+                    <CardContent className="pt-1">
+                      {entityCustomFieldRows.map((cf) => (
+                        <DetailRow key={cf.id} label={cf.label} value={cf.value} />
+                      ))}
+                    </CardContent>
+                  </Card>
+                ) : null}
+
+                <Card className="overflow-hidden rounded-2xl border-border/60 shadow-sm">
+                  <CardHeader className="border-b border-border/40 bg-muted/20 pb-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Contacts</CardTitle>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-9 rounded-lg text-xs font-semibold"
+                        onClick={() => onRequestAddContact?.()}
+                      >
+                        <Plus className="mr-2 size-4" /> Add contact
+                      </Button>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="p-0">
+                    <table className="w-full text-sm">
+                      <thead className="bg-muted/40">
+                        <tr>
+                          <th className="px-6 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Name</th>
+                          <th className="px-6 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Role</th>
+                          <th className="px-6 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Portal</th>
+                          <th className="px-6 py-3 text-right text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/40">
+                        {contactsSorted.map((c: any) => {
+                          const cfRows = Array.isArray(c.customFieldValues) ? c.customFieldValues : [];
+                          return (
+                            <Fragment key={c.id}>
+                              <tr
+                                className="cursor-pointer transition-colors hover:bg-muted/20"
+                                onClick={() => onEditContact?.(c.id)}
+                              >
+                                <td className="px-6 py-4">
+                                  <p className="font-semibold text-foreground">
+                                    {c.firstName} {c.lastName}
+                                  </p>
+                                  <p className="text-xs text-muted-foreground">{c.email}</p>
+                                </td>
+                                <td className="px-6 py-4">
+                                  <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold uppercase text-muted-foreground">
+                                    {c.role || "Contact"}
+                                  </span>
+                                </td>
+                                <td className="px-6 py-4">
+                                  <Badge
+                                    variant={c.hasPortalAccess ? "default" : "outline"}
+                                    className={cn(
+                                      "rounded-full text-[10px] font-bold uppercase",
+                                      c.hasPortalAccess ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300" : "",
+                                    )}
+                                  >
+                                    {c.hasPortalAccess ? "Portal on" : "No portal"}
+                                  </Badge>
+                                </td>
+                                <td className="px-6 py-4 text-right">
+                                  <div className="flex flex-wrap justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+                                    {isStaff && c.email?.trim() && c.hasPortalAccess ? (
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        className="h-8 rounded-lg px-2 text-[11px] font-semibold"
+                                        disabled={portalSyncContactId === c.id && syncPortalLoginFromContact.isPending}
+                                        onClick={async () => {
+                                          setPortalSyncContactId(c.id);
+                                          try {
+                                            await syncPortalLoginFromContact.mutateAsync(c.id);
+                                            setToast({ type: "success", text: "Portal login synced from contact." });
+                                            setTimeout(() => setToast(null), 2800);
+                                          } catch (e) {
+                                            setToast({ type: "error", text: apiErrorMessage(e) });
+                                            setTimeout(() => setToast(null), 4500);
+                                          } finally {
+                                            setPortalSyncContactId(null);
+                                          }
+                                        }}
+                                      >
+                                        <RefreshCw
+                                          className={cn(
+                                            "mr-1 size-3.5",
+                                            portalSyncContactId === c.id && syncPortalLoginFromContact.isPending && "animate-spin",
+                                          )}
+                                        />
+                                        Sync
+                                      </Button>
+                                    ) : null}
+                                    <Button type="button" size="icon" variant="ghost" className="h-8 w-8 rounded-lg" onClick={() => onEditContact?.(c.id)}>
+                                      <Pencil className="size-4" />
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="icon"
+                                      variant="ghost"
+                                      className="h-8 w-8 rounded-lg"
+                                      title="Practice & portal"
+                                      onClick={() => onEditContact?.(c.id)}
+                                    >
+                                      <ShieldCheck className="size-4" />
+                                    </Button>
+                                  </div>
+                                </td>
+                              </tr>
+                              {cfRows.length > 0 ? (
+                                <tr className="bg-muted/25 hover:bg-muted/25 dark:bg-white/[0.02]">
+                                  <td colSpan={4} className="px-6 py-2.5">
+                                    <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                                      Contact custom fields
+                                    </p>
+                                    <dl className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs">
+                                      {cfRows.map((cf: { id: string; label: string; value: string | null }) => (
+                                        <div key={cf.id} className="flex max-w-full gap-1.5">
+                                          <dt className="shrink-0 font-semibold text-muted-foreground">{cf.label}:</dt>
+                                          <dd className="min-w-0 break-words font-medium text-foreground">{cf.value ?? "—"}</dd>
+                                        </div>
+                                      ))}
+                                    </dl>
+                                  </td>
+                                </tr>
+                              ) : null}
+                            </Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </CardContent>
+                </Card>
+
+              <div className="flex flex-wrap gap-2 border-b border-border/40 pb-6">
+                  <Button variant="outline" size="sm" className="h-10 rounded-xl border-border/60 font-semibold" type="button">
+                    <Mail className="mr-2 size-4 text-indigo-500" />
+                    Email
+                  </Button>
+                  <Button variant="outline" size="sm" className="h-10 rounded-xl border-border/60 font-semibold" type="button">
+                    <BadgeDollarSign className="mr-2 size-4 text-emerald-600" />
+                    Billing
+                  </Button>
+                  {entityDisplayName ? (
+                    <Link
+                      href={`/tasks?q=${encodeURIComponent(entityDisplayName)}`}
+                      className={cn(
+                        buttonVariants({ variant: "outline", size: "sm" }),
+                        "h-10 rounded-xl border-border/60 font-semibold",
+                      )}
+                    >
+                      <ExternalLink className="mr-2 size-4" />
+                      Productivity Centre
+                    </Link>
+                  ) : null}
+                </div>
+
+              <EntityActivityComposerBar
+                activityType={activityType}
+                onActivityTypeChange={setActivityType}
+                activityTitle={activityTitle}
+                onActivityTitleChange={setActivityTitle}
+                activityPlaceholder={activityPlaceholder}
+                disabled={!selectedEntityId || createTimelineItem.isPending}
+                isPosting={createTimelineItem.isPending}
+                onPost={() => void postActivity()}
+                footer={
+                  <>
+                    Worksheet execution tasks are on the{" "}
+                    <button
+                      type="button"
+                      className="font-semibold text-indigo-600 underline underline-offset-2 dark:text-indigo-400"
+                      onClick={() => setMainTab("tasks")}
+                    >
+                      Productivity tasks
+                    </button>{" "}
+                    tab.
+                  </>
+                }
+              />
+
+                <Card className="rounded-2xl border-border/60 shadow-sm">
+                  <CardHeader className="border-b border-border/40 pb-3">
+                    <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Timeline — all activity</CardTitle>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Newest first (sorted by date; ties broken consistently).
+                    </p>
+                  </CardHeader>
+                  <CardContent className="pt-4">
+                    {!timelineSorted.length ? (
+                      <div className="space-y-3 text-sm text-muted-foreground">
+                        <p>
+                          No CRM timeline entries yet — use <strong className="text-foreground">Add to CRM timeline</strong> above.
+                        </p>
+                        {entityTasks.length > 0 ? (
+                          <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/[0.06] px-4 py-3 text-xs dark:bg-indigo-500/10">
+                            <p>
+                              You have <strong className="text-foreground">{entityTasks.length}</strong> worksheet task
+                              {entityTasks.length === 1 ? "" : "s"} — open the{" "}
+                              <button
+                                type="button"
+                                className="font-semibold text-indigo-600 underline underline-offset-2 dark:text-indigo-400"
+                                onClick={() => setMainTab("tasks")}
+                              >
+                                Productivity tasks
+                              </button>{" "}
+                              tab to see them (separate from this CRM log).
+                            </p>
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <div>{timelineSorted.map((item) => (
+                        <TimelineEntryRow key={item.id} item={item} />
+                      ))}</div>
+                    )}
+                  </CardContent>
+                </Card>
+              </div>
+
+              <aside className="space-y-4 xl:sticky xl:top-6 xl:self-start">
+                <Card className="rounded-2xl border border-border/60 bg-card/95 shadow-md backdrop-blur-sm dark:border-white/10 dark:bg-slate-900/60">
+                  <CardHeader className="border-b border-border/40 pb-3">
+                    <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      At a glance
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3 pt-3 text-sm">
+                    <div className="flex justify-between gap-2 border-b border-border/30 pb-2">
+                      <span className="text-muted-foreground">Worksheets</span>
+                      <span className="font-bold tabular-nums text-foreground">{entityWorksheets.length}</span>
+                    </div>
+                    <div className="flex justify-between gap-2 border-b border-border/30 pb-2">
+                      <span className="text-muted-foreground">Tasks</span>
+                      <span className="font-bold tabular-nums text-foreground">{entityTasks.length}</span>
+                    </div>
+                    <div className="flex justify-between gap-2 border-b border-border/30 pb-2">
+                      <span className="text-muted-foreground">Contacts</span>
+                      <span className="font-bold tabular-nums text-foreground">{contactsSorted.length}</span>
+                    </div>
+                    {entity.incorporationDate ? (
+                      <div className="flex justify-between gap-2 border-b border-border/30 pb-2">
+                        <span className="text-muted-foreground">Incorporated</span>
+                        <span className="font-medium tabular-nums text-foreground">
+                          {new Date(entity.incorporationDate).toLocaleDateString()}
+                        </span>
+                      </div>
+                    ) : null}
+                    {entity.hourlyRate != null && String(entity.hourlyRate).trim() !== "" ? (
+                      <div className="flex justify-between gap-2">
+                        <span className="text-muted-foreground">Hourly rate</span>
+                        <span className="font-medium text-foreground">{String(entity.hourlyRate)}</span>
+                      </div>
+                    ) : null}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="mt-1 w-full rounded-xl font-semibold"
+                      onClick={() => setMainTab("structure")}
+                    >
+                      <GitBranch className="mr-2 size-4" />
+                      Entity structure
+                    </Button>
+                  </CardContent>
+                </Card>
+              </aside>
+            </div>
+          </TabsContent>
+
+          <TabsContent value="structure" className="m-0 mt-0 space-y-6 p-4 pb-12 md:p-8">
+            <div>
+              <h2 className="text-lg font-bold text-foreground">Entity structure</h2>
+              <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+                {scopedClientRecordId
+                  ? "Legal entities and contacts linked to this client record — same data as CRM Hierarchy, scoped to this group."
+                  : "Legal entities under this entity (including subsidiaries) with ownership and contact links from the hierarchy API."}
+              </p>
+            </div>
+            {hierarchyLoading || (Boolean(scopedClientRecordId?.trim()) && scopedClientLoading) ? (
+              <div className="flex min-h-[320px] flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border/80 bg-muted/15">
+                <Loader2 className="size-10 animate-spin text-indigo-500" />
+                <p className="text-sm text-muted-foreground">Loading hierarchy…</p>
+              </div>
+            ) : (
+              <div className="min-h-[520px] overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
+                <CrmVisualHierarchy data={structureHierarchyData} />
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="tasks" className="m-0 mt-0 space-y-6 p-4 pb-12 md:p-8">
+            {isStaff && entityWorksheets.length === 0 ? (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/[0.08] px-4 py-3 text-sm dark:bg-amber-500/10">
+                <p className="font-semibold text-amber-950 dark:text-amber-100">No worksheets matched this entity yet</p>
+                <p className="mt-1 text-muted-foreground">
+                  Use worksheet titles starting with{" "}
+                  <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{entityDisplayName ? `${entityDisplayName} / …` : "…"}</code>.
+                </p>
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-bold text-foreground">Productivity Centre tasks</h2>
+                <p className="mt-1 max-w-xl text-sm text-muted-foreground">
+                  Execution work from worksheets linked to this entity by name — not the same as CRM timeline items on other tabs.
+                </p>
+              </div>
+              {entityDisplayName ? (
+                <Link
+                  href={`/tasks?q=${encodeURIComponent(entityDisplayName)}`}
+                  className={cn(buttonVariants({ variant: "default", size: "sm" }), "h-10 rounded-xl bg-indigo-600 font-semibold")}
+                >
+                  Open board
+                  <ExternalLink className="ml-2 size-4 opacity-90" />
+                </Link>
+              ) : null}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Label htmlFor="entity-task-sort" className="text-xs font-semibold text-muted-foreground">
+                Sort by
+              </Label>
+              <SelectField
+                id="entity-task-sort"
+                value={taskSort}
+                onChange={(e) => setTaskSort(e.target.value as TaskSortMode)}
+                className="h-10 min-w-[220px] rounded-xl text-sm font-medium shadow-sm"
+              >
+                <option value="due">Due date (open first)</option>
+                <option value="priority">Priority</option>
+                <option value="updated">Recently updated</option>
+                <option value="title">Title A–Z</option>
+              </SelectField>
+            </div>
+
+            {!productivityTasksOrdered.length ? (
+              <Card className="rounded-2xl border-dashed border-border/80 py-16 text-center shadow-none">
+                <p className="text-sm font-medium text-muted-foreground">No tasks in matching worksheets.</p>
+              </Card>
+            ) : (
+              <ul className="divide-y divide-border/50 rounded-2xl border border-border/60 bg-card">
+                {productivityTasksOrdered.slice(0, 400).map((t) => {
+                  const wsName = t.worksheet?.name ?? "Worksheet";
+                  const due =
+                    t.dueDate &&
+                    `${new Date(t.dueDate).toLocaleDateString()} · ${new Date(t.dueDate).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+                  return (
+                    <li key={t.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 first:rounded-t-2xl last:rounded-b-2xl">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold text-foreground">{t.title}</p>
+                        <p className="mt-0.5 truncate text-xs text-muted-foreground">{wsName}</p>
+                        {due ? <p className="mt-1 text-xs text-muted-foreground">Due {due}</p> : null}
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        <Badge variant="secondary" className="rounded-full text-[10px] font-bold uppercase">
+                          {t.status.replace("_", " ")}
+                        </Badge>
+                        <Link
+                          href={`/tasks?worksheet=${encodeURIComponent(t.worksheetId)}`}
+                          className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-9 rounded-lg text-xs font-semibold")}
+                        >
+                          Open sheet
+                        </Link>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {productivityTasksOrdered.length > 400 ? (
+              <p className="text-center text-xs text-muted-foreground">Showing first 400 — open Productivity Centre for the rest.</p>
+            ) : null}
+          </TabsContent>
+
+          <TabsContent value="meetings" className="m-0 mt-0 space-y-6 p-4 pb-12 md:p-8">
+            <div>
+              <h2 className="text-lg font-bold text-foreground">Meetings</h2>
+              <p className="mt-1 text-sm text-muted-foreground">CRM meetings for this entity, newest first.</p>
+            </div>
+            {!timelineMeetings.length ? (
+              <Card className="rounded-2xl border-dashed py-16 text-center shadow-none">
+                <Video className="mx-auto mb-3 size-10 text-muted-foreground/40" />
+                <p className="text-sm text-muted-foreground">
+                  No meetings yet. Add from the{" "}
+                  <button
+                    type="button"
+                    className="font-semibold text-indigo-600 underline underline-offset-2 dark:text-indigo-400"
+                    onClick={() => setMainTab("overview")}
+                  >
+                    Overview
+                  </button>
+                  {" "}
+                  tab.
+                </p>
+              </Card>
+            ) : (
+              <Card className="rounded-2xl border-border/60 shadow-sm">
+                <CardContent className="pt-6">
+                  {timelineMeetings.map((item) => (
+                    <TimelineEntryRow key={item.id} item={item} />
+                  ))}
+                </CardContent>
+              </Card>
+            )}
+          </TabsContent>
+
+          <TabsContent value="notes" className="m-0 mt-0 space-y-6 p-4 pb-12 md:p-8">
+            <EntityActivityComposerBar
+              compact
+              activityType={activityType}
+              onActivityTypeChange={setActivityType}
+              activityTitle={activityTitle}
+              onActivityTitleChange={setActivityTitle}
+              activityPlaceholder={activityPlaceholder}
+              disabled={!selectedEntityId || createTimelineItem.isPending}
+              isPosting={createTimelineItem.isPending}
+              onPost={() => void postActivity()}
+            />
+            <div>
+              <h2 className="text-lg font-bold text-foreground">Notes & email log</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Notes and email-log entries, newest first.</p>
+            </div>
+            {!timelineNotes.length ? (
+              <Card className="rounded-2xl border-dashed py-16 text-center shadow-none">
+                <StickyNote className="mx-auto mb-3 size-10 text-muted-foreground/40" />
+                <p className="text-sm text-muted-foreground">
+                  No notes yet. Post above or use{" "}
+                  <button
+                    type="button"
+                    className="font-semibold text-indigo-600 underline underline-offset-2 dark:text-indigo-400"
+                    onClick={() => setMainTab("overview")}
+                  >
+                    Overview
+                  </button>
+                  .
+                </p>
+              </Card>
+            ) : (
+              <Card className="rounded-2xl border-border/60 shadow-sm">
+                <CardContent className="pt-6">
+                  {timelineNotes.map((item) => (
+                    <TimelineEntryRow key={item.id} item={item} />
+                  ))}
+                </CardContent>
+              </Card>
+            )}
+          </TabsContent>
+        </div>
+      </Tabs>
 
       {/* MODALS */}
       <CrmModalShell 
         open={entitySwitcherOpen} 
         onClose={() => setEntitySwitcherOpen(false)} 
-        title="Switch Entity"
-        subtitle="Select another profile from this group"
-        maxWidth="max-w-md"
+        title="Switch entity"
+        subtitle={
+          scopedClientRecordId?.trim()
+            ? "Only entities linked to this client record"
+            : "Search by name, ABN, or email — pick a profile to open"
+        }
+        maxWidth="max-w-lg"
       >
-        <div className="max-h-[60vh] overflow-y-auto p-3 space-y-2">
-          {entityGroups.map((group) => (
-            <div key={group.key} className="space-y-1">
-              <p className="px-4 py-2 text-[10px] font-black uppercase tracking-widest text-muted-foreground/60 bg-muted/30 rounded-xl mb-2 mt-3">{group.name}</p>
-              {group.entities.map((e) => (
-                <button
-                  key={e.id}
-                  className={cn(
-                    "w-full flex items-center justify-between rounded-2xl px-5 py-4 text-sm font-bold transition-all",
-                    e.id === selectedEntityId ? "bg-indigo-600 text-white shadow-xl shadow-indigo-500/20 scale-[1.02]" : "hover:bg-indigo-50 text-foreground"
-                  )}
-                  onClick={() => {
-                    setSelectedEntityId(e.id);
-                    setEntitySwitcherOpen(false);
-                  }}
-                >
-                  <span>{e.entityName}</span>
-                  {e.id === selectedEntityId && <CheckCircle2 className="size-4" />}
-                </button>
-              ))}
-            </div>
-          ))}
+        <div className="space-y-3 p-1">
+          <div className="relative px-2 pt-1">
+            <Search className="pointer-events-none absolute left-5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input
+              value={entitySwitcherSearch}
+              onChange={(ev) => setEntitySwitcherSearch(ev.target.value)}
+              placeholder="Search entities…"
+              className="h-11 rounded-xl border-border/60 bg-muted/30 pl-10 pr-3 text-sm"
+              aria-label="Search entities"
+              autoFocus
+            />
+          </div>
+          <div className="max-h-[min(52vh,420px)] overflow-y-auto px-2 pb-2 space-y-3">
+            {entitySwitcherFilteredGroups.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-border/60 bg-muted/20 px-4 py-8 text-center text-sm text-muted-foreground">
+                No entities match your search.
+              </p>
+            ) : (
+              entitySwitcherFilteredGroups.map((group) => (
+                <div key={group.key} className="space-y-1.5">
+                  <p className="px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-muted-foreground/70 bg-muted/40 rounded-lg">
+                    {group.name}
+                  </p>
+                  {group.entities.map((e) => (
+                    <button
+                      key={e.id}
+                      type="button"
+                      className={cn(
+                        "w-full flex items-center justify-between gap-3 rounded-2xl px-4 py-3.5 text-left text-sm font-semibold transition-all",
+                        e.id === selectedEntityId
+                          ? "bg-indigo-600 text-white shadow-lg shadow-indigo-500/25"
+                          : "border border-border/50 bg-card hover:border-indigo-300/50 hover:bg-indigo-50/80 dark:hover:bg-indigo-500/10",
+                      )}
+                      onClick={() => {
+                        setSelectedEntityId(e.id);
+                        setEntitySwitcherOpen(false);
+                        setEntitySwitcherSearch("");
+                        if (!scopedClientRecordId?.trim()) {
+                          const next = new URLSearchParams(searchParams.toString());
+                          next.set("entity", e.id);
+                          router.replace(`${pathname}?${next.toString()}`, { scroll: false });
+                        }
+                      }}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">{crmEntityLabel(e)}</span>
+                        {(e.abn ?? "").trim() ? (
+                          <span
+                            className={cn(
+                              "mt-0.5 block truncate text-[11px] font-medium tabular-nums",
+                              e.id === selectedEntityId ? "text-white/85" : "text-muted-foreground",
+                            )}
+                          >
+                            ABN {e.abn}
+                          </span>
+                        ) : null}
+                      </span>
+                      {e.id === selectedEntityId ? <CheckCircle2 className="size-4 shrink-0" /> : null}
+                    </button>
+                  ))}
+                </div>
+              ))
+            )}
+          </div>
         </div>
       </CrmModalShell>
+
+      {isStaff && selectedEntityId ? (
+        <CrmModalShell
+          open={editEntityOpen}
+          onClose={() => setEditEntityOpen(false)}
+          title="Edit entity"
+          subtitle="Registration, address, banking, and compliance — same fields as Add Entity."
+          maxWidth="max-w-5xl"
+          bodyClassName="max-h-[85vh] overflow-y-auto"
+        >
+          <EntityEditForm
+            entityId={selectedEntityId}
+            onClose={() => setEditEntityOpen(false)}
+            onSaved={() => setEditEntityOpen(false)}
+            onError={(msg) => {
+              setToast({ type: "error", text: msg });
+              setTimeout(() => setToast(null), 4000);
+            }}
+          />
+        </CrmModalShell>
+      ) : null}
 
       {toast && (
         <div className="fixed bottom-10 right-10 z-[100] animate-in slide-in-from-bottom-6">

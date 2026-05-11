@@ -5,9 +5,6 @@ import Link from "next/link";
 import Image from "next/image";
 import { motion } from "framer-motion";
 
-import { ThemeToggle } from "@/components/theme-toggle";
-import { apiPost, clearPortalTokens } from "@/lib/api-client";
-import { cn } from "@/lib/utils";
 import {
   DotGrid, CurvedArrow, PlusMark, CircleRing, FloatDot, DashedLine,
 } from "@/components/ui/decorative-elements";

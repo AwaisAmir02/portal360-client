@@ -1,0 +1,121 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { SelectField } from "@/components/ui/select-field";
+import { apiErrorMessage } from "@/lib/api-client";
+import { updateClientRecord } from "@/lib/crm/api";
+import type { CrmClientRecordV2Row } from "@/lib/crm/types";
+import { DEFAULT_CLIENT_TYPES } from "@/lib/crm/options";
+
+type Props = {
+  record: CrmClientRecordV2Row;
+  onSaved: () => void;
+  onCancel: () => void;
+};
+
+export function ClientRecordQuickEditForm({ record, onSaved, onCancel }: Props) {
+  const qc = useQueryClient();
+  const [clientName, setClientName] = useState(record.clientName);
+  const [clientType, setClientType] = useState(record.clientType || DEFAULT_CLIENT_TYPES[0]);
+  const [clientStatus, setClientStatus] = useState(record.clientStatus || "Active");
+  const [clientNumber, setClientNumber] = useState(record.clientNumber ?? "");
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    setClientName(record.clientName);
+    setClientType(record.clientType || DEFAULT_CLIENT_TYPES[0]);
+    setClientStatus(record.clientStatus || "Active");
+    setClientNumber(record.clientNumber ?? "");
+  }, [record]);
+
+  const save = useMutation({
+    mutationFn: () =>
+      updateClientRecord(record.id, {
+        identity: {
+          clientName: clientName.trim(),
+          clientType,
+          clientStatus: clientStatus as "Active" | "Inactive" | "On Hold" | "Ceased" | "Archived",
+          clientNumber: clientNumber.trim() || undefined,
+        },
+      }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["crm", "client-records"] });
+      await qc.invalidateQueries({ queryKey: ["crm", "client-record", record.id] });
+      onSaved();
+    },
+    onError: (e) => setErr(apiErrorMessage(e) || "Could not save"),
+  });
+
+  return (
+    <div className="space-y-4 p-1">
+      {err ? (
+        <p className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {err}
+        </p>
+      ) : null}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">Client name *</label>
+          <Input value={clientName} onChange={(e) => setClientName(e.target.value)} className="dark:border-white/10" />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">Client #</label>
+          <Input value={clientNumber} onChange={(e) => setClientNumber(e.target.value)} className="dark:border-white/10" />
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">Type</label>
+          <SelectField
+            className="dark:border-white/10 dark:bg-slate-950"
+            value={clientType}
+            onChange={(e) => setClientType(e.target.value)}
+          >
+            {!DEFAULT_CLIENT_TYPES.includes(clientType as (typeof DEFAULT_CLIENT_TYPES)[number]) &&
+            clientType ? (
+              <option value={clientType}>{clientType}</option>
+            ) : null}
+            {DEFAULT_CLIENT_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+        <div className="sm:col-span-2">
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">Status</label>
+          <SelectField
+            className="dark:border-white/10 dark:bg-slate-950"
+            value={clientStatus}
+            onChange={(e) => setClientStatus(e.target.value)}
+          >
+            {(["Active", "Inactive", "On Hold", "Ceased", "Archived"] as const).map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+      </div>
+      <p className="text-[11px] text-muted-foreground">
+        Full profile (contacts, entities, compliance) can be extended from CRM settings or future releases. This saves core identity fields.
+      </p>
+      <div className="flex justify-end gap-2 border-t border-border/50 pt-3">
+        <Button type="button" variant="outline" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          disabled={!clientName.trim() || save.isPending}
+          onClick={() => {
+            setErr(null);
+            save.mutate();
+          }}
+        >
+          {save.isPending ? "Saving…" : "Save"}
+        </Button>
+      </div>
+    </div>
+  );
+}

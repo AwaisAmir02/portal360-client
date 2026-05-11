@@ -56,7 +56,7 @@ const SOLUTIONS = [
       "For bookkeepers, efficiency is everything. Portal 360 acts as the central hub that connects your clients' data with the accounting ledgers you rely on every day.",
     features: [
       { text: "Xero Accounting & Xero Practice Manager", logo: "/marketplace icon/zero.png" },
-      { text: "QuickBooks & MYOB integrations",           logo: "/marketplace icon/Quick books.png" },
+      { text: "QuickBooks & MYOB integrations", logo: "/marketplace icon/Quick books.png" },
       { text: "Built-in timesheets and invoicing" },
       { text: "Consolidated mailbox linked to client records" },
     ] as Feature[],
@@ -337,7 +337,6 @@ export function PortalSolutionsSection() {
           >
             Built for the Modern Financial Practice
           </h2>
-          {/* Summary — same max-width as the 4-col card grid */}
           <p className="mt-4 max-w-4xl text-lg text-muted-foreground">
             Portal 360 is an AI-powered platform for Accountants, Bookkeepers,
             Fractional CFOs, and Advisory firms. We know that no two financial

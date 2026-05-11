@@ -46,8 +46,10 @@ export type CrmLeadRecord = {
   companyName?: string | null;
   source?: string | null;
   notes?: string | null;
-  /** Set when lead was converted to a CRM entity (idempotent convert). */
+  /** Set when lead was converted to a CRM entity (legacy idempotent convert). */
   convertedToEntityId?: string | null;
+  /** Present when the lead was converted to a CRM client record (household / client group). */
+  convertedToClientRecord?: Array<{ id: string; clientName: string }>;
   assignedToUserId?: string | null;
   industry?: string | null;
   leadScore?: number | null;

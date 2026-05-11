@@ -34,6 +34,7 @@ import {
   updateEntity,
   updateTimelineItem,
   upsertProtectedFieldPolicy,
+  updateClientRecord,
   type AddEntityOwnershipBody,
 } from "@/lib/crm/api";
 import type {
@@ -238,6 +239,8 @@ export function useCrmMutations() {
       onSuccess: async () => {
         await invalidateCore();
         await qc.invalidateQueries({ queryKey: ["crm", "leads"] });
+        await qc.invalidateQueries({ queryKey: ["crm", "client-records"] });
+        await qc.invalidateQueries({ queryKey: ["crm", "client-records-list"] });
       },
     }),
     patchHubPreferences: useMutation({
@@ -245,6 +248,16 @@ export function useCrmMutations() {
       onSuccess: async () => {
         await qc.invalidateQueries({ queryKey: qk.crmHubPreferences });
       },
+    }),
+    updateClientRecord: useMutation({
+      mutationFn: ({
+        id,
+        payload,
+      }: {
+        id: string;
+        payload: Parameters<typeof updateClientRecord>[1];
+      }) => updateClientRecord(id, payload),
+      onSuccess: invalidateCore,
     }),
   };
 }

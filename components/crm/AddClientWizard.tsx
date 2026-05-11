@@ -24,12 +24,14 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { crmContactLabel } from "@/lib/crm/display-labels";
 import { useCrmMutations } from "@/hooks/crm/use-crm";
 import { useCrmEntities } from "@/hooks/crm/use-crm";
 import { apiGet, apiErrorMessage } from "@/lib/api-client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
+import { CrmSearchableSelect, type CrmSearchableOption } from "@/components/crm/CrmSearchableSelect";
 import { Button } from "@/components/ui/button";
 import type { AddClientWizardPayload } from "@/lib/crm/types";
 import {
@@ -175,7 +177,7 @@ export function AddClientWizard(props: {
       for (const c of e.contacts ?? []) {
         out.push({
           id: c.id,
-          label: `${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || c.email || c.id,
+          label: crmContactLabel(c),
         });
       }
     }
@@ -193,6 +195,32 @@ export function AddClientWizard(props: {
       })),
     [contacts],
   );
+
+  const addClientOwnershipEntitySearchOptions = useMemo((): CrmSearchableOption[] => {
+    return (entityOptions as Array<{ id: string; entityName: string; entityType?: string }>).map((e) => {
+      const icon = e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢";
+      return {
+        value: e.id,
+        label: `${icon} ${e.entityName}`,
+        searchText: e.entityName,
+      };
+    });
+  }, [entityOptions]);
+
+  const addClientOwnershipContactSearchOptions = useMemo((): CrmSearchableOption[] => {
+    const fromForm = wizardContactOwnershipOptions.map((c) => ({
+      value: c.id,
+      label: c.label,
+      group: "Contacts in this form",
+    }));
+    const existing = contactOptions.map((c) => ({
+      value: c.id,
+      label: c.label,
+      group: "Existing contacts",
+    }));
+    return [...fromForm, ...existing];
+  }, [wizardContactOwnershipOptions, contactOptions]);
+
   const defaultFormValues: EntityFormValues = {
     entityName: "",
     entityType: "Company",
@@ -239,6 +267,24 @@ export function AddClientWizard(props: {
   useEffect(() => {
     activeSlotRef.current = activeSlot;
   }, [activeSlot]);
+
+  const parentEntitySearchOptions = useMemo((): CrmSearchableOption[] => {
+    const rows: CrmSearchableOption[] = [{ value: "", label: "Top-level entity (no parent)" }];
+    if (entitySlots.length > 1 && primarySlotIndex !== activeSlot) {
+      rows.push({
+        value: WIZARD_PARENT_PRIMARY,
+        label: "Under primary entity (this setup — saved first)",
+      });
+    }
+    for (const e of entityOptions as Array<{ id: string; entityName: string }>) {
+      rows.push({
+        value: e.id,
+        label: `Existing: ${e.entityName}`,
+        searchText: e.entityName,
+      });
+    }
+    return rows;
+  }, [entitySlots.length, primarySlotIndex, activeSlot, entityOptions]);
 
   const form = useForm<EntityFormValues>({
     resolver: zodResolver(entityFormSchema) as Resolver<EntityFormValues>,
@@ -658,7 +704,7 @@ export function AddClientWizard(props: {
     }
     setIsLookupPending(true);
     try {
-      const res = await apiGet(`/crm-v2/abn-lookup/${cleanAbn}`) as any;
+      const res = await apiGet(`/api/crm-v2/abn-lookup/${cleanAbn}`) as any;
       const data = res?.data ?? res;
       if (data) {
         form.setValue("entityName", data.entityName, { shouldValidate: true, shouldDirty: true });
@@ -1025,23 +1071,23 @@ export function AddClientWizard(props: {
             </div>
             <Input inputMode="numeric" placeholder="PAYG" {...form.register("payg")} />
             <Input type="date" placeholder="Incorporation Date" {...form.register("incorporationDate")} />
-            <SelectField {...form.register("parentEntityId")}>
-              <option value="">Top-level entity (no parent)</option>
-              {entitySlots.length > 1 && primarySlotIndex !== activeSlot ? (
-                <option value={WIZARD_PARENT_PRIMARY}>
-                  Under primary entity (this setup — saved first)
-                </option>
-              ) : null}
-              {entityOptions.map((e: { id: string; entityName: string }) => (
-                <option key={e.id} value={e.id}>
-                  Existing: {e.entityName}
-                </option>
-              ))}
-            </SelectField>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Your workspace is one account; existing rows are other CRM entities. Stack groups using parent — use “Under
-              primary” to attach this tab under the starred primary when saving several entities at once.
-            </p>
+            <div className="md:col-span-2 space-y-1.5">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Parent entity</label>
+              <CrmSearchableSelect
+                options={parentEntitySearchOptions}
+                value={typeof watchedEntity?.parentEntityId === "string" ? watchedEntity.parentEntityId : ""}
+                onValueChange={(v) =>
+                  form.setValue("parentEntityId", v, { shouldDirty: true, shouldValidate: true })
+                }
+                placeholder="Top-level entity (no parent)"
+                searchPlaceholder="Search entities…"
+                triggerClassName="h-10 rounded-xl"
+              />
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Your workspace is one account; existing rows are other CRM entities. Stack groups using parent — use “Under
+                primary” to attach this tab under the starred primary when saving several entities at once.
+              </p>
+            </div>
             </div>
             </div>
           </details>
@@ -1314,50 +1360,31 @@ export function AddClientWizard(props: {
                   <option value="CONTACT">CONTACT</option><option value="ENTITY">ENTITY</option>
                 </SelectField>
                 {o.ownerType === "ENTITY" ? (
-                  <SelectField
+                  <CrmSearchableSelect
+                    options={addClientOwnershipEntitySearchOptions}
                     value={o.ownerId}
-                    onChange={(e) =>
+                    onValueChange={(v) =>
                       setOwnerships((arr) =>
-                        arr.map((x, idx) => (idx === i ? { ...x, ownerId: e.target.value } : x)),
+                        arr.map((x, idx) => (idx === i ? { ...x, ownerId: v } : x)),
                       )
                     }
-                  >
-                    <option value="">Select Owner Entity</option>
-                    {entityOptions.map((e: { id: string; entityName: string; entityType?: string }) => (
-                      <option key={e.id} value={e.id}>
-                        {e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢"} {e.entityName}
-                      </option>
-                    ))}
-                  </SelectField>
+                    placeholder="Select owner entity"
+                    searchPlaceholder="Search entities…"
+                    triggerClassName="h-10 rounded-xl"
+                  />
                 ) : (
-                  <SelectField
+                  <CrmSearchableSelect
+                    options={addClientOwnershipContactSearchOptions}
                     value={o.ownerId}
-                    onChange={(e) =>
+                    onValueChange={(v) =>
                       setOwnerships((arr) =>
-                        arr.map((x, idx) => (idx === i ? { ...x, ownerId: e.target.value } : x)),
+                        arr.map((x, idx) => (idx === i ? { ...x, ownerId: v } : x)),
                       )
                     }
-                  >
-                    <option value="">Select Owner Contact</option>
-                    {wizardContactOwnershipOptions.length > 0 ? (
-                      <optgroup label="Contacts in this form">
-                        {wizardContactOwnershipOptions.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ) : null}
-                    {contactOptions.length > 0 ? (
-                      <optgroup label="Existing contacts">
-                        {contactOptions.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ) : null}
-                  </SelectField>
+                    placeholder="Select owner contact"
+                    searchPlaceholder="Search contacts…"
+                    triggerClassName="h-10 rounded-xl"
+                  />
                 )}
                 <Input placeholder="Ownership Percentage" type="number" value={o.ownershipPercentage ?? ""} onChange={(e) => setOwnerships((arr) => arr.map((x, idx) => idx === i ? { ...x, ownershipPercentage: e.target.value ? Number(e.target.value) : undefined } : x))} />
                 <Input placeholder="Shares" type="number" value={o.shares ?? ""} onChange={(e) => setOwnerships((arr) => arr.map((x, idx) => idx === i ? { ...x, shares: e.target.value ? Number(e.target.value) : undefined } : x))} />

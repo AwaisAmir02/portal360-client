@@ -8,7 +8,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { SelectField } from "@/components/ui/select-field";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCrmEntities, useCrmContactProfile, useCrmMutations } from "@/hooks/crm/use-crm";
+import { useCrmDirectoryContacts, useCrmEntities, useCrmContactProfile, useCrmMutations } from "@/hooks/crm/use-crm";
+import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 import { qk } from "@/lib/query-keys";
 import {
   Loader2, ShieldCheck, User2, MapPin, Briefcase, FileBadge,
@@ -26,6 +27,14 @@ interface ContactEditModalProps {
 
 export function ContactEditModal({ open, onClose, contactId, entityContextId }: ContactEditModalProps) {
   const qc = useQueryClient();
+  const { data: session } = usePortalSession();
+  const { role } = derivePortalLabels(session);
+  const isStaff = role === "USER" || role === "ADMIN";
+  const { data: directoryRows = [] } = useCrmDirectoryContacts(isStaff);
+  const [activeTab, setActiveTab] = React.useState("identity");
+  React.useEffect(() => {
+    if (open) setActiveTab("identity");
+  }, [open, contactId]);
   const { data: entitiesData } = useCrmEntities();
   const entities = entitiesData?.rows ?? [];
   const { updateEntityContact } = useCrmMutations();
@@ -67,26 +76,80 @@ export function ContactEditModal({ open, onClose, contactId, entityContextId }: 
   const contact = contactFromList ?? contactFromProfile;
 
   const [formData, setFormData] = React.useState<Partial<CrmContactV2>>({});
+  /** Never loaded from API — only sent on save when portal access is enabled. */
+  const [portalPasswordDraft, setPortalPasswordDraft] = React.useState("");
+  const [saveError, setSaveError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (contact) setFormData(contact);
     else setFormData({});
   }, [contact]);
 
+  React.useEffect(() => {
+    if (!open) {
+      setPortalPasswordDraft("");
+      setSaveError(null);
+    }
+  }, [open]);
+
   const handleChange = (field: keyof CrmContactV2, value: any) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
+  const spouseContactOptions = React.useMemo(() => {
+    const out: { id: string; label: string }[] = [];
+    const seen = new Set<string>();
+    for (const e of entities as any[]) {
+      for (const c of e.contacts ?? []) {
+        if (!c?.id || c.id === contactId || seen.has(c.id)) continue;
+        seen.add(c.id);
+        const name = `${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || c.email || "Contact";
+        out.push({
+          id: c.id,
+          label: `${name} · ${String(e.entityName ?? "Entity").trim() || "Entity"}`,
+        });
+      }
+    }
+    if (isStaff) {
+      for (const c of directoryRows as any[]) {
+        if (!c?.id || c.id === contactId || seen.has(c.id)) continue;
+        seen.add(c.id);
+        const name = `${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || c.email || "Contact";
+        out.push({ id: c.id, label: `${name} · Directory` });
+      }
+    }
+    const cur = formData.spouseContactId;
+    if (cur && !seen.has(cur)) {
+      out.push({
+        id: cur,
+        label: "Currently linked contact (not in directory — link kept on save)",
+      });
+    }
+    return out.sort((a, b) => a.label.localeCompare(b.label));
+  }, [entities, directoryRows, contactId, isStaff, formData.spouseContactId]);
+
   const handleSave = async () => {
     if (!contactId) return;
+    setSaveError(null);
+    if (formData.hasPortalAccess && !String(formData.email ?? "").trim()) {
+      setSaveError("Portal access needs a login email. Enter it below under “Portal login”, or on the Contact tab.");
+      setActiveTab("practice");
+      return;
+    }
     try {
-      await updateEntityContact.mutateAsync({ contactId, payload: formData as any });
+      const payload: Record<string, unknown> = { ...formData };
+      if (formData.hasPortalAccess && portalPasswordDraft.trim()) {
+        payload.portalPassword = portalPasswordDraft.trim();
+      }
+      await updateEntityContact.mutateAsync({ contactId, payload: payload as any });
+      setPortalPasswordDraft("");
       if (entityContextId) {
         await qc.invalidateQueries({ queryKey: qk.crmEntityDetail(entityContextId) });
       }
       onClose();
     } catch (err) {
       console.error("Failed to update contact", err);
+      setSaveError(err instanceof Error ? err.message : "Could not save contact.");
     }
   };
 
@@ -95,7 +158,7 @@ export function ContactEditModal({ open, onClose, contactId, entityContextId }: 
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-7xl h-[92vh] flex flex-col p-0 gap-0 overflow-hidden bg-background">
+      <DialogContent className="flex h-[92vh] w-full max-w-[calc(100%-1rem)] flex-col gap-0 overflow-hidden bg-background p-0 sm:max-w-7xl xl:max-w-[90rem] 2xl:max-w-[min(96rem,96vw)]">
         <DialogHeader className="px-6 py-4 border-b border-border/60 bg-muted/20">
           <DialogTitle className="text-xl">
             {profileLoading && needProfile
@@ -110,7 +173,7 @@ export function ContactEditModal({ open, onClose, contactId, entityContextId }: 
         </DialogHeader>
 
         <div className="flex-1 overflow-hidden flex flex-col">
-          <Tabs defaultValue="identity" className="flex flex-col h-full">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-col h-full">
             <div className="px-6 border-b border-border/60 bg-muted/10">
               <TabsList className="bg-transparent border-none p-0 h-12 w-full justify-start gap-0 overflow-x-auto">
                 <TabsTrigger value="identity" className={triggerCls}>
@@ -150,6 +213,28 @@ export function ContactEditModal({ open, onClose, contactId, entityContextId }: 
 
               {/* ── IDENTITY ── */}
               <TabsContent value="identity" className="mt-0 space-y-6">
+                <div className="rounded-lg border border-indigo-200/60 bg-indigo-50/60 px-4 py-3 text-sm dark:border-indigo-500/25 dark:bg-indigo-950/40">
+                  <p className="font-medium text-foreground">Client portal login</p>
+                  <p className="mt-1 text-muted-foreground">
+                    Open{" "}
+                    <button
+                      type="button"
+                      className="font-semibold text-indigo-600 underline underline-offset-2 hover:text-indigo-700 dark:text-indigo-400"
+                      onClick={() => setActiveTab("practice")}
+                    >
+                      Practice
+                    </button>{" "}
+                    → enable <strong>Client Portal Access</strong> → <strong>Save Changes</strong>. Email lives on the{" "}
+                    <button
+                      type="button"
+                      className="font-semibold text-indigo-600 underline underline-offset-2 hover:text-indigo-700 dark:text-indigo-400"
+                      onClick={() => setActiveTab("contact")}
+                    >
+                      Contact
+                    </button>{" "}
+                    tab. If login still fails, open this entity in CRM and press <strong>Sync portal</strong> next to the contact.
+                  </p>
+                </div>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-4">
                   <div className="space-y-1.5">
                     <Label>Title</Label>
@@ -636,14 +721,27 @@ export function ContactEditModal({ open, onClose, contactId, entityContextId }: 
                   </div>
                   <div className="space-y-1.5">
                     <Label>
-                      Spouse Contact ID{" "}
-                      <span className="text-[10px] font-normal text-muted-foreground">(link to another contact in system)</span>
+                      Linked spouse / partner
+                      <span className="block text-[10px] font-normal text-muted-foreground">
+                        Chooses another CRM contact; saved with{" "}
+                        <span className="font-mono text-[10px]">PATCH /crm-v2/contacts</span> as{" "}
+                        <span className="font-mono">spouseContactId</span>.
+                      </span>
                     </Label>
-                    <Input
+                    <SelectField
                       value={formData.spouseContactId || ""}
-                      onChange={(e) => handleChange("spouseContactId", e.target.value)}
-                      placeholder="Contact ID"
-                    />
+                      onChange={(e) =>
+                        handleChange("spouseContactId", e.target.value.trim() ? e.target.value : undefined)
+                      }
+                      aria-label="Linked spouse contact"
+                    >
+                      <option value="">No linked spouse contact</option>
+                      {spouseContactOptions.map((o) => (
+                        <option key={o.id} value={o.id}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </SelectField>
                   </div>
                   <div className="space-y-1.5">
                     <Label>Relationship From Date</Label>
@@ -842,6 +940,50 @@ export function ContactEditModal({ open, onClose, contactId, entityContextId }: 
                     <Switch checked={formData.hasPortalAccess || false} onCheckedChange={(v) => handleChange("hasPortalAccess", v)} />
                     <Label>Client Portal Access</Label>
                   </div>
+
+                  {formData.hasPortalAccess ? (
+                    <div className="col-span-full rounded-xl border border-emerald-500/35 bg-emerald-500/[0.06] p-4 dark:bg-emerald-500/10">
+                      <p className="text-sm font-semibold text-foreground">Portal login</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Same email is used for CRM contact mail — required for the client portal user.
+                      </p>
+                      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <div className="space-y-1.5">
+                          <Label>
+                            Email for portal <span className="text-red-500">*</span>
+                          </Label>
+                          <Input
+                            type="email"
+                            autoComplete="email"
+                            value={formData.email || ""}
+                            onChange={(e) => handleChange("email", e.target.value)}
+                            placeholder="name@company.com"
+                          />
+                          {!String(formData.email ?? "").trim() ? (
+                            <p className="text-xs text-destructive">Required when portal access is on.</p>
+                          ) : null}
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label>Portal password (optional)</Label>
+                          <Input
+                            type="password"
+                            autoComplete="new-password"
+                            value={portalPasswordDraft}
+                            onChange={(e) => setPortalPasswordDraft(e.target.value)}
+                            placeholder="Set now or reset later / invite flow"
+                          />
+                          <p className="text-[11px] text-muted-foreground">
+                            Sent only when you save; leave blank if you use invite or sync from the entity screen.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="col-span-full text-xs text-muted-foreground">
+                      Turn on <strong className="text-foreground">Client Portal Access</strong> to set email and optional password here.
+                    </p>
+                  )}
+
                   <div className="flex items-center gap-3 pt-2">
                     <Switch checked={formData.sensitivityFlag || false} onCheckedChange={(v) => handleChange("sensitivityFlag", v)} />
                     <Label className="text-amber-700 dark:text-amber-400">Sensitivity Flag</Label>
@@ -929,7 +1071,13 @@ export function ContactEditModal({ open, onClose, contactId, entityContextId }: 
           </Tabs>
         </div>
 
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border/60 bg-background mt-auto">
+        <div className="flex flex-col gap-2 px-6 py-4 border-t border-border/60 bg-background mt-auto">
+          {saveError ? (
+            <p className="text-sm text-destructive" role="alert">
+              {saveError}
+            </p>
+          ) : null}
+          <div className="flex items-center justify-end gap-3">
           <Button variant="outline" onClick={onClose} disabled={updateEntityContact.isPending}>
             Cancel
           </Button>
@@ -944,6 +1092,7 @@ export function ContactEditModal({ open, onClose, contactId, entityContextId }: 
           >
             {updateEntityContact.isPending ? <Loader2 className="size-4 animate-spin" /> : "Save Changes"}
           </Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

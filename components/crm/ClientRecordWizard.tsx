@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import type { Resolver } from "react-hook-form";
 import { useForm } from "react-hook-form";
@@ -13,10 +14,16 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { createClientRecord, sendClientRecordInvite, submitClientRecordInvite } from "@/lib/crm/api";
+import {
+  createClientRecord,
+  getClientRecord,
+  sendClientRecordInvite,
+  submitClientRecordInvite,
+  updateClientRecord,
+} from "@/lib/crm/api";
 import { Badge } from "@/components/ui/badge";
 import { useCrmDirectoryContacts, useCrmEntities, useCrmHubPreferences, useCrmMutations } from "@/hooks/crm/use-crm";
-import type { CrmEntityV2ListRow } from "@/lib/crm/types";
+import type { CrmClientRecordV2Row, CrmEntityV2ListRow } from "@/lib/crm/types";
 import type { CreateCrmClientRecordPayload } from "@/lib/crm/types";
 import {
   DEFAULT_CLIENT_TYPES,
@@ -33,6 +40,7 @@ import {
   parseIndustryValue,
   type IndustryStandardKey,
 } from "@/lib/crm/industry-standards";
+import { crmContactLabel } from "@/lib/crm/display-labels";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   UserRound, 
@@ -49,6 +57,7 @@ import {
   Settings,
   ShieldAlert,
   ChevronDown,
+  Loader2,
   UserCheck
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -133,6 +142,27 @@ const schema = z.discriminatedUnion("mode", [manualSchema, inviteSchema]);
 type FormValues = z.infer<typeof schema>;
 type ManualValues = z.infer<typeof manualSchema>;
 
+function normalizeClientStatusForForm(raw: string | undefined): (typeof clientStatusOptions)[number] {
+  const s = (raw ?? "").trim();
+  const upper = s.toUpperCase();
+  const map: Record<string, (typeof clientStatusOptions)[number]> = {
+    ACTIVE: "Active",
+    INACTIVE: "Inactive",
+    "ON HOLD": "On Hold",
+    CEASED: "Ceased",
+    ARCHIVED: "Archived",
+  };
+  if (map[upper]) return map[upper];
+  if ((clientStatusOptions as readonly string[]).includes(s)) return s as (typeof clientStatusOptions)[number];
+  return "Active";
+}
+
+function tagsFromRecordField(raw: unknown): string[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw.filter((t): t is string => typeof t === "string");
+  return [];
+}
+
 function tagsFromCsv(raw?: string): string[] | undefined {
   const t = (raw ?? "")
     .split(",")
@@ -201,12 +231,65 @@ function buildPayload(
   };
 }
 
+function hydrateManualFromRecord(record: CrmClientRecordV2Row & Record<string, unknown>): ManualValues {
+  const profile = (record.profile ?? {}) as Record<string, unknown>;
+  const comms = (profile.comms ?? {}) as Record<string, unknown>;
+  const aml = (profile.aml ?? {}) as Record<string, unknown>;
+  const tagList = tagsFromRecordField(record.tags);
+  const dateSlice = (v: unknown) => (v ? String(v).slice(0, 10) : "");
+
+  return {
+    mode: "manual",
+    inviteEmail: "",
+    inviteFirstName: "",
+    inviteLastName: "",
+    token: "",
+    clientNumber: String(record.clientNumber ?? ""),
+    clientName: record.clientName,
+    clientType: record.clientType,
+    clientStatus: normalizeClientStatusForForm(record.clientStatus),
+    statusChangeDate: "",
+    statusChangeReason: "",
+    clientSinceDate: dateSlice(record.clientSinceDate),
+    clientTier: String(record.clientTier ?? ""),
+    industry: String(record.industry ?? ""),
+    tagsCsv: tagList.join(","),
+    preferredChannel: (comms.preferredChannel as ManualValues["preferredChannel"]) ?? undefined,
+    correspondenceName: String(comms.correspondenceName ?? ""),
+    correspondenceAddress: String(comms.correspondenceAddress ?? ""),
+    languagePreference: String(comms.languagePreference ?? ""),
+    specialCommunicationNotes: String(comms.specialCommunicationNotes ?? ""),
+    newsletterOptIn: Boolean(comms.newsletterOptIn),
+    doNotMarket: Boolean(comms.doNotMarket),
+    kycStatus: aml.kycStatus as ManualValues["kycStatus"],
+    kycLastVerifiedDate: dateSlice(aml.kycLastVerifiedDate),
+    kycNextReviewDue: dateSlice(aml.kycNextReviewDue),
+    amlRiskRating: aml.amlRiskRating as ManualValues["amlRiskRating"],
+    amlRiskRatingDate: dateSlice(aml.amlRiskRatingDate),
+    amlNotes: String(aml.amlNotes ?? ""),
+    primaryEntityId: String(record.primaryEntityId ?? ""),
+    primaryContactId: String(record.primaryContactId ?? ""),
+    secondaryContactId: String(record.secondaryContactId ?? ""),
+    createPrimaryContact: false,
+    newPrimaryFirstName: "",
+    newPrimaryLastName: "",
+    newPrimaryEmail: "",
+    newPrimaryPhone: "",
+    newPrimaryHasPortal: false,
+    newPrimaryPortalPassword: "",
+  };
+}
+
 export function ClientRecordWizard(props: {
   inviteToken?: string;
   /** Practice name / logo from invite API — client-facing flow only. */
   tenantBranding?: { name: string; logoUrl?: string | null };
   onCreated?: (opts?: { keepOpen?: boolean }) => void;
+  /** Staff CRM: load and PATCH an existing client record (same steps as create, without invite/mode step). */
+  editRecordId?: string | null;
+  onUpdated?: () => void;
 }) {
+  const isEditMode = Boolean(props.editRecordId?.trim());
   const isClientSelfServe = Boolean(props.inviteToken?.trim());
   const { data: hubPrefs } = useCrmHubPreferences(!isClientSelfServe);
   const tierOptions = useMemo(
@@ -222,7 +305,7 @@ export function ClientRecordWizard(props: {
   const industryStandard = useMemo<IndustryStandardKey>(() => "ANZSIC_2006", []);
   const divisions = ANZSIC_2006_DIVISIONS;
   const [industryDivision, setIndustryDivision] = useState<string>(() => divisions[0]?.code ?? "A");
-  const [step, setStep] = useState(props.inviteToken ? 1 : 0); // 0: Mode, 1: Identity, 2: Links, 3: Details
+  const [step, setStep] = useState(() => (props.inviteToken ? 1 : props.editRecordId ? 1 : 0)); // 0: Mode, 1: Identity, 2: Links, 3: Details
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
@@ -239,13 +322,47 @@ export function ClientRecordWizard(props: {
   const entities = (entitiesData?.rows ?? []) as CrmEntityV2ListRow[];
   const { data: directoryContacts } = useCrmDirectoryContacts(!props.inviteToken);
 
+  const {
+    data: editPayload,
+    isLoading: editLoading,
+    isError: editError,
+  } = useQuery({
+    queryKey: ["crm", "client-record", props.editRecordId],
+    queryFn: () => getClientRecord(props.editRecordId!),
+    enabled: isEditMode,
+  });
+  const editRecord = editPayload?.record;
+
   const contactOptions = useMemo(() => {
+    const map = new Map<string, string>();
     const rows = (directoryContacts ?? []) as Array<{ id: string; firstName?: string; lastName?: string; email?: string }>;
-    return rows.map((c) => ({
-      id: c.id,
-      label: `${(c.firstName ?? "").trim()} ${(c.lastName ?? "").trim()}`.trim() || c.email || c.id,
-    }));
-  }, [directoryContacts]);
+    for (const c of rows) {
+      const label = crmContactLabel(c);
+      map.set(c.id, label);
+    }
+    const er = editRecord as (CrmClientRecordV2Row & Record<string, unknown>) | undefined;
+    const pushContact = (row?: {
+      id?: string;
+      firstName?: string | null;
+      lastName?: string | null;
+      email?: string | null;
+    }) => {
+      if (!row?.id?.trim()) return;
+      const label = crmContactLabel(row);
+      if (!map.has(row.id)) map.set(row.id, label);
+    };
+    pushContact(er?.primaryContact as { id?: string; firstName?: string | null; lastName?: string | null; email?: string | null } | undefined);
+    pushContact(er?.secondaryContact as { id?: string; firstName?: string | null; lastName?: string | null; email?: string | null } | undefined);
+    const links = er?.contactLinks as Array<{ contact?: { id?: string; firstName?: string | null; lastName?: string | null; email?: string | null } }> | undefined;
+    if (Array.isArray(links)) {
+      for (const link of links) {
+        pushContact(link?.contact);
+      }
+    }
+    return [...map.entries()]
+      .map(([id, label]) => ({ id, label }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [directoryContacts, editRecord]);
 
   const { createStandaloneContact } = useCrmMutations();
 
@@ -269,6 +386,28 @@ export function ClientRecordWizard(props: {
     form.setValue("primaryContactId", "");
   }, [props.inviteToken, form]);
 
+  const hydratedEditId = useRef<string | null>(null);
+  useEffect(() => {
+    if (!props.editRecordId?.trim()) {
+      hydratedEditId.current = null;
+    }
+  }, [props.editRecordId]);
+
+  useEffect(() => {
+    if (!isEditMode || !editRecord?.id) return;
+    if (hydratedEditId.current === editRecord.id) return;
+    hydratedEditId.current = editRecord.id;
+    const manual = hydrateManualFromRecord(editRecord as CrmClientRecordV2Row & Record<string, unknown>);
+    form.reset(manual as FormValues);
+    setTags(tagsFromRecordField((editRecord as CrmClientRecordV2Row & { tags?: unknown }).tags));
+    const parsed = parseIndustryValue(String(editRecord.industry ?? ""));
+    if (parsed.code) {
+      const div = divisions.find((d) => d.subdivisions.some((s) => s.code === parsed.code));
+      if (div) setIndustryDivision(div.code);
+    }
+    setStep(1);
+  }, [isEditMode, editRecord, form, divisions]);
+
   const mode = form.watch("mode");
   const inviteToken = useMemo(() => props.inviteToken?.trim() || form.watch("token")?.trim() || "", [props.inviteToken, form]);
 
@@ -280,6 +419,39 @@ export function ClientRecordWizard(props: {
   const onSubmit = form.handleSubmit(async (values) => {
     setBusy(true);
     try {
+      if (isEditMode && props.editRecordId && values.mode === "manual") {
+        let primaryContactId = values.primaryContactId;
+        if (
+          !props.inviteToken &&
+          values.createPrimaryContact &&
+          values.newPrimaryEmail
+        ) {
+          const m = values as ManualValues;
+          const contactRes = await createStandaloneContact.mutateAsync({
+            firstName: m.newPrimaryFirstName || "",
+            lastName: m.newPrimaryLastName || "",
+            email: m.newPrimaryEmail,
+            phone: m.newPrimaryPhone,
+            hasPortalAccess: m.newPrimaryHasPortal,
+            portalPassword: m.newPrimaryPortalPassword,
+          });
+          if (contactRes?.id) {
+            primaryContactId = contactRes.id;
+          }
+        }
+        const payload = buildPayload(values as ManualValues, primaryContactId);
+        await updateClientRecord(props.editRecordId, payload);
+        showToast({ type: "success", text: "Client record updated." });
+        void qc.invalidateQueries({ queryKey: ["crm", "client-records"] });
+        void qc.invalidateQueries({ queryKey: ["crm", "client-records-list"] });
+        void qc.invalidateQueries({ queryKey: qk.crmHierarchy });
+        void qc.invalidateQueries({ queryKey: ["crm", "entities"] });
+        void qc.invalidateQueries({ queryKey: ["crm", "client-record", props.editRecordId] });
+        props.onUpdated?.();
+        setBusy(false);
+        return;
+      }
+
       if (
         values.mode === "manual" &&
         props.inviteToken &&
@@ -386,11 +558,13 @@ export function ClientRecordWizard(props: {
       {/* Header */}
       <div className="mb-6">
         <h2 className="text-lg font-bold tracking-tight text-foreground">
-          {isClientSelfServe
-            ? props.tenantBranding?.name
-              ? `Profile for ${props.tenantBranding.name}`
-              : "Your client profile"
-            : "Add New Client"}
+          {isEditMode
+            ? "Edit client"
+            : isClientSelfServe
+              ? props.tenantBranding?.name
+                ? `Profile for ${props.tenantBranding.name}`
+                : "Your client profile"
+              : "Add New Client"}
         </h2>
         <p className="text-xs text-muted-foreground">
           {step === 4
@@ -410,8 +584,18 @@ export function ClientRecordWizard(props: {
         ) : null}
       </div>
 
+      {isEditMode && editLoading ? (
+        <div className="flex min-h-[420px] flex-col items-center justify-center gap-3 text-muted-foreground">
+          <Loader2 className="size-8 animate-spin text-indigo-500" />
+          <p className="text-sm font-medium">Loading client record…</p>
+        </div>
+      ) : isEditMode && editError ? (
+        <div className="flex min-h-[320px] items-center justify-center px-4 text-center text-sm text-destructive">
+          Could not load this client record. Close and try again.
+        </div>
+      ) : (
       <AnimatePresence mode="wait">
-        {step === 0 && !props.inviteToken && (
+        {step === 0 && !props.inviteToken && !isEditMode && (
           <motion.div
             key="step0"
             initial={{ opacity: 0, x: 20 }}
@@ -1000,7 +1184,7 @@ export function ClientRecordWizard(props: {
                 }
                 if (!opts?.keepOpen) setCreateEntityOpen(false);
               }}
-              linkToClientRecordId={createdClientId}
+              linkToClientRecordId={createdClientId ?? props.editRecordId ?? undefined}
             />
           ) : null}
         </CrmModalShell>
@@ -1101,12 +1285,13 @@ export function ClientRecordWizard(props: {
             </motion.div>
           )}
         </AnimatePresence>
+      )}
 
       {/* Footer Controls (inside modal, not fixed to viewport) */}
-      {step < 4 && (
+      {step < 4 && !(isEditMode && (editLoading || editError)) && (
         <div className="sticky bottom-0 z-20 -mx-6 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border/40 bg-white/80 p-4 backdrop-blur-md dark:bg-neutral-950/80">
           <div className="flex items-center gap-2">
-            {step > 0 && (
+            {step > 0 && !(isEditMode && step === 1) && (
               <Button
                 type="button"
                 variant="outline"
@@ -1139,7 +1324,15 @@ export function ClientRecordWizard(props: {
                 disabled={busy}
                 className="h-11 rounded-xl bg-indigo-600 px-10 font-bold text-white shadow-lg shadow-indigo-500/20 hover:bg-indigo-700 transition-all"
               >
-                {busy ? "Saving..." : props.inviteToken ? "Submit profile" : mode === "invite" ? "Send Invitation" : "Create Client"}
+                {busy
+                  ? "Saving..."
+                  : isEditMode
+                    ? "Save changes"
+                    : props.inviteToken
+                      ? "Submit profile"
+                      : mode === "invite"
+                        ? "Send Invitation"
+                        : "Create Client"}
               </Button>
             )}
           </div>

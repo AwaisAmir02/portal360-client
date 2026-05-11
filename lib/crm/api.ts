@@ -293,9 +293,23 @@ export async function deleteEntity(entityId: string) {
   return unwrapApiData(res);
 }
 
+export type ConvertLeadToClientResult = {
+  ok: boolean;
+  /** Legacy conversions only — new converts create a client record instead. */
+  entity?: CrmEntityV2 | null;
+  clientRecord?: {
+    id: string;
+    clientName: string;
+    clientType?: string;
+    clientStatus?: string;
+    createdAt?: string;
+  } | null;
+  idempotent?: boolean;
+};
+
 export async function convertLeadToClient(leadId: string) {
   const res = await apiPost(`/api/crm-v2/leads/${encodeURIComponent(leadId)}/convert-to-client`, {});
-  return unwrapApiData<{ ok: boolean; entity: CrmEntityV2 }>(res);
+  return unwrapApiData<ConvertLeadToClientResult>(res);
 }
 
 export async function createTimelineItem(payload: Record<string, unknown>) {

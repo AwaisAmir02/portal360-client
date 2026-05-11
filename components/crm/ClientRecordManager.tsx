@@ -2,8 +2,18 @@
 
 import React, { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, ChevronDown, ChevronRight, Building2, Users, Eye } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import {
+  AlertCircle,
+  Briefcase,
+  Building2,
+  ChevronDown,
+  ChevronRight,
+  Eye,
+  Plus,
+  Users,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   getClientRecord,
@@ -15,14 +25,17 @@ import {
 } from "@/lib/crm/api";
 import { useCrmDirectoryContacts, useCrmEntities, useCrmHierarchy } from "@/hooks/crm/use-crm";
 import type { CrmClientRecordV2Row, CrmEntityV2ListRow } from "@/lib/crm/types";
+import { crmContactLabel } from "@/lib/crm/display-labels";
 import { ClientOwnershipHierarchy } from "./ClientOwnershipHierarchy";
 import { AddEntityWizard } from "./AddEntityWizard";
 import { EntityManager } from "./EntityManager";
 import { CrmModalShell } from "./modals/CrmModalShell";
-import { Plus, Lock, ShieldCheck, CheckCircle2, UserCog, Globe } from "lucide-react";
+import { Lock, ShieldCheck, CheckCircle2, UserCog, Globe } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { SelectField } from "@/components/ui/select-field";
+import { CrmSearchBar } from "@/components/crm/CrmSearchBar";
+import { CrmStatGrid } from "@/components/crm/CrmStatGrid";
 
 type TreeNode = { id: string; entityName: string; children?: TreeNode[] };
 
@@ -100,11 +113,17 @@ function EntityTree({
 
 export function ClientRecordManager({ 
   filterByRecordId, 
-  onOpenEntityDetail 
+  onOpenEntityDetail,
+  onOpenClientWorkspace,
+  onEditClientRecord,
 }: { 
   filterByRecordId?: string; 
   onOpenEntityDetail?: (id: string) => void;
+  onOpenClientWorkspace?: (recordId: string) => void;
+  onEditClientRecord?: (recordId: string) => void;
 }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const { data: entitiesData } = useCrmEntities(undefined, { pageSize: 100 });
   const entities = (entitiesData?.rows ?? []) as CrmEntityV2ListRow[];
   const entityTypeById = useMemo(() => new Map(entities.map((e) => [e.id, e.entityType ?? null])), [entities]);
@@ -116,7 +135,7 @@ export function ClientRecordManager({
     const rows = (directoryContacts ?? []) as Array<{ id: string; firstName?: string; lastName?: string; email?: string }>;
     return rows.map((c) => ({
       id: c.id,
-      label: `${(c.firstName ?? "").trim()} ${(c.lastName ?? "").trim()}`.trim() || c.email || c.id,
+      label: crmContactLabel(c),
     }));
   }, [directoryContacts]);
 
@@ -143,6 +162,18 @@ export function ClientRecordManager({
     ? allClientRecords.filter(r => r.id === filterByRecordId)
     : allClientRecords;
 
+  const [clientSearch, setClientSearch] = useState("");
+
+  const filteredClientRecords = useMemo(() => {
+    const s = clientSearch.trim().toLowerCase();
+    if (!s) return clientRecords;
+    return clientRecords.filter(
+      (r) =>
+        r.clientName.toLowerCase().includes(s) ||
+        (r.clientNumber ?? "").toLowerCase().includes(s),
+    );
+  }, [clientRecords, clientSearch]);
+
   /** Legal entities not linked to any client record yet. */
   const standaloneEntities = useMemo(() => {
     const linked = new Set<string>();
@@ -155,6 +186,62 @@ export function ClientRecordManager({
     }
     return entities.filter((e) => !linked.has(e.id));
   }, [clientRecords, entities]);
+
+  const linkedDistinctEntityCount = useMemo(() => {
+    const s = new Set<string>();
+    for (const cr of clientRecords) {
+      const pe = cr.primaryEntityId?.trim();
+      if (pe) s.add(pe);
+      for (const l of cr.entityLinks ?? []) {
+        if (l?.entity?.id) s.add(l.entity.id);
+      }
+    }
+    return s.size;
+  }, [clientRecords]);
+
+  const peopleOnEntities = useMemo(() => {
+    let n = 0;
+    for (const e of entities) {
+      n += ((e as { contacts?: unknown[] }).contacts ?? []).length;
+    }
+    return n;
+  }, [entities]);
+
+  const clientStatItems = useMemo(
+    () => [
+      {
+        label: clientSearch.trim() ? "Clients matching search" : "Client records",
+        value: filteredClientRecords.length,
+        icon: Briefcase,
+        tint: "indigo" as const,
+      },
+      {
+        label: "Entities linked to clients",
+        value: linkedDistinctEntityCount,
+        icon: Building2,
+        tint: "violet" as const,
+      },
+      {
+        label: "Entities not on a client yet",
+        value: standaloneEntities.length,
+        icon: AlertCircle,
+        tint: "amber" as const,
+      },
+      {
+        label: "People on entities",
+        value: peopleOnEntities,
+        icon: Users,
+        tint: "emerald" as const,
+      },
+    ],
+    [
+      clientSearch,
+      filteredClientRecords.length,
+      linkedDistinctEntityCount,
+      standaloneEntities.length,
+      peopleOnEntities,
+    ],
+  );
 
   const [expanded, setExpanded] = useState<Set<string>>(() => {
     if (filterByRecordId) return new Set([filterByRecordId]);
@@ -200,20 +287,28 @@ export function ClientRecordManager({
 
   return (
     <>
-    <section className="crm-surface rounded-2xl border border-border/60 bg-card p-4 shadow-sm dark:border-white/10">
+      <CrmStatGrid items={clientStatItems} className="mb-6" />
+      <section className="crm-surface rounded-[28px] border border-border/60 bg-card p-5 shadow-xl shadow-indigo-500/[0.06] dark:border-white/10">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Clients</p>
           <p className="text-sm text-muted-foreground">
             Each row is a <span className="font-medium text-foreground/90">client</span> (your relationship / billing anchor). Legal entities live on the{" "}
-            <span className="font-medium text-foreground/90">Entities</span> page — expand a row here to see linked entities.
+            <span className="font-medium text-foreground/90">Entities</span> tab — expand a row to link entities and contacts.
           </p>
         </div>
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Building2 className="size-4" />
-          {clientRecords.length} client{clientRecords.length === 1 ? "" : "s"}
-        </div>
       </div>
+
+      {!filterByRecordId ? (
+        <div className="mb-4 max-w-xl">
+          <CrmSearchBar
+            value={clientSearch}
+            onChange={setClientSearch}
+            placeholder="Search clients by name or client #…"
+            aria-label="Search clients"
+          />
+        </div>
+      ) : null}
 
       {clientRecords.length === 0 && standaloneEntities.length > 0 ? (
         <div className="mt-3 space-y-3">
@@ -259,7 +354,7 @@ export function ClientRecordManager({
               </tr>
             </thead>
             <tbody>
-              {clientRecords.map((r, idx) => {
+              {filteredClientRecords.map((r, idx) => {
                 const isOpen = expanded.has(r.id);
                 const rootId = (r.primaryEntityId ?? "").trim();
                 const rootNode = rootId ? findNodeById(tree, rootId) : null;
@@ -304,12 +399,38 @@ export function ClientRecordManager({
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <Button
+                            size="sm"
+                            variant="default"
+                            className="h-7 gap-1 px-2 text-[11px] font-bold bg-indigo-600 hover:bg-indigo-700"
+                            type="button"
+                            onClick={() => setAddEntityToClientId(r.id)}
+                          >
+                            <Plus className="size-3" />
+                            Add entity
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 gap-1 px-2 text-[11px] font-bold"
+                            type="button"
+                            onClick={() =>
+                              router.push(`/crm/entities?client=${encodeURIComponent(r.id)}`)
+                            }
+                          >
+                            <Building2 className="size-3" />
+                            Entities
+                          </Button>
                           <Button
                             size="sm"
                             variant="outline"
                             className="h-7 gap-1 px-2 text-[11px] font-bold border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/30 dark:text-indigo-300"
                             onClick={() => {
+                              if (onOpenClientWorkspace) {
+                                onOpenClientWorkspace(r.id);
+                                return;
+                              }
                               const eid = r.primaryEntityId || linkedEntities[0]?.id;
                               if (eid && onOpenEntityDetail) {
                                 onOpenEntityDetail(eid);
@@ -325,6 +446,17 @@ export function ClientRecordManager({
                             <Eye className="size-3" />
                             Detail
                           </Button>
+                          {onEditClientRecord ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className="h-7 gap-1 px-2 text-[11px] font-bold"
+                              type="button"
+                              onClick={() => onEditClientRecord(r.id)}
+                            >
+                              Edit
+                            </Button>
+                          ) : null}
                           <Button
                             size="sm"
                             variant="ghost"
@@ -374,7 +506,8 @@ export function ClientRecordManager({
             linkToClientRecordId={addEntityToClientId}
             onCreated={() => {
               setAddEntityToClientId(null);
-              // Optionally refetch or update local state
+              void queryClient.invalidateQueries({ queryKey: ["crm", "client-records"] });
+              void queryClient.invalidateQueries({ queryKey: ["crm", "client-record"] });
               void getClientRecord(addEntityToClientId).then((res) => {
                 setDetail((m) => ({ ...m, [addEntityToClientId]: res.record as any }));
               });

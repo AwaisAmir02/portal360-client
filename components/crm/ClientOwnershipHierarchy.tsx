@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { Building2, User, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { CrmEntityV2ListRow } from "@/lib/crm/types";
+import { crmContactLabel, crmEntityLabel } from "@/lib/crm/display-labels";
 
 type EntityNode = {
   id: string;
@@ -67,16 +68,6 @@ function pctLabel(raw: unknown): string | null {
       ? String(Math.round(n))
       : (Math.round(n * 100) / 100).toFixed(2).replace(/\.?0+$/, "");
   return `${formatted}%`;
-}
-
-function contactDisplayName(c: {
-  firstName?: string | null;
-  lastName?: string | null;
-  email?: string | null;
-  id: string;
-}) {
-  const name = `${(c.firstName ?? "").trim()} ${(c.lastName ?? "").trim()}`.trim();
-  return name || c.email || c.id;
 }
 
 export function ClientOwnershipHierarchy(props: {
@@ -167,7 +158,7 @@ export function ClientOwnershipHierarchy(props: {
                   <div className="flex items-start gap-2">
                     <span className="mt-0.5 shrink-0 text-[12px]">{entityIcon(e.entityType)}</span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold">{e.entityName}</p>
+                      <p className="truncate text-sm font-semibold">{crmEntityLabel(e)}</p>
                       <p className="text-[11px] text-muted-foreground">{e.entityType ?? "ENTITY"}</p>
                     </div>
                     <Building2 className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
@@ -185,7 +176,7 @@ export function ClientOwnershipHierarchy(props: {
                       <ul className="mt-1.5 max-h-28 space-y-1 overflow-y-auto text-[11px]">
                         {entityContacts.map((c) => (
                           <li key={c.id} className="flex min-w-0 items-center justify-between gap-2">
-                            <span className="min-w-0 truncate">{contactDisplayName(c)}</span>
+                            <span className="min-w-0 truncate">{crmContactLabel(c)}</span>
                             {c.role ? (
                               <span className="shrink-0 rounded-md bg-muted/60 px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground">
                                 {c.role}

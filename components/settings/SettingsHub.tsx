@@ -70,12 +70,12 @@ export function SettingsHub() {
     () =>
       isClientPortalUser
         ? TABS.filter(
-            (t) =>
-              t.id === "usage" ||
-              t.id === "profile" ||
-              t.id === "notifications" ||
-              t.id === "appearance",
-          )
+          (t) =>
+            t.id === "usage" ||
+            t.id === "profile" ||
+            t.id === "notifications" ||
+            t.id === "appearance",
+        )
         : TABS,
     [isClientPortalUser],
   );
@@ -317,7 +317,7 @@ function UsagePanel() {
         </div>
       </div>
 
-        <div className="grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
+      <div className="grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
         <div className="rounded-[24px] border border-border/70 bg-white/85 p-5 shadow-sm dark:border-white/10 dark:bg-white/[0.04]">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Capacity watchlist</p>
@@ -881,7 +881,7 @@ function SecurityPlaceholderPanel() {
         const d = ((res as Record<string, unknown>).data ?? res) as { passkeys?: { id: string; name: string; createdAt: string }[] };
         setPasskeyList(d.passkeys ?? []);
       })
-      .catch(() => {});
+      .catch(() => { });
     return () => { cancelled = true; };
   }, []);
 
@@ -1300,137 +1300,137 @@ function SecurityPlaceholderPanel() {
                 ) : null}
               </div>
 
-            {/* TOTP Google Authenticator */}
-            <div className={cn(
-              "rounded-2xl border transition-all duration-200",
-              totpEnabled ? "border-emerald-500/30 bg-emerald-500/5" : "border-border/60 bg-background/70 dark:border-white/10",
-            )}>
-              <div className="flex items-start gap-3 p-4">
-                <span className={cn(
-                  "flex size-10 shrink-0 items-center justify-center rounded-xl",
-                  totpEnabled ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-muted text-muted-foreground dark:bg-white/5",
-                )}>
-                  <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d={"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"} />
-                  </svg>
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-foreground dark:text-white">Google Authenticator</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {totpEnabled ? "Active · scan QR in your authenticator app" : "Time-based one-time codes via Google Authenticator or similar."}
-                  </p>
+              {/* TOTP Google Authenticator */}
+              <div className={cn(
+                "rounded-2xl border transition-all duration-200",
+                totpEnabled ? "border-emerald-500/30 bg-emerald-500/5" : "border-border/60 bg-background/70 dark:border-white/10",
+              )}>
+                <div className="flex items-start gap-3 p-4">
+                  <span className={cn(
+                    "flex size-10 shrink-0 items-center justify-center rounded-xl",
+                    totpEnabled ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-muted text-muted-foreground dark:bg-white/5",
+                  )}>
+                    <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d={"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"} />
+                    </svg>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-foreground dark:text-white">Google Authenticator</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {totpEnabled ? "Active · scan QR in your authenticator app" : "Time-based one-time codes via Google Authenticator or similar."}
+                    </p>
+                  </div>
+                  {totpEnabled ? (
+                    <Button type="button" variant="outline" size="sm" onClick={handleDisableTotp}
+                      className="shrink-0 rounded-xl border-red-500/40 text-red-600 hover:bg-red-500/10 dark:text-red-400">
+                      Disable
+                    </Button>
+                  ) : (
+                    <Button type="button" size="sm" onClick={() => { setTotpExpanded((v) => !v); setEmailExpanded(false); setSmsExpanded(false); setPasskeyExpanded(false); if (!totpSecret) handleInitTotp(); }}
+                      className="shrink-0 rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]">
+                      {totpExpanded ? "Cancel" : "Enable"}
+                    </Button>
+                  )}
                 </div>
-                {totpEnabled ? (
-                  <Button type="button" variant="outline" size="sm" onClick={handleDisableTotp}
-                    className="shrink-0 rounded-xl border-red-500/40 text-red-600 hover:bg-red-500/10 dark:text-red-400">
-                    Disable
-                  </Button>
-                ) : (
-                  <Button type="button" size="sm" onClick={() => { setTotpExpanded((v) => !v); setEmailExpanded(false); setSmsExpanded(false); setPasskeyExpanded(false); if (!totpSecret) handleInitTotp(); }}
-                    className="shrink-0 rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]">
-                    {totpExpanded ? "Cancel" : "Enable"}
-                  </Button>
-                )}
-              </div>
 
-              {totpExpanded && !totpEnabled ? (
-                <div className="border-t border-border/40 px-4 pb-4 pt-3 space-y-3 dark:border-white/8">
-                  {totpInitLoading ? (
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                      <Loader2 className="size-3.5 animate-spin" /> Generating QR code…
-                    </div>
-                  ) : totpQr ? (
-                    <>
-                      <p className="text-xs text-muted-foreground">
-                        Scan this QR code with <span className="font-medium text-foreground">Google Authenticator</span>, Authy, or any TOTP app.
-                      </p>
-                      {/* QR code rendered via Google Charts API */}
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(totpQr)}`}
-                        alt="TOTP QR code"
-                        className="rounded-xl border border-border/40"
-                        width={160}
-                        height={160}
-                      />
-                      <p className="text-[11px] text-muted-foreground break-all">
-                        Manual key: <span className="font-mono font-medium text-foreground">{totpSecret}</span>
-                      </p>
-                      <div className="flex gap-2 sm:max-w-xs">
-                        <Input type="text" inputMode="numeric" maxLength={6} placeholder="000000"
-                          value={totpCode}
-                          onChange={(e) => setTotpCode((e.target as HTMLInputElement).value.replace(/\D/g, "").slice(0, 6))}
-                          className="tracking-[0.35em] text-center font-mono text-base" />
-                        <Button type="button" onClick={handleEnableTotp} disabled={totpCode.length !== 6}
-                          className="shrink-0 rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]">Verify</Button>
+                {totpExpanded && !totpEnabled ? (
+                  <div className="border-t border-border/40 px-4 pb-4 pt-3 space-y-3 dark:border-white/8">
+                    {totpInitLoading ? (
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <Loader2 className="size-3.5 animate-spin" /> Generating QR code…
                       </div>
-                    </>
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
-
-            {/* ── Passkeys ── */}
-            <div className={cn(
-              "rounded-2xl border transition-all duration-200",
-              passkeysEnabled ? "border-emerald-500/30 bg-emerald-500/5 dark:bg-emerald-500/8" : "border-border/60 bg-background/70 dark:border-white/10",
-            )}>
-              <div className="flex items-start gap-3 p-4">
-                <span className={cn(
-                  "flex size-10 shrink-0 items-center justify-center rounded-xl",
-                  passkeysEnabled ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-muted text-muted-foreground dark:bg-white/5",
-                )}>
-                  <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4" />
-                  </svg>
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-foreground dark:text-white">Passkeys</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {passkeysEnabled ? `Active · ${passkeyCount} passkey${passkeyCount !== 1 ? "s" : ""} registered` : "Sign in with Face ID, Touch ID, or a hardware security key."}
-                  </p>
-                </div>
-                <Button type="button" size="sm" onClick={() => { setPasskeyExpanded((v) => !v); setEmailExpanded(false); setSmsExpanded(false); setTotpExpanded(false); }}
-                  className="shrink-0 rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]">
-                  {passkeyExpanded ? "Close" : passkeysEnabled ? "Manage" : "Add"}
-                </Button>
+                    ) : totpQr ? (
+                      <>
+                        <p className="text-xs text-muted-foreground">
+                          Scan this QR code with <span className="font-medium text-foreground">Google Authenticator</span>, Authy, or any TOTP app.
+                        </p>
+                        {/* QR code rendered via Google Charts API */}
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(totpQr)}`}
+                          alt="TOTP QR code"
+                          className="rounded-xl border border-border/40"
+                          width={160}
+                          height={160}
+                        />
+                        <p className="text-[11px] text-muted-foreground break-all">
+                          Manual key: <span className="font-mono font-medium text-foreground">{totpSecret}</span>
+                        </p>
+                        <div className="flex gap-2 sm:max-w-xs">
+                          <Input type="text" inputMode="numeric" maxLength={6} placeholder="000000"
+                            value={totpCode}
+                            onChange={(e) => setTotpCode((e.target as HTMLInputElement).value.replace(/\D/g, "").slice(0, 6))}
+                            className="tracking-[0.35em] text-center font-mono text-base" />
+                          <Button type="button" onClick={handleEnableTotp} disabled={totpCode.length !== 6}
+                            className="shrink-0 rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]">Verify</Button>
+                        </div>
+                      </>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
 
-              {passkeyExpanded ? (
-                <div className="border-t border-border/40 px-4 pb-4 pt-3 space-y-3 dark:border-white/8">
-                  {passkeyList.length > 0 ? (
-                    <div className="space-y-2">
-                      {passkeyList.map((pk) => (
-                        <div key={pk.id} className="flex items-center justify-between gap-2 rounded-xl border border-border/40 bg-background/60 px-3 py-2 dark:border-white/8">
-                          <div>
-                            <p className="text-xs font-medium text-foreground">{pk.name}</p>
-                            <p className="text-[11px] text-muted-foreground">Added {new Date(pk.createdAt).toLocaleDateString()}</p>
-                          </div>
-                          <button type="button" onClick={() => handleDeletePasskey(pk.id)}
-                            className="text-[11px] text-red-500 hover:underline">Remove</button>
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
-                  <label className="block space-y-1 sm:max-w-xs">
-                    <span className="text-xs font-medium text-muted-foreground">Passkey name (optional)</span>
-                    <Input
-                      type="text"
-                      placeholder="e.g. MacBook Touch ID"
-                      value={passkeyName}
-                      onChange={(e) => setPasskeyName((e.target as HTMLInputElement).value)}
-                    />
-                  </label>
-                  <Button type="button" disabled={passkeyRegistering} onClick={handleRegisterPasskey}
-                    className="rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]">
-                    {passkeyRegistering ? <><Loader2 className="size-4 animate-spin" /> Registering…</> : "Register new passkey"}
+              {/* ── Passkeys ── */}
+              <div className={cn(
+                "rounded-2xl border transition-all duration-200",
+                passkeysEnabled ? "border-emerald-500/30 bg-emerald-500/5 dark:bg-emerald-500/8" : "border-border/60 bg-background/70 dark:border-white/10",
+              )}>
+                <div className="flex items-start gap-3 p-4">
+                  <span className={cn(
+                    "flex size-10 shrink-0 items-center justify-center rounded-xl",
+                    passkeysEnabled ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" : "bg-muted text-muted-foreground dark:bg-white/5",
+                  )}>
+                    <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4" />
+                    </svg>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-foreground dark:text-white">Passkeys</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {passkeysEnabled ? `Active · ${passkeyCount} passkey${passkeyCount !== 1 ? "s" : ""} registered` : "Sign in with Face ID, Touch ID, or a hardware security key."}
+                    </p>
+                  </div>
+                  <Button type="button" size="sm" onClick={() => { setPasskeyExpanded((v) => !v); setEmailExpanded(false); setSmsExpanded(false); setTotpExpanded(false); }}
+                    className="shrink-0 rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]">
+                    {passkeyExpanded ? "Close" : passkeysEnabled ? "Manage" : "Add"}
                   </Button>
-                  <p className="text-[11px] text-muted-foreground">Your browser will prompt you to use Face ID, Touch ID, or a security key.</p>
                 </div>
-              ) : null}
-            </div>
 
-          </div>
+                {passkeyExpanded ? (
+                  <div className="border-t border-border/40 px-4 pb-4 pt-3 space-y-3 dark:border-white/8">
+                    {passkeyList.length > 0 ? (
+                      <div className="space-y-2">
+                        {passkeyList.map((pk) => (
+                          <div key={pk.id} className="flex items-center justify-between gap-2 rounded-xl border border-border/40 bg-background/60 px-3 py-2 dark:border-white/8">
+                            <div>
+                              <p className="text-xs font-medium text-foreground">{pk.name}</p>
+                              <p className="text-[11px] text-muted-foreground">Added {new Date(pk.createdAt).toLocaleDateString()}</p>
+                            </div>
+                            <button type="button" onClick={() => handleDeletePasskey(pk.id)}
+                              className="text-[11px] text-red-500 hover:underline">Remove</button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
+                    <label className="block space-y-1 sm:max-w-xs">
+                      <span className="text-xs font-medium text-muted-foreground">Passkey name (optional)</span>
+                      <Input
+                        type="text"
+                        placeholder="e.g. MacBook Touch ID"
+                        value={passkeyName}
+                        onChange={(e) => setPasskeyName((e.target as HTMLInputElement).value)}
+                      />
+                    </label>
+                    <Button type="button" disabled={passkeyRegistering} onClick={handleRegisterPasskey}
+                      className="rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]">
+                      {passkeyRegistering ? <><Loader2 className="size-4 animate-spin" /> Registering…</> : "Register new passkey"}
+                    </Button>
+                    <p className="text-[11px] text-muted-foreground">Your browser will prompt you to use Face ID, Touch ID, or a security key.</p>
+                  </div>
+                ) : null}
+              </div>
+
+            </div>
           )}
 
           {mfaMsg ? (
@@ -1471,25 +1471,25 @@ function AppearancePanel() {
     description: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    {
-      key: "light",
-      label: "Light",
-      description: "Clean, bright workspace for daytime work.",
-      icon: Sun,
-    },
-    {
-      key: "eye",
-      label: "Eye comfort",
-      description: "Warm tones and softer contrast for long sessions.",
-      icon: Eye,
-    },
-    {
-      key: "dark",
-      label: "Dark",
-      description: "Low-light mode for evening or focused work.",
-      icon: Moon,
-    },
-  ];
+      {
+        key: "light",
+        label: "Light",
+        description: "Clean, bright workspace for daytime work.",
+        icon: Sun,
+      },
+      {
+        key: "eye",
+        label: "Eye comfort",
+        description: "Warm tones and softer contrast for long sessions.",
+        icon: Eye,
+      },
+      {
+        key: "dark",
+        label: "Dark",
+        description: "Low-light mode for evening or focused work.",
+        icon: Moon,
+      },
+    ];
 
   return (
     <section className="space-y-6">
@@ -1845,7 +1845,7 @@ function TaskTemplatesSettingsSection() {
             {taskRows.map((r) => (
               <TaskTemplateEditRow
                 key={r.id}
-                row={r}
+                row={{ ...r, description: r.description ?? null, checklistTemplateId: r.checklistTemplateId ?? null }}
                 checklistOptions={checklistRows}
                 onUpdate={(id, patch) => void updateMut.mutateAsync({ id, patch })}
                 onDelete={(id) => void deleteMut.mutateAsync(id)}

@@ -110,7 +110,7 @@ function SyncRow({ entry }: { entry: IntegrationSyncEntry }) {
         {entry.status === "failed" && entry.errorMessage && (
           <p className="text-xs text-destructive truncate max-w-xs">{entry.errorMessage}</p>
         )}
-        {entry.pushError && (
+        {!!entry.pushError && (
           <p className="text-xs text-destructive">{apiErrorMessage(entry.pushError)}</p>
         )}
         {successHint && (

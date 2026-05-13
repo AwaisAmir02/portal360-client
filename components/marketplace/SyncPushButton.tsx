@@ -93,7 +93,7 @@ export function SyncPushButton({
           {successMsg}
         </p>
       )}
-      {isError && error && (
+      {isError && !!error && (
         <p className="text-xs text-destructive">{apiErrorMessage(error)}</p>
       )}
     </div>

@@ -8,7 +8,6 @@ const LINKS = [
   { href: "/marketplace/xero", label: "Overview" },
   { href: "/marketplace/xero/contacts", label: "Contacts" },
   { href: "/marketplace/xero/billing", label: "Invoices" },
-  { href: "/marketplace/xero/practice", label: "Practice" },
 ] as const;
 
 export function XeroHubNav() {

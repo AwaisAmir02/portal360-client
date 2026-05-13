@@ -156,7 +156,85 @@ export type CrmEntityV2ListRow = CrmEntityV2 & {
   contacts?: CrmContactV2Row[];
 };
 
-export type AddClientWizardPayload = {
+export type CrmClientRecordV2Row = {
+  id: string;
+  clientNumber?: string | null;
+  clientName: string;
+  clientType: string;
+  clientStatus: string;
+  clientSinceDate?: string | null;
+  primaryEntityId?: string | null;
+  primaryContactId?: string | null;
+  profile?: Record<string, unknown> | null;
+  updatedAt?: string;
+  entityLinks?: Array<{
+    entity: {
+      id: string;
+      entityName: string;
+      entityType?: string | null;
+      status?: string | null;
+      parentEntityId?: string | null;
+    };
+  }>;
+  contactLinks?: Array<{ 
+    contact: { id: string; firstName?: string | null; lastName?: string | null; email?: string | null; phone?: string | null };
+    allowedEntityIds?: string[];
+  }>;
+};
+
+export type CreateCrmClientRecordPayload = {
+  /** Public invite: server creates directory contact when primaryContactId is absent. */
+  invitePrimaryContact?: {
+    firstName: string;
+    lastName: string;
+    email: string;
+    phone?: string;
+  };
+  identity: {
+    clientNumber?: string;
+    clientName: string;
+    /** Configurable in CRM settings (hub preferences). */
+    clientType: string;
+    clientStatus?: "Active" | "Inactive" | "On Hold" | "Ceased" | "Archived";
+    clientSinceDate?: string;
+    /** Configurable in CRM settings (hub preferences). */
+    clientTier?: string;
+    industry?: string;
+    tags?: string[];
+  };
+  relationships?: {
+    primaryContactId?: string;
+    secondaryContactId?: string;
+    primaryEntityId?: string;
+  };
+  comms?: {
+    preferredChannel?: "Email" | "Phone" | "Post" | "Portal";
+    correspondenceName?: string;
+    correspondenceAddress?: string;
+    newsletterOptIn?: boolean;
+    doNotMarket?: boolean;
+    languagePreference?: string;
+    specialCommunicationNotes?: string;
+  };
+  aml?: {
+    kycStatus?: "Not Started" | "In Progress" | "Verified" | "Needs Review" | "Failed";
+    kycLastVerifiedDate?: string;
+    kycNextReviewDue?: string;
+    amlRiskRating?: "Low" | "Medium" | "High";
+    amlRiskRatingDate?: string;
+    amlNotes?: string;
+  };
+  internal?: {
+    clientRiskRating?: string;
+    riskNotes?: string;
+    sensitiveClientFlag?: boolean;
+    sensitivityReason?: string;
+    partnerSignOffRequired?: boolean;
+    internalNotes?: string;
+  };
+};
+
+export type AddEntityWizardPayload = {
   entity: {
     entityName: string;
     tradingName?: string;
@@ -291,7 +369,13 @@ export type AddClientWizardPayload = {
 };
 
 /** PATCH body for `/crm-v2/entities/:id` — same field surface as wizard entity. */
-export type CrmEntityUpdatePayload = AddClientWizardPayload["entity"];
+export type CrmEntityUpdatePayload = AddEntityWizardPayload["entity"];
+
+/**
+ * Back-compat: some branches referenced this payload as `AddClientWizardPayload`
+ * (same shape as `AddEntityWizardPayload`).
+ */
+export type AddClientWizardPayload = AddEntityWizardPayload;
 
 /** Row from GET `/crm-activities-v2/timeline` (Prisma `CrmActivityV2`). */
 /** PATCH `/crm-activities-v2/:id` — partial update. */
@@ -326,6 +410,18 @@ export type CrmTimelineItem = {
 };
 
 /** GET `/api/crm-v2/entities/hierarchy` */
+export type CrmHierarchyEngagementRow = {
+  id: string;
+  entityId: string | null;
+  status: string;
+  packageId: string | null;
+  package: { id: string; name: string } | null;
+  lines: Array<{
+    customServiceName: string | null;
+    catalogueItem: { name: string } | null;
+  }>;
+};
+
 export type CrmHierarchyResponse = {
   entities: CrmEntityV2[];
   ownerships: Array<{
@@ -335,6 +431,8 @@ export type CrmHierarchyResponse = {
     percentage?: string | number | null;
   }>;
   tree: unknown[];
+  /** Service engagements linked to CRM entities (package / catalogue lines). */
+  engagements?: CrmHierarchyEngagementRow[];
 };
 
 export type CreateCrmContactPayload = {

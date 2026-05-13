@@ -163,11 +163,10 @@ export function PricingCard({
             {features.slice(0, 6).map((f) => (
               <li key={f} className="flex items-start gap-2.5">
                 <div
-                  className={
-                    mostPopular
-                      ? "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full"
-                      : "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"
-                  }
+                  className={cn(
+                    "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full",
+                    !mostPopular && "bg-muted text-muted-foreground"
+                  )}
                   style={mostPopular
                     ? { backgroundColor: PURPLE, color: "#ffffff" }
                     : undefined}

@@ -81,7 +81,7 @@ export function LeadDetailModal({ lead, open, onClose, onConvert, isConverting }
   useEffect(() => {
     if (open && lead) setFormData({ ...lead });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, lead?.id, lead?.status, lead?.convertedToEntityId, lead?.updatedAt]);
+  }, [open, lead?.id, lead?.status, lead?.convertedToEntityId, lead?.convertedToClientRecord, lead?.updatedAt]);
 
   const handleSave = async () => {
     try {
@@ -101,7 +101,9 @@ export function LeadDetailModal({ lead, open, onClose, onConvert, isConverting }
     updateField(key, arr.includes(item) ? arr.filter((x: string) => x !== item) : [...arr, item]);
   };
 
-  const isConverted = Boolean(formData.convertedToEntityId);
+  const isConverted =
+    Boolean(formData.convertedToEntityId) ||
+    Boolean((formData as { convertedToClientRecord?: unknown[] }).convertedToClientRecord?.length);
 
   return (
     <CrmModalShell

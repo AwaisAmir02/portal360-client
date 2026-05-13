@@ -34,6 +34,7 @@ import {
   updateEntity,
   updateTimelineItem,
   upsertProtectedFieldPolicy,
+  updateClientRecord,
   type AddEntityOwnershipBody,
 } from "@/lib/crm/api";
 import type {
@@ -43,10 +44,11 @@ import type {
   UpdateTimelinePayload,
 } from "@/lib/crm/types";
 
-export function useCrmEntities(q?: string, listOpts?: { pageSize?: number }) {
+export function useCrmEntities(q?: string, listOpts?: { pageSize?: number; enabled?: boolean }) {
   return useQuery({
     queryKey: qk.crmEntities(q, listOpts?.pageSize),
     queryFn: () => fetchEntities(q, listOpts),
+    enabled: listOpts?.enabled ?? true,
   });
 }
 
@@ -66,10 +68,11 @@ export function useCrmContactProfile(contactId: string | undefined) {
   });
 }
 
-export function useCrmHubPreferences() {
+export function useCrmHubPreferences(enabled = true) {
   return useQuery({
     queryKey: qk.crmHubPreferences,
     queryFn: fetchHubPreferences,
+    enabled,
   });
 }
 
@@ -236,6 +239,8 @@ export function useCrmMutations() {
       onSuccess: async () => {
         await invalidateCore();
         await qc.invalidateQueries({ queryKey: ["crm", "leads"] });
+        await qc.invalidateQueries({ queryKey: ["crm", "client-records"] });
+        await qc.invalidateQueries({ queryKey: ["crm", "client-records-list"] });
       },
     }),
     patchHubPreferences: useMutation({
@@ -243,6 +248,16 @@ export function useCrmMutations() {
       onSuccess: async () => {
         await qc.invalidateQueries({ queryKey: qk.crmHubPreferences });
       },
+    }),
+    updateClientRecord: useMutation({
+      mutationFn: ({
+        id,
+        payload,
+      }: {
+        id: string;
+        payload: Parameters<typeof updateClientRecord>[1];
+      }) => updateClientRecord(id, payload),
+      onSuccess: invalidateCore,
     }),
   };
 }

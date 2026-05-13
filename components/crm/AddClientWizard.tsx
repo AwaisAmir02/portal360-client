@@ -24,12 +24,14 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { crmContactLabel } from "@/lib/crm/display-labels";
 import { useCrmMutations } from "@/hooks/crm/use-crm";
 import { useCrmEntities } from "@/hooks/crm/use-crm";
 import { apiGet, apiErrorMessage } from "@/lib/api-client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
+import { CrmSearchableSelect, type CrmSearchableOption } from "@/components/crm/CrmSearchableSelect";
 import { Button } from "@/components/ui/button";
 import type { AddClientWizardPayload } from "@/lib/crm/types";
 import {
@@ -63,11 +65,26 @@ type Ownership = {
 const DRAFT_KEY = "portal360_crm_add_entity_wizard_v1";
 const DRAFT_DEBOUNCE_MS = 400;
 
+/**
+ * Client-only placeholder: resolved to the **primary** entity's id after the first successful
+ * create in a multi-entity batch (see submit loop). Never send unresolved to the API.
+ */
+const WIZARD_PARENT_PRIMARY = "__wizard_primary__";
+
+function newEntitySlotKey(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `slot_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+}
+
 type DraftShape = {
   v: 1;
   step: number;
   /** Full entity form per slot (tab). Preferred over legacy `entity` + `extraEntities`. */
   entitySlots?: EntityFormValues[];
+  /** Stable React keys per slot — avoids tab state swapping when removing/reordering. */
+  slotKeys?: string[];
   activeSlot?: number;
   primarySlotIndex?: number;
   /** Legacy single-entity draft */
@@ -160,7 +177,7 @@ export function AddClientWizard(props: {
       for (const c of e.contacts ?? []) {
         out.push({
           id: c.id,
-          label: `${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || c.email || c.id,
+          label: crmContactLabel(c),
         });
       }
     }
@@ -178,6 +195,32 @@ export function AddClientWizard(props: {
       })),
     [contacts],
   );
+
+  const addClientOwnershipEntitySearchOptions = useMemo((): CrmSearchableOption[] => {
+    return (entityOptions as Array<{ id: string; entityName: string; entityType?: string }>).map((e) => {
+      const icon = e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢";
+      return {
+        value: e.id,
+        label: `${icon} ${e.entityName}`,
+        searchText: e.entityName,
+      };
+    });
+  }, [entityOptions]);
+
+  const addClientOwnershipContactSearchOptions = useMemo((): CrmSearchableOption[] => {
+    const fromForm = wizardContactOwnershipOptions.map((c) => ({
+      value: c.id,
+      label: c.label,
+      group: "Contacts in this form",
+    }));
+    const existing = contactOptions.map((c) => ({
+      value: c.id,
+      label: c.label,
+      group: "Existing contacts",
+    }));
+    return [...fromForm, ...existing];
+  }, [wizardContactOwnershipOptions, contactOptions]);
+
   const defaultFormValues: EntityFormValues = {
     entityName: "",
     entityType: "Company",
@@ -217,12 +260,31 @@ export function AddClientWizard(props: {
   };
 
   const [entitySlots, setEntitySlots] = useState<EntityFormValues[]>(() => [{ ...defaultFormValues }]);
+  const [slotKeys, setSlotKeys] = useState<string[]>(() => [newEntitySlotKey()]);
   const [activeSlot, setActiveSlot] = useState(0);
   const [primarySlotIndex, setPrimarySlotIndex] = useState(0);
   const activeSlotRef = useRef(0);
   useEffect(() => {
     activeSlotRef.current = activeSlot;
   }, [activeSlot]);
+
+  const parentEntitySearchOptions = useMemo((): CrmSearchableOption[] => {
+    const rows: CrmSearchableOption[] = [{ value: "", label: "Top-level entity (no parent)" }];
+    if (entitySlots.length > 1 && primarySlotIndex !== activeSlot) {
+      rows.push({
+        value: WIZARD_PARENT_PRIMARY,
+        label: "Under primary entity (this setup — saved first)",
+      });
+    }
+    for (const e of entityOptions as Array<{ id: string; entityName: string }>) {
+      rows.push({
+        value: e.id,
+        label: `Existing: ${e.entityName}`,
+        searchText: e.entityName,
+      });
+    }
+    return rows;
+  }, [entitySlots.length, primarySlotIndex, activeSlot, entityOptions]);
 
   const form = useForm<EntityFormValues>({
     resolver: zodResolver(entityFormSchema) as Resolver<EntityFormValues>,
@@ -236,6 +298,8 @@ export function AddClientWizard(props: {
   }, [props.seedParentEntityId, form]);
 
   const watchedEntity = useWatch({ control: form.control });
+  /** Stable snapshot so draft persistence does not fight stale `entitySlots` or loop renders. */
+  const formValuesSig = JSON.stringify(watchedEntity);
   const [draftRestored, setDraftRestored] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -254,6 +318,13 @@ export function AddClientWizard(props: {
       }
       if (Array.isArray(parsed.entitySlots) && parsed.entitySlots.length > 0) {
         setEntitySlots(parsed.entitySlots);
+        const keysOk =
+          Array.isArray(parsed.slotKeys) && parsed.slotKeys.length === parsed.entitySlots.length;
+        setSlotKeys(
+          keysOk
+            ? parsed.slotKeys!
+            : parsed.entitySlots.map(() => newEntitySlotKey()),
+        );
         const a = typeof parsed.activeSlot === "number" ? parsed.activeSlot : 0;
         const safeA = Math.max(0, Math.min(a, parsed.entitySlots.length - 1));
         setActiveSlot(safeA);
@@ -266,6 +337,7 @@ export function AddClientWizard(props: {
       } else if (parsed.entity && typeof parsed.entity === "object") {
         const base = { ...defaultFormValues, ...parsed.entity } as EntityFormValues;
         setEntitySlots([base]);
+        setSlotKeys([newEntitySlotKey()]);
         setActiveSlot(0);
         setPrimarySlotIndex(0);
         form.reset(base);
@@ -293,26 +365,30 @@ export function AddClientWizard(props: {
     if (!draftRestored || typeof window === "undefined") return;
     if (saveTimer.current) clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
-      const merged = mergeActiveIntoSlots(entitySlots, activeSlot, form.getValues());
-      const draft: DraftShape = {
-        v: 1,
-        step,
-        entitySlots: merged,
-        activeSlot,
-        primarySlotIndex,
-        contacts: stripPasswordsForStorage(contacts),
-        ownerships,
-      };
-      try {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-      } catch {
-        /* quota */
-      }
+      setEntitySlots((prev) => {
+        const merged = mergeActiveIntoSlots(prev, activeSlotRef.current, form.getValues());
+        const draft: DraftShape = {
+          v: 1,
+          step,
+          entitySlots: merged,
+          slotKeys,
+          activeSlot,
+          primarySlotIndex,
+          contacts: stripPasswordsForStorage(contacts),
+          ownerships,
+        };
+        try {
+          localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+        } catch {
+          /* quota */
+        }
+        return merged;
+      });
     }, DRAFT_DEBOUNCE_MS);
     return () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
     };
-  }, [draftRestored, form, step, contacts, ownerships, entitySlots, activeSlot, primarySlotIndex, watchedEntity]);
+  }, [draftRestored, step, contacts, ownerships, activeSlot, primarySlotIndex, formValuesSig, slotKeys]);
 
   const clearLocalDraft = () => {
     try {
@@ -325,6 +401,7 @@ export function AddClientWizard(props: {
   const resetDraft = () => {
     form.reset(defaultFormValues);
     setEntitySlots([{ ...defaultFormValues }]);
+    setSlotKeys([newEntitySlotKey()]);
     setActiveSlot(0);
     setPrimarySlotIndex(0);
     setContacts([{ firstName: "", lastName: "", email: "", phone: "", role: "Director", isPrimaryContact: true }]);
@@ -357,10 +434,18 @@ export function AddClientWizard(props: {
       );
       return;
     }
+    setSlotKeys((k) => [...k, newEntitySlotKey()]);
     setEntitySlots((prev) => {
       const copy = mergeActiveIntoSlots(prev, activeSlotRef.current, form.getValues());
       copy.push({ ...defaultFormValues });
       const newIdx = copy.length - 1;
+      const prim = primarySlotIndex;
+      if (newIdx !== prim) {
+        copy[newIdx] = {
+          ...copy[newIdx]!,
+          parentEntityId: WIZARD_PARENT_PRIMARY,
+        };
+      }
       queueMicrotask(() => {
         form.reset(copy[newIdx]!);
         setActiveSlot(newIdx);
@@ -370,6 +455,7 @@ export function AddClientWizard(props: {
   };
 
   const duplicateActiveSlot = () => {
+    setSlotKeys((k) => [...k, newEntitySlotKey()]);
     setEntitySlots((prev) => {
       const copy = mergeActiveIntoSlots(prev, activeSlotRef.current, form.getValues());
       const src = copy[activeSlotRef.current]!;
@@ -389,6 +475,12 @@ export function AddClientWizard(props: {
   };
 
   const removeSlotAt = (idx: number) => {
+    setSlotKeys((keys) => {
+      if (keys.length <= 1) return keys;
+      const next = [...keys];
+      next.splice(idx, 1);
+      return next;
+    });
     setEntitySlots((prev) => {
       if (prev.length <= 1) return prev;
       const copy = mergeActiveIntoSlots(prev, activeSlotRef.current, form.getValues());
@@ -447,9 +539,38 @@ export function AddClientWizard(props: {
 
     try {
       let lastEntityId: string | undefined;
+      let primaryCreatedId: string | undefined;
       for (let i = 0; i < payloads.length; i++) {
-        const res = (await createEntityWizard.mutateAsync(payloads[i])) as { entity?: { id: string } };
-        if (res?.entity?.id) lastEntityId = res.entity.id;
+        let payload = payloads[i]!;
+        const rawParent = payload.entity.parentEntityId;
+        if (rawParent === WIZARD_PARENT_PRIMARY) {
+          if (i === 0) {
+            showToast(
+              {
+                type: "error",
+                text: 'The first entity in this batch cannot use "Under primary". Set parent to Top-level or an existing entity.',
+              },
+              9000,
+            );
+            return;
+          }
+          if (!primaryCreatedId) {
+            showToast(
+              { type: "error", text: "Could not resolve primary parent — save the primary entity first." },
+              9000,
+            );
+            return;
+          }
+          payload = {
+            ...payload,
+            entity: { ...payload.entity, parentEntityId: primaryCreatedId },
+          };
+        }
+        const res = (await createEntityWizard.mutateAsync(payload)) as { entity?: { id: string } };
+        if (res?.entity?.id) {
+          lastEntityId = res.entity.id;
+          if (i === 0) primaryCreatedId = res.entity.id;
+        }
       }
       const keepOpen = submitModeRef.current === "next";
       const n = payloads.length;
@@ -463,6 +584,7 @@ export function AddClientWizard(props: {
       clearLocalDraft();
       form.reset(defaultFormValues);
       setEntitySlots([{ ...defaultFormValues }]);
+      setSlotKeys([newEntitySlotKey()]);
       setActiveSlot(0);
       setPrimarySlotIndex(0);
       setContacts([{ firstName: "", lastName: "", email: "", phone: "", role: "Director", isPrimaryContact: true }]);
@@ -525,6 +647,16 @@ export function AddClientWizard(props: {
     }
     if (step === 2) {
       setStepError(null);
+      const mergedForContacts = mergeActiveIntoSlots(entitySlots, activeSlot, form.getValues());
+      const validEmails = contacts.filter((c) => EMAIL_RE.test((c.email ?? "").trim()));
+      const anyIndividual = mergedForContacts.some((s) => s.entityType === "Individual");
+      if (anyIndividual && validEmails.length > 1) {
+        const msg =
+          "One or more entities are Individual — only one contact with a valid email is allowed for that type. Remove extra contacts or change the Individual tab to a company/trust.";
+        setStepError(msg);
+        showToast({ type: "error", text: msg }, 9000);
+        return;
+      }
       const partialEmail = contacts.some(
         (c) => (c.email ?? "").trim() && !EMAIL_RE.test((c.email ?? "").trim()),
       );
@@ -572,7 +704,7 @@ export function AddClientWizard(props: {
     }
     setIsLookupPending(true);
     try {
-      const res = await apiGet(`/crm-v2/abn-lookup/${cleanAbn}`) as any;
+      const res = await apiGet(`/api/crm-v2/abn-lookup/${cleanAbn}`) as any;
       const data = res?.data ?? res;
       if (data) {
         form.setValue("entityName", data.entityName, { shouldValidate: true, shouldDirty: true });
@@ -661,9 +793,10 @@ export function AddClientWizard(props: {
               {entitySlots.map((slot, i) => {
                 const label = slot.entityName?.trim() || `Entity ${i + 1}`;
                 const isActive = i === activeSlot;
+                const tabKey = slotKeys[i] ?? `fallback_${i}`;
                 return (
                   <div
-                    key={i}
+                    key={tabKey}
                     className={cn(
                       "flex max-w-full items-stretch overflow-hidden rounded-xl border shadow-sm transition",
                       isActive
@@ -734,9 +867,15 @@ export function AddClientWizard(props: {
             </p>
             <div className="flex items-center gap-2">
               <Input
+                name="abn"
                 inputMode="numeric"
                 placeholder="Enter ABN (11 digits) to pre-fill this form"
-                {...form.register("abn")}
+                value={typeof watchedEntity?.abn === "string" ? watchedEntity.abn : ""}
+                onChange={(e) =>
+                  form.setValue("abn", e.target.value, { shouldDirty: true, shouldValidate: true })
+                }
+                onBlur={() => void form.trigger("abn")}
+                aria-invalid={!!form.formState.errors.abn}
                 className="flex-1"
               />
               <Button
@@ -876,7 +1015,18 @@ export function AddClientWizard(props: {
             <div className="border-t border-border/50 px-4 pb-4 pt-1">
             <div className="grid gap-3 md:grid-cols-2 pt-2">
             <div className="flex items-center gap-2">
-              <Input inputMode="numeric" placeholder="ABN (already entered above)" {...form.register("abn")} className="flex-1" />
+              <Input
+                name="abn"
+                inputMode="numeric"
+                placeholder="ABN (already entered above)"
+                value={typeof watchedEntity?.abn === "string" ? watchedEntity.abn : ""}
+                onChange={(e) =>
+                  form.setValue("abn", e.target.value, { shouldDirty: true, shouldValidate: true })
+                }
+                onBlur={() => void form.trigger("abn")}
+                aria-invalid={!!form.formState.errors.abn}
+                className="flex-1"
+              />
               <Button type="button" variant="outline" size="sm" onClick={handleAbnLookup} disabled={isLookupPending}>
                 {isLookupPending ? <div className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Search className="size-4" />}
               </Button>
@@ -921,14 +1071,23 @@ export function AddClientWizard(props: {
             </div>
             <Input inputMode="numeric" placeholder="PAYG" {...form.register("payg")} />
             <Input type="date" placeholder="Incorporation Date" {...form.register("incorporationDate")} />
-            <SelectField {...form.register("parentEntityId")}>
-              <option value="">Assign to Client Group / Parent (optional)</option>
-              {entityOptions.map((e: { id: string; entityName: string }) => (
-                <option key={e.id} value={e.id}>
-                  {e.entityName}
-                </option>
-              ))}
-            </SelectField>
+            <div className="md:col-span-2 space-y-1.5">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Parent entity</label>
+              <CrmSearchableSelect
+                options={parentEntitySearchOptions}
+                value={typeof watchedEntity?.parentEntityId === "string" ? watchedEntity.parentEntityId : ""}
+                onValueChange={(v) =>
+                  form.setValue("parentEntityId", v, { shouldDirty: true, shouldValidate: true })
+                }
+                placeholder="Top-level entity (no parent)"
+                searchPlaceholder="Search entities…"
+                triggerClassName="h-10 rounded-xl"
+              />
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Your workspace is one account; existing rows are other CRM entities. Stack groups using parent — use “Under
+                primary” to attach this tab under the starred primary when saving several entities at once.
+              </p>
+            </div>
             </div>
             </div>
           </details>
@@ -1201,50 +1360,31 @@ export function AddClientWizard(props: {
                   <option value="CONTACT">CONTACT</option><option value="ENTITY">ENTITY</option>
                 </SelectField>
                 {o.ownerType === "ENTITY" ? (
-                  <SelectField
+                  <CrmSearchableSelect
+                    options={addClientOwnershipEntitySearchOptions}
                     value={o.ownerId}
-                    onChange={(e) =>
+                    onValueChange={(v) =>
                       setOwnerships((arr) =>
-                        arr.map((x, idx) => (idx === i ? { ...x, ownerId: e.target.value } : x)),
+                        arr.map((x, idx) => (idx === i ? { ...x, ownerId: v } : x)),
                       )
                     }
-                  >
-                    <option value="">Select Owner Entity</option>
-                    {entityOptions.map((e: { id: string; entityName: string; entityType?: string }) => (
-                      <option key={e.id} value={e.id}>
-                        {e.entityType === "INDIVIDUAL" ? "👤" : e.entityType === "TRUST" ? "🛡️" : "🏢"} {e.entityName}
-                      </option>
-                    ))}
-                  </SelectField>
+                    placeholder="Select owner entity"
+                    searchPlaceholder="Search entities…"
+                    triggerClassName="h-10 rounded-xl"
+                  />
                 ) : (
-                  <SelectField
+                  <CrmSearchableSelect
+                    options={addClientOwnershipContactSearchOptions}
                     value={o.ownerId}
-                    onChange={(e) =>
+                    onValueChange={(v) =>
                       setOwnerships((arr) =>
-                        arr.map((x, idx) => (idx === i ? { ...x, ownerId: e.target.value } : x)),
+                        arr.map((x, idx) => (idx === i ? { ...x, ownerId: v } : x)),
                       )
                     }
-                  >
-                    <option value="">Select Owner Contact</option>
-                    {wizardContactOwnershipOptions.length > 0 ? (
-                      <optgroup label="Contacts in this form">
-                        {wizardContactOwnershipOptions.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ) : null}
-                    {contactOptions.length > 0 ? (
-                      <optgroup label="Existing contacts">
-                        {contactOptions.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ) : null}
-                  </SelectField>
+                    placeholder="Select owner contact"
+                    searchPlaceholder="Search contacts…"
+                    triggerClassName="h-10 rounded-xl"
+                  />
                 )}
                 <Input placeholder="Ownership Percentage" type="number" value={o.ownershipPercentage ?? ""} onChange={(e) => setOwnerships((arr) => arr.map((x, idx) => idx === i ? { ...x, ownershipPercentage: e.target.value ? Number(e.target.value) : undefined } : x))} />
                 <Input placeholder="Shares" type="number" value={o.shares ?? ""} onChange={(e) => setOwnerships((arr) => arr.map((x, idx) => idx === i ? { ...x, shares: e.target.value ? Number(e.target.value) : undefined } : x))} />

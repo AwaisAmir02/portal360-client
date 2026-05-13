@@ -12,6 +12,8 @@ import {
 import { cn } from "@/lib/utils";
 import { DotGrid, PlusMark, FloatDot, CircleRing, DashedLine } from "@/components/ui/decorative-elements";
 
+const CARD_BG = { background: "linear-gradient(145deg, #faf5ff 0%, #ede9fe 60%, #f5f3ff 100%)" };
+
 type Feature = {
   id: string;
   icon: React.ElementType;
@@ -20,9 +22,10 @@ type Feature = {
   badgeColor: string;
   title: string;
   description: string;
-  image: string;
+  images: string[];
   cta: string;
   ctaColor: string;
+  cropThumbnails?: boolean;
 };
 
 const TABS: { id: string; label: string; icon: React.ElementType; features: Feature[] }[] = [
@@ -39,7 +42,11 @@ const TABS: { id: string; label: string; icon: React.ElementType; features: Feat
         badgeColor: "bg-[#3A67EC]/10 text-[#3A67EC]",
         title: "Centralised Communication Centre",
         description: "One consolidated mailbox, live chat, and secure client portal that works with the tools you already use — Microsoft 365 and Google Workspace included.",
-        image: "/Core solutions/Communication.png",
+        images: [
+          "/Core solutions/Communication/Communication1.png",
+          "/Core solutions/Communication/Communication2.png",
+          "/Core solutions/Communication/Communication3.png",
+        ],
         cta: "Communication Centre",
         ctaColor: "text-[#3A67EC]",
       },
@@ -51,7 +58,11 @@ const TABS: { id: string; label: string; icon: React.ElementType; features: Feat
         badgeColor: "bg-[#FBAF1A]/15 text-[#b45309]",
         title: "Contextual Client Records",
         description: "All conversations, files, and tasks are linked to client profiles with live integrations for Microsoft 365 and Google Workspace. Complete client history in one place.",
-        image: "/Core solutions/Live integrations.png",
+        images: [
+          "/Core solutions/CRM/CRM11.png",
+          "/Core solutions/CRM/CRM22.png",
+          "/Core solutions/CRM/CRM33.png",
+        ],
         cta: "CRM & Onboarding",
         ctaColor: "text-[#b45309]",
       },
@@ -70,7 +81,11 @@ const TABS: { id: string; label: string; icon: React.ElementType; features: Feat
         badgeColor: "bg-[#22C55E]/10 text-[#16a34a]",
         title: "Custom Productivity & Workflows",
         description: "Create workflows that match how your practice operates. Manage tasks, timesheets, invoicing, or build client-specific workflows that automate the repetitive work.",
-        image: "/Core solutions/Productivity centre.png",
+        images: [
+          "/Core solutions/Productivity center/Productivity centre1.png",
+          "/Core solutions/Productivity center/Productivity centre2.png",
+          "/Core solutions/Productivity center/Productivity centre3.png",
+        ],
         cta: "Productivity Centre",
         ctaColor: "text-[#16a34a]",
       },
@@ -82,7 +97,10 @@ const TABS: { id: string; label: string; icon: React.ElementType; features: Feat
         badgeColor: "bg-[#8B5CF6]/10 text-[#7c3aed]",
         title: "Frictionless Approvals & eSignatures",
         description: "Fast approvals via web or mobile app reduce follow-ups and speed up turnaround times. Send, track, and collect signatures digitally — no printing required.",
-        image: "/Core solutions/signatures.png",
+        images: [
+          "/Core solutions/Signature/signatures1.png",
+          "/Core solutions/Signature/signatures2.png",
+        ],
         cta: "eSignatures",
         ctaColor: "text-[#7c3aed]",
       },
@@ -94,7 +112,10 @@ const TABS: { id: string; label: string; icon: React.ElementType; features: Feat
         badgeColor: "bg-zinc-100 text-zinc-700",
         title: "A CRM Built for Professionals",
         description: "Automated onboarding, complete client history, and integrated AML for compliant and efficient setup. Purpose-built for financial professionals.",
-        image: "/Core solutions/CRM.png",
+        images: [
+          "/Core solutions/CRM/CRM11.png",
+          "/Core solutions/CRM/CRM33.png",
+        ],
         cta: "CRM & Professionals",
         ctaColor: "text-zinc-700",
       },
@@ -113,7 +134,7 @@ const TABS: { id: string; label: string; icon: React.ElementType; features: Feat
         badgeColor: "bg-[#3A67EC]/10 text-[#3A67EC]",
         title: "Entity Manager",
         description: "Manage directors, shareholding, lodgements, and consolidated reporting across all entities. Export entity data in one click — full visibility over complex structures.",
-        image: "/file manager and entity/Entity manager.png",
+        images: ["/Core solutions/Entity manager1.png"],
         cta: "Entity Management",
         ctaColor: "text-[#3A67EC]",
       },
@@ -125,21 +146,75 @@ const TABS: { id: string; label: string; icon: React.ElementType; features: Feat
         badgeColor: "bg-[#FBAF1A]/15 text-[#b45309]",
         title: "File Centre",
         description: "Secure document storage with tagging, folders, and easy search — all linked to clients and jobs. Never lose a document again.",
-        image: "/file manager and entity/File center.png",
+        images: [
+          "/Core solutions/File center/File center.png",
+          "/Core solutions/File center/File center2.png",
+          "/Core solutions/File center/File center3.png",
+        ],
         cta: "File Centre",
         ctaColor: "text-[#b45309]",
+        cropThumbnails: true,
       },
     ],
   },
 ];
 
-// Map feature IDs to their parent tab
 const FEATURE_TO_TAB: Record<string, string> = {};
-TABS.forEach((tab) => {
-  tab.features.forEach((f) => {
-    FEATURE_TO_TAB[f.id] = tab.id;
-  });
-});
+TABS.forEach((tab) => { tab.features.forEach((f) => { FEATURE_TO_TAB[f.id] = tab.id; }); });
+
+function FeatureImagePanel({ feature }: { feature: Feature }) {
+  const crop = feature.cropThumbnails ?? false;
+  const imgs = feature.images;
+
+  if (imgs.length === 1) {
+    return (
+      <div className="w-full overflow-hidden rounded-2xl border border-violet-200/60 shadow-xl" style={CARD_BG}>
+        <Image src={imgs[0]} alt={feature.title} width={1400} height={900} className="w-full h-auto" priority />
+      </div>
+    );
+  }
+
+  if (imgs.length === 2) {
+    return (
+      <div className="relative pb-16">
+        <div className="w-full overflow-hidden rounded-2xl border border-violet-200/60 shadow-xl" style={CARD_BG}>
+          <Image src={imgs[0]} alt={feature.title} width={1400} height={900} className="w-full h-auto" priority />
+        </div>
+        <div
+          className="absolute bottom-0 right-0 w-[50%] overflow-hidden rounded-xl border border-violet-200/60 shadow-2xl"
+          style={{ ...CARD_BG, boxShadow: "0 20px 60px rgba(0,0,0,0.15)" }}
+        >
+          <Image src={imgs[1]} alt={feature.title + " detail"} width={700} height={450} className="w-full h-auto" />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="w-full overflow-hidden rounded-2xl border border-violet-200/60 shadow-xl" style={CARD_BG}>
+        <Image src={imgs[0]} alt={feature.title} width={1400} height={900} className="w-full h-auto" priority />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        {imgs.slice(1, 3).map((src, i) => (
+          <div
+            key={i}
+            className={cn("w-full overflow-hidden rounded-xl border border-violet-200/60 shadow-md", crop && "max-h-[220px]")}
+            style={CARD_BG}
+          >
+            <Image
+              src={src}
+              alt={feature.title + " " + (i + 2)}
+              width={700}
+              height={450}
+              className={cn("w-full h-auto", crop && "object-top")}
+            />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function FeatureRow({ feature, isOpen, onToggle }: { feature: Feature; isOpen: boolean; onToggle: () => void }) {
   const Icon = feature.icon;
@@ -183,21 +258,14 @@ export function PortalPlatformBento() {
   const sectionRef = useRef<HTMLDivElement>(null);
   const searchParams = useSearchParams();
 
-  // On mount or when ?feature= param changes, auto-open the right feature
   useEffect(() => {
     const featureParam = searchParams?.get("feature");
     if (!featureParam) return;
-
     const tabId = FEATURE_TO_TAB[featureParam];
     if (!tabId) return;
-
     setActiveTab(tabId);
     setOpenId(featureParam);
-
-    // Scroll to section after a short delay to let the page render
-    setTimeout(() => {
-      sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }, 150);
+    setTimeout(() => { sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }, 150);
   }, [searchParams]);
 
   const currentTab = TABS.find((t) => t.id === activeTab) ?? TABS[0];
@@ -207,7 +275,6 @@ export function PortalPlatformBento() {
     setActiveTab(tabId);
     setOpenId(TABS.find((t) => t.id === tabId)!.features[0].id);
   };
-
   const handleToggle = (id: string) => {
     setOpenId((prev) => (prev === id ? currentTab.features[0].id : id));
   };
@@ -239,10 +306,14 @@ export function PortalPlatformBento() {
             const TabIcon = tab.icon;
             const isActive = tab.id === activeTab;
             return (
-              <button key={tab.id} type="button" onClick={() => handleTabChange(tab.id)}
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => handleTabChange(tab.id)}
                 className={cn("flex items-center gap-2 rounded-full px-5 py-2 text-sm font-semibold transition-all duration-200",
                   isActive ? "text-white shadow-md" : "text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200")}
-                style={isActive ? { background: "linear-gradient(135deg, #8B5CF6 0%, #3A67EC 100%)" } : undefined}>
+                style={isActive ? { background: "linear-gradient(135deg, #8B5CF6 0%, #3A67EC 100%)" } : undefined}
+              >
                 <TabIcon className="size-4" />{tab.label}
               </button>
             );
@@ -250,41 +321,47 @@ export function PortalPlatformBento() {
         </div>
       </div>
 
-      <AnimatePresence mode="wait">
-        <motion.div key={activeTab} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.25 }}
-          className="flex flex-col gap-8 lg:flex-row lg:items-start lg:gap-12">
-          <div className="w-full lg:w-[48%]">
-            {currentTab.features.map((feature) => (
-              <FeatureRow key={feature.id} feature={feature} isOpen={openId === feature.id} onToggle={() => handleToggle(feature.id)} />
-            ))}
-          </div>
-          <div className="w-full lg:sticky lg:top-24 lg:w-[52%]">
-            <AnimatePresence mode="wait">
-              <motion.div key={activeFeature.id} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -14 }} transition={{ duration: 0.3 }}
-                className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xl dark:border-zinc-800 dark:bg-zinc-900">
-                <div className="flex items-center gap-1.5 border-b border-zinc-100 bg-zinc-50 px-4 py-2.5 dark:border-zinc-800 dark:bg-zinc-950">
-                  <span className="size-2.5 rounded-full bg-red-400" />
-                  <span className="size-2.5 rounded-full bg-amber-400" />
-                  <span className="size-2.5 rounded-full bg-emerald-400" />
-                  <div className="ml-2 flex-1 rounded-md bg-zinc-200/70 px-3 py-0.5 text-[11px] text-zinc-400 dark:bg-zinc-800">app.portal360.com.au</div>
-                </div>
-                <div className="relative aspect-[16/10] w-full overflow-hidden bg-zinc-50 dark:bg-zinc-950">
-                  <Image src={activeFeature.image} alt={activeFeature.title} fill className="object-cover object-top" sizes="(max-width: 1024px) 100vw, 52vw" priority />
-                </div>
-                <div className="flex items-center gap-3 border-t border-zinc-100 px-5 py-3.5 dark:border-zinc-800">
-                  <div className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br shadow-sm", activeFeature.iconBg)}>
-                    {(() => { const Icon = activeFeature.icon; return <Icon className="size-4 text-white" strokeWidth={1.8} />; })()}
+      <div className="rounded-3xl border border-violet-200/60 p-6 md:p-8" style={CARD_BG}>
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={activeTab}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.25 }}
+            className="flex flex-col gap-8 lg:flex-row lg:items-start lg:gap-12"
+          >
+            <div className="w-full lg:w-[45%]">
+              {currentTab.features.map((feature) => (
+                <FeatureRow key={feature.id} feature={feature} isOpen={openId === feature.id} onToggle={() => handleToggle(feature.id)} />
+              ))}
+            </div>
+
+            <div className="w-full lg:sticky lg:top-24 lg:w-[55%]">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={activeFeature.id}
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -14 }}
+                  transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <FeatureImagePanel feature={activeFeature} />
+                  <div className="mt-4 flex items-center gap-3">
+                    <div className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br shadow-sm", activeFeature.iconBg)}>
+                      {(() => { const Icon = activeFeature.icon; return <Icon className="size-4 text-white" strokeWidth={1.8} />; })()}
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{activeFeature.title}</p>
+                      <span className={cn("text-[10px] font-bold uppercase tracking-wider", activeFeature.badgeColor)}>{activeFeature.badge}</span>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">{activeFeature.title}</p>
-                    <span className={cn("text-[10px] font-bold uppercase tracking-wider", activeFeature.badgeColor)}>{activeFeature.badge}</span>
-                  </div>
-                </div>
-              </motion.div>
-            </AnimatePresence>
-          </div>
-        </motion.div>
-      </AnimatePresence>
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          </motion.div>
+        </AnimatePresence>
+      </div>
     </div>
   );
 }

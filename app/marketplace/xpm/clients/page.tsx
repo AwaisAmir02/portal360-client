@@ -1,0 +1,71 @@
+"use client";
+
+import * as React from "react";
+import { useXpmClientsQuery, useXpmStatusQuery, type XpmClient } from "@/hooks/use-xpm";
+import { XpmDataTable, type XpmColumn } from "@/components/marketplace/XpmDataTable";
+import { Input } from "@/components/ui/input";
+
+const COLUMNS: XpmColumn<XpmClient>[] = [
+  { key: "name", header: "Name", render: (r) => r.name },
+  {
+    key: "email",
+    header: "Email",
+    render: (r) =>
+      r.email ? (
+        <a href={`mailto:${r.email}`} className="text-primary hover:underline text-sm">
+          {r.email}
+        </a>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      ),
+  },
+  {
+    key: "phone",
+    header: "Phone",
+    render: (r) => r.phone ?? <span className="text-muted-foreground">—</span>,
+  },
+];
+
+export default function MarketplaceXpmClientsPage() {
+  const { data: status } = useXpmStatusQuery();
+  const connected = Boolean(status?.connected);
+
+  const [page, setPage] = React.useState(1);
+  const [search, setSearch] = React.useState("");
+
+  const q = useXpmClientsQuery({ page, pageSize: 50, q: search, enabled: connected });
+
+  React.useEffect(() => {
+    setPage(1);
+  }, [search]);
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-border/60 bg-muted/10 p-3">
+        <Input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search clients…"
+          className="max-w-md"
+        />
+      </div>
+      <XpmDataTable
+        title="Clients"
+        description="Practice Manager clients synced from XPM (read-only)."
+        columns={COLUMNS}
+        rows={q.data?.data ?? []}
+        total={q.data?.total ?? 0}
+        page={page}
+        pageSize={50}
+        onPageChange={setPage}
+        isLoading={q.isLoading}
+        isError={q.isError}
+        emptyLabel={
+          connected
+            ? "No clients synced yet. Run a full sync from the XPM overview."
+            : "XPM is not connected. Connect from Marketplace first."
+        }
+      />
+    </div>
+  );
+}

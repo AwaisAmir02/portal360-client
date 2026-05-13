@@ -15,6 +15,8 @@ import {
   type AccountingProvider,
   type IntegrationConnectionRow,
 } from "@/hooks/use-integrations-catalog";
+import { useVerifimeConnectionQuery } from "@/hooks/use-verifime";
+import { VerifimeOnboardingModal } from "@/components/verifime/VerifimeOnboardingModal";
 import { PiIntelligenceHub } from "@/components/pi-intelligence/PiIntelligenceHub";
 import Link from "next/link";
 import {
@@ -24,6 +26,7 @@ import {
   Mail,
   RefreshCw,
   Search,
+  Settings,
   Unplug,
   X,
   Zap,
@@ -32,14 +35,14 @@ import { apiErrorMessage } from "@/lib/api-client";
 import { ConfirmDialog } from "@/components/common/AppDialog";
 
 type CatalogItem = {
-  id: "XERO" | "MYOB" | "QUICKBOOKS" | "GMAIL" | "OUTLOOK";
+  id: "XERO" | "MYOB" | "QUICKBOOKS" | "GMAIL" | "OUTLOOK" | "XPM" | "VERIFIME";
   name: string;
   description: string;
   accent: string;
   badgeColor: string;
   logo: string;
   searchBlob: string;
-  category: "accounting" | "communication";
+  category: "accounting" | "communication" | "compliance";
   comingSoon?: boolean;
   supportsSync: boolean;
 };
@@ -66,7 +69,6 @@ const CATALOG: CatalogItem[] = [
     searchBlob: "myob accountright essentials business ledger tax supplier customer australia",
     category: "accounting",
     supportsSync: true,
-    comingSoon: true,
   },
   {
     id: "QUICKBOOKS",
@@ -78,7 +80,17 @@ const CATALOG: CatalogItem[] = [
     searchBlob: "quickbooks qbo intuit online financials customer supplier gst australia",
     category: "accounting",
     supportsSync: true,
-    comingSoon: true,
+  },
+  {
+    id: "XPM",
+    name: "Xero Practice Manager",
+    description: "Jobs, clients, staff, tasks, and rolling time entries from XPM synced into Portal 360.",
+    accent: "from-amber-500/15 to-orange-600/5 dark:from-amber-500/10 dark:to-orange-900/10",
+    badgeColor: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+    logo: "P",
+    searchBlob: "xero practice manager xpm jobs clients staff tasks time entries australia new zealand",
+    category: "accounting",
+    supportsSync: false,
   },
   {
     id: "GMAIL",
@@ -102,9 +114,20 @@ const CATALOG: CatalogItem[] = [
     category: "communication",
     supportsSync: false,
   },
+  {
+    id: "VERIFIME",
+    name: "VerifiMe",
+    description: "AML/CTF compliant identity verification for Australian businesses.",
+    accent: "from-emerald-500/15 to-green-600/5 dark:from-emerald-500/10 dark:to-green-900/10",
+    badgeColor: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+    logo: "VM",
+    searchBlob: "verifime kyc aml ctf identity verification compliance austrac australia",
+    category: "compliance",
+    supportsSync: false,
+  },
 ];
 
-function connectionFor(list: IntegrationConnectionRow[] | undefined, id: CatalogItem["id"]) {
+function connectionFor(list: IntegrationConnectionRow[] | undefined, id: string) {
   return list?.find((c) => c.provider === id);
 }
 
@@ -154,10 +177,14 @@ export function IntegrationsMarketplace() {
   const disconnect = useDisconnectIntegrationMutation();
   const enqueue = useEnqueueSyncMutation();
   const { data: xeroStatus } = useXeroConnectionStatusQuery(true);
+  const { data: verifimeConn } = useVerifimeConnectionQuery();
+  const verifimeConnected = verifimeConn?.isConnected ?? false;
   const [busy, setBusy] = React.useState<CatalogItem["id"] | null>(null);
   const [connectErr, setConnectErr] = React.useState<string | null>(null);
+  const [disconnectErr, setDisconnectErr] = React.useState<string | null>(null);
   const [disconnectTarget, setDisconnectTarget] = React.useState<CatalogItem | null>(null);
   const [detailItem, setDetailItem] = React.useState<CatalogItem | null>(null);
+  const [showVerifimeOnboarding, setShowVerifimeOnboarding] = React.useState(false);
   const [oauthBanner, setOauthBanner] = React.useState<{ kind: "ok" | "err"; message: string } | null>(null);
   const oauthReturnHandled = React.useRef(false);
   const [searchQuery, setSearchQuery] = React.useState("");
@@ -177,13 +204,23 @@ export function IntegrationsMarketplace() {
     () => filteredCatalog.filter((c) => c.category === "communication" && !c.comingSoon),
     [filteredCatalog],
   );
+  const complianceCatalog = React.useMemo(
+    () => filteredCatalog.filter((c) => c.category === "compliance" && !c.comingSoon),
+    [filteredCatalog],
+  );
   const plannedCatalog = React.useMemo(
     () => filteredCatalog.filter((c) => c.comingSoon),
     [filteredCatalog],
   );
   const connectedCount = React.useMemo(
-    () => CATALOG.filter((c) => connectionFor(connections, c.id)).length,
-    [connections],
+    () =>
+      CATALOG.filter((c) => {
+        if (c.id === "XPM")
+          return Boolean(connectionFor(connections, "XERO")) && Boolean(xeroStatus?.readiness?.practiceManager);
+        if (c.id === "VERIFIME") return verifimeConnected;
+        return connectionFor(connections, c.id as Exclude<CatalogItem["id"], "XPM" | "VERIFIME">);
+      }).length,
+    [connections, xeroStatus, verifimeConnected],
   );
 
   React.useEffect(() => {
@@ -192,17 +229,24 @@ export function IntegrationsMarketplace() {
     if (!cr) return;
     oauthReturnHandled.current = true;
     void refetch();
-    if (cr === "XERO" || cr === "GMAIL" || cr === "OUTLOOK") {
+    if (cr === "XERO" || cr === "GMAIL" || cr === "OUTLOOK" || cr === "QUICKBOOKS" || cr === "MYOB") {
       const rs = searchParams.get("result");
       if (rs === "success") {
         void qc.invalidateQueries({ queryKey: ["integrations", "synced"] });
-        setOauthBanner({
-          kind: "ok",
-          message:
-            cr === "XERO"
-              ? "Xero connected. Open Marketplace → Xero hub and click Run full sync — new data is not shown until sync completes."
-              : `${cr === "GMAIL" ? "Gmail" : "Outlook"} connected. You can now send mail from Communication → Inbox.`,
-        });
+        void qc.invalidateQueries({ queryKey: ["integrations", "quickbooks", "status"] });
+        void qc.invalidateQueries({ queryKey: ["integrations", "myob", "status"] });
+        const needsCompany = searchParams.get("needs_company") === "true";
+        const successMessage =
+          cr === "XERO"
+            ? "Xero connected. Open Marketplace → Xero hub and click Run full sync — new data is not shown until sync completes."
+            : cr === "QUICKBOOKS"
+              ? "QuickBooks connected. Open the QuickBooks hub and click Run full sync to import your data."
+              : cr === "MYOB"
+                ? needsCompany
+                  ? "MYOB connected. Open the MYOB hub to select your company file, then run a full sync."
+                  : "MYOB connected. Open the MYOB hub and click Run full sync to import your data."
+                : `${cr === "GMAIL" ? "Gmail" : "Outlook"} connected. You can now send mail from Communication → Inbox.`;
+        setOauthBanner({ kind: "ok", message: successMessage });
       } else if (rs === "error") {
         const er = searchParams.get("error");
         const ec = searchParams.get("error_code");
@@ -220,6 +264,7 @@ export function IntegrationsMarketplace() {
       id === "XERO" ? "xero" :
       id === "MYOB" ? "myob" :
       id === "QUICKBOOKS" ? "quickbooks" :
+      id === "XPM" ? "xero" :
       id === "GMAIL" ? "gmail" : "outlook";
     setConnectErr(null);
     setBusy(id);
@@ -242,7 +287,180 @@ export function IntegrationsMarketplace() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connectProvider, connections, isLoading]);
 
+  const renderXpmCard = (app: CatalogItem) => {
+    const xeroConn = connectionFor(connections, "XERO");
+    const pmReady = xeroStatus?.readiness?.practiceManager;
+    const connected = Boolean(xeroConn) && Boolean(pmReady);
+    const xeroConnected = Boolean(xeroConn);
+
+    return (
+      <div
+        key={app.id}
+        className={cn(
+          "group relative flex flex-col rounded-2xl border border-border/60 bg-gradient-to-br p-5 transition-all hover:border-border/80 hover:shadow-md dark:border-white/10 dark:hover:border-white/20",
+          app.accent,
+        )}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-border/40 bg-background text-lg font-bold shadow-sm dark:border-white/10">
+              {app.logo}
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-foreground dark:text-white">{app.name}</h3>
+              <span
+                className={cn(
+                  "mt-0.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
+                  connected
+                    ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                    : xeroConnected
+                      ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                      : "bg-muted/60 text-muted-foreground",
+                )}
+              >
+                {connected ? "Connected" : xeroConnected ? "Needs PM scopes" : "Not connected"}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{app.description}</p>
+
+        {xeroConn && (
+          <div className="mt-3 space-y-0.5 rounded-xl border border-border/40 bg-background/60 px-3 py-2.5 dark:border-white/10">
+            <p className="text-[11px] text-muted-foreground">
+              <span className="font-medium text-foreground">{xeroConn.externalOrgName?.trim() || "—"}</span>
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              Last sync: {xeroConn.lastSyncAt ? new Date(xeroConn.lastSyncAt).toLocaleString() : "Not run yet"}
+            </p>
+            <p className="text-[11px] text-amber-600 dark:text-amber-400">
+              {connected
+                ? "PM scopes active — data syncs with Xero."
+                : "Set XERO_INCLUDE_PM_SCOPES=true and reconnect Xero."}
+            </p>
+          </div>
+        )}
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {!xeroConnected ? (
+            <Button
+              size="sm"
+              className="h-9 gap-1.5 rounded-lg bg-[#D97706] px-4 text-sm font-medium text-white hover:bg-[#B45309]"
+              disabled={busy === "XPM" || !marketplaceEnabled}
+              onClick={() => void connect("XPM")}
+            >
+              {busy === "XPM" ? (
+                <span className="flex items-center gap-1.5">
+                  <span className="size-3 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                  Connecting…
+                </span>
+              ) : (
+                <>
+                  <Zap className="size-3.5" />
+                  Connect via Xero
+                </>
+              )}
+            </Button>
+          ) : connected ? (
+            <Link
+              href="/marketplace/xpm"
+              title="XPM hub"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border/60 bg-background text-muted-foreground transition hover:bg-muted hover:text-foreground"
+            >
+              <Settings className="size-4" />
+            </Link>
+          ) : (
+            <Link
+              href="/marketplace/xero"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border/60 bg-background px-3 text-xs font-medium text-foreground transition hover:bg-muted"
+            >
+              <ExternalLink className="size-3.5" />
+              Configure in Xero hub
+            </Link>
+          )}
+          {connected && (
+            <Link
+              href="/marketplace/xpm"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border/60 bg-background px-3 text-xs font-medium text-foreground transition hover:bg-muted"
+            >
+              <ArrowRight className="size-3.5" />
+              Open XPM
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const renderVerifimeCard = (app: CatalogItem) => {
+    return (
+      <div
+        key={app.id}
+        className={cn(
+          "group relative flex flex-col rounded-2xl border border-border/60 bg-gradient-to-br p-5 transition-all hover:border-border/80 hover:shadow-md dark:border-white/10 dark:hover:border-white/20",
+          app.accent,
+        )}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-border/40 bg-background text-sm font-bold shadow-sm dark:border-white/10">
+              {app.logo}
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm font-semibold text-foreground dark:text-white">{app.name}</h3>
+              <span className={cn(
+                "mt-0.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
+                verifimeConnected
+                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                  : "bg-muted/60 text-muted-foreground",
+              )}>
+                {verifimeConnected ? "Connected" : "Not connected"}
+              </span>
+            </div>
+          </div>
+        </div>
+        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{app.description}</p>
+        {verifimeConnected && verifimeConn?.connection && (
+          <div className="mt-3 space-y-0.5 rounded-xl border border-border/40 bg-background/60 px-3 py-2.5 dark:border-white/10">
+            <p className="text-[11px] text-muted-foreground">
+              Total orders: <span className="font-medium text-foreground">{verifimeConn.connection.totalOrders}</span>
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              Total spent: <span className="font-medium text-foreground">${verifimeConn.connection.totalSpent.toFixed(2)} AUD</span>
+            </p>
+          </div>
+        )}
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {!verifimeConnected ? (
+            <Button
+              size="sm"
+              className="h-9 gap-1.5 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-700"
+              onClick={() => setShowVerifimeOnboarding(true)}
+            >
+              <Zap className="size-3.5" />
+              Connect
+            </Button>
+          ) : (
+            <>
+              <Link
+                href="/marketplace/verifime"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white transition hover:bg-emerald-700"
+              >
+                <Settings className="size-3.5" />
+                Manage
+              </Link>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   const renderCard = (app: CatalogItem) => {
+    if (app.id === "XPM") return renderXpmCard(app);
+    if (app.id === "VERIFIME") return renderVerifimeCard(app);
+
     const conn = connectionFor(connections, app.id);
     const connected = Boolean(conn);
     const health = connectionHealth(conn);
@@ -341,13 +559,17 @@ export function IntegrationsMarketplace() {
                   Sync now
                 </Button>
               )}
-              {app.id === "XERO" && (
+              {(app.id === "XERO" || app.id === "QUICKBOOKS" || app.id === "MYOB") && (
                 <Link
-                  href="/marketplace/xero"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border/60 bg-background px-3 text-xs font-medium text-foreground transition hover:bg-muted"
+                  href={
+                    app.id === "XERO" ? "/marketplace/xero"
+                    : app.id === "QUICKBOOKS" ? "/marketplace/quickbooks"
+                    : "/marketplace/myob"
+                  }
+                  title="Integration settings & overview"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border/60 bg-background text-muted-foreground transition hover:bg-muted hover:text-foreground"
                 >
-                  <ExternalLink className="size-3.5" />
-                  Xero hub
+                  <Settings className="size-4" />
                 </Link>
               )}
               <Button
@@ -391,7 +613,7 @@ export function IntegrationsMarketplace() {
     <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
       <ConfirmDialog
         open={disconnectTarget !== null}
-        onOpenChange={(open) => !open && setDisconnectTarget(null)}
+        onOpenChange={(open) => { if (!open) { setDisconnectTarget(null); setDisconnectErr(null); } }}
         title="Disconnect integration?"
         description={disconnectTarget ? `Disconnect ${disconnectTarget.name}? You can reconnect later.` : undefined}
         confirmLabel="Disconnect"
@@ -400,7 +622,14 @@ export function IntegrationsMarketplace() {
         loading={disconnect.isPending}
         onConfirm={async () => {
           if (!disconnectTarget) return;
-          await disconnect.mutateAsync(disconnectTarget.id);
+          setDisconnectErr(null);
+          const providerId = disconnectTarget.id === "XPM" ? "XERO" : disconnectTarget.id;
+          try {
+            await disconnect.mutateAsync(providerId as Parameters<typeof disconnect.mutateAsync>[0]);
+          } catch (e) {
+            setDisconnectErr(apiErrorMessage(e));
+            throw e;
+          }
         }}
       />
 
@@ -458,6 +687,14 @@ export function IntegrationsMarketplace() {
           Sync failed: {apiErrorMessage(enqueue.error)}
         </p>
       )}
+      {disconnectErr && (
+        <div className="flex items-center gap-2 rounded-xl border border-destructive/35 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <p className="flex-1">Disconnect failed: {disconnectErr}</p>
+          <button onClick={() => setDisconnectErr(null)} className="shrink-0 rounded-md p-0.5 opacity-70 hover:opacity-100">
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
 
       {/* Search */}
       <div className="relative max-w-md">
@@ -501,6 +738,7 @@ export function IntegrationsMarketplace() {
         <div className="space-y-8">
           {renderSection("Accounting", "Sync invoices, contacts, and GST with your accounting platform.", accountingCatalog, <span className="text-base">🧾</span>)}
           {renderSection("Communication", "Mailbox integrations for sending and receiving email.", communicationCatalog, <Mail className="size-4" />)}
+          {renderSection("Compliance", "Identity verification and AML/CTF compliance tools.", complianceCatalog, <span className="text-base">🛡️</span>)}
           {plannedCatalog.length > 0 && (
             <section className="space-y-4">
               <div className="flex items-center gap-2">
@@ -514,6 +752,11 @@ export function IntegrationsMarketplace() {
           )}
         </div>
       )}
+
+      <VerifimeOnboardingModal
+        open={showVerifimeOnboarding}
+        onClose={() => setShowVerifimeOnboarding(false)}
+      />
 
       {/* Detail panel */}
       {detailItem && (
@@ -573,9 +816,18 @@ export function IntegrationsMarketplace() {
                             <RefreshCw className="mr-1.5 size-3.5" /> Run sync
                           </Button>
                         )}
-                        {detailItem.id === "XERO" && (
-                          <Link href="/marketplace/xero" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border/60 bg-background px-3 text-xs font-medium text-foreground transition hover:bg-muted" onClick={() => setDetailItem(null)}>
-                            <ArrowRight className="size-3.5" /> Xero hub
+                        {(detailItem.id === "XERO" || detailItem.id === "QUICKBOOKS" || detailItem.id === "MYOB" || detailItem.id === "XPM") && (
+                          <Link
+                            href={
+                              detailItem.id === "XERO" ? "/marketplace/xero"
+                              : detailItem.id === "QUICKBOOKS" ? "/marketplace/quickbooks"
+                              : detailItem.id === "XPM" ? "/marketplace/xpm"
+                              : "/marketplace/myob"
+                            }
+                            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border/60 bg-background px-3 text-xs font-medium text-foreground transition hover:bg-muted"
+                            onClick={() => setDetailItem(null)}
+                          >
+                            <Settings className="size-3.5" /> Settings
                           </Link>
                         )}
                         <Button size="sm" variant="destructive" onClick={() => { setDisconnectTarget(detailItem); setDetailItem(null); }}>

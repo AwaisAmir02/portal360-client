@@ -21,6 +21,8 @@ export type CrmHubPrefs = {
   kanbanColumnOrder?: string[];
   /** Custom display labels for kanban columns, keyed by CrmLeadStatus */
   kanbanColumnLabels?: Record<string, string>;
+  /** Contacts hub: table vs cards vs kanban-by-role */
+  contactViewMode?: "table" | "cards" | "kanban";
 };
 
 const KEY = "crm_hub_prefs_v1";
@@ -39,6 +41,7 @@ export const CRM_HUB_DEFAULT_PREFS: CrmHubPrefs = {
   },
   kanbanColumnOrder: undefined,
   kanbanColumnLabels: undefined,
+  contactViewMode: "table",
 };
 
 export function loadHubPrefs(): CrmHubPrefs {
@@ -61,6 +64,10 @@ export function loadHubPrefs(): CrmHubPrefs {
       },
       kanbanColumnOrder: Array.isArray(o.kanbanColumnOrder) ? o.kanbanColumnOrder : undefined,
       kanbanColumnLabels: (o.kanbanColumnLabels && typeof o.kanbanColumnLabels === "object") ? o.kanbanColumnLabels : undefined,
+      contactViewMode:
+        o.contactViewMode === "cards" || o.contactViewMode === "kanban" || o.contactViewMode === "table"
+          ? o.contactViewMode
+          : "table",
     };
   } catch {
     return { ...CRM_HUB_DEFAULT_PREFS };

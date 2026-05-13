@@ -3,7 +3,8 @@
 import Link from "next/link";
 import * as React from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, Loader2, Plus } from "lucide-react";
+import { ChevronDown, Loader2, Plus, Upload } from "lucide-react";
+import { CsvImportModal } from "@/components/import/CsvImportModal";
 import { taskKpis } from "@/lib/task-kpis";
 import type { PortalTask } from "@/components/tasks/task-types";
 import { TaskCard } from "@/components/tasks/TaskCard";
@@ -35,19 +36,24 @@ import { useCreateWorksheetMutation } from "@/hooks/use-create-worksheet";
 import { useUpdateWorksheetMutation } from "@/hooks/use-update-worksheet";
 import { useCreateTaskMutation } from "@/hooks/use-create-task";
 import { useDuplicateTaskMutation } from "@/hooks/use-duplicate-task";
+import { useDeleteTaskMutation } from "@/hooks/use-delete-task";
 import { useChecklistTemplatesQuery } from "@/hooks/use-checklist-templates";
 import { useTaskTemplatesQuery } from "@/hooks/use-task-templates";
 import { useTeamMembersQuery, type TeamMemberRow } from "@/hooks/use-team-members";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 import { useCrmEntities } from "@/hooks/crm/use-crm";
+import { useLodgementsQuery } from "@/hooks/use-lodgements";
 import { mapApiTaskToPortal } from "@/lib/map-api-task";
+import { LodgementSelector } from "@/components/tasks/LodgementSelector";
 import { canReceiveTaskAssignment } from "@/lib/task-assignees";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 import { PlanUpgradeModal } from "@/components/billing/PlanUpgradeModal";
+import { AssigneeDropdown } from "@/components/common/AssigneeDropdown";
 import { AutomationWorkbench } from "@/components/automation/AutomationWorkbench";
+import { AlertDialog, ConfirmDialog } from "@/components/common/AppDialog";
 import {
   TaskCalendarView,
   TaskGanttView,
@@ -164,12 +170,15 @@ export function TaskManagementView({
   const updateWs = useUpdateWorksheetMutation();
   const createTask = useCreateTaskMutation();
   const duplicateTask = useDuplicateTaskMutation();
+  const deleteTask = useDeleteTaskMutation();
   const updateTask = useUpdateTaskMutation();
   const { data: checklistTemplates = [] } = useChecklistTemplatesQuery(showCreateForms);
-  const { data: taskPresets = [] } = useTaskTemplatesQuery(showCreateForms);
   const { data: teamMembers = [], isLoading: teamLoading } = useTeamMembersQuery({
     enabled: showCreateForms,
   });
+  const { data: lodgements = [], isLoading: lodgementsLoading } = useLodgementsQuery(
+    typeof window !== 'undefined' // Enable for all users, not just showCreateForms
+  );
 
   const [newWsName, setNewWsName] = React.useState("");
   const [newWsClientName, setNewWsClientName] = React.useState("");
@@ -177,11 +186,29 @@ export function TaskManagementView({
   const [newTaskDescription, setNewTaskDescription] = React.useState("");
   const [newTaskWorksheetId, setNewTaskWorksheetId] = React.useState("");
   const [newTaskAssigneeIds, setNewTaskAssigneeIds] = React.useState<string[]>([]);
+  const [newTaskDueDate, setNewTaskDueDate] = React.useState("");
+  
+  // Recurring task state
+  const [isRecurring, setIsRecurring] = React.useState(false);
+  const [recurringEvery, setRecurringEvery] = React.useState(1);
+  const [recurringFrequency, setRecurringFrequency] = React.useState<"days" | "weeks" | "months" | "years">("days");
+  const [recurringStartDate, setRecurringStartDate] = React.useState("");
+  const [createNewTaskOnRecur, setCreateNewTaskOnRecur] = React.useState(true);
+  const [updateStatusTo, setUpdateStatusTo] = React.useState(false);
+  const [recurringStatus, setRecurringStatus] = React.useState<"TODO" | "IN_PROGRESS" | "REVIEW" | "COMPLETED">("TODO");
+  const [endCondition, setEndCondition] = React.useState<"no_end" | "after_occurrences" | "by_date">("after_occurrences");
+  const [occurrences, setOccurrences] = React.useState(1);
+  const [endDate, setEndDate] = React.useState("");
+  
+  // Lodgement state
+  const [isLodgement, setIsLodgement] = React.useState(false);
+  const [selectedLodgementId, setSelectedLodgementId] = React.useState("");
+  
   /** Checklist template id (lines), not task preset */
   const [newTaskChecklistTemplateId, setNewTaskChecklistTemplateId] = React.useState<string>("");
-  const [newTaskPresetId, setNewTaskPresetId] = React.useState<string>("");
   const [createWsOpen, setCreateWsOpen] = React.useState(false);
   const [createTaskOpen, setCreateTaskOpen] = React.useState(false);
+  const [showTaskImport, setShowTaskImport] = React.useState(false);
   const [editWsOpen, setEditWsOpen] = React.useState(false);
   const [editWsName, setEditWsName] = React.useState("");
   const [createWsError, setCreateWsError] = React.useState<string | null>(null);
@@ -208,6 +235,19 @@ export function TaskManagementView({
   >({});
   const [sheetViewMenuOpen, setSheetViewMenuOpen] = React.useState(false);
   const sheetViewMenuRef = React.useRef<HTMLDivElement | null>(null);
+  const [duplicatingTaskId, setDuplicatingTaskId] = React.useState<string | null>(null);
+  const [duplicateSuccess, setDuplicateSuccess] = React.useState(false);
+  const [deletingTaskId, setDeletingTaskId] = React.useState<string | null>(null);
+  const [deleteConfirmTask, setDeleteConfirmTask] = React.useState<PortalTask | null>(null);
+
+  // Set default due date to today when create task modal opens
+  React.useEffect(() => {
+    if (createTaskOpen && !newTaskDueDate) {
+      const today = new Date().toISOString().split('T')[0];
+      setNewTaskDueDate(today);
+      setRecurringStartDate(today);
+    }
+  }, [createTaskOpen, newTaskDueDate]);
 
   const handleCreateWorksheet = React.useCallback(async () => {
     const ws = newWsName.trim();
@@ -239,23 +279,47 @@ export function TaskManagementView({
     setPlanUpgradeReason,
   ]);
   const crmEntities = React.useMemo(
-    () => (crmEntitiesData?.rows ?? []) as Array<{ entityName?: string }>,
+    () =>
+      (crmEntitiesData?.rows ?? []) as Array<{
+        id: string;
+        entityName?: string;
+        entityType?: string;
+        contacts?: Array<{ id: string; firstName?: string; lastName?: string; isPrimaryContact?: boolean }>;
+      }>,
     [crmEntitiesData?.rows],
   );
-  const crmClientOptions = React.useMemo(
-    () => {
-      const fromEntities = crmEntities
-        .map((e) => e.entityName?.trim())
-        .filter((v): v is string => Boolean(v));
-      const fromWorksheets = worksheets
-        .map((w) => w.name.split(" / ")[0]?.trim())
-        .filter((v): v is string => Boolean(v) && v.length > 0);
-      return Array.from(new Set([...fromEntities, ...fromWorksheets])).sort((a, b) =>
-        a.localeCompare(b),
-      );
-    },
-    [crmEntities, worksheets],
-  );
+
+  // Group entities by their primary contact (client person) for the worksheet dropdown
+  const crmClientGroups = React.useMemo(() => {
+    const map = new Map<string, { key: string; name: string; entities: typeof crmEntities }>();
+    const entityNames = new Set<string>();
+
+    for (const e of crmEntities) {
+      if (!e.entityName?.trim()) continue;
+      entityNames.add(e.entityName.trim());
+      const contacts = (e as any).contacts ?? [];
+      const primary = contacts.find((c: any) => c.isPrimaryContact) ?? contacts[0] ?? null;
+      const key = (primary?.id as string) ?? `__e_${e.id}`;
+      const name = primary
+        ? `${primary.firstName ?? ""} ${primary.lastName ?? ""}`.trim() || e.entityName
+        : e.entityName ?? "Unknown";
+      if (!map.has(key)) map.set(key, { key, name, entities: [] });
+      map.get(key)!.entities.push(e);
+    }
+
+    // Worksheet-only prefixes that have no CRM entity yet
+    for (const w of worksheets) {
+      const prefix = w.name.split(" / ")[0]?.trim();
+      if (prefix && !entityNames.has(prefix)) {
+        const key = `ws-${prefix}`;
+        if (!map.has(key)) {
+          map.set(key, { key, name: prefix, entities: [{ id: key, entityName: prefix, entityType: undefined }] });
+        }
+      }
+    }
+
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [crmEntities, worksheets]);
 
   const apiTasksForView = React.useMemo((): ApiTaskRow[] => {
     if (!apiTasks?.length) return [];
@@ -596,6 +660,7 @@ export function TaskManagementView({
 
 
   return (
+    <>
     <motion.div
       className="w-full space-y-4 p-4 md:p-5 lg:p-6"
       initial={{ opacity: 0, y: 10 }}
@@ -623,6 +688,15 @@ export function TaskManagementView({
                 Edit sheet name
               </Button>
             ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              className="rounded-xl"
+              onClick={() => setShowTaskImport(true)}
+            >
+              <Upload className="mr-1 size-3.5" />
+              Import CSV
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -760,16 +834,34 @@ export function TaskManagementView({
       >
         <div className="space-y-3">
           <label className="space-y-1.5">
-            <p className="text-sm font-medium">Client (optional)</p>
+            <p className="text-sm font-medium">Client entity</p>
+            <p className="text-xs text-muted-foreground">
+              Worksheet will be prefixed with the entity name (e.g.{" "}
+              <span className="font-medium text-foreground">
+                {newWsClientName ? `${newWsClientName} / ` : "EntityName / "}
+              </span>
+              {newWsName.trim() || "Worksheet name"})
+            </p>
             <SelectField
               value={newWsClientName}
               onChange={(e) => setNewWsClientName(e.target.value)}
             >
-              <option value="">No client prefix</option>
-              {crmClientOptions.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
+              <option value="">— No client prefix —</option>
+              {crmClientGroups.map((group) => (
+                <optgroup key={group.key} label={group.name}>
+                  {group.entities.map((e) => (
+                    <option key={e.id} value={e.entityName ?? ""}>
+                      {e.entityType === "INDIVIDUAL"
+                        ? "👤"
+                        : e.entityType === "TRUST"
+                          ? "🛡️"
+                          : e.entityType
+                            ? "🏢"
+                            : "📄"}{" "}
+                      {e.entityName}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </SelectField>
           </label>
@@ -875,17 +967,47 @@ export function TaskManagementView({
                     worksheetId: newTaskWorksheetId,
                     ...(newTaskDescription.trim() ? { description: newTaskDescription.trim() } : {}),
                     ...(newTaskAssigneeIds.length ? { assignedToIds: newTaskAssigneeIds } : {}),
+                    ...(newTaskDueDate ? { dueDate: newTaskDueDate } : { dueDate: new Date().toISOString().split('T')[0] }),
+                    ...(isLodgement ? { isLodgement: true, lodgementId: selectedLodgementId || undefined } : {}),
+                    ...(isRecurring ? {
+                      isRecurring: true,
+                      recurrenceRule: {
+                        frequency: recurringFrequency === "days" ? "daily" : 
+                                  recurringFrequency === "weeks" ? "weekly" :
+                                  recurringFrequency === "months" ? "monthly" : "yearly",
+                        interval: recurringEvery,
+                        startDate: recurringStartDate,
+                        createNewTask: createNewTaskOnRecur,
+                        updateStatusTo: updateStatusTo ? recurringStatus : undefined,
+                        endCondition,
+                        ...(endCondition === "after_occurrences" ? { remaining: occurrences } : {}),
+                        ...(endDate ? { endDate } : {}), // Always include endDate if set
+                      }
+                    } : {}),
                     ...(newTaskChecklistTemplateId.trim()
                       ? { checklistTemplateId: newTaskChecklistTemplateId.trim() }
                       : {}),
-                    ...(newTaskPresetId.trim() ? { taskTemplateId: newTaskPresetId.trim() } : {}),
                   })
                   .then(() => {
                     setNewTaskTitle("");
                     setNewTaskDescription("");
                     setNewTaskAssigneeIds([]);
+                    setNewTaskDueDate("");
+                    // Reset recurring state
+                    setIsRecurring(false);
+                    setRecurringEvery(1);
+                    setRecurringFrequency("days");
+                    setRecurringStartDate("");
+                    setCreateNewTaskOnRecur(true);
+                    setUpdateStatusTo(false);
+                    setRecurringStatus("TODO");
+                    setEndCondition("after_occurrences");
+                    setOccurrences(1);
+                    setEndDate("");
+                    // Reset lodgement state
+                    setIsLodgement(false);
+                    setSelectedLodgementId("");
                     setNewTaskChecklistTemplateId("");
-                    setNewTaskPresetId("");
                     setCreateTaskOpen(false);
                   });
               }}
@@ -896,54 +1018,51 @@ export function TaskManagementView({
         }
       >
         <div className="space-y-4">
-          <label className="space-y-1.5">
-            <p className="text-sm font-medium">Task preset (optional)</p>
-            <select
-              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
-              value={newTaskPresetId}
-              onChange={(e) => {
-                const id = e.target.value;
-                setNewTaskPresetId(id);
-                if (!id) return;
-                const t = taskPresets.find((x) => x.id === id);
-                if (!t) return;
-                setNewTaskTitle(t.title);
-                setNewTaskDescription(t.description ?? "");
-                if (t.checklistTemplateId) setNewTaskChecklistTemplateId(t.checklistTemplateId);
-              }}
-            >
-              <option value="">None — fill manually</option>
-              {taskPresets.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-            <p className="text-[11px] text-muted-foreground">
-              Fills title, description, and checklist from Settings → Tasks. You can edit before creating.
-            </p>
-          </label>
-          <label className="space-y-1.5">
-            <p className="text-sm font-medium">Task title</p>
+          {/* Task Title */}
+          <div className="space-y-1.5">
+            <p className="text-sm font-medium text-foreground">Task title</p>
             <Input
               placeholder="e.g. Prepare roadmap"
               value={newTaskTitle}
               onChange={(e) => setNewTaskTitle(e.target.value)}
             />
-          </label>
-          <label className="space-y-1.5">
-            <p className="text-sm font-medium">Description (optional)</p>
+          </div>
+
+          {/* Description */}
+          <div className="space-y-1.5">
+            <p className="text-sm font-medium text-foreground">Description (optional)</p>
             <textarea
               className="min-h-[96px] w-full rounded-lg border border-border/60 bg-background px-3 py-2 text-sm placeholder:text-muted-foreground dark:border-white/10 dark:bg-neutral-900"
               placeholder="Add details…"
               value={newTaskDescription}
               onChange={(e) => setNewTaskDescription(e.target.value)}
             />
-          </label>
+          </div>
 
+          {/* Due Date */}
+          <div className="space-y-1.5">
+            <p className="text-sm font-medium text-foreground">Due date (optional)</p>
+            <div className="flex items-center gap-2 rounded-lg border border-border/50 px-3 py-2 dark:border-white/10">
+              <svg className="size-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <input
+                type="date"
+                value={newTaskDueDate}
+                onChange={(e) => setNewTaskDueDate(e.target.value)}
+                className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+                disabled={createTask.isPending}
+              />
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              If not selected, defaults to today's date.
+            </p>
+          </div>
+
+          {/* Worksheet and Assignee */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <p className="text-xs font-medium text-foreground">Worksheet</p>
+              <p className="text-sm font-medium text-foreground">Worksheet</p>
               <select
                 className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
                 value={newTaskWorksheetId}
@@ -963,7 +1082,7 @@ export function TaskManagementView({
             </div>
 
             <div className="space-y-1.5">
-              <p className="text-xs font-medium text-foreground">Assign to (optional)</p>
+              <p className="text-sm font-medium text-foreground">Assign to (optional)</p>
               {teamLoading ? (
                 <p className="text-xs text-muted-foreground">Loading team…</p>
               ) : teamMembers.filter((m) => m.isActive && canReceiveTaskAssignment(m)).length === 0 ? (
@@ -975,36 +1094,282 @@ export function TaskManagementView({
                   . Client portal logins cannot be assigned tasks.
                 </p>
               ) : (
-                <div className="max-h-44 space-y-2 overflow-y-auto rounded-lg border border-border/60 bg-muted/10 p-2">
-                  {teamMembers
-                    .filter((m) => m.isActive && canReceiveTaskAssignment(m))
-                    .map((m) => {
-                      const checked = newTaskAssigneeIds.includes(m.id);
-                      return (
-                        <label
-                          key={m.id}
-                          className="flex cursor-pointer items-start gap-2 rounded-md px-1 py-0.5 text-sm hover:bg-muted/50"
-                        >
-                          <input
-                            type="checkbox"
-                            className="mt-1"
-                            checked={checked}
-                            onChange={() => {
-                              setNewTaskAssigneeIds((prev) =>
-                                checked ? prev.filter((id) => id !== m.id) : [...prev, m.id],
-                              );
-                            }}
-                          />
-                          <span className="min-w-0">
-                            <span className="font-medium">{teamMemberLabel(m)}</span>
-                            <span className="block truncate text-xs text-muted-foreground">{m.email}</span>
-                          </span>
-                        </label>
-                      );
-                    })}
-                </div>
+                <AssigneeDropdown
+                  teamMembers={teamMembers.filter((m) => m.isActive && canReceiveTaskAssignment(m))}
+                  selectedIds={newTaskAssigneeIds}
+                  onChange={setNewTaskAssigneeIds}
+                  disabled={createTask.isPending}
+                  placeholder="Select team members"
+                />
               )}
             </div>
+          </div>
+
+          {/* Recurring Task Section */}
+          <div className="space-y-4 rounded-lg border border-border/60 p-4 dark:border-white/10">
+            <div className="flex items-center justify-between">
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-foreground">Recurring Task</p>
+                <p className="text-xs text-muted-foreground">Create this task on a recurring schedule</p>
+              </div>
+              <label className="relative inline-flex cursor-pointer items-center">
+                <input
+                  type="checkbox"
+                  className="peer sr-only"
+                  checked={isRecurring}
+                  onChange={(e) => setIsRecurring(e.target.checked)}
+                  disabled={createTask.isPending}
+                />
+                <div className="peer h-6 w-11 rounded-full bg-gray-200 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-[#6366F1] peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-[#6366F1]/20 dark:border-gray-600 dark:bg-gray-700"></div>
+              </label>
+            </div>
+
+            {isRecurring && (
+              <div className="space-y-4 border-t border-border/30 pt-4 dark:border-white/10">{/* Frequency Settings */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Every</p>
+                    <input
+                      type="number"
+                      min="1"
+                      max="365"
+                      value={recurringEvery}
+                      onChange={(e) => setRecurringEvery(Math.max(1, parseInt(e.target.value) || 1))}
+                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
+                      disabled={createTask.isPending}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Frequency</p>
+                    <select
+                      value={recurringFrequency}
+                      onChange={(e) => setRecurringFrequency(e.target.value as "days" | "weeks" | "months" | "years")}
+                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
+                      disabled={createTask.isPending}
+                    >
+                      <option value="days">Days</option>
+                      <option value="weeks">Weeks</option>
+                      <option value="months">Months</option>
+                      <option value="years">Years</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Start Date */}
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Start Date</p>
+                  <div className="flex items-center gap-2 rounded-lg border border-border/50 px-3 py-2 dark:border-white/10">
+                    <svg className="size-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                    </svg>
+                    <input
+                      type="date"
+                      value={recurringStartDate}
+                      onChange={(e) => setRecurringStartDate(e.target.value)}
+                      className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+                      disabled={createTask.isPending}
+                    />
+                  </div>
+                </div>
+
+                {/* Options */}
+                <div className="space-y-3">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={createNewTaskOnRecur}
+                      onChange={(e) => setCreateNewTaskOnRecur(e.target.checked)}
+                      className="size-4 accent-[#6366F1]"
+                      disabled={createTask.isPending}
+                    />
+                    <span className="text-sm font-medium">Create New Task on Recur</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={updateStatusTo}
+                      onChange={(e) => setUpdateStatusTo(e.target.checked)}
+                      className="size-4 accent-[#6366F1]"
+                      disabled={createTask.isPending}
+                    />
+                    <span className="text-sm font-medium">Update Status To</span>
+                  </label>
+
+                  {updateStatusTo && (
+                    <div className="ml-6 space-y-1.5">
+                      <select
+                        value={recurringStatus}
+                        onChange={(e) => setRecurringStatus(e.target.value as "TODO" | "IN_PROGRESS" | "REVIEW" | "COMPLETED")}
+                        className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
+                        disabled={createTask.isPending}
+                      >
+                        <option value="TODO">Pending</option>
+                        <option value="IN_PROGRESS">In Progress</option>
+                        <option value="REVIEW">Review</option>
+                        <option value="COMPLETED">Completed</option>
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                {/* End Condition */}
+                <div className="space-y-3">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">End Condition</p>
+                  <div className="space-y-2">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="endCondition"
+                        value="no_end"
+                        checked={endCondition === "no_end"}
+                        onChange={(e) => setEndCondition(e.target.value as "no_end")}
+                        className="size-4 accent-[#6366F1]"
+                        disabled={createTask.isPending}
+                      />
+                      <span className="text-sm">No end date</span>
+                    </label>
+
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="endCondition"
+                        value="after_occurrences"
+                        checked={endCondition === "after_occurrences"}
+                        onChange={(e) => setEndCondition(e.target.value as "after_occurrences")}
+                        className="size-4 accent-[#6366F1]"
+                        disabled={createTask.isPending}
+                      />
+                      <span className="text-sm">End after N occurrences</span>
+                    </label>
+
+                    {endCondition === "after_occurrences" && (
+                      <div className="ml-6 space-y-3">
+                        <div className="space-y-1.5">
+                          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Occurrences</p>
+                          <input
+                            type="number"
+                            min="1"
+                            max="1000"
+                            value={occurrences}
+                            onChange={(e) => setOccurrences(Math.max(1, parseInt(e.target.value) || 1))}
+                            className="h-10 w-32 rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
+                            disabled={createTask.isPending}
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">End Date (Optional)</p>
+                          <div className="flex items-center gap-2 rounded-lg border border-border/50 px-3 py-2 dark:border-white/10">
+                            <svg className="size-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                              <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                            </svg>
+                            <input
+                              type="date"
+                              value={endDate}
+                              onChange={(e) => setEndDate(e.target.value)}
+                              className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+                              disabled={createTask.isPending}
+                            />
+                          </div>
+                          <p className="text-xs text-muted-foreground">Tasks will stop at whichever limit is reached first</p>
+                        </div>
+                      </div>
+                    )}
+
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="endCondition"
+                        value="by_date"
+                        checked={endCondition === "by_date"}
+                        onChange={(e) => setEndCondition(e.target.value as "by_date")}
+                        className="size-4 accent-[#6366F1]"
+                        disabled={createTask.isPending}
+                      />
+                      <span className="text-sm">End by date</span>
+                    </label>
+
+                    {endCondition === "by_date" && (
+                      <div className="ml-6 space-y-1.5">
+                        <div className="flex items-center gap-2 rounded-lg border border-border/50 px-3 py-2 dark:border-white/10">
+                          <svg className="size-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                          </svg>
+                          <input
+                            type="date"
+                            value={endDate}
+                            onChange={(e) => setEndDate(e.target.value)}
+                            className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+                            disabled={createTask.isPending}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Status Summary */}
+                <div className="rounded-lg bg-[#6366F1]/5 p-3 border border-[#6366F1]/20">
+                  <div className="flex items-center gap-2 text-[#6366F1]">
+                    <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    <span className="text-sm font-medium">
+                      Every {recurringEvery} {recurringFrequency === "days" ? "day" : recurringFrequency === "weeks" ? "week" : recurringFrequency === "months" ? "month" : "year"}{recurringEvery > 1 ? "s" : ""}, {
+                        endCondition === "no_end" ? "indefinitely" :
+                        endCondition === "after_occurrences" ? `${occurrences} time${occurrences > 1 ? "s" : ""}` :
+                        `until ${endDate}`
+                      }
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Lodgement Section */}
+          <div className="space-y-4 rounded-lg border border-border/60 p-4 dark:border-white/10">
+            <div className="flex items-center justify-between">
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-foreground">Lodgement</p>
+                <p className="text-xs text-muted-foreground">Link this task to a lodgement</p>
+              </div>
+              <label className="relative inline-flex cursor-pointer items-center">
+                <input
+                  type="checkbox"
+                  className="peer sr-only"
+                  checked={isLodgement}
+                  onChange={(e) => {
+                    setIsLodgement(e.target.checked);
+                    if (!e.target.checked) {
+                      setSelectedLodgementId("");
+                    }
+                  }}
+                  disabled={createTask.isPending}
+                />
+                <div className="peer h-6 w-11 rounded-full bg-gray-200 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-[#6366F1] peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-[#6366F1]/20 dark:border-gray-600 dark:bg-gray-700"></div>
+              </label>
+            </div>
+
+            {isLodgement && (
+              <div className="space-y-3 border-t border-border/30 pt-4 dark:border-white/10">
+                <div className="space-y-1.5">
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Select Lodgement</p>
+                  {lodgementsLoading ? (
+                    <p className="text-xs text-muted-foreground">Loading lodgements…</p>
+                  ) : !lodgements || lodgements.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">No lodgements available. Add CRM entities first.</p>
+                  ) : (
+                    <LodgementSelector
+                      lodgements={lodgements}
+                      selectedId={selectedLodgementId}
+                      onSelect={setSelectedLodgementId}
+                      disabled={createTask.isPending}
+                    />
+                  )}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -1183,10 +1548,28 @@ export function TaskManagementView({
                     task={task}
                     index={i}
                     onView={setModalTask}
+                    isDuplicating={duplicatingTaskId === task.id}
+                    isDeleting={deletingTaskId === task.id}
                     onDuplicate={
                       showCreateForms
+                        ? async (t) => {
+                          setDuplicatingTaskId(t.id);
+                          try {
+                            await duplicateTask.mutateAsync(t.id);
+                            setDuplicateSuccess(true);
+                            setTimeout(() => setDuplicateSuccess(false), 3000);
+                          } catch (error) {
+                            // Error will be handled by mutation state
+                          } finally {
+                            setDuplicatingTaskId(null);
+                          }
+                        }
+                        : undefined
+                    }
+                    onDelete={
+                      showCreateForms
                         ? (t) => {
-                          void duplicateTask.mutateAsync(t.id);
+                          setDeleteConfirmTask(t);
                         }
                         : undefined
                     }
@@ -1220,10 +1603,28 @@ export function TaskManagementView({
                   canMove
                   adjustDueDateOnStatusMove={role === "USER"}
                   onOpenTask={setModalTask}
+                  duplicatingTaskId={duplicatingTaskId}
+                  deletingTaskId={deletingTaskId}
                   onDuplicateTask={
                     showCreateForms
+                      ? async (t) => {
+                        setDuplicatingTaskId(t.id);
+                        try {
+                          await duplicateTask.mutateAsync(t.id);
+                          setDuplicateSuccess(true);
+                          setTimeout(() => setDuplicateSuccess(false), 3000);
+                        } catch (error) {
+                          // Error will be handled by mutation state
+                        } finally {
+                          setDuplicatingTaskId(null);
+                        }
+                      }
+                      : undefined
+                  }
+                  onDeleteTask={
+                    showCreateForms
                       ? (t) => {
-                        void duplicateTask.mutateAsync(t.id);
+                        setDeleteConfirmTask(t);
                       }
                       : undefined
                   }
@@ -1268,8 +1669,44 @@ export function TaskManagementView({
             }}
             reason={planUpgradeReason}
           />
+          <AlertDialog
+            open={duplicateSuccess}
+            onOpenChange={(v) => !v && setDuplicateSuccess(false)}
+            title="Task Duplicated"
+            description="The task has been successfully duplicated. You can find it in your task list."
+          />
+          <ConfirmDialog
+            open={!!deleteConfirmTask}
+            onOpenChange={(v) => !v && setDeleteConfirmTask(null)}
+            title="Delete Task"
+            description={`Are you sure you want to delete "${deleteConfirmTask?.title}"? This action cannot be undone.`}
+            confirmLabel="Delete"
+            variant="danger"
+            loading={deletingTaskId !== null}
+            onConfirm={async () => {
+              if (!deleteConfirmTask) return;
+              setDeletingTaskId(deleteConfirmTask.id);
+              try {
+                await deleteTask.mutateAsync(deleteConfirmTask.id);
+                setDeleteConfirmTask(null);
+              } catch (error) {
+                // Error will be handled by mutation state
+              } finally {
+                setDeletingTaskId(null);
+              }
+            }}
+          />
         </>
       ) : null}
     </motion.div>
+    {showTaskImport && (
+      <CsvImportModal
+        open={showTaskImport}
+        resourceType="tasks"
+        onClose={() => setShowTaskImport(false)}
+        onSuccess={() => setShowTaskImport(false)}
+      />
+    )}
+    </>
   );
 }

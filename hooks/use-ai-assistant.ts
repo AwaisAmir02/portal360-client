@@ -11,7 +11,6 @@ export type AiAssistantPageContext = {
   pageKey?: string;
   pageTitle?: string;
   pathname?: string;
-  /** Nested context (matches backend `context.entityId`) */
   entityId?: string;
   taskId?: string;
   worksheetId?: string;

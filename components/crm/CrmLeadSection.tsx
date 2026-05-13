@@ -50,7 +50,7 @@ export function CrmLeadSection({
   const [source, setSource] = useState("");
   const [notes, setNotes] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "NEW" | "CONTACTED" | "QUALIFIED" | "PROPOSAL" | "NEGOTIATION" | "CLOSED_WON" | "CLOSED_LOST">("ALL");
-  const [view, setView] = useState<"list" | "kanban" | "grid">("kanban");
+  const [view, setView] = useState<"list" | "kanban" | "grid">("list");
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [visibleCols, setVisibleCols] = useState({
     name: true,
@@ -165,7 +165,9 @@ export function CrmLeadSection({
   };
 
   const isLeadConverted = (lead: (typeof leads)[number]) =>
-    lead.status === "CLOSED_WON" || Boolean(lead.convertedToEntityId);
+    lead.status === "CLOSED_WON" ||
+    Boolean(lead.convertedToEntityId) ||
+    Boolean(lead.convertedToClientRecord?.length);
 
   const handleConvert = async (leadId: string) => {
     const lead = leads.find((l) => l.id === leadId);
@@ -251,6 +253,15 @@ export function CrmLeadSection({
                 >
                   <Button
                     size="sm"
+                    variant={view === "list" ? "default" : "ghost"}
+                    className={cn("rounded-lg px-3", view !== "list" && "text-muted-foreground")}
+                    onClick={() => setView("list")}
+                  >
+                    <List className="mr-1.5 size-3.5 shrink-0" />
+                    <span className="hidden sm:inline">Table</span>
+                  </Button>
+                  <Button
+                    size="sm"
                     variant={view === "kanban" ? "default" : "ghost"}
                     className={cn("rounded-lg px-3", view !== "kanban" && "text-muted-foreground")}
                     onClick={() => setView("kanban")}
@@ -266,15 +277,6 @@ export function CrmLeadSection({
                   >
                     <Grid2X2 className="mr-1.5 size-3.5 shrink-0" />
                     <span className="hidden sm:inline">Grid</span>
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={view === "list" ? "default" : "ghost"}
-                    className={cn("rounded-lg px-3", view !== "list" && "text-muted-foreground")}
-                    onClick={() => setView("list")}
-                  >
-                    <List className="mr-1.5 size-3.5 shrink-0" />
-                    <span className="hidden sm:inline">List</span>
                   </Button>
                 </div>
                 <Button

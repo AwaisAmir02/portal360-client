@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-type CrmViewMode = "table" | "card" | "grid" | "kanban" | "hierarchy";
+export type CrmViewMode = "table" | "card" | "grid" | "kanban" | "hierarchy" | "grouped";
 
 type CrmState = {
   viewMode: CrmViewMode;

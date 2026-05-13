@@ -34,6 +34,7 @@ import { SelectField } from "@/components/ui/select-field";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ContactEditModal } from "@/components/crm/modals/ContactEditModal";
+import { crmContactLabel, crmEntityLabel } from "@/lib/crm/display-labels";
 
 type DetailRow = {
   id: string;
@@ -215,13 +216,13 @@ export function EntityEditForm(props: {
     for (const c of detailRaw?.contacts ?? []) {
       if (seen.has(c.id)) continue;
       seen.add(c.id);
-      const name = `${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || c.email || c.id;
+      const name = crmContactLabel(c);
       out.push({ id: c.id, label: `${name} (on this entity)` });
     }
     for (const c of directoryContacts) {
       if (seen.has(c.id)) continue;
       seen.add(c.id);
-      const name = `${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || c.email || c.id;
+      const name = crmContactLabel(c);
       out.push({ id: c.id, label: `${name} (directory)` });
     }
     return out;
@@ -377,7 +378,7 @@ export function EntityEditForm(props: {
               <option value="">Assign to Client Group / Parent (optional)</option>
               {parentOptions.map((e) => (
                 <option key={e.id} value={e.id}>
-                  {e.entityName}
+                  {crmEntityLabel(e)}
                 </option>
               ))}
             </SelectField>
@@ -913,7 +914,7 @@ export function EntityEditForm(props: {
                     .filter((e: { id: string }) => e.id !== props.entityId)
                     .map((e: { id: string; entityName?: string }) => (
                       <option key={e.id} value={e.id}>
-                        {e.entityName ?? e.id}
+                        {crmEntityLabel(e)}
                       </option>
                     ))}
                 </SelectField>

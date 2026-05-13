@@ -36,6 +36,10 @@ export type ApiTaskRow = {
   }[];
   internalApproval?: boolean | null;
   clientApproval?: boolean | null;
+  /** True if this is a recurring task template */
+  isRecurring?: boolean;
+  /** Recurring task configuration */
+  recurrenceRule?: Record<string, unknown> | null;
 };
 
 export type TasksListFilters = {

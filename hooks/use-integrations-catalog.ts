@@ -130,6 +130,7 @@ export type XeroConnectionStatus = {
   connectionHealth: "not_connected" | "degraded" | "warning" | "healthy";
   reconnectRequired: boolean;
   tokenFreshnessWindowMinutes: number | null;
+  totalOrganisations?: number;
   tenant: { id?: string | null; name?: string | null } | null;
   readiness: { accounting: boolean; practiceManager: boolean };
   lastSyncAt?: string | null;
@@ -229,14 +230,19 @@ export function useDisconnectIntegrationMutation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (provider: IntegrationProviderKey) => {
-      const raw = await apiDelete<ApiSuccessEnvelope<{ disconnected: boolean }>>(
-        `/api/integrations/${provider}`,
-      );
+      const accountingProviders: string[] = ["XERO", "QUICKBOOKS", "MYOB"];
+      const path = accountingProviders.includes(provider)
+        ? `/api/integrations/${provider.toLowerCase()}/disconnect`
+        : `/api/integrations/${provider}`;
+      const raw = await apiDelete<ApiSuccessEnvelope<{ disconnected: boolean }>>(path);
       return unwrapApiData(raw);
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: qk.integrations });
       void qc.invalidateQueries({ queryKey: ["integrations", "synced"] });
+      void qc.invalidateQueries({ queryKey: ["integrations", "xero", "status"] });
+      void qc.invalidateQueries({ queryKey: ["integrations", "quickbooks", "status"] });
+      void qc.invalidateQueries({ queryKey: ["integrations", "myob", "status"] });
     },
   });
 }
@@ -249,20 +255,27 @@ export type EnqueueSyncResult = {
   jobId?: string;
 };
 
+function syncPathForProvider(provider: AccountingProvider): string {
+  if (provider === "MYOB") return "/api/integrations/myob/sync/full";
+  return `/api/integrations/${provider.toLowerCase()}/sync-all`;
+}
+
 export function useEnqueueSyncMutation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (provider: AccountingProvider) => {
-      const raw = await apiPost<ApiSuccessEnvelope<EnqueueSyncResult>, { jobType?: string }>(
-        `/api/integrations/${provider}/sync`,
-        { jobType: "full" },
+      const raw = await apiPost<ApiSuccessEnvelope<EnqueueSyncResult>, Record<string, never>>(
+        syncPathForProvider(provider),
+        {},
       );
       return unwrapApiData(raw);
     },
-    onSuccess: () => {
+    onSuccess: (_data, provider) => {
       void qc.invalidateQueries({ queryKey: qk.integrations });
       void qc.invalidateQueries({ queryKey: ["integrations", "synced"] });
-      void qc.invalidateQueries({ queryKey: ["integrations", "xero", "status"] });
+      if (provider === "XERO") void qc.invalidateQueries({ queryKey: ["integrations", "xero", "status"] });
+      if (provider === "QUICKBOOKS") void qc.invalidateQueries({ queryKey: ["integrations", "quickbooks", "status"] });
+      if (provider === "MYOB") void qc.invalidateQueries({ queryKey: ["integrations", "myob", "status"] });
     },
   });
 }
@@ -293,13 +306,108 @@ export function useCreateXeroInvoiceMutation() {
 
 /** Returns OAuth URL from backend (caller redirects browser). */
 export async function getOAuthAuthorizeUrl(
-  provider: "xero" | "myob" | "quickbooks" | "gmail" | "outlook",
+  provider: "xero" | "myob" | "quickbooks" | "gmail" | "outlook" | "xpm",
 ) {
+  if (provider === "xero") {
+    const raw = await apiGet<ApiSuccessEnvelope<{ url: string; state: string; codeVerifier?: string }>>(
+      "/api/integrations/xero/auth-url",
+    );
+    const result = unwrapApiData(raw);
+    if (result.codeVerifier && typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem("xero_code_verifier", result.codeVerifier);
+      sessionStorage.setItem("xero_state", result.state);
+    }
+    return result;
+  }
+  if (provider === "xpm") {
+    const raw = await apiGet<ApiSuccessEnvelope<{ url: string; state: string; codeVerifier: string }>>(
+      "/api/integrations/xpm/authorize",
+    );
+    const result = unwrapApiData(raw);
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.setItem("xpm_code_verifier", result.codeVerifier);
+      sessionStorage.setItem("xpm_state", result.state);
+    }
+    return result;
+  }
   const path = `/api/integrations/${provider}/authorize`;
-  const raw = await apiGet<ApiSuccessEnvelope<{ url: string; state: string }>>(
-    path,
-  );
+  const raw = await apiGet<ApiSuccessEnvelope<{ url: string; state: string }>>(path);
   return unwrapApiData(raw);
+}
+
+export function useXeroRetrySyncMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const raw = await apiPost<ApiSuccessEnvelope<EnqueueSyncResult>, Record<string, never>>(
+        "/api/integrations/xero/retry-sync",
+        {},
+      );
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.integrations });
+      void qc.invalidateQueries({ queryKey: ["integrations", "synced"] });
+      void qc.invalidateQueries({ queryKey: ["integrations", "xero", "status"] });
+    },
+  });
+}
+
+export type XeroOnboardingStatus = {
+  currentStep: number;
+  isSkipped: boolean;
+  completedSteps: number[];
+  status: string;
+  lastUpdated: string | null;
+};
+
+export function useXeroOnboardingQuery(enabled = true) {
+  return useQuery({
+    queryKey: ["integrations", "xero", "onboarding"],
+    queryFn: async () => {
+      const raw = await apiGet<ApiSuccessEnvelope<XeroOnboardingStatus>>(
+        "/api/integrations/xero/onboarding-status",
+      );
+      return unwrapApiData(raw);
+    },
+    enabled,
+  });
+}
+
+export function useXeroOnboardingMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: Partial<XeroOnboardingStatus>) => {
+      const raw = await apiPost<ApiSuccessEnvelope<XeroOnboardingStatus>, typeof body>(
+        "/api/integrations/xero/onboarding-status",
+        body,
+      );
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["integrations", "xero", "onboarding"] });
+    },
+  });
+}
+
+export type XeroTenant = {
+  tenantId: string;
+  tenantName: string;
+  tenantType: string;
+  isIgnored?: boolean;
+};
+
+export function useXeroTenantsQuery(enabled = true) {
+  return useQuery({
+    queryKey: ["integrations", "xero", "tenants"],
+    queryFn: async () => {
+      const raw = await apiGet<ApiSuccessEnvelope<XeroTenant[]>>(
+        "/api/integrations/xero/tenants",
+      );
+      return unwrapApiData(raw);
+    },
+    enabled,
+  });
 }
 
 export function useSendIntegrationEmailMutation() {

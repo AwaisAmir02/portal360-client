@@ -49,7 +49,6 @@ import { isWorksheetLimitError } from "@/lib/limit-errors";
 import { GlobalTopLoader } from "@/components/common/GlobalTopLoader";
 import { PostLoginWelcomeOverlay } from "@/components/portal/PostLoginWelcomeOverlay";
 import { WorkspaceUsageChip } from "@/components/portal/WorkspaceUsageChip";
-import { GlobalClientSelector } from "@/components/portal/GlobalClientSelector";
 import { CallOverlay } from "@/components/calls/CallOverlay";
 import { CallUiProvider } from "@/contexts/call-ui-context";
 import { useCallsSession } from "@/hooks/use-calls-session";
@@ -544,6 +543,7 @@ export function PortalAppShell({
     { href: "/file-center", label: "File Centre", icon: FolderOpen, match: (p: string) => p.startsWith("/file-center") },
     { href: "/automation", label: "AI Automation", icon: Bot, match: (p: string) => p.startsWith("/automation") },
     { href: "/marketplace", label: "Marketplace", icon: Store, match: (p: string) => p.startsWith("/marketplace") },
+    { href: "/import", label: "Data Import", icon: Upload, match: (p: string) => p.startsWith("/import") },
   ];
 
   const primaryNav = isClientPortalUser
@@ -557,7 +557,7 @@ export function PortalAppShell({
   const quickActionsFull = [
     { label: "Add Note", description: "Create a new note", href: "/communicationcenter?tab=notes" },
     { label: "Add Task", description: "Create a new task", href: "/tasks" },
-    { label: "Add Entity", description: "Create a new client entity", href: "/crm" },
+    { label: "Add Entity", description: "Create a new client entity", href: "/crm/entities" },
     { label: "Send Message", description: "Open communication center", href: "/communicationcenter?tab=chat" },
     { label: "AI Automation", description: "Open the automation studio", href: "/automation" },
     { label: "Reports", description: "Export workspace snapshot", href: "/reports" },
@@ -618,54 +618,6 @@ export function PortalAppShell({
 
               <nav className="flex flex-col gap-1 p-3">
                 {primaryNav.map((item) => {
-                  if (item.href === "/marketplace" && !isClientPortalUser) {
-                    const path = pathname || "";
-                    const marketHomeActive = path === "/marketplace";
-                    const xeroHubActive = path === "/marketplace/xero";
-                    const contactsActive = path.includes("/marketplace/xero/contacts");
-                    const invoicesActive = path.includes("/marketplace/xero/billing");
-                    const subLinkClass = (on: boolean) =>
-                      cn(
-                        "rounded-lg px-2 py-1.5 text-xs font-medium transition-colors",
-                        on
-                          ? "bg-[#6366F1]/10 text-[#6366F1]"
-                          : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-                      );
-                    return (
-                      <div key="marketplace" className="flex flex-col gap-0.5">
-                        <Link
-                          href="/marketplace"
-                          title={sidebarCollapsed ? "Marketplace" : undefined}
-                          className={cn(
-                            "relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]/30",
-                            sidebarCollapsed && "justify-center px-2",
-                            marketHomeActive
-                              ? "bg-[#6366F1]/10 text-[#6366F1] before:absolute before:left-0 before:top-1/2 before:h-7 before:w-[3px] before:-translate-y-1/2 before:rounded-full before:bg-[#6366F1] dark:bg-[#6366F1]/15"
-                              : "text-muted-foreground hover:bg-muted/70 hover:text-foreground dark:hover:bg-white/5",
-                          )}
-                        >
-                          <item.icon className="size-4 shrink-0" strokeWidth={marketHomeActive ? 2.25 : 1.75} />
-                          {!sidebarCollapsed ? "Marketplace" : null}
-                        </Link>
-                        {!sidebarCollapsed ? (
-                          <div className="ml-2 flex flex-col gap-0.5 border-l border-border/50 pl-2.5">
-                            <span className="px-2 pb-0.5 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-                              Xero
-                            </span>
-                            <Link href="/marketplace/xero" className={subLinkClass(xeroHubActive && !contactsActive && !invoicesActive)}>
-                              Overview
-                            </Link>
-                            <Link href="/marketplace/xero/contacts" className={subLinkClass(contactsActive)}>
-                              Contacts
-                            </Link>
-                            <Link href="/marketplace/xero/billing" className={subLinkClass(invoicesActive)}>
-                              Invoices
-                            </Link>
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                  }
                   const active = item.match(pathname || "");
                   const inner = (
                     <>
@@ -827,7 +779,9 @@ export function PortalAppShell({
                       })
                     )}
                   </div>
-                  <p className="px-2 pt-2 text-[10px] text-muted-foreground">Client pe click karo, uske worksheets open hongay.</p>
+                  <p className="px-2 pt-2 text-[10px] text-muted-foreground">
+                    Expand a group to open its worksheets.
+                  </p>
                 </div>
               ) : (
                 <div className="mt-1 border-t border-border/60 px-2 pt-3 dark:border-white/10">
@@ -947,9 +901,6 @@ export function PortalAppShell({
             {!communicationFullMode ? (
               <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border/60 bg-background/90 px-3 shadow-sm shadow-black/[0.04] backdrop-blur-xl dark:border-white/10 dark:bg-neutral-950/92 dark:shadow-black/25 sm:gap-4 sm:px-4">
                 <div className="flex min-w-0 flex-1 items-center gap-2">
-                  <div className="hidden md:flex shrink-0">
-                    <GlobalClientSelector />
-                  </div>
                   <form
                     className="group relative flex min-w-0 flex-1 items-center rounded-2xl transition-shadow duration-200 focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.18)] dark:focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.28)]"
                     onSubmit={(e) => {
@@ -1314,8 +1265,9 @@ export function PortalAppShell({
                 </div>
               )}
             </main>
+            {/* Assistant z-40: below CRM/dialog overlays (z-50) so modal footers stay clickable. */}
             {!hideAssistantButton ? (
-              <div className="pointer-events-none fixed bottom-4 right-4 z-[130] flex flex-col-reverse items-end gap-2 sm:bottom-6 sm:right-6">
+              <div className="pointer-events-none fixed bottom-4 right-4 z-40 flex flex-col-reverse items-end gap-2 sm:bottom-6 sm:right-6">
                 <div className="pointer-events-auto">
                   <AiAssistantToggle
                     open={assistantOpen}

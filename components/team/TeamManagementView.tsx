@@ -10,7 +10,8 @@ import { useCreateTeamMemberMutation, useRemoveTeamMemberMutation, useTeamInvite
 import { canReceiveTaskAssignment } from "@/lib/task-assignees";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/common/AppDialog";
-import { HardDrive, Loader2, Mail, Settings, Shield, UserPlus, Users } from "lucide-react";
+import { HardDrive, Loader2, Mail, Settings, Shield, Upload, UserPlus, Users } from "lucide-react";
+import { CsvImportModal } from "@/components/import/CsvImportModal";
 
 type TeamTab = "people" | "invite" | "access";
 
@@ -52,6 +53,7 @@ export function TeamManagementView({ canManage }: { canManage: boolean }) {
   const [directName, setDirectName] = React.useState("");
   const [directKind, setDirectKind] = React.useState<"STAFF" | "CLIENT_PORTAL">("STAFF");
   const [removeTarget, setRemoveTarget] = React.useState<TeamMemberRow | null>(null);
+  const [showTeamImport, setShowTeamImport] = React.useState(false);
 
   const onInvite = async () => {
     const e = inviteEmail.trim();
@@ -75,6 +77,7 @@ export function TeamManagementView({ canManage }: { canManage: boolean }) {
   };
 
   return (
+    <>
     <div className="mx-auto max-w-[1040px] space-y-8 p-4 md:p-8">
       <ConfirmDialog
         open={removeTarget !== null}
@@ -294,9 +297,17 @@ export function TeamManagementView({ canManage }: { canManage: boolean }) {
         <Card className="border-border/60 shadow-sm">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <CardTitle className="text-lg">Team directory</CardTitle>
-            <Button variant="outline" size="sm" className="rounded-xl" onClick={() => void refetch()}>
-              Refresh
-            </Button>
+            <div className="flex gap-2">
+              {canManage && (
+                <Button variant="outline" size="sm" className="rounded-xl" onClick={() => setShowTeamImport(true)}>
+                  <Upload className="mr-1 size-3.5" />
+                  Import CSV
+                </Button>
+              )}
+              <Button variant="outline" size="sm" className="rounded-xl" onClick={() => void refetch()}>
+                Refresh
+              </Button>
+            </div>
           </CardHeader>
           <CardContent>
             {isLoading ? (
@@ -369,5 +380,14 @@ export function TeamManagementView({ canManage }: { canManage: boolean }) {
         </Card>
       ) : null}
     </div>
+    {showTeamImport && (
+      <CsvImportModal
+        open={showTeamImport}
+        resourceType="team"
+        onClose={() => setShowTeamImport(false)}
+        onSuccess={() => { setShowTeamImport(false); void refetch(); }}
+      />
+    )}
+    </>
   );
 }

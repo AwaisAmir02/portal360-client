@@ -1,9 +1,42 @@
 import type { FieldErrors } from "react-hook-form";
 import { z } from "zod";
-import type { AddClientWizardPayload } from "@/lib/crm/types";
+import type { AddEntityWizardPayload } from "@/lib/crm/types";
+
+/** Short labels for validation toasts (multi-entity wizard). */
+export const ENTITY_FIELD_LABELS: Record<string, string> = {
+  entityName: "Legal entity name",
+  tradingName: "Trading name",
+  entityType: "Entity type",
+  companyCategory: "Company category",
+  email: "Email",
+  phone: "Phone",
+  country: "Country",
+  trustSubType: "Trust sub-type",
+  basFrequency: "BAS frequency",
+  basRegistrationDate: "BAS registration date",
+  payrollState: "Payroll state",
+  payrollNumber: "Payroll number",
+  workcoverState: "WorkCover state",
+  workcoverPolicyNumber: "WorkCover policy",
+  abn: "ABN",
+  acn: "ACN",
+  postcode: "Postcode",
+  bsb: "BSB",
+  totalShares: "Total shares",
+  paidUpValue: "Paid-up value",
+};
+
+export function describeFirstEntitySchemaIssue(error: z.ZodError): string {
+  const issue = error.issues[0];
+  if (!issue) return "Please check the highlighted fields.";
+  const key = issue.path[0];
+  const label =
+    typeof key === "string" ? ENTITY_FIELD_LABELS[key] ?? String(key) : "Field";
+  return `${label}: ${issue.message}`;
+}
 
 export const entityFormSchema = z.object({
-  entityName: z.string().min(1),
+  entityName: z.string().min(1, "Enter the legal entity name (e.g. company name)."),
   tradingName: z.string().optional(),
   entityType: z.enum(["Company", "Individual", "SoleTrader", "Partnership", "Trust", "SuperannuationFund", "Association", "GovernmentEntity", "JointVenture"]),
   companyCategory: z.preprocess(
@@ -13,7 +46,10 @@ export const entityFormSchema = z.object({
     },
     z.string().min(1),
   ),
-  email: z.string().email(),
+  email: z
+    .string()
+    .min(1, "Enter an email for this entity.")
+    .email("Enter a valid email address."),
   phone: z.string().optional(),
   currency: z.string().default("AUD"),
   description: z.string().optional(),
@@ -36,7 +72,13 @@ export const entityFormSchema = z.object({
   suburb: z.string().optional(),
   state: z.string().optional(),
   postcode: z.string().optional(),
-  country: z.string().min(1).default("Australia"),
+  country: z.preprocess(
+    (v) => {
+      const s = typeof v === "string" ? v.trim() : "";
+      return s.length > 0 ? s : "Australia";
+    },
+    z.string().min(1, "Country is required."),
+  ),
   financialYearStart: z.string().optional(),
   financialYearEnd: z.string().optional(),
   financialYearType: z.string().default("Standard (1 Jul – 30 Jun)"),
@@ -224,7 +266,11 @@ export function formatEntityValidationErrors(errors: FieldErrors<EntityFormValue
     if (!obj || typeof obj !== "object") return;
     const record = obj as Record<string, unknown>;
     if (typeof record.message === "string" && record.message) {
-      parts.push(path ? `${path}: ${record.message}` : record.message);
+      const label =
+        path && ENTITY_FIELD_LABELS[path.split(".")[0] ?? ""]
+          ? ENTITY_FIELD_LABELS[path.split(".")[0] ?? ""]
+          : path || "Field";
+      parts.push(path ? `${label}: ${record.message}` : record.message);
       return;
     }
     for (const [k, v] of Object.entries(record)) {
@@ -245,7 +291,7 @@ export function emptyToUndefined(value?: string): string | undefined {
 }
 
 /** Shared entity block for create wizard and PATCH update (validates with {@link entityFormSchema}). */
-export function buildEntityPayloadFromForm(raw: z.input<typeof entityFormSchema>): AddClientWizardPayload["entity"] {
+export function buildEntityPayloadFromForm(raw: z.input<typeof entityFormSchema>): AddEntityWizardPayload["entity"] {
   const values = entityFormSchema.parse(raw);
   const freqRaw = values.basFrequency?.trim();
   const basFrequency =

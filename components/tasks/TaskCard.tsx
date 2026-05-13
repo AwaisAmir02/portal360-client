@@ -5,7 +5,7 @@ import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { PortalTask } from "@/components/tasks/task-types";
-import { Calendar, Copy, Layers } from "lucide-react";
+import { Calendar, Copy, Layers, Loader2, RotateCcw, Trash2 } from "lucide-react";
 
 const statusLabel: Record<PortalTask["status"], string> = {
   completed: "Completed",
@@ -50,15 +50,24 @@ export function TaskCard({
   index = 0,
   onView,
   onDuplicate,
+  onDelete,
   variant = "default",
+  isDuplicating = false,
+  isDeleting = false,
 }: {
   task: PortalTask;
   index?: number;
   onView?: (task: PortalTask) => void;
   /** Kanban: copy task (same worksheet, new task) */
   onDuplicate?: (task: PortalTask) => void;
+  /** Delete task */
+  onDelete?: (task: PortalTask) => void;
   /** Kanban: tighter card, less chrome */
   variant?: "default" | "compact";
+  /** Show loading state on duplicate button */
+  isDuplicating?: boolean;
+  /** Show loading state on delete button */
+  isDeleting?: boolean;
 }) {
   const cd = countdown(task);
   const compact = variant === "compact";
@@ -76,14 +85,22 @@ export function TaskCard({
         compact ? "p-3 hover:border-[#6366F1]/30" : "p-4 hover:border-[#6366F1]/25 hover:shadow-lg",
       )}    >
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <span
-          className={cn(
-            "rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide",
-            statusStyle[task.status]
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={cn(
+              "rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide",
+              statusStyle[task.status]
+            )}
+          >
+            {statusLabel[task.status]}
+          </span>
+          {task.isRecurring && (
+            <span className="flex items-center gap-1 rounded-full bg-purple-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-purple-700 ring-1 ring-purple-500/25 dark:text-purple-300">
+              <RotateCcw className="size-2.5" />
+              Recurring
+            </span>
           )}
-        >
-          {statusLabel[task.status]}
-        </span>
+        </div>
         <span className={cn("rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase", priorityStyle[task.priority])}>
           {priorityLabel[task.priority]}
         </span>
@@ -162,6 +179,7 @@ export function TaskCard({
               size="xs"
               draggable={false}
               title="Duplicate task"
+              disabled={isDuplicating || isDeleting}
               className={cn(
                 "border-border/50 px-2 font-semibold text-muted-foreground hover:bg-muted",
                 compact ? "" : "h-7",
@@ -171,7 +189,35 @@ export function TaskCard({
                 onDuplicate(task);
               }}
             >
-              <Copy className="size-3.5" />
+              {isDuplicating ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Copy className="size-3.5" />
+              )}
+            </Button>
+          ) : null}
+          {onDelete ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              draggable={false}
+              title="Delete task"
+              disabled={isDeleting || isDuplicating}
+              className={cn(
+                "border-red-500/30 px-2 font-semibold text-red-600 hover:bg-red-500/10 dark:text-red-400",
+                compact ? "" : "h-7",
+              )}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete(task);
+              }}
+            >
+              {isDeleting ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Trash2 className="size-3.5" />
+              )}
             </Button>
           ) : null}
           <Button

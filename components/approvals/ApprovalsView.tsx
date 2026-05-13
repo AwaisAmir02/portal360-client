@@ -66,7 +66,7 @@ function RejectionModal({
           </button>
         </div>
         <textarea
-          className="mt-4 w-full rounded-xl border border-border/60 bg-background p-3 text-sm resize-none min-h-[100px] outline-none focus:ring-2 focus:ring-[#6366F1]/30 focus:border-[#6366F1]/50"
+          className="mt-4 w-full rounded-xl border border-border/60 bg-background p-3 text-sm resize-none min-h-[100px] outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500/50"
           placeholder="Reason for rejection (required)…"
           value={comment}
           onChange={(e) => setComment(e.target.value)}
@@ -324,130 +324,138 @@ export function ApprovalsView() {
   ];
 
   return (
-    <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border/50 pb-5">
-        <div className="flex items-center gap-3">
-          <div className="flex size-10 items-center justify-center rounded-xl border border-border/60 bg-card shadow-sm">
-            <ShieldCheck className="size-5 text-[#6366F1]" />
-          </div>
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight text-foreground dark:text-white">Approvals</h1>
-            <p className="text-xs text-muted-foreground">Review and manage task approvals</p>
-          </div>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-9 gap-1.5 rounded-xl px-4 text-sm"
-          onClick={handleRefresh}
-          disabled={isFetching}
-        >
-          <RefreshCw className={cn("size-3.5", isFetching && "animate-spin")} />
-          Refresh
-        </Button>
-      </div>
+    <div className="flex w-full flex-col">
 
-      {/* Tabs */}
-      <div className="border-b border-border/50">
-        <div className="flex gap-0.5">
-          {tabs.map((tab) => (
+      {/* ── Top navigation bar — same pattern as CrmHub ───────────────── */}
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border/60 bg-background px-3 dark:border-white/[0.08] dark:bg-neutral-950/80">
+        {/* Logo mark */}
+        <div className="mr-1 flex size-7 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white">
+          <ShieldCheck className="size-3.5" />
+        </div>
+
+        {/* Primary tabs */}
+        <nav className="flex gap-0.5 overflow-x-auto">
+          {tabs.map(({ id, label, icon: Icon, count }) => (
             <button
-              key={tab.id}
+              key={id}
               type="button"
-              onClick={() => { setActiveTab(tab.id); setFilter("all"); setSearch(""); }}
+              onClick={() => {
+                setActiveTab(id);
+                setFilter("all");
+                setSearch("");
+              }}
               className={cn(
-                "relative flex items-center gap-2 rounded-t-xl px-4 py-2.5 text-sm font-medium transition-colors",
-                activeTab === tab.id
-                  ? "text-[#6366F1] bg-[#6366F1]/5"
-                  : "text-muted-foreground hover:text-foreground hover:bg-muted/60",
+                "flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-[12.5px] font-medium transition-colors",
+                activeTab === id
+                  ? "bg-indigo-500/10 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
+                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground dark:hover:bg-white/[0.05]",
               )}
             >
-              <tab.icon className="size-4" />
-              <span className="hidden sm:inline">{tab.label}</span>
-              {tab.count > 0 && (
-                <span className="rounded-full bg-[#6366F1]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#6366F1]">
-                  {tab.count}
+              <Icon className="size-3.5 shrink-0" />
+              <span className="hidden sm:inline">{label}</span>
+              {count > 0 && (
+                <span className={cn(
+                  "rounded-full px-1.5 py-0.5 text-[10px] font-bold",
+                  activeTab === id
+                    ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
+                    : "bg-muted text-muted-foreground",
+                )}>
+                  {count}
                 </span>
-              )}
-              {activeTab === tab.id && (
-                <span className="absolute bottom-0 left-3 right-3 h-0.5 rounded-full bg-[#6366F1]" />
               )}
             </button>
           ))}
-        </div>
+        </nav>
+
+        <div className="flex-1" />
+
+        {/* Refresh button in top-right */}
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-7 gap-1.5 text-xs"
+          onClick={handleRefresh}
+          disabled={isFetching}
+        >
+          <RefreshCw className={cn("size-3", isFetching && "animate-spin")} />
+          <span className="hidden sm:inline">Refresh</span>
+        </Button>
       </div>
 
-      {/* Stats — only for client/internal tabs */}
-      {activeTab !== "signature" && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <StatCard label="Total" value={tasks.length} tone="neutral" />
-          <StatCard label="Pending" value={pendingCount} tone="warning" />
-          <StatCard label="Approved" value={approvedCount} tone="ok" />
-          <StatCard label="Rejected" value={rejectedCount} tone="danger" />
-        </div>
-      )}
+      {/* ── Body ─────────────────────────────────────────────────────────── */}
+      <div className="flex-1 overflow-y-auto px-4 py-5">
 
-      {/* Content panel */}
-      <div className="rounded-2xl border border-border/60 bg-muted/10 p-5">
-        {activeTab === "signature" ? (
-          <ESignListView />
-        ) : (
-          <>
-            {/* Toolbar: search + filter */}
-            <div className="mb-5 flex flex-wrap items-center gap-3">
-              <div className="relative max-w-xs flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search tasks…"
-                  className="h-9 rounded-xl border-border/70 bg-background pl-9 pr-9 text-sm"
-                />
-                {search && (
-                  <button
-                    type="button"
-                    onClick={() => setSearch("")}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
-                  >
-                    <X className="size-3.5" />
-                  </button>
-                )}
-              </div>
-              <div className="flex items-center gap-1.5">
-                {filters.map((f) => (
-                  <button
-                    key={f.id}
-                    type="button"
-                    onClick={() => setFilter(f.id)}
-                    className={cn(
-                      "h-9 rounded-xl border px-3 text-xs font-medium transition-colors",
-                      filter === f.id
-                        ? "border-[#6366F1]/40 bg-[#6366F1]/10 text-[#6366F1]"
-                        : "border-border/60 text-muted-foreground hover:border-border hover:text-foreground",
-                    )}
-                  >
-                    {f.label}
-                    {f.id === "pending" && pendingCount > 0 && (
-                      <span className="ml-1.5 rounded-full bg-amber-100 px-1 text-[10px] font-bold text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
-                        {pendingCount}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Task list */}
-            <TaskPanel
-              tasks={tasks}
-              approvalType={activeTab}
-              filter={filter}
-              search={search}
-              isLoading={isLoading}
-            />
-          </>
+        {/* Stats — only for client/internal tabs */}
+        {activeTab !== "signature" && (
+          <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <StatCard label="Total" value={tasks.length} tone="neutral" />
+            <StatCard label="Pending" value={pendingCount} tone="warning" />
+            <StatCard label="Approved" value={approvedCount} tone="ok" />
+            <StatCard label="Rejected" value={rejectedCount} tone="danger" />
+          </div>
         )}
+
+        {/* Content panel */}
+        <div className="rounded-2xl border border-border/60 bg-muted/10 p-5">
+          {activeTab === "signature" ? (
+            <ESignListView />
+          ) : (
+            <>
+              {/* Toolbar: search + filter */}
+              <div className="mb-5 flex flex-wrap items-center gap-3">
+                <div className="relative max-w-xs flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search tasks…"
+                    className="h-9 rounded-xl border-border/70 bg-background pl-9 pr-9 text-sm"
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      onClick={() => setSearch("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {filters.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setFilter(f.id)}
+                      className={cn(
+                        "h-9 rounded-xl border px-3 text-xs font-medium transition-colors",
+                        filter === f.id
+                          ? "border-indigo-500/40 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300"
+                          : "border-border/60 text-muted-foreground hover:border-border hover:text-foreground",
+                      )}
+                    >
+                      {f.label}
+                      {f.id === "pending" && pendingCount > 0 && (
+                        <span className="ml-1.5 rounded-full bg-amber-100 px-1 text-[10px] font-bold text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+                          {pendingCount}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Task list */}
+              <TaskPanel
+                tasks={tasks}
+                approvalType={activeTab}
+                filter={filter}
+                search={search}
+                isLoading={isLoading}
+              />
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

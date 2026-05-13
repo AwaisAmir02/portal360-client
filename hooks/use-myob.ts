@@ -217,3 +217,74 @@ export function useMyobDisconnectMutation() {
     },
   });
 }
+
+// ─── Push mutations ───────────────────────────────────────────────────────────
+
+export type MyobPushEntity = "contact" | "invoice";
+
+export type IntegrationPushResult = {
+  synced: number;
+  message?: string;
+  queued?: boolean;
+};
+
+export function useMyobPushEntityMutation(entity: MyobPushEntity) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const raw = await apiPost<ApiSuccessEnvelope<IntegrationPushResult>, Record<string, never>>(
+        `/api/integrations/myob/push/${entity}`,
+        {},
+      );
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.myobConnectionStatus });
+    },
+  });
+}
+
+// ─── Invoices ─────────────────────────────────────────────────────────────────
+
+export type MyobInvoice = {
+  id: string;
+  externalId: string;
+  invoiceNumber?: string;
+  date?: string;
+  dueDate?: string;
+  status?: string;
+  totalAmount?: number;
+  amountDue?: number;
+  currency?: string;
+  contactName?: string;
+  [key: string]: unknown;
+};
+
+export type MyobInvoicesPage = {
+  items: MyobInvoice[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+export function useMyobInvoicesQuery(options: {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+  enabled?: boolean;
+}) {
+  const { page = 1, pageSize = 50, q, enabled = true } = options;
+  return useQuery({
+    queryKey: ["integrations", "myob", "invoices", page, q ?? ""],
+    queryFn: async () => {
+      const sp = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+      if (q?.trim()) sp.set("q", q.trim());
+      const raw = await apiGet<ApiSuccessEnvelope<MyobInvoicesPage>>(
+        `/api/integrations/myob/invoices?${sp.toString()}`,
+      );
+      return unwrapApiData(raw);
+    },
+    enabled,
+    refetchOnWindowFocus: true,
+  });
+}

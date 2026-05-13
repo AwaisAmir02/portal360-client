@@ -1,7 +1,5 @@
 "use client";
-
 import { useQuery } from "@tanstack/react-query";
-
 import { apiGet } from "@/lib/api-client";
 import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
@@ -11,8 +9,8 @@ export type TaskTemplateRow = {
   id: string;
   name: string;
   title: string;
-  description: string | null;
-  checklistTemplateId: string | null;
+  description?: string;
+  checklistTemplateId?: string;
   createdAt: string;
   updatedAt: string;
 };

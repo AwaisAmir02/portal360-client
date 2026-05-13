@@ -1,8 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { useXpmJobsQuery, useXpmStatusQuery, type XpmJob } from "@/hooks/use-xpm";
+import {
+  useXpmJobsQuery,
+  useXpmStatusQuery,
+  useXpmPushEntityMutation,
+  type XpmJob,
+} from "@/hooks/use-xpm";
 import { XpmDataTable, type XpmColumn } from "@/components/marketplace/XpmDataTable";
+import { SyncPushButton } from "@/components/marketplace/SyncPushButton";
 import { Input } from "@/components/ui/input";
 
 const COLUMNS: XpmColumn<XpmJob>[] = [
@@ -26,7 +32,11 @@ const COLUMNS: XpmColumn<XpmJob>[] = [
     key: "startDate",
     header: "Start Date",
     render: (r) =>
-      r.startDate ? new Date(r.startDate).toLocaleDateString() : <span className="text-muted-foreground">—</span>,
+      r.startDate ? (
+        new Date(r.startDate).toLocaleDateString()
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      ),
   },
 ];
 
@@ -38,6 +48,7 @@ export default function MarketplaceXpmJobsPage() {
   const [search, setSearch] = React.useState("");
 
   const q = useXpmJobsQuery({ page, pageSize: 50, q: search, enabled: connected });
+  const push = useXpmPushEntityMutation("job");
 
   React.useEffect(() => {
     setPage(1);
@@ -45,17 +56,28 @@ export default function MarketplaceXpmJobsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-border/60 bg-muted/10 p-3">
+      <div className="rounded-xl border border-border/60 bg-muted/10 p-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search jobs…"
           className="max-w-md"
         />
+        <SyncPushButton
+          label="Push jobs to XPM"
+          entityLabel="Jobs"
+          onSync={() => push.mutateAsync()}
+          isPending={push.isPending}
+          isError={push.isError}
+          error={push.error}
+          disabled={!connected}
+          buttonClassName="bg-[#D97706] text-white hover:bg-[#B45309]"
+          lastSyncAt={status?.lastSync}
+        />
       </div>
       <XpmDataTable
         title="Jobs"
-        description="Practice Manager jobs synced from XPM (read-only)."
+        description="Practice Manager jobs synced from XPM."
         columns={COLUMNS}
         rows={q.data?.data ?? []}
         total={q.data?.total ?? 0}

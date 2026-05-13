@@ -5,6 +5,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
+import { CrmSearchableSelect } from "@/components/crm/CrmSearchableSelect";
 import { apiErrorMessage } from "@/lib/api-client";
 import { updateClientRecord } from "@/lib/crm/api";
 import type { CrmClientRecordV2Row } from "@/lib/crm/types";
@@ -22,13 +23,16 @@ export function ClientRecordQuickEditForm({ record, onSaved, onCancel }: Props) 
   const [clientType, setClientType] = useState(record.clientType || DEFAULT_CLIENT_TYPES[0]);
   const [clientStatus, setClientStatus] = useState(record.clientStatus || "Active");
   const [clientNumber, setClientNumber] = useState(record.clientNumber ?? "");
+  const [imageUrl, setImageUrl] = useState(String(record.profile?.imageUrl ?? ""));
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reset local edit draft when a different record is opened
     setClientName(record.clientName);
     setClientType(record.clientType || DEFAULT_CLIENT_TYPES[0]);
     setClientStatus(record.clientStatus || "Active");
     setClientNumber(record.clientNumber ?? "");
+    setImageUrl(String(record.profile?.imageUrl ?? ""));
   }, [record]);
 
   const save = useMutation({
@@ -39,6 +43,7 @@ export function ClientRecordQuickEditForm({ record, onSaved, onCancel }: Props) 
           clientType,
           clientStatus: clientStatus as "Active" | "Inactive" | "On Hold" | "Ceased" | "Archived",
           clientNumber: clientNumber.trim() || undefined,
+          imageUrl: imageUrl.trim(),
         },
       }),
     onSuccess: async () => {
@@ -66,22 +71,25 @@ export function ClientRecordQuickEditForm({ record, onSaved, onCancel }: Props) 
           <Input value={clientNumber} onChange={(e) => setClientNumber(e.target.value)} className="dark:border-white/10" />
         </div>
         <div>
+          <label className="mb-1 block text-xs font-medium text-muted-foreground">Image URL</label>
+          <Input placeholder="Logo or client photo URL" value={imageUrl} onChange={(e) => setImageUrl(e.target.value)} className="dark:border-white/10" />
+        </div>
+        <div>
           <label className="mb-1 block text-xs font-medium text-muted-foreground">Type</label>
-          <SelectField
-            className="dark:border-white/10 dark:bg-slate-950"
+          <CrmSearchableSelect
             value={clientType}
-            onChange={(e) => setClientType(e.target.value)}
-          >
-            {!DEFAULT_CLIENT_TYPES.includes(clientType as (typeof DEFAULT_CLIENT_TYPES)[number]) &&
-            clientType ? (
-              <option value={clientType}>{clientType}</option>
-            ) : null}
-            {DEFAULT_CLIENT_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </SelectField>
+            onValueChange={setClientType}
+            placeholder="Select client type..."
+            searchPlaceholder="Search client type..."
+            allowCreate
+            triggerClassName="dark:border-white/10 dark:bg-slate-950"
+            options={[
+              ...(!DEFAULT_CLIENT_TYPES.includes(clientType as (typeof DEFAULT_CLIENT_TYPES)[number]) && clientType
+                ? [{ value: clientType, label: `${clientType} (custom)` }]
+                : []),
+              ...DEFAULT_CLIENT_TYPES.map((t) => ({ value: t, label: t })),
+            ]}
+          />
         </div>
         <div className="sm:col-span-2">
           <label className="mb-1 block text-xs font-medium text-muted-foreground">Status</label>

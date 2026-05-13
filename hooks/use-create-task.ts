@@ -14,11 +14,8 @@ export type CreateTaskBody = {
   dueDate?: string;
   isRecurring?: boolean;
   recurrenceRule?: Record<string, unknown>;
-  /** Team user ids — mirrors backend `assignedToIds` */
   assignedToIds?: string[];
-  /** Pre-fill checklist from Settings → Tasks template */
   checklistTemplateId?: string;
-  /** Merge description + checklist from Settings task template */
   taskTemplateId?: string;
 };
 

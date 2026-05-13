@@ -412,3 +412,29 @@ export function useQBDisconnectMutation() {
     },
   });
 }
+
+// ─── Push mutations ───────────────────────────────────────────────────────────
+
+export type QBPushEntity = "customer" | "invoice";
+
+export type IntegrationPushResult = {
+  synced: number;
+  message?: string;
+  queued?: boolean;
+};
+
+export function useQBPushEntityMutation(entity: QBPushEntity) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const raw = await apiPost<ApiSuccessEnvelope<IntegrationPushResult>, Record<string, never>>(
+        `/api/integrations/quickbooks/push/${entity}`,
+        {},
+      );
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.qbConnectionStatus });
+    },
+  });
+}

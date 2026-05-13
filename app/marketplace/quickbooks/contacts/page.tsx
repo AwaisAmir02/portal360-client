@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2 } from "lucide-react";
 import { useIntegrationsQuery } from "@/hooks/use-integrations-catalog";
-import { useQBContactsQuery } from "@/hooks/use-quickbooks";
+import { useQBContactsQuery, useQBConnectionStatusQuery, useQBPushEntityMutation } from "@/hooks/use-quickbooks";
+import { SyncPushButton } from "@/components/marketplace/SyncPushButton";
 
 function formatMoney(amount?: number, currency?: string) {
   if (amount == null || Number.isNaN(amount)) return "—";
@@ -25,6 +26,8 @@ export default function QBContactsPage() {
   const qbConn = connections.find((c) => c.provider === "QUICKBOOKS");
   const connected = Boolean(qbConn);
 
+  const { data: qbStatus } = useQBConnectionStatusQuery(connected);
+
   const [page, setPage] = React.useState(1);
   const [search, setSearch] = React.useState("");
   const pageSize = 50;
@@ -37,23 +40,35 @@ export default function QBContactsPage() {
     page,
     pageSize,
     q: search,
-    enabled: !connLoading
+    enabled: !connLoading,
   });
+  const push = useQBPushEntityMutation("customer");
   const total = q.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-border/60 bg-muted/10 p-3">
-        <Input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search customers (name, email)"
-          className="max-w-md"
+      <div className="rounded-xl border border-border/60 bg-muted/10 p-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex-1 space-y-2">
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search customers (name, email)"
+            className="max-w-md"
+          />
+          <p className="text-xs text-muted-foreground">Auto-refresh on focus. Search is server-side.</p>
+        </div>
+        <SyncPushButton
+          label="Push customers to QB"
+          entityLabel="Customers"
+          onSync={() => push.mutateAsync()}
+          isPending={push.isPending}
+          isError={push.isError}
+          error={push.error}
+          disabled={!connected}
+          buttonClassName="bg-[#2CA01C] text-white hover:bg-[#248A18]"
+          lastSyncAt={qbStatus?.lastSyncAt}
         />
-        <p className="mt-2 text-xs text-muted-foreground">
-          Auto-refresh on focus. Search is server-side.
-        </p>
       </div>
 
       <div className="space-y-4">

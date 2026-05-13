@@ -914,7 +914,7 @@ export function AddClientWizard(props: {
             <Input placeholder="Trading name (optional)" {...form.register("tradingName")} />
             <div>
               <SelectField {...form.register("entityType")}>
-                <option value="Company">Company (Ltd / Pty Ltd)</option>
+                <option value="Company">Company</option>
                 <option value="Individual">Individual</option>
                 <option value="SoleTrader">Sole Trader</option>
                 <option value="Partnership">Partnership</option>

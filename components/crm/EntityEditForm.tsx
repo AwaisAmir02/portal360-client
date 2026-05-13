@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Resolver } from "react-hook-form";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Building2, FileText, Landmark, MapPin, User, Plus } from "lucide-react";
+import { Building2, FileText, Landmark, MapPin, User, Plus, Upload } from "lucide-react";
 import { useCrmEntities, useCrmDirectoryContacts, useCrmEntityDetail } from "@/hooks/crm/use-crm";
 import { useCrmMutations } from "@/hooks/crm/use-crm";
 import {
@@ -40,6 +40,7 @@ type DetailRow = {
   id: string;
   entityName?: string;
   tradingName?: string | null;
+  imageUrl?: string | null;
   entityType?: string;
   companyCategory?: string | null;
   email?: string | null;
@@ -99,6 +100,7 @@ function detailToFormValues(d: DetailRow): EntityFormValues {
   return {
     entityName: d.entityName ?? "",
     tradingName: d.tradingName ?? "",
+    imageUrl: d.imageUrl ?? "",
     entityType: entityTypeFromApi(d.entityType),
     companyCategory: (d.companyCategory ?? "").trim() || "Pty Ltd",
     email: (d.email ?? "").trim(),
@@ -180,6 +182,7 @@ export function EntityEditForm(props: {
     deleteEntityContact,
     addEntityOwnership,
     deleteEntityOwnership,
+    uploadEntityImage,
   } = useCrmMutations();
   const { data: directoryContacts = [] } = useCrmDirectoryContacts();
   // `raw` actually includes contacts and ownerships from API
@@ -198,6 +201,8 @@ export function EntityEditForm(props: {
   const [ownContactId, setOwnContactId] = useState("");
   const [ownEntityId, setOwnEntityId] = useState("");
   const [ownPct, setOwnPct] = useState("");
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const [imageUploadError, setImageUploadError] = useState<string | null>(null);
 
   const entityTypeUpper = String(
     (detail as { entityType?: string } | undefined)?.entityType ??
@@ -233,6 +238,7 @@ export function EntityEditForm(props: {
     defaultValues: undefined,
   });
   const entityTypeWatched = form.watch("entityType");
+  const imageUrlWatched = String(form.watch("imageUrl") ?? "").trim();
 
   useEffect(() => {
     if (!detail?.id) return;
@@ -259,6 +265,20 @@ export function EntityEditForm(props: {
       props.onError?.(formatEntityValidationErrors(errors));
     },
   );
+
+  async function handleImageUpload(file: File | null | undefined) {
+    if (!file) return;
+    setImageUploadError(null);
+    try {
+      const result = await uploadEntityImage.mutateAsync({ entityId: props.entityId, file });
+      const nextUrl = result.imageUrl || result.entity?.imageUrl || "";
+      form.setValue("imageUrl", nextUrl, { shouldDirty: true, shouldValidate: true });
+    } catch (e) {
+      setImageUploadError(apiErrorMessage(e));
+    } finally {
+      if (imageInputRef.current) imageInputRef.current.value = "";
+    }
+  }
 
   if (isLoading || !detail) {
     return (
@@ -287,6 +307,56 @@ export function EntityEditForm(props: {
             </CardTitle>
           </CardHeader>
           <CardContent className="grid gap-3 md:grid-cols-2">
+            <div className="md:col-span-2 rounded-xl border border-indigo-500/20 bg-indigo-500/[0.04] p-3">
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                    Entity image
+                  </p>
+                  <p className="text-xs text-muted-foreground">Upload logo/photo. It updates the avatar on the entity page.</p>
+                </div>
+                <div className="flex h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-sm font-bold text-white">
+                  {imageUrlWatched ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- user-provided CRM image URL preview
+                    <img src={imageUrlWatched} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    <span className="m-auto">{(form.watch("entityName") || "EN").slice(0, 2).toUpperCase()}</span>
+                  )}
+                </div>
+              </div>
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => void handleImageUpload(e.target.files?.[0])}
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 rounded-xl border-indigo-500/30 bg-white px-4 text-xs font-bold text-indigo-700 hover:bg-indigo-50 dark:bg-slate-950 dark:text-indigo-300"
+                  disabled={uploadEntityImage.isPending}
+                  onClick={() => imageInputRef.current?.click()}
+                >
+                  <Upload className="mr-2 size-4" />
+                  {uploadEntityImage.isPending ? "Uploading..." : "Upload image"}
+                </Button>
+                {imageUrlWatched ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-10 rounded-xl px-3 text-xs font-semibold text-muted-foreground"
+                    disabled={uploadEntityImage.isPending}
+                    onClick={() => form.setValue("imageUrl", "", { shouldDirty: true, shouldValidate: true })}
+                  >
+                    Remove
+                  </Button>
+                ) : null}
+              </div>
+              {imageUploadError ? <p className="mt-2 text-xs font-medium text-red-600">{imageUploadError}</p> : null}
+              <input type="hidden" {...form.register("imageUrl")} />
+            </div>
             <div>
               <Input placeholder="Entity Name (required)" {...form.register("entityName")} />
               {form.formState.errors.entityName ? (

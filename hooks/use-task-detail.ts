@@ -124,6 +124,7 @@ export type TaskDetailApi = {
   description?: string | null;
   status: ApiTaskStatus;
   priority: ApiTaskPriority;
+  createdAt?: string | null;
   worksheet?: { id: string; name: string } | null;
   timerStartedAt?: string | null;
   timerStartedBy?: string | null;

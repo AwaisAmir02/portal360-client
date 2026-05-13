@@ -38,7 +38,7 @@ async function fetchTenantUsage() {
   return unwrapApiData(raw);
 }
 
-/** Aggregated plan usage: storage, seats, worksheets, CRM contacts/entities, tasks. */
+/** Aggregated plan usage: storage, seats, client workspaces, CRM contacts/entities, tasks. */
 export function useTenantUsageQuery(opts?: { enabled?: boolean }) {
   return useQuery({
     queryKey: qk.tenantUsage,

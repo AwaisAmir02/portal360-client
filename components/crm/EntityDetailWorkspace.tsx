@@ -1,5 +1,7 @@
 "use client";
 
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
 import { Fragment, useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
 import {
   useCrmEntityBillingSummary,
@@ -14,6 +16,7 @@ import { getClientRecord } from "@/lib/crm/api";
 import { apiErrorMessage } from "@/lib/api-client";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
+import { useCreateWorksheetMutation } from "@/hooks/use-create-worksheet";
 import { useTasksListQuery, type ApiTaskRow } from "@/hooks/use-tasks-list";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
@@ -178,25 +181,20 @@ function EntityActivityComposerBar({
   footer?: ReactNode;
 }) {
   return (
-    <div
-      className={cn(
-        "rounded-2xl border border-border/60 bg-card p-4 shadow-sm",
-        compact && "p-3",
-      )}
-    >
+    <div className={cn("rounded-xl border border-border/60 bg-card p-3 shadow-sm", !compact && "p-4")}>
       {!compact ? (
         <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Add to CRM timeline</p>
       ) : null}
-      <div className={cn("flex flex-col gap-3", !compact && "lg:flex-row lg:items-end")}>
+      <div className={cn("grid gap-2", !compact && "lg:grid-cols-[auto_minmax(0,1fr)_auto]", compact && "lg:grid-cols-[auto_minmax(0,1fr)_auto]")}>
         <div
           role="tablist"
           aria-label="Activity type"
-          className="flex shrink-0 gap-1 rounded-xl border border-border/60 bg-muted/30 p-1"
+          className="inline-flex w-fit shrink-0 gap-1 rounded-lg border border-border/60 bg-muted/25 p-1"
         >
           {(
             [
               { key: "NOTE" as const, label: "Note" },
-              { key: "TASK" as const, label: "CRM task" },
+              { key: "TASK" as const, label: "Task" },
               { key: "MEETING" as const, label: "Meeting" },
             ] as const
           ).map(({ key, label }) => (
@@ -208,7 +206,7 @@ function EntityActivityComposerBar({
               size="sm"
               variant={activityType === key ? "default" : "ghost"}
               className={cn(
-                "h-9 rounded-lg px-3 text-xs font-semibold",
+                "h-8 rounded-md px-3 text-xs font-semibold",
                 activityType === key && "bg-indigo-600 text-white hover:bg-indigo-600",
               )}
               onClick={() => onActivityTypeChange(key)}
@@ -219,7 +217,7 @@ function EntityActivityComposerBar({
         </div>
         <Input
           placeholder={activityPlaceholder}
-          className="h-11 min-w-0 flex-1 rounded-xl border-border/60 bg-background"
+          className="h-9 min-w-0 rounded-lg border-border/60 bg-background text-sm"
           value={activityTitle}
           onChange={(e) => onActivityTitleChange(e.target.value)}
           onKeyDown={(e) => {
@@ -231,7 +229,8 @@ function EntityActivityComposerBar({
         />
         <Button
           type="button"
-          className="h-11 shrink-0 rounded-xl bg-indigo-600 px-6 font-semibold text-white hover:bg-indigo-700"
+          size="sm"
+          className="h-9 shrink-0 rounded-lg bg-indigo-600 px-5 font-semibold text-white hover:bg-indigo-700"
           disabled={disabled || !activityTitle.trim()}
           onClick={onPost}
         >
@@ -292,6 +291,7 @@ export function EntityDetailWorkspace({
   const isStaff = role === "USER" || role === "ADMIN";
   const { data: entitiesData } = useCrmEntities();
   const { data: worksheets = [] } = useWorksheetsListQuery();
+  const createWorksheet = useCreateWorksheetMutation();
   const { data: allTasks = [] } = useTasksListQuery();
   const entities = useMemo(() => entitiesData?.rows ?? [], [entitiesData]);
   const { data: entityRaw, isLoading: detailLoading } = useCrmEntityDetail(selectedEntityId ?? undefined);
@@ -362,7 +362,7 @@ export function EntityDetailWorkspace({
     };
   }, [hierarchyApi, selectedEntityId, scopedClientRecordId, scopedClientPayload?.record]);
 
-  const entity = (entityRaw ?? {}) as any;
+  const entity = useMemo(() => (entityRaw ?? {}) as any, [entityRaw]);
 
   const { createTimelineItem, revealProtectedField, syncPortalLoginFromContact } = useCrmMutations();
   const [activityTitle, setActivityTitle] = useState("");
@@ -554,6 +554,27 @@ export function EntityDetailWorkspace({
     }
   };
 
+  const createEntityWorkspace = async () => {
+    if (!entityDisplayName) return;
+    const name = `${entityDisplayName} / General`;
+    if (entityWorksheets.some((w) => w.name.trim().toLowerCase() === name.toLowerCase())) {
+      router.push(`/tasks?q=${encodeURIComponent(entityDisplayName)}`);
+      return;
+    }
+    try {
+      await createWorksheet.mutateAsync({
+        name,
+        description: `Workspace for ${entityDisplayName}`,
+      });
+      setToast({ type: "success", text: "Entity workspace created" });
+      setTimeout(() => setToast(null), 2400);
+      router.push(`/tasks?q=${encodeURIComponent(entityDisplayName)}`);
+    } catch (err) {
+      setToast({ type: "error", text: apiErrorMessage(err) });
+      setTimeout(() => setToast(null), 4000);
+    }
+  };
+
   const timelineMeetings = useMemo(() => timelineSorted.filter((i) => i.type === "MEETING"), [timelineSorted]);
 
   const timelineNotes = useMemo(
@@ -583,6 +604,7 @@ export function EntityDetailWorkspace({
   }
 
   const displayTitle = entity.entityName || "Unnamed Entity";
+  const entityImageUrl = typeof entity.imageUrl === "string" && entity.imageUrl.trim() ? entity.imageUrl.trim() : "";
 
   return (
     <div className="flex min-h-0 flex-col h-full bg-gradient-to-b from-slate-100/80 via-muted/20 to-background dark:from-slate-950 dark:via-slate-950 dark:to-slate-950">
@@ -590,8 +612,32 @@ export function EntityDetailWorkspace({
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_80%_50%_at_100%_-20%,rgba(99,102,241,0.12),transparent)] dark:bg-[radial-gradient(ellipse_80%_50%_at_100%_-20%,rgba(99,102,241,0.18),transparent)]" />
         <div className="relative flex flex-col gap-6 px-5 py-6 md:flex-row md:items-start md:justify-between md:px-8 md:py-7">
           <div className="flex min-w-0 gap-4 md:gap-5">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-lg font-bold tracking-tight text-white shadow-lg shadow-indigo-500/25 md:h-[4.5rem] md:w-[4.5rem] md:text-xl">
-              {entityInitials(displayTitle)}
+            <div className="flex shrink-0 flex-col items-center gap-2">
+              <button
+                type="button"
+                className="group relative flex h-16 w-16 overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-lg font-bold tracking-tight text-white shadow-lg shadow-indigo-500/25 outline-none ring-offset-background transition hover:ring-2 hover:ring-indigo-500 focus-visible:ring-2 focus-visible:ring-indigo-500 md:h-[4.5rem] md:w-[4.5rem] md:text-xl"
+                onClick={() => setEditEntityOpen(true)}
+                title="Change entity image"
+              >
+                {entityImageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- user-provided CRM image URL
+                  <img src={entityImageUrl} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  <span className="m-auto">{entityInitials(displayTitle)}</span>
+                )}
+                <span className="absolute inset-x-0 bottom-0 bg-black/55 px-1.5 py-1 text-[10px] font-semibold leading-none text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                  Image
+                </span>
+              </button>
+              {isStaff ? (
+                <button
+                  type="button"
+                  className="text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+                  onClick={() => setEditEntityOpen(true)}
+                >
+                  Change image
+                </button>
+              ) : null}
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
@@ -667,6 +713,18 @@ export function EntityDetailWorkspace({
               >
                 <Plus className="mr-2 size-4" /> Tasks
               </Link>
+            ) : null}
+            {isStaff && entityDisplayName ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10 rounded-xl border-indigo-500/30 bg-background/80 px-4 text-sm font-semibold text-indigo-700 shadow-sm dark:bg-slate-950/50 dark:text-indigo-300"
+                disabled={createWorksheet.isPending}
+                onClick={() => void createEntityWorkspace()}
+              >
+                {createWorksheet.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Plus className="mr-2 size-4" />}
+                Workspace
+              </Button>
             ) : null}
           </div>
         </div>
@@ -773,6 +831,201 @@ export function EntityDetailWorkspace({
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           <TabsContent value="overview" className="m-0 mt-0 space-y-8 p-4 pb-12 md:p-8">
+            <div className="-m-4 grid min-h-[720px] grid-cols-1 border-t border-border/50 bg-background md:-m-8 lg:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_340px]">
+              <aside className="border-b border-border/60 bg-card/75 lg:border-b-0 lg:border-r">
+                <div className="space-y-5 p-5 lg:sticky lg:top-4">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Entity details</p>
+                    <h2 className="mt-1 break-words text-lg font-bold text-foreground">{displayTitle}</h2>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { label: "Tasks", value: activeTasksOpen },
+                      { label: "Overdue", value: overdueTaskCount },
+                      { label: "Approvals", value: pendingClientApprovals },
+                      { label: "Balance", value: outstandingBalanceDisplay },
+                    ].map((stat) => (
+                      <div key={stat.label} className="rounded-lg border border-border/60 bg-background px-3 py-2">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">{stat.label}</p>
+                        <p className="mt-1 truncate text-base font-bold tabular-nums text-foreground">{stat.value}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <section className="space-y-1">
+                    <p className="pb-2 text-[10px] font-bold uppercase tracking-wider text-indigo-600">Registration</p>
+                    <DetailRow label="Legal Name" value={entity.entityName} icon={Building2} />
+                    <DetailRow label="Trading As" value={entity.tradingName} />
+                    <DetailRow label="ABN" value={entity.abn} icon={Globe} />
+                    <DetailRow label="ACN" value={entity.acn} icon={Landmark} />
+                    <DetailRow label="Incorp Date" value={entity.incorporationDate ? new Date(entity.incorporationDate).toLocaleDateString() : null} icon={Calendar} />
+                    <DetailRow label="Address" value={addressLine} icon={MapPin} />
+                  </section>
+                  <section className="space-y-1">
+                    <p className="pb-2 text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">Tax & banking</p>
+                    <DetailRow
+                      label="TFN"
+                      value={entity.tfn}
+                      icon={Shield}
+                      isProtected
+                      onRevealWithPassword={async (password) => {
+                        if (!selectedEntityId) return null;
+                        const res = (await revealProtectedField.mutateAsync({
+                          attachTo: "ENTITY",
+                          fieldKey: "tfn",
+                          entityId: selectedEntityId,
+                          password,
+                        })) as { value?: string | null };
+                        return res?.value ?? null;
+                      }}
+                    />
+                    <DetailRow
+                      label="AusKey"
+                      value={entity.ausKey}
+                      icon={KeyRound}
+                      isProtected
+                      onRevealWithPassword={async (password) => {
+                        if (!selectedEntityId) return null;
+                        const res = (await revealProtectedField.mutateAsync({
+                          attachTo: "ENTITY",
+                          fieldKey: "ausKey",
+                          entityId: selectedEntityId,
+                          password,
+                        })) as { value?: string | null };
+                        return res?.value ?? null;
+                      }}
+                    />
+                    <DetailRow label="Bank" value={entity.bankName} icon={Landmark} />
+                    <DetailRow label="BSB" value={entity.bsb} />
+                    <DetailRow label="Account #" value={entity.accountNumber} />
+                    <DetailRow label="BAS Frequency" value={entity.basFrequency} />
+                  </section>
+                </div>
+              </aside>
+
+              <main className="min-w-0 bg-muted/20">
+                <div className="space-y-5 p-5">
+                  <div className="rounded-xl border border-border/60 bg-card p-4 shadow-sm">
+                    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-bold text-foreground">Activity</h3>
+                        <p className="text-xs text-muted-foreground">Tasks, meetings and notes for this entity.</p>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Button variant="outline" size="sm" className="h-9 rounded-lg font-semibold" type="button">
+                          <Mail className="mr-2 size-4 text-indigo-500" />
+                          Email
+                        </Button>
+                        {entityDisplayName ? (
+                          <Link href={`/tasks?q=${encodeURIComponent(entityDisplayName)}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-9 rounded-lg font-semibold")}>
+                            <ExternalLink className="mr-2 size-4" />
+                            Board
+                          </Link>
+                        ) : null}
+                      </div>
+                    </div>
+                    <EntityActivityComposerBar
+                      compact
+                      activityType={activityType}
+                      onActivityTypeChange={setActivityType}
+                      activityTitle={activityTitle}
+                      onActivityTitleChange={setActivityTitle}
+                      activityPlaceholder={activityPlaceholder}
+                      disabled={!selectedEntityId || createTimelineItem.isPending}
+                      isPosting={createTimelineItem.isPending}
+                      onPost={() => void postActivity()}
+                    />
+                  </div>
+
+                  {isStaff && entityWorksheets.length === 0 ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/[0.08] px-4 py-3 text-sm dark:bg-amber-500/10">
+                      <div>
+                        <p className="font-semibold text-amber-950 dark:text-amber-100">Workspace not linked yet</p>
+                        <p className="mt-1 text-muted-foreground">
+                          Create <code className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium">{entityDisplayName ? `${entityDisplayName} / General` : "Entity / General"}</code> for entity tasks.
+                        </p>
+                      </div>
+                      <Button type="button" size="sm" className="rounded-xl bg-indigo-600 font-semibold text-white hover:bg-indigo-700" disabled={!entityDisplayName || createWorksheet.isPending} onClick={() => void createEntityWorkspace()}>
+                        {createWorksheet.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Plus className="mr-2 size-4" />}
+                        Create workspace
+                      </Button>
+                    </div>
+                  ) : null}
+
+                  <Card className="rounded-xl border-border/60 shadow-sm">
+                    <CardHeader className="border-b border-border/40 pb-3">
+                      <CardTitle className="text-sm font-bold text-foreground">Timeline</CardTitle>
+                    </CardHeader>
+                    <CardContent className="pt-4">
+                      {!timelineSorted.length ? (
+                        <div className="rounded-xl border border-dashed border-border/70 bg-background px-4 py-10 text-center text-sm text-muted-foreground">
+                          No activity yet. Add a task, meeting or note above.
+                        </div>
+                      ) : (
+                        <div>{timelineSorted.map((item) => <TimelineEntryRow key={item.id} item={item} />)}</div>
+                      )}
+                    </CardContent>
+                  </Card>
+                </div>
+              </main>
+
+              <aside className="border-t border-border/60 bg-card/75 xl:border-l xl:border-t-0">
+                <div className="space-y-5 p-5 xl:sticky xl:top-4">
+                  <section>
+                    <div className="mb-3 flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Contacts</p>
+                        <p className="text-xs text-muted-foreground">{contactsSorted.length} linked</p>
+                      </div>
+                      <Button type="button" variant="outline" size="sm" className="h-8 rounded-lg text-xs font-semibold" onClick={() => onRequestAddContact?.()}>
+                        <Plus className="mr-1.5 size-3.5" />
+                        Add
+                      </Button>
+                    </div>
+                    <div className="space-y-2">
+                      {contactsSorted.length ? contactsSorted.map((c: any) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className="w-full rounded-xl border border-border/60 bg-background p-3 text-left transition hover:border-indigo-400/40 hover:bg-indigo-50/60 dark:hover:bg-indigo-500/10"
+                          onClick={() => onEditContact?.(c.id)}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-bold text-foreground">{`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "Contact"}</p>
+                              <p className="truncate text-xs text-muted-foreground">{c.email || c.phone || "No contact detail"}</p>
+                            </div>
+                            <Badge variant={c.hasPortalAccess ? "default" : "outline"} className="shrink-0 rounded-full text-[9px] font-bold uppercase">
+                              {c.hasPortalAccess ? "Portal" : c.role || "Contact"}
+                            </Badge>
+                          </div>
+                        </button>
+                      )) : (
+                        <div className="rounded-xl border border-dashed border-border/70 bg-background px-4 py-8 text-center text-sm text-muted-foreground">
+                          No contacts linked.
+                        </div>
+                      )}
+                    </div>
+                  </section>
+                  <section className="rounded-xl border border-border/60 bg-background p-4">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Workspace</p>
+                    <div className="mt-3 space-y-2 text-sm">
+                      <div className="flex justify-between gap-3"><span className="text-muted-foreground">Worksheets</span><span className="font-bold tabular-nums text-foreground">{entityWorksheets.length}</span></div>
+                      <div className="flex justify-between gap-3"><span className="text-muted-foreground">Open tasks</span><span className="font-bold tabular-nums text-foreground">{activeTasksOpen}</span></div>
+                      <div className="flex justify-between gap-3"><span className="text-muted-foreground">Billing</span><span className="max-w-[150px] truncate font-bold text-foreground">{outstandingBalanceDisplay}</span></div>
+                    </div>
+                    <Button type="button" size="sm" className="mt-4 w-full rounded-xl bg-indigo-600 font-semibold text-white hover:bg-indigo-700" disabled={!entityDisplayName || createWorksheet.isPending} onClick={() => void createEntityWorkspace()}>
+                      {createWorksheet.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Plus className="mr-2 size-4" />}
+                      {entityWorksheets.length ? "Open workspace" : "Create workspace"}
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" className="mt-2 w-full rounded-xl font-semibold" onClick={() => setMainTab("structure")}>
+                      <GitBranch className="mr-2 size-4" />
+                      Entity structure
+                    </Button>
+                  </section>
+                </div>
+              </aside>
+            </div>
+            <div className="hidden">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {[
                 { label: "Active worksheet tasks", value: activeTasksOpen, icon: Clock, color: "text-blue-600", bg: "bg-blue-500/15" },
@@ -796,7 +1049,19 @@ export function EntityDetailWorkspace({
 
             {isStaff && entityWorksheets.length === 0 ? (
               <div className="rounded-xl border border-amber-500/40 bg-amber-500/[0.08] px-4 py-3 text-sm dark:bg-amber-500/10">
-                <p className="font-semibold text-amber-950 dark:text-amber-100">Worksheet tasks won&apos;t appear until names match</p>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="font-semibold text-amber-950 dark:text-amber-100">Workspace not linked yet</p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="rounded-xl bg-indigo-600 font-semibold text-white hover:bg-indigo-700"
+                    disabled={!entityDisplayName || createWorksheet.isPending}
+                    onClick={() => void createEntityWorkspace()}
+                  >
+                    {createWorksheet.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Plus className="mr-2 size-4" />}
+                    Create workspace
+                  </Button>
+                </div>
                 <p className="mt-1 text-muted-foreground">
                   Each worksheet title should start with{" "}
                   <code className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium">
@@ -1157,6 +1422,7 @@ export function EntityDetailWorkspace({
                   </CardContent>
                 </Card>
               </aside>
+            </div>
             </div>
           </TabsContent>
 

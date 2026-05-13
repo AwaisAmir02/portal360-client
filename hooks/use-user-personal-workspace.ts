@@ -193,6 +193,46 @@ export function useUploadPersonalFileMutation() {
   });
 }
 
+export type UserPersonalFileWithFolder = UserPersonalFileRow & {
+  folder: { id: string; name: string };
+};
+
+export function usePersonalFilesQuery(q: string) {
+  return useQuery({
+    queryKey: qk.userPersonalFiles(q),
+    queryFn: async () => {
+      const path = q.trim()
+        ? `/api/user-personal/files?q=${encodeURIComponent(q.trim())}`
+        : "/api/user-personal/files";
+      const raw = await apiGet<
+        ApiSuccessEnvelope<UserPersonalFileWithFolder[]> | UserPersonalFileWithFolder[]
+      >(path);
+      if (Array.isArray(raw)) return raw;
+      return unwrapApiData(raw as ApiSuccessEnvelope<UserPersonalFileWithFolder[]>);
+    },
+    staleTime: 10_000,
+  });
+}
+
+export function useUpdatePersonalFileMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (opts: {
+      fileId: string;
+      patch: Partial<{ fileName: string; folderId: string }>;
+    }) => {
+      const raw = await apiPatch<
+        ApiSuccessEnvelope<UserPersonalFileRow>,
+        typeof opts.patch
+      >(`/api/user-personal/files/${opts.fileId}`, opts.patch);
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      invalidateWorkspaceAndUsage(qc);
+    },
+  });
+}
+
 export type BatchFileItem = {
   fileName: string;
   fileUrl: string;

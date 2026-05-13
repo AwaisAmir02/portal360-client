@@ -8,6 +8,7 @@ export const ENTITY_FIELD_LABELS: Record<string, string> = {
   tradingName: "Trading name",
   entityType: "Entity type",
   companyCategory: "Company category",
+  imageUrl: "Image URL",
   email: "Email",
   phone: "Phone",
   country: "Country",
@@ -46,6 +47,7 @@ export const entityFormSchema = z.object({
     },
     z.string().min(1),
   ),
+  imageUrl: z.string().optional(),
   email: z
     .string()
     .min(1, "Enter an email for this entity.")
@@ -305,6 +307,7 @@ export function buildEntityPayloadFromForm(raw: z.input<typeof entityFormSchema>
     tradingName: emptyToUndefined(values.tradingName),
     entityType: values.entityType,
     companyCategory: values.companyCategory.trim(),
+    imageUrl: emptyToUndefined(values.imageUrl),
     email: values.email.trim(),
     phone: emptyToUndefined(values.phone),
     currency: emptyToUndefined(values.currency) ?? "AUD",

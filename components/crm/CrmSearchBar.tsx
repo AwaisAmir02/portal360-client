@@ -25,15 +25,15 @@ export function CrmSearchBar({
   return (
     <div className={cn("relative min-w-0 flex-1 max-w-md", className)}>
       <Search
-        className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground/80"
+        className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
         aria-hidden
       />
       <Input
         className={cn(
-          "h-10 border-border/70 bg-background/95 pl-9 pr-9 shadow-sm",
-          "placeholder:text-muted-foreground/70",
-          "focus-visible:border-indigo-500/40 focus-visible:ring-indigo-500/20",
-          "dark:border-white/10 dark:bg-slate-950/80 dark:text-slate-100",
+          "h-11 rounded-xl border-border/60 bg-muted/20 pl-11 pr-10 shadow-sm transition-all",
+          "placeholder:text-muted-foreground/60 font-medium",
+          "focus-visible:border-indigo-500/50 focus-visible:ring-indigo-500/20 focus-visible:bg-background",
+          "dark:border-white/10 dark:bg-slate-900/60 dark:text-slate-100",
           inputClassName,
         )}
         value={value}
@@ -44,11 +44,11 @@ export function CrmSearchBar({
       {value.trim() ? (
         <button
           type="button"
-          className="absolute right-2 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground"
+          className="absolute right-3 top-1/2 flex size-6 -translate-y-1/2 items-center justify-center rounded-full bg-muted/80 text-muted-foreground transition hover:bg-muted hover:text-foreground dark:bg-white/10 dark:hover:bg-white/20"
           onClick={() => onChange("")}
           aria-label="Clear search"
         >
-          <X className="size-4" />
+          <X className="size-3" />
         </button>
       ) : null}
     </div>

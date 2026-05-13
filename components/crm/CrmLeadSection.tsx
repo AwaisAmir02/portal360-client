@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   CRM_LEAD_STATUSES,
+  type CrmLeadRecord,
   type CrmLeadStatus,
   useCreateCrmLeadMutation,
   useCrmLeadsQuery,
@@ -12,9 +14,11 @@ import { useCrmHubPreferences, useCrmMutations } from "@/hooks/crm/use-crm";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
+import { Textarea } from "@/components/ui/textarea";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 import { LeadDetailModal } from "@/components/crm/modals/LeadDetailModal";
 import { CrmKanbanBoard } from "@/components/crm/CrmKanbanBoard";
+import { CrmSearchableSelect } from "@/components/crm/CrmSearchableSelect";
 import {
   ArrowRightCircle,
   Building2,
@@ -32,6 +36,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+const LEAD_SOURCE_OPTIONS = ["Email Campaign", "Marketing Campaign", "Trade Show", "Networking", "Referral", "Website", "Google", "Social media", "Walk-in", "Cold call", "Existing client", "Other"];
+
 export function CrmLeadSection({
   overrideColumnOrder,
   overrideColumnLabels,
@@ -39,7 +45,8 @@ export function CrmLeadSection({
   overrideColumnOrder?: string[];
   overrideColumnLabels?: Record<string, string>;
 } = {}) {
-  const [q, setQ] = useState("");
+  const searchParams = useSearchParams();
+  const [q, setQ] = useState(() => searchParams.get("q") ?? "");
   const [openCreate, setOpenCreate] = useState(false);
   const [title, setTitle] = useState("");
   const [firstName, setFirstName] = useState("");
@@ -47,7 +54,15 @@ export function CrmLeadSection({
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [companyName, setCompanyName] = useState("");
+  const [industry, setIndustry] = useState("");
   const [source, setSource] = useState("");
+  const [estimatedFee, setEstimatedFee] = useState("");
+  const [winProbability, setWinProbability] = useState("50");
+  const [expectedCloseDate, setExpectedCloseDate] = useState("");
+  const [nextFollowUpAt, setNextFollowUpAt] = useState("");
+  const [lastContactedAt, setLastContactedAt] = useState("");
+  const [priorityService, setPriorityService] = useState("");
+  const [urgency, setUrgency] = useState("");
   const [notes, setNotes] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "NEW" | "CONTACTED" | "QUALIFIED" | "PROPOSAL" | "NEGOTIATION" | "CLOSED_WON" | "CLOSED_LOST">("ALL");
   const [view, setView] = useState<"list" | "kanban" | "grid">("list");
@@ -62,13 +77,17 @@ export function CrmLeadSection({
   const [status, setStatus] = useState<
     "NEW" | "CONTACTED" | "QUALIFIED" | "PROPOSAL" | "NEGOTIATION" | "CLOSED_WON" | "CLOSED_LOST"
   >("NEW");
-  const [selectedLead, setSelectedLead] = useState<any | null>(null);
+  const [selectedLead, setSelectedLead] = useState<CrmLeadRecord | null>(null);
   const [convertingLeadId, setConvertingLeadId] = useState<string | null>(null);
   const { data: leads = [] } = useCrmLeadsQuery(q);
   const { data: hubPrefs } = useCrmHubPreferences();
   const createLead = useCreateCrmLeadMutation();
   const updateLead = useUpdateCrmLeadMutation();
   const { convertLeadToClient } = useCrmMutations();
+
+  useEffect(() => {
+    setQ(searchParams.get("q") ?? "");
+  }, [searchParams]);
 
   const columns = useMemo((): CrmLeadStatus[] => {
     // Prefer local hub prefs override (from Customize view panel) over API prefs
@@ -112,8 +131,43 @@ export function CrmLeadSection({
       return Object.keys(out).length ? out : undefined;
     }
     return undefined;
-  }, [hubPrefs]);
-  const visibleLeads = leads.filter((x) => (statusFilter === "ALL" ? true : x.status === statusFilter));
+  }, [hubPrefs, overrideColumnLabels]);
+  const dashboardFilter = searchParams.get("filter") ?? "";
+  const visibleLeads = leads.filter((x) => {
+    if (statusFilter !== "ALL" && x.status !== statusFilter) return false;
+    const lastContacted = (x as { lastContactedAt?: string | null }).lastContactedAt;
+    const nextFollowUp = (x as { nextFollowUpAt?: string | null }).nextFollowUpAt;
+    const expectedClose = x.expectedCloseDate;
+    const today = new Date();
+    const sameDay = (raw?: string | null) => {
+      if (!raw) return false;
+      const d = new Date(raw);
+      return !Number.isNaN(d.getTime()) && d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth() && d.getDate() === today.getDate();
+    };
+    const thisWeek = (raw?: string | null) => {
+      if (!raw) return false;
+      const d = new Date(raw);
+      if (Number.isNaN(d.getTime())) return false;
+      const start = new Date(today);
+      start.setHours(0, 0, 0, 0);
+      start.setDate(start.getDate() - start.getDay());
+      const end = new Date(start);
+      end.setDate(start.getDate() + 7);
+      return d >= start && d < end;
+    };
+    const stale = () => {
+      if (!lastContacted) return true;
+      const d = new Date(lastContacted);
+      if (Number.isNaN(d.getTime())) return true;
+      const cutoff = new Date(today);
+      cutoff.setDate(cutoff.getDate() - 7);
+      return d < cutoff;
+    };
+    if (dashboardFilter === "stale-contact") return stale();
+    if (dashboardFilter === "followup-today") return sameDay(nextFollowUp);
+    if (dashboardFilter === "close-this-week") return thisWeek(expectedClose);
+    return true;
+  });
   const leadMetrics = useMemo(
     () => ({
       total: leads.length,
@@ -131,7 +185,15 @@ export function CrmLeadSection({
     setEmail("");
     setPhone("");
     setCompanyName("");
+    setIndustry("");
     setSource("");
+    setEstimatedFee("");
+    setWinProbability("50");
+    setExpectedCloseDate("");
+    setNextFollowUpAt("");
+    setLastContactedAt("");
+    setPriorityService("");
+    setUrgency("");
     setNotes("");
     setStatus("NEW");
   };
@@ -151,7 +213,15 @@ export function CrmLeadSection({
         email: email.trim() || undefined,
         phone: phone.trim() || undefined,
         companyName: companyName.trim() || undefined,
+        industry: industry.trim() || undefined,
         source: source.trim() || undefined,
+        estimatedFee: estimatedFee.trim() ? Number(estimatedFee) : undefined,
+        winProbability: winProbability.trim() ? Number(winProbability) : undefined,
+        expectedCloseDate: expectedCloseDate || undefined,
+        nextFollowUpAt: nextFollowUpAt || undefined,
+        lastContactedAt: lastContactedAt || undefined,
+        priorityService: priorityService.trim() || undefined,
+        urgency: urgency.trim() || undefined,
         notes: notes.trim() || undefined,
       });
       setToast({ type: "success", text: "Lead created successfully." });
@@ -290,49 +360,25 @@ export function CrmLeadSection({
               </div>
             </div>
 
-            <div className="rounded-2xl border border-border/50 bg-gradient-to-b from-muted/40 to-transparent px-3 py-3 dark:border-white/[0.07] dark:from-white/[0.03]">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <div className="rounded-2xl border border-border/50 bg-gradient-to-b from-muted/40 to-transparent p-3 dark:border-white/[0.07] dark:from-white/[0.03]">
+              <div className="flex flex-col gap-2">
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Stage filter
-                </span>
-                {statusFilter !== "ALL" ? (
-                  <button
-                    type="button"
-                    className="text-[11px] font-medium text-indigo-600 hover:underline dark:text-indigo-400"
-                    onClick={() => setStatusFilter("ALL")}
+                </label>
+                <div className="w-56">
+                  <SelectField
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value as any)}
+                    className="h-11 rounded-xl border-border/60 bg-background/90 font-medium dark:bg-slate-950/80 capitalize"
                   >
-                    Clear
-                  </button>
-                ) : null}
-              </div>
-              <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 pt-0.5 [scrollbar-width:thin] md:flex-wrap md:overflow-visible">
-                <button
-                  type="button"
-                  onClick={() => setStatusFilter("ALL")}
-                  className={cn(
-                    "shrink-0 snap-start rounded-full border px-3 py-1.5 text-xs font-medium transition",
-                    statusFilter === "ALL"
-                      ? "border-indigo-500/50 bg-indigo-600 text-white shadow-sm dark:bg-indigo-600"
-                      : "border-border/60 bg-background/90 text-muted-foreground hover:border-indigo-400/40 hover:text-foreground dark:border-white/10 dark:bg-slate-950/80",
-                  )}
-                >
-                  All stages
-                </button>
-                {columns.map((x) => (
-                  <button
-                    key={x}
-                    type="button"
-                    onClick={() => setStatusFilter(x)}
-                    className={cn(
-                      "shrink-0 snap-start rounded-full border px-3 py-1.5 text-xs font-medium capitalize transition",
-                      statusFilter === x
-                        ? "border-indigo-500/50 bg-indigo-600 text-white shadow-sm dark:bg-indigo-600"
-                        : "border-border/60 bg-background/90 text-muted-foreground hover:border-indigo-400/40 hover:text-foreground dark:border-white/10 dark:bg-slate-950/80",
-                    )}
-                  >
-                    {x.replaceAll("_", " ").toLowerCase()}
-                  </button>
-                ))}
+                    <option value="ALL">All stages</option>
+                    {columns.map((x) => (
+                      <option key={x} value={x} className="capitalize">
+                        {x.replaceAll("_", " ").toLowerCase()}
+                      </option>
+                    ))}
+                  </SelectField>
+                </div>
               </div>
             </div>
           </div>
@@ -502,13 +548,20 @@ export function CrmLeadSection({
       <CrmModalShell
         open={openCreate}
         onClose={() => setOpenCreate(false)}
-        title="Create Lead"
-        subtitle="Add new lead in pipeline"
-        maxWidth="max-w-3xl"
+        title="Add lead"
+        subtitle="Capture contact, pipeline value, follow-up and conversion context."
+        maxWidth="max-w-5xl"
       >
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="md:col-span-2">
-            <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Lead Title *</label>
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,.8fr)]">
+          <div className="space-y-5">
+            <section className="rounded-2xl border border-border/60 bg-muted/20 p-4 dark:border-white/10 dark:bg-white/[0.03]">
+              <div className="mb-4 flex items-center gap-2">
+                <PenSquare className="size-4 text-indigo-500" />
+                <h3 className="text-sm font-semibold text-foreground">Lead basics</h3>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="md:col-span-2">
+                  <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Lead Title *</label>
             <div className="relative">
               <PenSquare className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
               <Input className="pl-9 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" placeholder="Lead Title *" value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -547,8 +600,32 @@ export function CrmLeadSection({
             </div>
           </div>
           <div>
+            <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Industry</label>
+            <Input className="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" placeholder="Industry" value={industry} onChange={(e) => setIndustry(e.target.value)} />
+          </div>
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-border/60 bg-muted/20 p-4 dark:border-white/10 dark:bg-white/[0.03]">
+              <div className="mb-4 flex items-center gap-2">
+                <Sparkles className="size-4 text-emerald-500" />
+                <h3 className="text-sm font-semibold text-foreground">Pipeline and service</h3>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+          <div>
             <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Lead Source</label>
-            <Input className="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" placeholder="Lead Source" value={source} onChange={(e) => setSource(e.target.value)} />
+            <CrmSearchableSelect
+              value={source}
+              onValueChange={setSource}
+              placeholder="Select lead source..."
+              searchPlaceholder="Search lead source..."
+              allowCreate
+              triggerClassName="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100"
+              options={[
+                ...(source && !LEAD_SOURCE_OPTIONS.includes(source) ? [{ value: source, label: `${source} (custom)` }] : []),
+                ...LEAD_SOURCE_OPTIONS.map((x) => ({ value: x, label: x })),
+              ]}
+            />
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Status</label>
@@ -560,16 +637,66 @@ export function CrmLeadSection({
             ))}
           </SelectField>
           </div>
-          <div className="md:col-span-2">
-            <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Notes</label>
-            <Input className="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" placeholder="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Estimated Fee</label>
+            <Input type="number" min="0" className="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" placeholder="0" value={estimatedFee} onChange={(e) => setEstimatedFee(e.target.value)} />
           </div>
-          <div className="md:col-span-2 flex justify-end gap-2 pt-1">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Win Probability %</label>
+            <Input type="number" min="0" max="100" className="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" placeholder="50" value={winProbability} onChange={(e) => setWinProbability(e.target.value)} />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Priority Service</label>
+            <Input className="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" placeholder="Tax, BAS, advisory..." value={priorityService} onChange={(e) => setPriorityService(e.target.value)} />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Urgency</label>
+            <SelectField className="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" value={urgency} onChange={(e) => setUrgency(e.target.value)}>
+              <option value="">Not set</option>
+              <option value="Low">Low</option>
+              <option value="Medium">Medium</option>
+              <option value="High">High</option>
+              <option value="Urgent">Urgent</option>
+            </SelectField>
+          </div>
+              </div>
+            </section>
+          </div>
+
+          <aside className="space-y-5">
+            <section className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm dark:border-white/10 dark:bg-slate-950">
+              <div className="mb-4 flex items-center gap-2">
+                <ArrowRightCircle className="size-4 text-indigo-500" />
+                <h3 className="text-sm font-semibold text-foreground">Follow-up plan</h3>
+              </div>
+              <div className="grid gap-4">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Next Follow-up</label>
+                  <Input type="date" className="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" value={nextFollowUpAt} onChange={(e) => setNextFollowUpAt(e.target.value)} />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Expected Close Date</label>
+                  <Input type="date" className="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" value={expectedCloseDate} onChange={(e) => setExpectedCloseDate(e.target.value)} />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Last Contacted</label>
+                  <Input type="date" className="dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" value={lastContactedAt} onChange={(e) => setLastContactedAt(e.target.value)} />
+                </div>
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm dark:border-white/10 dark:bg-slate-950">
+              <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">Notes</label>
+              <Textarea className="min-h-40 resize-none dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" placeholder="Pain points, services requested, buying committee, next action..." value={notes} onChange={(e) => setNotes(e.target.value)} />
+            </section>
+          </aside>
+
+          <div className="lg:col-span-2 flex justify-end gap-2 border-t border-border/60 pt-4">
             <Button variant="outline" onClick={() => setOpenCreate(false)}>
               Cancel
             </Button>
             <Button onClick={() => void saveLead()} disabled={createLead.isPending}>
-              {createLead.isPending ? "Saving..." : "Create Lead"}
+              {createLead.isPending ? "Saving..." : "Create lead"}
             </Button>
           </div>
         </div>

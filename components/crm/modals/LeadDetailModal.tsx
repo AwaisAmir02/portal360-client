@@ -1,5 +1,7 @@
 "use client";
 
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
 import { useEffect, useState } from "react";
 import { CrmModalShell } from "./CrmModalShell";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -9,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { SelectField } from "@/components/ui/select-field";
+import { CrmSearchableSelect } from "@/components/crm/CrmSearchableSelect";
 import { useUpdateCrmLeadMutation } from "@/hooks/use-crm-leads";
 import {
   Building2,
@@ -63,6 +66,21 @@ const SERVICES_LIST = [
   "Capital Gains Tax (CGT)",
   "R&D Tax Incentive",
   "Financial Planning",
+  "Other",
+];
+
+const LEAD_SOURCE_OPTIONS = [
+  "Email Campaign",
+  "Marketing Campaign",
+  "Trade Show",
+  "Networking",
+  "Referral",
+  "Website",
+  "Google",
+  "Social media",
+  "Walk-in",
+  "Cold call",
+  "Existing client",
   "Other",
 ];
 
@@ -156,17 +174,19 @@ export function LeadDetailModal({ lead, open, onClose, onConvert, isConverting }
             </div>
             <div className="space-y-1">
               <Label>Lead Source</Label>
-              <SelectField value={formData.source || ""} onChange={e => updateField("source", e.target.value)}>
-                <option value="">Select...</option>
-                <option value="Referral">Referral</option>
-                <option value="Website">Website</option>
-                <option value="Google">Google</option>
-                <option value="Social media">Social media</option>
-                <option value="Walk-in">Walk-in</option>
-                <option value="Cold call">Cold call</option>
-                <option value="Existing client">Existing client</option>
-                <option value="Other">Other</option>
-              </SelectField>
+              <CrmSearchableSelect
+                value={formData.source || ""}
+                onValueChange={(value) => updateField("source", value)}
+                placeholder="Select lead source..."
+                searchPlaceholder="Search lead source..."
+                allowCreate
+                options={[
+                  ...(formData.source && !LEAD_SOURCE_OPTIONS.includes(formData.source)
+                    ? [{ value: formData.source, label: `${formData.source} (custom)` }]
+                    : []),
+                  ...LEAD_SOURCE_OPTIONS.map((x) => ({ value: x, label: x })),
+                ]}
+              />
             </div>
             <div className="space-y-1">
               <Label>First Name</Label>
@@ -185,8 +205,8 @@ export function LeadDetailModal({ lead, open, onClose, onConvert, isConverting }
               <Input value={formData.phone || ""} onChange={e => updateField("phone", e.target.value)} />
             </div>
             <div className="space-y-1">
-              <Label>Referred By</Label>
-              <Input value={formData.referredBy || ""} onChange={e => updateField("referredBy", e.target.value)} />
+              <Label>Lead Source Detail</Label>
+              <Input value={formData.referredBy || ""} onChange={e => updateField("referredBy", e.target.value)} placeholder="Optional detail or referrer name" />
             </div>
             <div className="flex items-center gap-2 pt-6">
               <Switch
@@ -419,6 +439,7 @@ export function LeadDetailModal({ lead, open, onClose, onConvert, isConverting }
               <Label className="flex items-center gap-2"><ShieldCheck className="size-3.5" /> Due Diligence Status</Label>
               <SelectField value={formData.ddStatus || ""} onChange={e => updateField("ddStatus", e.target.value)}>
                 <option value="">Select...</option>
+                <option value="Not Required">Not Required</option>
                 <option value="Pending">Pending</option>
                 <option value="In Progress">In Progress</option>
                 <option value="Completed">Completed</option>

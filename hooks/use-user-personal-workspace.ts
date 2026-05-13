@@ -193,6 +193,25 @@ export function useUploadPersonalFileMutation() {
   });
 }
 
+export function useUpdatePersonalFileMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (opts: {
+      fileId: string;
+      patch: Partial<{ fileName: string; folderId: string }>;
+    }) => {
+      const raw = await apiPatch<
+        ApiSuccessEnvelope<UserPersonalFileRow>,
+        typeof opts.patch
+      >(`/api/user-personal/files/${opts.fileId}`, opts.patch);
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      invalidateWorkspaceAndUsage(qc);
+    },
+  });
+}
+
 export type BatchFileItem = {
   fileName: string;
   fileUrl: string;

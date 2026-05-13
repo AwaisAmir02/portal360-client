@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api-client";
+import { apiDelete, apiGet, apiPatch, apiPost, apiPostForm } from "@/lib/api-client";
 import { unwrapApiData } from "@/lib/api-envelope";
 import type {
   AddEntityWizardPayload,
@@ -286,6 +286,13 @@ export async function sendPortalInvite(email: string) {
 export async function updateEntity(entityId: string, payload: CrmEntityUpdatePayload) {
   const res = await apiPatch(`/api/crm-v2/entities/${entityId}`, payload);
   return unwrapApiData(res);
+}
+
+export async function uploadEntityImage(entityId: string, file: File) {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await apiPostForm(`/api/crm-v2/entities/${encodeURIComponent(entityId)}/image/upload`, form);
+  return unwrapApiData<{ entity: CrmEntityV2; imageUrl: string }>(res);
 }
 
 export async function deleteEntity(entityId: string) {

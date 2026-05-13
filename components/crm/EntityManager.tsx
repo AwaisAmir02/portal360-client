@@ -17,6 +17,7 @@ import { ConfirmDialog } from "@/components/common/AppDialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CrmSearchBar } from "@/components/crm/CrmSearchBar";
+import { SelectField } from "@/components/ui/select-field";
 import {
   Building,
   Building2,
@@ -382,39 +383,28 @@ export function EntityManager(props: {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border/60 bg-muted/20 px-2 py-1.5">
-              <span className="hidden px-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground sm:inline">
-                Status
-              </span>
-              {(["ALL", "ACTIVE", "INACTIVE"] as const).map((s) => (
-                <Button
-                  key={s}
-                  size="sm"
-                  type="button"
-                  variant={statusFilter === s ? "secondary" : "ghost"}
-                  className="h-8 px-3 text-xs font-bold transition-all"
-                  onClick={() => setStatusFilter(s)}
-                >
-                  {s === "ALL" ? "All" : s}
-                </Button>
-              ))}
+            <div className="w-32 shrink-0">
+              <SelectField
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as any)}
+                className="h-11 rounded-xl border-border/60 bg-muted/20 font-medium dark:bg-slate-900/60"
+              >
+                <option value="ALL">All Status</option>
+                <option value="ACTIVE">Active</option>
+                <option value="INACTIVE">Inactive</option>
+              </SelectField>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border/60 bg-muted/20 px-2 py-1.5">
-              <span className="hidden px-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground sm:inline">
-                Type
-              </span>
-              {(["ALL", "COMPANY", "INDIVIDUAL", "TRUST"] as const).map((t) => (
-                <Button
-                  key={t}
-                  size="sm"
-                  type="button"
-                  variant={typeFilter === t ? "secondary" : "ghost"}
-                  className="h-8 px-3 text-xs font-bold"
-                  onClick={() => setTypeFilter(t)}
-                >
-                  {t === "ALL" ? "All" : t === "COMPANY" ? "Co." : t === "INDIVIDUAL" ? "Ind." : "Trust"}
-                </Button>
-              ))}
+            <div className="w-36 shrink-0">
+              <SelectField
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value as any)}
+                className="h-11 rounded-xl border-border/60 bg-muted/20 font-medium dark:bg-slate-900/60"
+              >
+                <option value="ALL">All Types</option>
+                <option value="COMPANY">Company</option>
+                <option value="INDIVIDUAL">Individual</option>
+                <option value="TRUST">Trust</option>
+              </SelectField>
             </div>
             {allowAddEntity && (
               <Button

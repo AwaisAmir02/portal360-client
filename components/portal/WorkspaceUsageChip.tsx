@@ -29,7 +29,7 @@ function MeterBar({
 }
 
 /**
- * Platform plan usage: storage + seats + worksheets. Opens detail popover; links to Files & Plans.
+ * Platform plan usage: storage + seats + client workspaces. Opens detail popover; links to Files & Plans.
  */
 export function WorkspaceUsageChip({
   onUpgradeClick,
@@ -181,7 +181,7 @@ export function WorkspaceUsageChip({
             <li>
               <div className="flex items-center gap-2 font-medium text-foreground">
                 <LayoutGrid className="size-3.5 text-emerald-500" />
-                Worksheets
+                Workspaces
               </div>
               <p className="mt-1 tabular-nums text-muted-foreground">
                 {worksheets.used}

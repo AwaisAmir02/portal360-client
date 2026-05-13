@@ -3,6 +3,7 @@
 import Link from "next/link";
 import * as React from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, Loader2, Plus, Upload } from "lucide-react";
 import { CsvImportModal } from "@/components/import/CsvImportModal";
 import { taskKpis } from "@/lib/task-kpis";
@@ -42,6 +43,8 @@ import { useTaskTemplatesQuery } from "@/hooks/use-task-templates";
 import { useTeamMembersQuery, type TeamMemberRow } from "@/hooks/use-team-members";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 import { useCrmEntities } from "@/hooks/crm/use-crm";
+import { listClientRecords } from "@/lib/crm/api";
+import type { CrmClientRecordV2Row } from "@/lib/crm/types";
 import { useLodgementsQuery } from "@/hooks/use-lodgements";
 import { mapApiTaskToPortal } from "@/lib/map-api-task";
 import { LodgementSelector } from "@/components/tasks/LodgementSelector";
@@ -166,6 +169,11 @@ export function TaskManagementView({
   const { data: apiTasks, isLoading, isError, refetch } = useTasksListQuery(tasksListFilters);
   const { data: worksheets = [], isLoading: wsLoading } = useWorksheetsListQuery();
   const { data: crmEntitiesData } = useCrmEntities();
+  const { data: clientRecordsData } = useQuery({
+    queryKey: ["crm", "client-records"],
+    queryFn: listClientRecords,
+    enabled: showCreateForms,
+  });
   const createWs = useCreateWorksheetMutation();
   const updateWs = useUpdateWorksheetMutation();
   const createTask = useCreateTaskMutation();
@@ -289,37 +297,49 @@ export function TaskManagementView({
     [crmEntitiesData?.rows],
   );
 
-  // Group entities by their primary contact (client person) for the worksheet dropdown
   const crmClientGroups = React.useMemo(() => {
-    const map = new Map<string, { key: string; name: string; entities: typeof crmEntities }>();
-    const entityNames = new Set<string>();
+    const entityById = new Map(crmEntities.map((e) => [e.id, e]));
+    const clientRecords = (clientRecordsData?.rows ?? []) as CrmClientRecordV2Row[];
+    const groups: Array<{ key: string; name: string; entities: typeof crmEntities }> = [];
+    const usedEntityIds = new Set<string>();
 
-    for (const e of crmEntities) {
-      if (!e.entityName?.trim()) continue;
-      entityNames.add(e.entityName.trim());
-      const contacts = (e as any).contacts ?? [];
-      const primary = contacts.find((c: any) => c.isPrimaryContact) ?? contacts[0] ?? null;
-      const key = (primary?.id as string) ?? `__e_${e.id}`;
-      const name = primary
-        ? `${primary.firstName ?? ""} ${primary.lastName ?? ""}`.trim() || e.entityName
-        : e.entityName ?? "Unknown";
-      if (!map.has(key)) map.set(key, { key, name, entities: [] });
-      map.get(key)!.entities.push(e);
-    }
-
-    // Worksheet-only prefixes that have no CRM entity yet
-    for (const w of worksheets) {
-      const prefix = w.name.split(" / ")[0]?.trim();
-      if (prefix && !entityNames.has(prefix)) {
-        const key = `ws-${prefix}`;
-        if (!map.has(key)) {
-          map.set(key, { key, name: prefix, entities: [{ id: key, entityName: prefix, entityType: undefined }] });
+    for (const record of clientRecords) {
+      const byId = new Map<string, (typeof crmEntities)[number]>();
+      const primaryId = record.primaryEntityId?.trim();
+      if (primaryId && entityById.has(primaryId)) byId.set(primaryId, entityById.get(primaryId)!);
+      for (const link of record.entityLinks ?? []) {
+        const id = link.entity?.id;
+        const full = id ? entityById.get(id) : null;
+        if (full) byId.set(full.id, full);
+        else if (link.entity?.entityName?.trim()) {
+          byId.set(link.entity.id, {
+            id: link.entity.id,
+            entityName: link.entity.entityName,
+            entityType: link.entity.entityType ?? undefined,
+          });
         }
       }
+      const entitiesForClient = [...byId.values()].filter((e) => e.entityName?.trim());
+      if (!entitiesForClient.length) continue;
+      entitiesForClient.forEach((e) => usedEntityIds.add(e.id));
+      groups.push({
+        key: record.id,
+        name: record.clientName,
+        entities: entitiesForClient.sort((a, b) => String(a.entityName ?? "").localeCompare(String(b.entityName ?? ""))),
+      });
     }
 
-    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [crmEntities, worksheets]);
+    const unlinked = crmEntities.filter((e) => e.entityName?.trim() && !usedEntityIds.has(e.id));
+    if (unlinked.length) {
+      groups.push({
+        key: "__unlinked__",
+        name: "Unlinked entities",
+        entities: unlinked.sort((a, b) => String(a.entityName ?? "").localeCompare(String(b.entityName ?? ""))),
+      });
+    }
+
+    return groups.sort((a, b) => a.name.localeCompare(b.name));
+  }, [clientRecordsData?.rows, crmEntities]);
 
   const apiTasksForView = React.useMemo((): ApiTaskRow[] => {
     if (!apiTasks?.length) return [];
@@ -834,19 +854,19 @@ export function TaskManagementView({
       >
         <div className="space-y-3">
           <label className="space-y-1.5">
-            <p className="text-sm font-medium">Client entity</p>
+            <p className="text-sm font-medium">Client workspace entity</p>
             <p className="text-xs text-muted-foreground">
-              Worksheet will be prefixed with the entity name (e.g.{" "}
+              Select the entity inside that client workspace. Worksheet will be named like{" "}
               <span className="font-medium text-foreground">
                 {newWsClientName ? `${newWsClientName} / ` : "EntityName / "}
               </span>
-              {newWsName.trim() || "Worksheet name"})
+              {newWsName.trim() || "Worksheet name"}.
             </p>
             <SelectField
               value={newWsClientName}
               onChange={(e) => setNewWsClientName(e.target.value)}
             >
-              <option value="">— No client prefix —</option>
+              <option value="">Select entity...</option>
               {crmClientGroups.map((group) => (
                 <optgroup key={group.key} label={group.name}>
                   {group.entities.map((e) => (

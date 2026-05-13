@@ -31,6 +31,8 @@ type CrmSearchableSelectProps = {
   disabled?: boolean;
   className?: string;
   triggerClassName?: string;
+  allowCreate?: boolean;
+  createLabel?: string;
 };
 
 export function CrmSearchableSelect({
@@ -43,8 +45,11 @@ export function CrmSearchableSelect({
   disabled,
   className,
   triggerClassName,
+  allowCreate = false,
+  createLabel = "Create new",
 }: CrmSearchableSelectProps) {
   const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
 
   const selected = useMemo(() => options.find((o) => o.value === value), [options, value]);
 
@@ -77,9 +82,25 @@ export function CrmSearchableSelect({
         sideOffset={4}
       >
         <Command className="max-h-[min(80vh,360px)]">
-          <CommandInput placeholder={searchPlaceholder} />
+          <CommandInput placeholder={searchPlaceholder} value={search} onValueChange={setSearch} />
           <CommandList>
             <CommandEmpty>{emptyMessage}</CommandEmpty>
+            {allowCreate && search.trim() ? (
+              <CommandGroup>
+                <CommandItem
+                  value={`__create__\n${search.trim()}`}
+                  onSelect={() => {
+                    onValueChange(search.trim());
+                    setSearch("");
+                    setOpen(false);
+                  }}
+                >
+                  <span className="min-w-0 truncate text-[#3A67EC]">
+                    {createLabel}: {search.trim()}
+                  </span>
+                </CommandItem>
+              </CommandGroup>
+            ) : null}
             {grouped.map(([groupKey, items]) => (
               <CommandGroup key={groupKey || "__root"} heading={groupKey || undefined}>
                 {items.map((o) => {

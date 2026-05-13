@@ -235,7 +235,7 @@ function UsagePanel() {
   const rows = [
     { label: "Storage", used: u.storage.usedBytes, limit: u.storage.limitBytes, pct: u.storage.percentUsed },
     { label: "Team seats", used: u.users.used, limit: u.users.limit, pct: u.users.percentUsed },
-    { label: "Worksheets", used: u.worksheets.used, limit: u.worksheets.limit, pct: u.worksheets.percentUsed },
+    { label: "Workspaces", used: u.worksheets.used, limit: u.worksheets.limit, pct: u.worksheets.percentUsed },
     { label: "CRM contacts", used: u.contacts.used, limit: u.contacts.limit, pct: u.contacts.percentUsed },
     { label: "CRM entities", used: u.crmEntities.used, limit: u.crmEntities.limit, pct: u.crmEntities.percentUsed },
     { label: "Tasks", used: u.tasks.used, limit: u.tasks.limit, pct: u.tasks.percentUsed },
@@ -287,7 +287,7 @@ function UsagePanel() {
             </div>
             <p className="mt-2 text-sm text-muted-foreground">{primaryAction}</p>
             <p className="mt-2 max-w-2xl text-xs text-muted-foreground">
-              Keep an eye on storage, seats, worksheets, contacts, and tasks from one place. The chart is a summary;
+              Keep an eye on storage, seats, workspaces, contacts, and tasks from one place. The chart is a summary;
               the watchlist below is the operational source of truth.
             </p>
           </div>

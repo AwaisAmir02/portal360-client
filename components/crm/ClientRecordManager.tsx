@@ -10,7 +10,9 @@ import {
   Building2,
   ChevronDown,
   ChevronRight,
+  ExternalLink,
   Eye,
+  Loader2,
   Plus,
   Users,
 } from "lucide-react";
@@ -24,6 +26,8 @@ import {
   unlinkClientRecordEntity,
 } from "@/lib/crm/api";
 import { useCrmDirectoryContacts, useCrmEntities, useCrmHierarchy } from "@/hooks/crm/use-crm";
+import { useCreateWorksheetMutation } from "@/hooks/use-create-worksheet";
+import { useWorksheetsListQuery, type WorksheetRow } from "@/hooks/use-worksheets-list";
 import type { CrmClientRecordV2Row, CrmEntityV2ListRow } from "@/lib/crm/types";
 import { crmContactLabel } from "@/lib/crm/display-labels";
 import { ClientOwnershipHierarchy } from "./ClientOwnershipHierarchy";
@@ -68,6 +72,12 @@ function collectTreeIds(node: TreeNode | null): Set<string> {
 function countNodes(n: TreeNode | null): number {
   if (!n) return 0;
   return 1 + (n.children ?? []).reduce((s, c) => s + countNodes(c), 0);
+}
+
+function worksheetMatchesName(worksheet: WorksheetRow, ownerName: string) {
+  const n = worksheet.name.trim().toLowerCase();
+  const owner = ownerName.trim().toLowerCase();
+  return n === owner || n.startsWith(`${owner} /`) || n.startsWith(`${owner}/`);
 }
 
 function EntityTree({
@@ -126,7 +136,10 @@ export function ClientRecordManager({
   const queryClient = useQueryClient();
   const { data: entitiesData } = useCrmEntities(undefined, { pageSize: 100 });
   const entities = (entitiesData?.rows ?? []) as CrmEntityV2ListRow[];
+  const { data: worksheets = [] } = useWorksheetsListQuery();
+  const createWorksheet = useCreateWorksheetMutation();
   const entityTypeById = useMemo(() => new Map(entities.map((e) => [e.id, e.entityType ?? null])), [entities]);
+  const entityById = useMemo(() => new Map(entities.map((e) => [e.id, e])), [entities]);
   const getType = (id: string) => entityTypeById.get(id) ?? null;
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
@@ -254,6 +267,41 @@ export function ClientRecordManager({
   const [selectLinkContact, setSelectLinkContact] = useState<Record<string, string>>({});
   const [addEntityToClientId, setAddEntityToClientId] = useState<string | null>(null);
   const [portalAccessContact, setPortalAccessContact] = useState<{ clientId: string; contactId: string } | null>(null);
+  const linkedEntitiesForRecord = (record: CrmClientRecordV2Row) => {
+    const byId = new Map<string, { id: string; entityName: string; entityType?: string | null; status?: string | null; parentEntityId?: string | null }>();
+    const primary = record.primaryEntityId?.trim() ? entityById.get(record.primaryEntityId.trim()) : null;
+    if (primary) byId.set(primary.id, primary);
+    for (const link of record.entityLinks ?? []) {
+      if (link.entity?.id) byId.set(link.entity.id, link.entity);
+    }
+    return [...byId.values()].filter((e) => e.entityName?.trim());
+  };
+  const workspaceForRecord = (record: CrmClientRecordV2Row) => {
+    const linked = linkedEntitiesForRecord(record);
+    const owners = linked.length ? linked.map((e) => e.entityName.trim()) : [];
+    const matched = worksheets.filter((w) => owners.some((name) => worksheetMatchesName(w, name)));
+    const missing = owners.filter((name) => !matched.some((w) => worksheetMatchesName(w, name)));
+    return { linked, matched, missing };
+  };
+  const createWorkspaceForRecord = async (record: CrmClientRecordV2Row) => {
+    const ws = workspaceForRecord(record);
+    if (ws.linked.length === 0) {
+      setAddEntityToClientId(record.id);
+      return;
+    }
+    setBusyKey(`${record.id}:workspace`);
+    try {
+      for (const entityName of ws.missing) {
+        await createWorksheet.mutateAsync({
+          name: `${entityName} / General`,
+          description: `Workspace for ${record.clientName} - ${entityName}`,
+        });
+      }
+      router.push(`/tasks?q=${encodeURIComponent(ws.linked[0]?.entityName ?? record.clientName)}`);
+    } finally {
+      setBusyKey(null);
+    }
+  };
   const toggle = (id: string) =>
     setExpanded((prev) => {
       const n = new Set(prev);
@@ -350,6 +398,7 @@ export function ClientRecordManager({
                 <th className="px-4 py-3 text-left font-semibold">Client Name</th>
                 <th className="px-4 py-3 text-left font-semibold">Type</th>
                 <th className="px-4 py-3 text-left font-semibold">Entities</th>
+                <th className="px-4 py-3 text-left font-semibold">Workspace</th>
                 <th className="px-4 py-3 text-right font-semibold">Actions</th>
               </tr>
             </thead>
@@ -361,6 +410,8 @@ export function ClientRecordManager({
                 const count = countNodes(rootNode);
                 const recordDetail = detail[r.id];
                 const linkedEntities = (recordDetail?.entityLinks ?? []).map((x) => x.entity);
+                const workspace = workspaceForRecord(recordDetail ?? r);
+                const workspaceBusy = busyKey === `${r.id}:workspace`;
 
                 const hierarchyEntityIds = (() => {
                   const s = collectTreeIds(rootNode);
@@ -397,6 +448,43 @@ export function ClientRecordManager({
                         <span className="rounded-full bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-foreground">
                           {count ? `${count} entities` : "No primary"}
                         </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        {workspace.matched.length > 0 ? (
+                          <button
+                            type="button"
+                            className="inline-flex max-w-[220px] items-center gap-1 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-left text-[11px] font-bold text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300"
+                            title={workspace.matched.map((w) => w.name).join(", ")}
+                            onClick={() => router.push(`/tasks?q=${encodeURIComponent(workspace.linked[0]?.entityName ?? r.clientName)}`)}
+                          >
+                            <ExternalLink className="size-3 shrink-0" />
+                            <span className="truncate">
+                              {workspace.matched.length === 1 ? workspace.matched[0]?.name : `${workspace.matched.length} worksheets`}
+                            </span>
+                          </button>
+                        ) : workspace.linked.length > 0 ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="h-7 gap-1 px-2 text-[11px] font-bold border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/30 dark:text-indigo-300"
+                            disabled={workspaceBusy || createWorksheet.isPending}
+                            onClick={() => void createWorkspaceForRecord(recordDetail ?? r)}
+                          >
+                            {workspaceBusy ? <Loader2 className="size-3 animate-spin" /> : <Plus className="size-3" />}
+                            Create workspace
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 px-2 text-[11px] font-semibold text-muted-foreground"
+                            onClick={() => setAddEntityToClientId(r.id)}
+                          >
+                            Add entity first
+                          </Button>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="flex flex-wrap justify-end gap-2">
@@ -470,7 +558,7 @@ export function ClientRecordManager({
                     </tr>
                     {isOpen && (
                       <tr>
-                        <td colSpan={4} className="bg-muted/5 px-4 py-4">
+                        <td colSpan={5} className="bg-muted/5 px-4 py-4">
                           <div className="rounded-xl border border-border/60 bg-background/50 p-4 shadow-inner dark:border-white/10">
                             {/* Expansion content here */}
                             {rootNode ? (

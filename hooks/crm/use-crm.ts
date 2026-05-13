@@ -32,6 +32,7 @@ import {
   syncPortalLoginFromContact,
   sendPortalInvite,
   updateEntity,
+  uploadEntityImage,
   updateTimelineItem,
   upsertProtectedFieldPolicy,
   updateClientRecord,
@@ -197,6 +198,10 @@ export function useCrmMutations() {
         entityId: string;
         payload: CrmEntityUpdatePayload;
       }) => updateEntity(entityId, payload),
+      onSuccess: invalidateCore,
+    }),
+    uploadEntityImage: useMutation({
+      mutationFn: ({ entityId, file }: { entityId: string; file: File }) => uploadEntityImage(entityId, file),
       onSuccess: invalidateCore,
     }),
     deleteEntity: useMutation({

@@ -4,13 +4,14 @@
 import { ClientRecordWizard } from "./ClientRecordWizard";
 import { ClientRecordManager } from "./ClientRecordManager";
 import { AddEntityWizard } from "./AddEntityWizard";
-import { CrmHubCharts } from "./CrmHubCharts";
+import { CrmOverviewDashboard } from "./CrmOverviewDashboard";
 import { CrmSettingsPanel } from "./CrmSettingsPanel";
 import { EntityManager } from "./EntityManager";
 import { CrmLeadSection } from "./CrmLeadSection";
 import { EntityDetailWorkspace } from "./EntityDetailWorkspace";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 import { ContactEditModal } from "@/components/crm/modals/ContactEditModal";
+import { AddContactModal } from "@/components/crm/modals/AddContactModal";
 import { ServiceCatalogueSection } from "./ServiceCatalogueSection";
 import Link from "next/link";
 import { useCrmContactProfile, useCrmDirectoryContacts, useCrmEntities } from "@/hooks/crm/use-crm";
@@ -278,10 +279,13 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
 
   // Entities grouped by primary contact — used for <optgroup> selects throughout the hub
   const entityClientGroups = useMemo(() => {
+    type EntityWithContacts = (typeof entities)[number] & {
+      contacts?: Array<{ id?: string; firstName?: string | null; lastName?: string | null; isPrimaryContact?: boolean }>;
+    };
     const map = new Map<string, { key: string; name: string; entities: typeof entities }>();
     for (const e of entities) {
-      const contacts = (e as any).contacts ?? [];
-      const primary = contacts.find((c: any) => c.isPrimaryContact) ?? contacts[0] ?? null;
+      const contacts = (e as EntityWithContacts).contacts ?? [];
+      const primary = contacts.find((c) => c.isPrimaryContact) ?? contacts[0] ?? null;
       const key = (primary?.id as string) ?? "__none__";
       const name = primary
         ? `${primary.firstName ?? ""} ${primary.lastName ?? ""}`.trim()
@@ -681,7 +685,7 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
       { label: "In this view", value: vis.length, icon: Users, tint: "indigo" as const },
       { label: "Portal access", value: portalOn, icon: KeyRound, tint: "emerald" as const },
       { label: "Directors (view)", value: directors, icon: Briefcase, tint: "violet" as const },
-      { label: "Selected", value: selectedContactIds.length, icon: Eye, tint: "amber" as const },
+
     ];
   }, [visibleContacts, selectedContactIds.length]);
 
@@ -987,26 +991,13 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
         >
       {section === "overview" ? (
         <div className="space-y-6">
-          {hubPrefs.showMetricsStrip && stats.length > 0 ? (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              {stats.map((s) => (
-                <div
-                  key={s.label}
-                  className="crm-soft-surface flex items-center gap-3 rounded-xl border border-border/60 bg-card/80 p-4 dark:border-white/10"
-                >
-                  <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl", s.iconClass)}>
-                    <s.icon className="size-5" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{s.label}</p>
-                    <p className="text-2xl font-semibold tabular-nums text-foreground">{s.value}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : null}
           {hubPrefs.showCrmCharts ? (
-            <CrmHubCharts entities={entities as CrmEntityV2[]} leads={leads} />
+            <CrmOverviewDashboard
+              entities={entities as CrmEntityV2[]}
+              leads={leads}
+              clientRecords={clientRecords}
+              contacts={contacts}
+            />
           ) : null}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <Link
@@ -1262,26 +1253,20 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                 className="max-w-xl"
                 aria-label="Search contacts"
               />
-              <div className="flex flex-wrap items-center gap-2">
-                {([
-                  ["ALL", "All"],
-                  ["ON_ENTITIES", "By entity"],
-                  ...(isStaff ? ([["DIRECTORY", "Directory"]] as const) : []),
-                ] as const).map(([val, label]) => (
-                  <Button
-                    key={val}
-                    size="sm"
-                    type="button"
-                    variant={contactScope === val ? "secondary" : "outline"}
-                    className="h-8 px-3 text-[11px] font-semibold"
-                    onClick={() => {
-                      setContactScope(val);
-                      if (val !== "ON_ENTITIES") setContactEntityPick("");
-                    }}
-                  >
-                    {label}
-                  </Button>
-                ))}
+              <div className="w-40 shrink-0">
+                <SelectField
+                  value={contactScope}
+                  onChange={(e) => {
+                    const val = e.target.value as any;
+                    setContactScope(val);
+                    if (val !== "ON_ENTITIES") setContactEntityPick("");
+                  }}
+                  className="h-11 rounded-xl border-border/60 bg-muted/20 font-medium dark:bg-slate-900/60"
+                >
+                  <option value="ALL">All Contacts</option>
+                  <option value="ON_ENTITIES">By Entity</option>
+                  {isStaff && <option value="DIRECTORY">Directory Only</option>}
+                </SelectField>
               </div>
               {contactScope === "ON_ENTITIES" ? (
                 <CrmSearchableSelect
@@ -1290,32 +1275,25 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                   onValueChange={setContactEntityPick}
                   placeholder="All linked entities"
                   searchPlaceholder="Search by entity name…"
-                  triggerClassName="min-h-10 min-w-[200px] sm:w-64 dark:border-white/10 dark:bg-slate-900"
+                  triggerClassName="min-h-11 h-11 rounded-xl min-w-[200px] sm:w-64 bg-muted/20 border-border/60 dark:border-white/10 dark:bg-slate-900/60 font-medium"
                 />
               ) : null}
-
-              <div className="flex flex-wrap items-center gap-2">
-                {[
-                  { value: "NAME_ASC", label: "A-Z" },
-                  { value: "NAME_DESC", label: "Z-A" },
-                  { value: "ENTITY_ASC", label: "Entity" },
-                ].map((s) => (
-                  <Button
-                    key={s.value}
-                    size="sm"
-                    variant={contactSort === s.value ? "secondary" : "outline"}
-                    className="h-7 px-2 text-[11px] font-medium"
-                    onClick={() => setContactSort(s.value as "NAME_ASC" | "NAME_DESC" | "ENTITY_ASC")}
-                  >
-                    {s.label}
-                  </Button>
-                ))}
+              <div className="w-36 shrink-0">
+                <SelectField
+                  value={contactSort}
+                  onChange={(e) => setContactSort(e.target.value as any)}
+                  className="h-11 rounded-xl border-border/60 bg-muted/20 font-medium dark:bg-slate-900/60"
+                >
+                  <option value="NAME_ASC">Sort A-Z</option>
+                  <option value="NAME_DESC">Sort Z-A</option>
+                  <option value="ENTITY_ASC">Sort by Entity</option>
+                </SelectField>
               </div>
-              <Button variant="outline" onClick={exportVisibleContactsCsv}>
-                <Download className="mr-1 size-4" />
+              <Button variant="outline" className="h-11 rounded-xl border-border/60 bg-muted/20 font-medium hover:bg-muted/40" onClick={exportVisibleContactsCsv}>
+                <Download className="mr-2 size-4" />
                 Export CSV
               </Button>
-              <div className="flex items-center gap-0.5 rounded-lg border border-border/60 bg-muted/20 p-1 dark:border-white/10">
+              <div className="flex items-center gap-0.5 rounded-xl border border-border/60 bg-muted/20 p-1.5 dark:border-white/10">
                 <Button
                   type="button"
                   size="sm"
@@ -1354,104 +1332,13 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
             </div>
           </div>
           <div className="portal-table-wrap border-t border-border/40 pt-4 dark:border-white/10">
-              <div className="flex flex-col gap-2 pb-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs text-muted-foreground">
-                    {selectedContactIds.length} selected
+              {selectedContactIds.length > 0 && (
+                <div className="flex flex-col gap-2 pb-3">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    {selectedContactIds.length} contact(s) selected
                   </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex flex-wrap gap-2">
-                    {(["Director", "Shareholder", "Employee", "Accountant", "Other"] as const).map((r) => (
-                      <Button
-                        key={r}
-                        size="sm"
-                        variant={bulkRole === r ? "secondary" : "outline"}
-                        className="h-7 px-2 text-[10px] font-bold"
-                        onClick={() => setBulkRole(r)}
-                      >
-                        {r}
-                      </Button>
-                    ))}
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={selectedContactIds.length === 0 || updateEntityContact.isPending}
-                    onClick={() => {
-                      const n = selectedContactIds.length;
-                      setPendingBulkAction({
-                        title: "Change role",
-                        description: `Set the Role column to “${bulkRole}” for ${n} selected contact(s).`,
-                        confirmLabel: `Apply ${bulkRole}`,
-                        run: async () => {
-                          await Promise.all(
-                            selectedContactIds.map((id) =>
-                              updateEntityContact.mutateAsync({
-                                contactId: id,
-                                payload: { role: bulkRole },
-                              }),
-                            ),
-                          );
-                          setToast({ type: "success", text: `Role updated to ${bulkRole} (${n} contacts).` });
-                          setSelectedContactIds([]);
-                          setTimeout(() => setToast(null), 2200);
-                        },
-                      });
-                    }}
-                  >
-                    Apply Role
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={selectedContactIds.length === 0 || updateEntityContact.isPending}
-                    onClick={() => {
-                      const n = selectedContactIds.length;
-                      setPendingBulkAction({
-                        title: "Disable portal",
-                        description: `Turn off portal login for ${n} selected contact(s).`,
-                        confirmLabel: "Disable",
-                        run: async () => {
-                          await Promise.all(
-                            selectedContactIds.map((id) =>
-                              updateEntityContact.mutateAsync({
-                                contactId: id,
-                                payload: { hasPortalAccess: false },
-                              }),
-                            ),
-                          );
-                          setToast({ type: "success", text: `Portal off for ${n} contact(s).` });
-                          setSelectedContactIds([]);
-                          setTimeout(() => setToast(null), 2200);
-                        },
-                      });
-                    }}
-                  >
-                    Disable Portal
-                  </Button>
-                  <Link
-                    href={selectedContactIds.length ? bulkCommunicationHref : "#"}
-                    className={cn(
-                      buttonVariants({ size: "sm", variant: "outline" }),
-                      "gap-1",
-                      selectedContactIds.length === 0 && "pointer-events-none opacity-50",
-                    )}
-                    aria-disabled={selectedContactIds.length === 0}
-                    onClick={(e) => {
-                      if (selectedContactIds.length === 0) e.preventDefault();
-                    }}
-                  >
-                    <Mail className="size-3.5" />
-                    Email selected
-                  </Link>
-                  </div>
                 </div>
-                <p className="text-[11px] leading-snug text-muted-foreground">
-                  <span className="font-medium text-foreground/80">Portal access:</span> open a contact →{" "}
-                  <span className="font-medium text-foreground/80">Edit</span>, turn on portal and set a password (login email is the contact email). Use{" "}
-                  <span className="font-medium text-foreground/80">Disable portal</span> above to revoke access for ticked rows — there is no bulk “enable” here on purpose.
-                </p>
-              </div>
+              )}
               <div key={contactViewMode} className="min-w-0">
               {contactViewMode === "table" ? (
               <>
@@ -2080,7 +1967,14 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
           onSuccess={() => { setShowImport(null); void refetchEntities(); }}
         />
       )}
-      <CrmModalShell
+      <AddContactModal
+        open={openAddContact}
+        onClose={closeAddContact}
+        entityGroupedSearchOptions={entityGroupedSearchOptions}
+        defaultEntityId={contactEntityId}
+        onSuccess={() => void refetchEntities()}
+      />
+      {false && <CrmModalShell
         open={openAddContact}
         onClose={closeAddContact}
         title="Add contact"
@@ -2107,7 +2001,7 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
             Directory only
           </Button>
         </div>
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2 p-2 [&_input]:h-11 [&_input]:rounded-xl [&_select]:h-11 [&_select]:rounded-xl">
           {addContactScope === "entity" ? (
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground">Entity *</label>
@@ -2161,9 +2055,9 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
               <Input className="pl-9 dark:border-white/10 dark:bg-slate-900 dark:text-slate-100" placeholder="Phone" value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} />
             </div>
           </div>
-          <div className="md:col-span-2 flex justify-end gap-2">
-            <Button variant="outline" onClick={closeAddContact}>Cancel</Button>
-            <Button
+          <div className="md:col-span-2 flex justify-end gap-3 border-t border-border/60 pt-6 mt-2">
+            <Button variant="ghost" className="rounded-xl text-muted-foreground hover:text-foreground" onClick={closeAddContact}>Cancel</Button>
+            <Button className="h-11 gap-2 rounded-xl bg-indigo-600 px-8 font-semibold text-white shadow-lg shadow-indigo-500/25 hover:bg-indigo-700"
               onClick={async () => {
                 if (!contactFirstName.trim()) {
                   setToast({ type: "error", text: "First name is required." });
@@ -2210,7 +2104,7 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
             </Button>
           </div>
         </div>
-      </CrmModalShell>
+      </CrmModalShell>}
       {toast ? (
         <div
           className={`fixed bottom-4 right-4 z-[250] rounded-xl border px-4 py-3 text-sm shadow-lg ${toast.type === "success"

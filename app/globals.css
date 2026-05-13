@@ -4,6 +4,14 @@
 @source "../node_modules/@heroui/theme/dist";
 @plugin "../hero.ts";
 
+.crm-page-ambient *,
+.crm-page-ambient *::before,
+.crm-page-ambient *::after {
+  animation-duration: 0ms !important;
+  transition-duration: 0ms !important;
+  scroll-behavior: auto !important;
+}
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {

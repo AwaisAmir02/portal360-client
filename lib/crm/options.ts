@@ -1,10 +1,11 @@
 export const DEFAULT_CLIENT_TIERS = ["Standard", "Premium", "Strategic", "Key"] as const;
 export const DEFAULT_CLIENT_TYPES = [
   "Individual / Couple",
-  "Family Group",
-  "Business Group",
+  "Family Office",
+  "International Business Corporation",
+  "Local Business Group",
   "SMSF Only",
-  "Corporate Group",
+  "Joint Venture",
 ] as const;
 
 function normalizeList(values: unknown): string[] | null {

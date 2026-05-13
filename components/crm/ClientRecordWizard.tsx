@@ -33,6 +33,7 @@ import {
 } from "@/lib/crm/options";
 import { AddEntityWizard } from "@/components/crm/AddEntityWizard";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
+import { CrmSearchableSelect } from "@/components/crm/CrmSearchableSelect";
 import { GooglePlacesAddressInput } from "@/components/onboarding/GooglePlacesAddressInput";
 import {
   ANZSIC_2006_DIVISIONS,
@@ -61,6 +62,7 @@ import {
   UserCheck
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ImageUpload } from "@/components/ui/image-upload";
 
 const clientStatusOptions = ["Active", "Inactive", "On Hold", "Ceased", "Archived"] as const;
 const preferredChannelOptions = ["Email", "Phone", "Post", "Portal"] as const;
@@ -96,6 +98,7 @@ const manualSchema = z.object({
   clientSinceDate: z.string().optional(),
   clientTier: z.string().optional(),
   industry: z.string().optional(),
+  imageUrl: z.string().optional(),
   tagsCsv: z.string().optional(),
 
   preferredChannel: z.preprocess(
@@ -200,6 +203,7 @@ function buildPayload(
       clientSinceDate: self ? undefined : v.clientSinceDate?.trim() || undefined,
       clientTier: self ? undefined : v.clientTier,
       industry: v.industry?.trim() || undefined,
+      imageUrl: v.imageUrl?.trim() ?? "",
       tags: self ? undefined : tagsFromCsv(v.tagsCsv),
     },
     relationships: {
@@ -253,6 +257,7 @@ function hydrateManualFromRecord(record: CrmClientRecordV2Row & Record<string, u
     clientSinceDate: dateSlice(record.clientSinceDate),
     clientTier: String(record.clientTier ?? ""),
     industry: String(record.industry ?? ""),
+    imageUrl: String(profile.imageUrl ?? ""),
     tagsCsv: tagList.join(","),
     preferredChannel: (comms.preferredChannel as ManualValues["preferredChannel"]) ?? undefined,
     correspondenceName: String(comms.correspondenceName ?? ""),
@@ -373,6 +378,7 @@ export function ClientRecordWizard(props: {
       clientType: "Family Group",
       clientStatus: "Active",
       clientTier: "Standard",
+      imageUrl: "",
     },
   });
 
@@ -743,16 +749,20 @@ export function ClientRecordWizard(props: {
 
                     <div className="space-y-1.5">
                       <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Client Type</label>
-                      <SelectField {...form.register("clientType")} className="h-10 rounded-xl">
-                        {/* If record value is no longer in the configured list, keep it selectable. */}
-                        {form.watch("clientType") &&
-                          !typeOptions.includes(form.watch("clientType") as string) && (
-                            <option value={form.watch("clientType") as string}>
-                              {form.watch("clientType") as string} (legacy)
-                            </option>
-                          )}
-                        {typeOptions.map((x) => <option key={x} value={x}>{x}</option>)}
-                      </SelectField>
+                      <CrmSearchableSelect
+                        value={form.watch("clientType") as string}
+                        onValueChange={(value) => form.setValue("clientType", value, { shouldValidate: true, shouldDirty: true })}
+                        placeholder="Select client type..."
+                        searchPlaceholder="Search client type..."
+                        allowCreate
+                        triggerClassName="h-10 rounded-xl"
+                        options={[
+                          ...(form.watch("clientType") && !typeOptions.includes(form.watch("clientType") as string)
+                            ? [{ value: form.watch("clientType") as string, label: `${form.watch("clientType") as string} (custom)` }]
+                            : []),
+                          ...typeOptions.map((x) => ({ value: x, label: x })),
+                        ]}
+                      />
                     </div>
 
                     {!isClientSelfServe ? (
@@ -763,6 +773,15 @@ export function ClientRecordWizard(props: {
                       </SelectField>
                     </div>
                     ) : null}
+
+                    <div className="space-y-1.5 md:col-span-2">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Client image</label>
+                      <ImageUpload
+                        value={form.watch("imageUrl")}
+                        onChange={(url) => form.setValue("imageUrl", url, { shouldValidate: true, shouldDirty: true })}
+                        placeholder="Upload client logo or photo"
+                      />
+                    </div>
 
                     {!isClientSelfServe ? (
                     <div className="space-y-1.5">
@@ -1263,13 +1282,11 @@ export function ClientRecordWizard(props: {
                       type="button"
                       className="h-12 rounded-xl bg-indigo-600 font-bold text-white shadow-lg shadow-indigo-500/20 hover:bg-indigo-700"
                       onClick={() => {
-                        if (createdClientId) {
-                          router.push(`/crm/worksheets/new?clientId=${createdClientId}`);
-                        }
+                        router.push("/crm?section=clients");
                         props.onCreated?.({ keepOpen: false });
                       }}
                     >
-                      <Briefcase className="mr-2 size-4" /> Create Worksheets
+                      <Briefcase className="mr-2 size-4" /> Open Clients
                     </Button>
                     <Button
                       type="button"

@@ -1400,9 +1400,9 @@ export function AddEntityWizard(props: {
                         onChange={(e) => setAlsoCreateClientGroup(e.target.checked)}
                       />
                       <span className="text-[12px] leading-snug text-foreground">
-                        <span className="font-semibold">Also show under Clients</span>
+                        <span className="font-semibold">Enable Workspace</span>
                         <span className="block text-[11px] text-muted-foreground mt-0.5">
-                          Creates a client group named after the <strong className="text-foreground">primary</strong> entity and links all entities you save in this batch — so they appear in the Clients panel above.
+                          Creates a dedicated workspace named after the <strong className="text-foreground">primary</strong> entity. This gives the client access to their own portal workspace instead of just a worksheet.
                         </span>
                       </span>
                     </label>

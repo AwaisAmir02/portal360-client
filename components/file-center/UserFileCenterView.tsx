@@ -17,6 +17,7 @@ import {
   useMovePersonalFolderMutation,
   useSendPersonalDeleteOtpMutation,
   useUploadPersonalFileMutation,
+  useUpdatePersonalFileMutation,
   useUpdatePersonalFolderMutation,
   useUserPersonalWorkspaceQuery,
   type UserPersonalFileRow,
@@ -31,16 +32,19 @@ import {
   ClipboardPaste,
   Code2,
   Copy,
+  Download,
   ExternalLink,
   FileSpreadsheet,
   FileText,
   Film,
   FolderInput,
   FolderOpen,
+  Grid2X2,
   GripVertical,
   Home,
   Info,
   Image as ImageIcon,
+  List,
   Link2,
   Loader2,
   Lock,
@@ -408,6 +412,227 @@ function TagEditor({
   );
 }
 
+type FileViewMode = "list" | "grid";
+
+function FileBrowserPanel({
+  files,
+  selectedFileIds,
+  allSelected,
+  viewMode,
+  folderById,
+  onToggleAll,
+  onToggleOne,
+  onShare,
+  onDelete,
+  onRename,
+  onMove,
+}: {
+  files: UserPersonalFileRow[];
+  selectedFileIds: Set<string>;
+  allSelected: boolean;
+  viewMode: FileViewMode;
+  folderById: Map<string, UserPersonalFolderRow>;
+  onToggleAll: () => void;
+  onToggleOne: (id: string) => void;
+  onShare: (file: UserPersonalFileRow) => void;
+  onDelete: (file: UserPersonalFileRow) => void;
+  onRename: (file: UserPersonalFileRow) => void;
+  onMove: (file: UserPersonalFileRow) => void;
+}) {
+  if (files.length === 0) {
+    return (
+      <p className="rounded-xl bg-neutral-50 py-10 text-center text-sm text-neutral-500 dark:bg-white/[0.02]">
+        No files match this view.
+      </p>
+    );
+  }
+
+  if (viewMode === "grid") {
+    return (
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {files.map((file) => (
+          <motion.div
+            key={file.id}
+            layout
+            className="rounded-xl bg-white p-3 shadow-sm ring-1 ring-black/5 transition-colors hover:ring-indigo-500/25 dark:bg-neutral-900/30 dark:ring-white/10"
+          >
+            <div className="flex items-start gap-3">
+              <input
+                type="checkbox"
+                className="mt-2 size-4 shrink-0 rounded border-neutral-300 accent-indigo-600"
+                checked={selectedFileIds.has(file.id)}
+                onChange={() => onToggleOne(file.id)}
+              />
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-neutral-100 dark:bg-white/5">
+                <FileTypeIcon fileName={file.fileName} mimeType={file.mimeType} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-neutral-900 dark:text-white">
+                  {file.fileName}
+                </p>
+                <p className="mt-1 text-xs text-neutral-500">
+                  {folderById.get(file.folderId)?.name ?? "Folder"} ·{" "}
+                  {file.sizeBytes != null ? formatBytes(file.sizeBytes) : "-"}
+                </p>
+              </div>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-1">
+              <a
+                href={file.fileUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-indigo-600 hover:bg-indigo-500/10"
+              >
+                <ExternalLink className="size-3.5" /> Details
+              </a>
+              <button
+                type="button"
+                className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-white/10"
+                onClick={() => onShare(file)}
+              >
+                <Share2 className="size-3.5" /> Share
+              </button>
+              <a
+                href={file.fileUrl}
+                download={file.fileName}
+                className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-white/10"
+              >
+                <Download className="size-3.5" /> Download
+              </a>
+              <button
+                type="button"
+                className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-white/10"
+                onClick={() => onRename(file)}
+              >
+                <Pencil className="size-3.5" /> Rename
+              </button>
+              <button
+                type="button"
+                className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-white/10"
+                onClick={() => onMove(file)}
+              >
+                <FolderInput className="size-3.5" /> Move
+              </button>
+              <button
+                type="button"
+                className="ml-auto inline-flex size-8 items-center justify-center rounded-lg text-neutral-400 hover:bg-red-500/10 hover:text-red-600"
+                onClick={() => onDelete(file)}
+              >
+                <Trash2 className="size-4" />
+              </button>
+            </div>
+          </motion.div>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <ul className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-black/5 dark:bg-neutral-900/20 dark:ring-white/10">
+      <li className="grid grid-cols-[minmax(0,1fr)_5rem_7rem_5rem_12rem] items-center gap-3 bg-neutral-50/80 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-neutral-500 dark:bg-white/5">
+        <label className="flex min-w-0 cursor-pointer items-center gap-2">
+          <input
+            type="checkbox"
+            className="size-4 shrink-0 rounded border-neutral-300 accent-indigo-600"
+            checked={allSelected}
+            onChange={onToggleAll}
+          />
+          <span className="truncate">Name</span>
+        </label>
+        <span className="text-right">Size</span>
+        <span className="text-right">Date</span>
+        <span className="text-right">Expiry</span>
+        <span className="text-right">Actions</span>
+      </li>
+      {files.map((file) => (
+        <motion.li
+          key={file.id}
+          layout
+          className="grid grid-cols-[minmax(0,1fr)_5rem_7rem_5rem_12rem] items-center gap-3 border-t border-neutral-100 px-3 py-2.5 transition-colors hover:bg-neutral-50/80 dark:border-white/5 dark:hover:bg-white/[0.03]"
+        >
+          <span className="flex min-w-0 items-center gap-3">
+            <input
+              type="checkbox"
+              className="size-4 shrink-0 rounded border-neutral-300 accent-indigo-600"
+              checked={selectedFileIds.has(file.id)}
+              onChange={() => onToggleOne(file.id)}
+            />
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-neutral-100 dark:bg-white/5">
+              <FileTypeIcon fileName={file.fileName} mimeType={file.mimeType} />
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate font-medium text-neutral-900 dark:text-white">
+                {file.fileName}
+              </span>
+              <span className="block truncate text-[11px] text-neutral-500">
+                {folderById.get(file.folderId)?.name ?? "Folder"}
+              </span>
+            </span>
+          </span>
+          <span className="text-right text-xs tabular-nums text-neutral-500">
+            {file.sizeBytes != null ? formatBytes(file.sizeBytes) : "-"}
+          </span>
+          <span className="text-right text-xs text-neutral-500">
+            {formatDistanceToNow(new Date(file.updatedAt), { addSuffix: true })}
+          </span>
+          <span className="text-right text-xs text-neutral-500">-</span>
+          <div className="flex items-center justify-end gap-1">
+            <a
+              href={file.fileUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex size-8 items-center justify-center rounded-lg text-indigo-600 hover:bg-indigo-500/10"
+              title="Details / preview"
+            >
+              <ExternalLink className="size-3.5" />
+            </a>
+            <button
+              type="button"
+              className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 dark:hover:bg-white/10"
+              title="Share"
+              onClick={() => onShare(file)}
+            >
+              <Share2 className="size-3.5" />
+            </button>
+            <a
+              href={file.fileUrl}
+              download={file.fileName}
+              className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 dark:hover:bg-white/10"
+              title="Download"
+            >
+              <Download className="size-3.5" />
+            </a>
+            <button
+              type="button"
+              className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 dark:hover:bg-white/10"
+              title="Rename"
+              onClick={() => onRename(file)}
+            >
+              <Pencil className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 dark:hover:bg-white/10"
+              title="Move"
+              onClick={() => onMove(file)}
+            >
+              <FolderInput className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-400 hover:bg-red-500/10 hover:text-red-600"
+              title="Delete"
+              onClick={() => onDelete(file)}
+            >
+              <Trash2 className="size-4" />
+            </button>
+          </div>
+        </motion.li>
+      ))}
+    </ul>
+  );
+}
+
 export function UserFileCenterView({
   canEditCompany = false,
 }: {
@@ -419,6 +644,7 @@ export function UserFileCenterView({
   const moveFolder = useMovePersonalFolderMutation();
   const dupFolder = useDuplicatePersonalFolderMutation();
   const uploadPersonalFile = useUploadPersonalFileMutation();
+  const updateFile = useUpdatePersonalFileMutation();
   const createLinkedFile = useCreatePersonalFileMutation();
   const batchDeleteFiles = useBatchDeletePersonalFilesMutation();
   const delFolder = useDeletePersonalFolderMutation();
@@ -451,6 +677,14 @@ export function UserFileCenterView({
   const [folderMenuOpen, setFolderMenuOpen] = React.useState(false);
   const [folderNameEditing, setFolderNameEditing] = React.useState(false);
   const [folderNameDraft, setFolderNameDraft] = React.useState("");
+  const [tagFilter, setTagFilter] = React.useState("all");
+  const [fileView, setFileView] = React.useState<FileViewMode>("list");
+  const [editingFile, setEditingFile] =
+    React.useState<UserPersonalFileRow | null>(null);
+  const [editFileName, setEditFileName] = React.useState("");
+  const [movingFile, setMovingFile] =
+    React.useState<UserPersonalFileRow | null>(null);
+  const [moveFolderId, setMoveFolderId] = React.useState("");
   const folderMenuRef = React.useRef<HTMLDivElement>(null);
   const folderRenameRef = React.useRef<HTMLInputElement>(null);
 
@@ -488,17 +722,41 @@ export function UserFileCenterView({
     [sortedFolders, selectedId],
   );
 
-  const folderFiles = React.useMemo(
+  const folderById = React.useMemo(
+    () => new Map(folders.map((folder) => [folder.id, folder])),
+    [folders],
+  );
+
+  const allTags = React.useMemo(
     () =>
-      selectedId
-        ? files.filter(
-            (f) =>
-              f.folderId === selectedId &&
-              (!search.trim() ||
-                f.fileName.toLowerCase().includes(search.trim().toLowerCase())),
-          )
-        : [],
-    [files, selectedId, search],
+      [...new Set(folders.flatMap((folder) => folder.tags))]
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b)),
+    [folders],
+  );
+
+  const secureFolders = React.useMemo(
+    () =>
+      folders.filter((folder) =>
+        folder.tags.some((tag) => /secure|private/i.test(tag)),
+      ).length,
+    [folders],
+  );
+
+  const folderFiles = React.useMemo(
+    () => {
+      const q = search.trim().toLowerCase();
+      return files.filter((file) => {
+        if (selectedId && file.folderId !== selectedId) return false;
+        if (q && !file.fileName.toLowerCase().includes(q)) return false;
+        if (tagFilter !== "all") {
+          const owner = folderById.get(file.folderId);
+          if (!owner?.tags.includes(tagFilter)) return false;
+        }
+        return true;
+      });
+    },
+    [files, selectedId, search, tagFilter, folderById],
   );
 
   const selectedFolder = React.useMemo(
@@ -731,9 +989,92 @@ export function UserFileCenterView({
   }
 
   return (
-    <div className="overflow-hidden rounded-2xl bg-card/95 shadow-lg shadow-black/5 ring-1 ring-black/5 dark:bg-neutral-950/95 dark:ring-white/10">
-      <div className="grid min-h-[calc(100vh-9rem)] lg:grid-cols-[248px_minmax(0,1fr)] xl:grid-cols-[248px_minmax(0,1fr)_264px]">
-        <aside className="flex min-h-0 flex-col bg-muted/20 dark:bg-white/[0.02]">
+    <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200/80 dark:bg-neutral-950 dark:ring-white/10">
+      <div className="border-b border-slate-200 bg-white px-6 py-5 dark:border-white/10 dark:bg-neutral-950">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-indigo-600">
+              File Center
+            </p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-slate-950 dark:text-white">
+              Secure file storage
+            </h1>
+          </div>
+          <div className="flex min-w-[280px] flex-1 items-center justify-end gap-2">
+            <div className="relative max-w-2xl flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
+              <Input
+                className="h-12 rounded-2xl border-slate-200 bg-slate-50 pl-10 shadow-none dark:border-white/10 dark:bg-neutral-900"
+                placeholder="Search files, folders..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-12 gap-2 rounded-2xl border-slate-200 bg-white px-5 shadow-sm"
+              onClick={() => void refetch()}
+            >
+              <RefreshCw className="size-4" /> Resync
+            </Button>
+          </div>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            {
+              label: "Total Files",
+              value: files.length.toLocaleString(),
+              hint: "Across all folders",
+              icon: FileText,
+              tone: "text-indigo-600 bg-indigo-500/10",
+            },
+            {
+              label: "Storage Used",
+              value: formatBytes(usage?.usedBytes ?? 0),
+              hint: usage?.limitBytes ? `of ${formatBytes(usage.limitBytes)}` : "No plan limit",
+              icon: Archive,
+              tone: "text-violet-600 bg-violet-500/10",
+            },
+            {
+              label: "Total Folders",
+              value: folders.length.toLocaleString(),
+              hint: `${rootFolders.length} root folders`,
+              icon: FolderOpen,
+              tone: "text-amber-700 bg-amber-500/10",
+            },
+            {
+              label: "Secure Folders",
+              value: secureFolders.toLocaleString(),
+              hint: "Tagged secure/private",
+              icon: Lock,
+              tone: "text-emerald-700 bg-emerald-500/10",
+            },
+          ].map((card) => (
+            <div
+              key={card.label}
+              className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 dark:bg-white/[0.03] dark:ring-white/10"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+                    {card.label}
+                  </p>
+                  <p className="mt-2 text-2xl font-semibold text-neutral-900 dark:text-white">
+                    {card.value}
+                  </p>
+                  <p className="mt-1 text-xs text-neutral-500">{card.hint}</p>
+                </div>
+                <span className={cn("flex size-10 items-center justify-center rounded-xl", card.tone)}>
+                  <card.icon className="size-5" />
+                </span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="grid min-h-[calc(100vh-9rem)] bg-slate-50 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_280px] dark:bg-neutral-950">
+        <aside className="flex min-h-0 flex-col border-r border-slate-200 bg-white dark:border-white/10 dark:bg-neutral-950">
           <div className="px-4 py-4">
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-500">
               Folders
@@ -741,7 +1082,7 @@ export function UserFileCenterView({
             <div className="relative mt-3 transition-all duration-200">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-neutral-400" />
               <Input
-                className="h-9 rounded-xl border-transparent bg-white pl-9 shadow-sm transition-shadow focus-visible:ring-2 focus-visible:ring-indigo-500/30 dark:bg-neutral-900"
+                className="h-10 rounded-xl border-slate-200 bg-slate-50 pl-9 shadow-none transition-shadow focus-visible:ring-2 focus-visible:ring-indigo-500/30 dark:border-white/10 dark:bg-neutral-900"
                 placeholder="Search…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -761,15 +1102,15 @@ export function UserFileCenterView({
               className={cn(
                 "group mb-2 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all duration-150 active:scale-[0.99]",
                 selectedId === null
-                  ? "bg-indigo-500/12 text-indigo-900 shadow-sm ring-1 ring-indigo-500/20 dark:text-indigo-100"
-                  : "text-neutral-600 hover:bg-white hover:shadow-sm dark:hover:bg-white/5",
+                  ? "bg-indigo-50 text-indigo-900 shadow-sm ring-1 ring-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-100 dark:ring-indigo-500/20"
+                  : "text-slate-600 hover:bg-slate-50 dark:hover:bg-white/5",
               )}
             >
               <span className="flex size-9 items-center justify-center rounded-lg bg-white shadow-sm dark:bg-neutral-900">
                 <Home className="size-4 text-indigo-600" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold">All folders</span>
+                <span className="block text-sm font-semibold">All files</span>
                 <span className="text-[11px] text-neutral-500">
                   Root · drop here to move
                 </span>
@@ -800,22 +1141,17 @@ export function UserFileCenterView({
           <div className="mt-auto p-4">
             <button
               type="button"
-              onClick={() => setShowComposer((v) => !v)}
-              className="flex h-10 w-full items-center justify-between rounded-xl bg-indigo-600 px-3 text-left text-sm font-semibold text-white shadow-md shadow-indigo-600/20 transition-all duration-150 hover:bg-indigo-500 active:scale-[0.99]"
+              onClick={() => setShowComposer(true)}
+              className="flex h-11 w-full items-center justify-between rounded-2xl bg-indigo-600 px-4 text-left text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 transition-all duration-150 hover:bg-indigo-500 active:scale-[0.99]"
             >
               <span className="flex items-center gap-2">
                 <FolderInput className="size-4 opacity-90" />
                 New folder
               </span>
-              <Plus
-                className={cn(
-                  "size-4 transition-transform duration-200",
-                  showComposer && "rotate-45",
-                )}
-              />
+              <Plus className="size-4" />
             </button>
             <AnimatePresence>
-              {showComposer ? (
+              {false && showComposer ? (
                 <motion.div
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: "auto" }}
@@ -1025,6 +1361,103 @@ export function UserFileCenterView({
                     ))}
                   </div>
                 )}
+                <div className="rounded-xl bg-neutral-50/80 p-3 dark:bg-white/[0.03]">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">
+                        All files
+                      </h3>
+                      <p className="mt-1 text-xs text-neutral-500">
+                        Search across the full File Center. Select a folder to upload.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        className="h-9 rounded-lg border border-neutral-200 bg-white px-3 text-xs font-medium text-neutral-700 shadow-sm outline-none dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-200"
+                        value={tagFilter}
+                        onChange={(e) => setTagFilter(e.target.value)}
+                      >
+                        <option value="all">All tags</option>
+                        {allTags.map((tag) => (
+                          <option key={tag} value={tag}>
+                            {tag}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="flex rounded-lg bg-white p-1 shadow-sm ring-1 ring-black/5 dark:bg-neutral-900 dark:ring-white/10">
+                        <button
+                          type="button"
+                          className={cn(
+                            "flex size-8 items-center justify-center rounded-md text-neutral-500",
+                            fileView === "list" && "bg-indigo-600 text-white",
+                          )}
+                          onClick={() => setFileView("list")}
+                          title="List view"
+                        >
+                          <List className="size-4" />
+                        </button>
+                        <button
+                          type="button"
+                          className={cn(
+                            "flex size-8 items-center justify-center rounded-md text-neutral-500",
+                            fileView === "grid" && "bg-indigo-600 text-white",
+                          )}
+                          onClick={() => setFileView("grid")}
+                          title="Grid view"
+                        >
+                          <Grid2X2 className="size-4" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  {selectedFileIds.size > 0 ? (
+                    <div className="mb-3 flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                        {selectedFileIds.size} selected
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="destructive"
+                        className="rounded-xl"
+                        onClick={() =>
+                          setDeleteTarget({
+                            kind: "files",
+                            ids: [...selectedFileIds],
+                            summary: `${selectedFileIds.size} selected file(s) will be removed.`,
+                          })
+                        }
+                      >
+                        <Trash2 className="mr-1.5 size-3.5" /> Delete selected
+                      </Button>
+                    </div>
+                  ) : null}
+                  <FileBrowserPanel
+                    files={folderFiles}
+                    selectedFileIds={selectedFileIds}
+                    allSelected={allSelected}
+                    viewMode={fileView}
+                    folderById={folderById}
+                    onToggleAll={toggleAll}
+                    onToggleOne={toggleOne}
+                    onShare={setShareFile}
+                    onDelete={(file) =>
+                      setDeleteTarget({
+                        kind: "files",
+                        ids: [file.id],
+                        summary: `"${file.fileName}" will be removed.`,
+                      })
+                    }
+                    onRename={(file) => {
+                      setEditingFile(file);
+                      setEditFileName(file.fileName);
+                    }}
+                    onMove={(file) => {
+                      setMovingFile(file);
+                      setMoveFolderId(file.folderId);
+                    }}
+                  />
+                </div>
               </div>
             ) : selectedFolder ? (
               <div className="space-y-4">
@@ -1223,11 +1656,12 @@ export function UserFileCenterView({
                   </div>
                 </div>
 
-                <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(240px,280px)]">
+                <div className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(360px,0.9fr)]">
                   <div
                     className={cn(
-                      "rounded-xl bg-neutral-50 px-4 py-3 transition-all duration-200 dark:bg-white/[0.03]",
-                      dropActive && "bg-indigo-500/8 ring-1 ring-indigo-500/25",
+                      "group relative overflow-hidden rounded-2xl border-2 border-dashed border-slate-200 bg-white p-5 shadow-sm transition-all duration-150 dark:border-white/10 dark:bg-neutral-900/30",
+                      dropActive &&
+                        "border-indigo-400 bg-indigo-50 shadow-lg shadow-indigo-500/10 dark:bg-indigo-500/10",
                     )}
                     onDragOver={(e) => {
                       e.preventDefault();
@@ -1241,28 +1675,42 @@ export function UserFileCenterView({
                         void processFilesForUpload(e.dataTransfer.files);
                     }}
                   >
-                    <div className="flex items-start gap-3">
-                      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-                        <Upload className="size-4" />
+                    <div className="flex min-h-[132px] items-center gap-5">
+                      <span className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100 transition-transform group-hover:scale-[1.03] dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-500/20">
+                        <Upload className="size-7" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-neutral-900 dark:text-white">
-                          Upload files
+                        <p className="text-base font-semibold text-slate-950 dark:text-white">
+                          Drop files here
                         </p>
-                        <p className="mt-1 text-xs leading-5 text-neutral-500">
-                          Drag files here or browse. Max {Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))}MB each.
+                        <p className="mt-1 max-w-md text-sm leading-6 text-slate-500">
+                          Drag and drop files into this folder, or browse from your device. Max {Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))}MB per file.
                         </p>
+                        <div className="mt-3 flex flex-wrap gap-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                          <span className="rounded-full bg-slate-100 px-2.5 py-1 dark:bg-white/10">
+                            PDF
+                          </span>
+                          <span className="rounded-full bg-slate-100 px-2.5 py-1 dark:bg-white/10">
+                            DOCX
+                          </span>
+                          <span className="rounded-full bg-slate-100 px-2.5 py-1 dark:bg-white/10">
+                            XLSX
+                          </span>
+                          <span className="rounded-full bg-slate-100 px-2.5 py-1 dark:bg-white/10">
+                            Images
+                          </span>
+                        </div>
                       </div>
                       <Button
                         type="button"
-                        className="h-9 shrink-0 rounded-lg bg-indigo-600 px-3 text-white hover:bg-indigo-500"
+                        className="h-11 shrink-0 rounded-2xl bg-indigo-600 px-5 text-white shadow-lg shadow-indigo-600/20 hover:bg-indigo-500"
                         disabled={uploadPersonalFile.isPending}
                         onClick={() => fileInputRef.current?.click()}
                       >
                         {uploadPersonalFile.isPending ? (
                           <Loader2 className="size-4 animate-spin" />
                         ) : (
-                          "Browse"
+                          "Choose files"
                         )}
                       </Button>
                       <input
@@ -1278,7 +1726,7 @@ export function UserFileCenterView({
                       />
                     </div>
                     {uploadQueue.length > 0 ? (
-                      <ul className="mt-3 space-y-1 text-left text-xs">
+                      <ul className="mt-4 space-y-1 rounded-xl bg-slate-50 p-3 text-left text-xs dark:bg-white/[0.04]">
                         {uploadQueue.map((u, i) => (
                           <li key={i} className={u.error ? "text-red-600" : "text-neutral-500"}>
                             {u.name}
@@ -1289,22 +1737,22 @@ export function UserFileCenterView({
                     ) : null}
                   </div>
 
-                  <div className="rounded-xl bg-neutral-50 px-4 py-3 dark:bg-white/[0.03]">
-                    <div className="flex items-start gap-3">
-                      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-violet-500/10 text-violet-600">
-                        <Link2 className="size-4" />
+                  <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-neutral-900/30">
+                    <div className="flex items-start gap-4">
+                      <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-cyan-50 text-cyan-700 ring-1 ring-cyan-100 dark:bg-cyan-500/15 dark:text-cyan-300 dark:ring-cyan-500/20">
+                        <Link2 className="size-5" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-semibold text-neutral-900 dark:text-white">
-                          Add hosted link
+                        <p className="text-base font-semibold text-slate-950 dark:text-white">
+                          Link external file
                         </p>
-                        <p className="mt-1 text-xs leading-5 text-neutral-500">
-                          Save Drive, S3, or signed URLs in this folder.
+                        <p className="mt-1 text-sm leading-6 text-slate-500">
+                          Add a Drive, OneDrive, S3, or signed URL without uploading a copy.
                         </p>
-                        <div className="mt-3 space-y-2">
+                        <div className="mt-4 space-y-3">
                           <Input
-                            className="h-9 rounded-lg"
-                            placeholder="https://example.com/file.pdf"
+                            className="h-11 rounded-2xl border-slate-200 bg-slate-50 px-4 shadow-none dark:border-white/10 dark:bg-neutral-950"
+                            placeholder="Paste file URL"
                             value={linkUrl}
                             onChange={(e) => {
                               setLinkUrl(e.target.value);
@@ -1314,9 +1762,9 @@ export function UserFileCenterView({
                               if (e.key === "Enter") void addHostedLink();
                             }}
                           />
-                          <div className="flex gap-2">
+                          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
                             <Input
-                              className="h-9 min-w-0 flex-1 rounded-lg"
+                              className="h-11 min-w-0 rounded-2xl border-slate-200 bg-slate-50 px-4 shadow-none dark:border-white/10 dark:bg-neutral-950"
                               placeholder="Display name"
                               value={linkLabel}
                               onChange={(e) => setLinkLabel(e.target.value)}
@@ -1326,11 +1774,15 @@ export function UserFileCenterView({
                             />
                             <Button
                               type="button"
-                              className="h-9 shrink-0 rounded-lg bg-violet-600 px-3 text-white hover:bg-violet-500"
+                              className="h-11 shrink-0 rounded-2xl bg-cyan-600 px-5 text-white shadow-lg shadow-cyan-600/15 hover:bg-cyan-500"
                               disabled={createLinkedFile.isPending || !linkUrl.trim()}
                               onClick={() => void addHostedLink()}
                             >
-                              {createLinkedFile.isPending ? <Loader2 className="size-4 animate-spin" /> : "Add"}
+                              {createLinkedFile.isPending ? (
+                                <Loader2 className="size-4 animate-spin" />
+                              ) : (
+                                "Save link"
+                              )}
                             </Button>
                           </div>
                         </div>
@@ -1386,7 +1838,7 @@ export function UserFileCenterView({
                         <span className="hidden w-[7.5rem] shrink-0 text-right md:block">
                           Updated
                         </span>
-                        <span className="hidden w-[11.5rem] shrink-0 sm:block sm:text-right">
+                        <span className="hidden w-[14rem] shrink-0 sm:block sm:text-right">
                           Actions
                         </span>
                       </li>
@@ -1423,28 +1875,65 @@ export function UserFileCenterView({
                               addSuffix: true,
                             })}
                           </span>
-                          <div className="flex w-full shrink-0 items-center justify-end gap-1 sm:w-[11.5rem]">
+                          <div className="flex w-full shrink-0 items-center justify-end gap-1 sm:w-[14rem]">
                             <a
                               href={file.fileUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-indigo-600 transition-colors hover:bg-indigo-500/10 dark:text-indigo-400"
+                              title="Open / preview"
+                              className="inline-flex size-8 items-center justify-center rounded-lg text-indigo-600 transition-colors hover:bg-indigo-500/10 dark:text-indigo-400"
                             >
-                              <ExternalLink className="size-3.5" /> Open
+                              <ExternalLink className="size-3.5" />
                             </a>
                             <Button
                               type="button"
-                              size="sm"
+                              size="icon"
                               variant="ghost"
-                              className="h-8 gap-1 rounded-lg px-2 text-xs text-neutral-600 hover:bg-indigo-500/10 hover:text-indigo-700 dark:text-neutral-400 dark:hover:text-indigo-300"
+                              title="Share"
+                              className="size-8 rounded-lg text-neutral-500 hover:bg-indigo-500/10 hover:text-indigo-700 dark:text-neutral-400 dark:hover:text-indigo-300"
                               onClick={() => setShareFile(file)}
                             >
-                              <Share2 className="size-3.5" /> Share
+                              <Share2 className="size-3.5" />
+                            </Button>
+                            <a
+                              href={file.fileUrl}
+                              download={file.fileName}
+                              title="Download"
+                              className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-white/10"
+                            >
+                              <Download className="size-3.5" />
+                            </a>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              title="Rename"
+                              className="size-8 rounded-lg text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-white/10"
+                              onClick={() => {
+                                setEditingFile(file);
+                                setEditFileName(file.fileName);
+                              }}
+                            >
+                              <Pencil className="size-3.5" />
                             </Button>
                             <Button
                               type="button"
                               size="icon"
                               variant="ghost"
+                              title="Move"
+                              className="size-8 rounded-lg text-neutral-500 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:bg-white/10"
+                              onClick={() => {
+                                setMovingFile(file);
+                                setMoveFolderId(file.folderId);
+                              }}
+                            >
+                              <FolderInput className="size-3.5" />
+                            </Button>
+                            <Button
+                              type="button"
+                              size="icon"
+                              variant="ghost"
+                              title="Delete"
                               className="size-8 rounded-lg text-neutral-400 transition-colors hover:bg-red-500/10 hover:text-red-600"
                               onClick={() =>
                                 setDeleteTarget({
@@ -1570,6 +2059,247 @@ export function UserFileCenterView({
         open={shareFile !== null}
         onOpenChange={(v) => !v && setShareFile(null)}
       />
+      {showComposer ? (
+        <div className="fixed inset-0 z-[280] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
+          <motion.div
+            initial={{ opacity: 0, y: 12, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            className="w-full max-w-xl overflow-hidden rounded-3xl bg-white shadow-2xl ring-1 ring-black/10 dark:bg-neutral-950 dark:ring-white/10"
+          >
+            <div className="border-b border-slate-200 px-6 py-5 dark:border-white/10">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-semibold tracking-tight text-slate-950 dark:text-white">
+                    Create folder
+                  </h2>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Organize files under {selectedFolder?.name ?? "All files"}.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="flex size-9 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-white/10"
+                  onClick={() => setShowComposer(false)}
+                  aria-label="Close"
+                >
+                  <X className="size-5" />
+                </button>
+              </div>
+            </div>
+            <div className="space-y-5 px-6 py-5">
+              <label className="block">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Folder name
+                </span>
+                <Input
+                  className="mt-2 h-12 rounded-2xl border-slate-200 bg-slate-50 px-4 text-base shadow-none dark:border-white/10 dark:bg-neutral-900"
+                  placeholder="e.g. Client agreements"
+                  value={newFolderName}
+                  onChange={(e) => setNewFolderName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && newFolderName.trim()) {
+                      void createFolder
+                        .mutateAsync({
+                          name: newFolderName.trim(),
+                          parentId: selectedId,
+                          colorKey: newColor,
+                          tags: newTags
+                            .split(/[,;]/)
+                            .map((t) => t.trim())
+                            .filter(Boolean),
+                        })
+                        .then(() => {
+                          setNewFolderName("");
+                          setNewTags("");
+                          setShowComposer(false);
+                        });
+                    }
+                  }}
+                />
+              </label>
+
+              <div>
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Folder color
+                </span>
+                <div className="mt-2 grid grid-cols-6 gap-2">
+                  {Object.keys(COLOR_THEME).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      title={c}
+                      className={cn(
+                        "flex h-11 items-center justify-center rounded-2xl border bg-white transition-all dark:bg-neutral-900",
+                        theme(c).chip,
+                        newColor === c
+                          ? cn("ring-2 ring-offset-2 ring-offset-white dark:ring-offset-neutral-950", theme(c).ring)
+                          : "hover:scale-[1.02]",
+                      )}
+                      onClick={() => setNewColor(c)}
+                    >
+                      <span className={cn("size-5 rounded-full", theme(c).stripe)} />
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <label className="block">
+                <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Tags
+                </span>
+                <Input
+                  className="mt-2 h-12 rounded-2xl border-slate-200 bg-slate-50 px-4 shadow-none dark:border-white/10 dark:bg-neutral-900"
+                  placeholder="secure, tax, client"
+                  value={newTags}
+                  onChange={(e) => setNewTags(e.target.value)}
+                />
+              </label>
+            </div>
+            <div className="flex items-center justify-end gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4 dark:border-white/10 dark:bg-white/[0.03]">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 rounded-2xl px-5"
+                onClick={() => setShowComposer(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                className="h-11 rounded-2xl bg-indigo-600 px-6 text-white shadow-lg shadow-indigo-600/20 hover:bg-indigo-500"
+                disabled={!newFolderName.trim() || createFolder.isPending}
+                onClick={() => {
+                  void createFolder
+                    .mutateAsync({
+                      name: newFolderName.trim(),
+                      parentId: selectedId,
+                      colorKey: newColor,
+                      tags: newTags
+                        .split(/[,;]/)
+                        .map((t) => t.trim())
+                        .filter(Boolean),
+                    })
+                    .then(() => {
+                      setNewFolderName("");
+                      setNewTags("");
+                      setShowComposer(false);
+                    });
+                }}
+              >
+                {createFolder.isPending ? (
+                  <Loader2 className="mr-2 size-4 animate-spin" />
+                ) : (
+                  <FolderInput className="mr-2 size-4" />
+                )}
+                Create folder
+              </Button>
+            </div>
+          </motion.div>
+        </div>
+      ) : null}
+      {editingFile ? (
+        <div className="fixed inset-0 z-[280] flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl ring-1 ring-black/10 dark:bg-neutral-950 dark:ring-white/10">
+            <h2 className="text-lg font-semibold text-neutral-900 dark:text-white">
+              Edit file
+            </h2>
+            <p className="mt-1 text-sm text-neutral-500">
+              Rename the file label shown in File Center.
+            </p>
+            <Input
+              className="mt-4 h-11 rounded-xl"
+              value={editFileName}
+              onChange={(e) => setEditFileName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && editFileName.trim()) {
+                  void updateFile
+                    .mutateAsync({
+                      fileId: editingFile.id,
+                      patch: { fileName: editFileName.trim() },
+                    })
+                    .then(() => setEditingFile(null))
+                    .catch((err) => alert(apiErrorMessage(err)));
+                }
+              }}
+            />
+            <div className="mt-5 flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                className="rounded-xl"
+                onClick={() => setEditingFile(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                className="rounded-xl bg-indigo-600 text-white"
+                disabled={!editFileName.trim() || updateFile.isPending}
+                onClick={() =>
+                  void updateFile
+                    .mutateAsync({
+                      fileId: editingFile.id,
+                      patch: { fileName: editFileName.trim() },
+                    })
+                    .then(() => setEditingFile(null))
+                    .catch((err) => alert(apiErrorMessage(err)))
+                }
+              >
+                {updateFile.isPending ? "Saving..." : "Save"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {movingFile ? (
+        <div className="fixed inset-0 z-[280] flex items-center justify-center bg-black/45 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl ring-1 ring-black/10 dark:bg-neutral-950 dark:ring-white/10">
+            <h2 className="text-lg font-semibold text-neutral-900 dark:text-white">
+              Move file
+            </h2>
+            <p className="mt-1 truncate text-sm text-neutral-500">
+              {movingFile.fileName}
+            </p>
+            <select
+              className="mt-4 h-11 w-full rounded-xl border border-neutral-200 bg-white px-3 text-sm outline-none dark:border-white/10 dark:bg-neutral-900"
+              value={moveFolderId}
+              onChange={(e) => setMoveFolderId(e.target.value)}
+            >
+              {sortedFolders.map((folder) => (
+                <option key={folder.id} value={folder.id}>
+                  {folder.name}
+                </option>
+              ))}
+            </select>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                className="rounded-xl"
+                onClick={() => setMovingFile(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                className="rounded-xl bg-indigo-600 text-white"
+                disabled={!moveFolderId || updateFile.isPending}
+                onClick={() =>
+                  void updateFile
+                    .mutateAsync({
+                      fileId: movingFile.id,
+                      patch: { folderId: moveFolderId },
+                    })
+                    .then(() => setMovingFile(null))
+                    .catch((err) => alert(apiErrorMessage(err)))
+                }
+              >
+                {updateFile.isPending ? "Moving..." : "Move"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -52,6 +52,41 @@ type LoginMfaPayload = {
   expiresInSec?: number;
 };
 
+async function postLogin(body: { email: string; password: string }) {
+  const response = await fetch(
+    new Request("/api/auth/login", {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    }),
+  );
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+  if (!response.ok) {
+    const message =
+      payload &&
+      typeof payload === "object" &&
+      "message" in payload &&
+      typeof (payload as { message?: unknown }).message === "string"
+        ? (payload as { message: string }).message
+        : "Login failed";
+    throw {
+      message,
+      status: response.status,
+      details: payload,
+    };
+  }
+  return payload as ApiSuccessEnvelope<unknown>;
+}
+
 function isLoginSuccess(v: unknown): v is LoginSuccess {
   return (
     typeof v === "object" &&
@@ -285,13 +320,10 @@ export function SignInClient() {
 
     setLoading(true);
     try {
-      const raw = await apiPost<ApiSuccessEnvelope<unknown>, { email: string; password: string }>(
-        "/api/auth/login",
-        {
-          email: email.trim(),
-          password,
-        },
-      );
+      const raw = await postLogin({
+        email: email.trim(),
+        password,
+      });
       const data = unwrapApiData(raw);
 
       if (isTwoFactorRequired(data)) {

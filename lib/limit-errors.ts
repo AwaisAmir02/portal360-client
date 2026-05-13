@@ -4,7 +4,7 @@ export function isWorksheetLimitError(error: unknown): boolean {
   const message = apiErrorMessage(error).toLowerCase();
   return (
     message.includes("plan limit exceeded") &&
-    (message.includes("max worksheets") || message.includes("worksheets"))
+    (message.includes("max workspaces") || message.includes("workspaces"))
   );
 }
 

@@ -54,6 +54,8 @@ export type CrmLeadRecord = {
   industry?: string | null;
   leadScore?: number | null;
   tags?: unknown;
+  nextFollowUpAt?: string | null;
+  lastContactedAt?: string | null;
   /** Client wizard / CRM extended payload (e.g. entity profile v1). */
   extendedProfile?: Record<string, unknown> | null;
   customFieldValues?: Array<{
@@ -114,6 +116,8 @@ export type CreateCrmLeadInput = {
   assignedToUserId?: string;
   industry?: string;
   leadScore?: number;
+  nextFollowUpAt?: string;
+  lastContactedAt?: string;
   extendedProfile?: Record<string, unknown>;
   isDraft?: boolean;
   parentLeadId?: string;

@@ -4,6 +4,7 @@ export type CrmEntityV2 = {
   id: string;
   entityName: string;
   tradingName?: string | null;
+  imageUrl?: string | null;
   entityType:
     | "COMPANY"
     | "INDIVIDUAL"
@@ -201,6 +202,7 @@ export type CreateCrmClientRecordPayload = {
     clientTier?: string;
     industry?: string;
     tags?: string[];
+    imageUrl?: string;
   };
   relationships?: {
     primaryContactId?: string;
@@ -249,6 +251,7 @@ export type AddEntityWizardPayload = {
       | "GovernmentEntity"
       | "JointVenture";
     companyCategory: string;
+    imageUrl?: string;
     email: string;
     phone?: string;
     currency?: string;
@@ -447,6 +450,9 @@ export type CreateCrmContactPayload = {
   isPrimaryContact?: boolean;
   hasPortalAccess?: boolean;
   portalPassword?: string;
+  imageUrl?: string;
+  title?: string;
+  contactStatus?: string;
 };
 
 /** PATCH contact — all fields optional (matches Nest `UpdateCrmV2ContactDto`). */

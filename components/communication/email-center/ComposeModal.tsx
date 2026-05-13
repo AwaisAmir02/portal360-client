@@ -33,9 +33,17 @@ import {
   useEmailMessageDetailQuery,
   type EmailAccountRow,
 } from "@/hooks/email-center/use-email-center";
-import { FilePickerModal } from "@/components/communication/FilePickerModal";
-import type { UserPersonalFileRow } from "@/hooks/use-user-personal-workspace";
+import dynamic from "next/dynamic";
+import type { PickedFile } from "@/components/communication/FileCenterPickerModal";
 import { formatBytes } from "@/lib/format-bytes";
+
+const FileCenterPickerModal = dynamic(
+  () =>
+    import("@/components/communication/FileCenterPickerModal").then((m) => ({
+      default: m.FileCenterPickerModal,
+    })),
+  { ssr: false },
+);
 
 interface ComposeModalProps {
   accounts: EmailAccountRow[];
@@ -143,17 +151,15 @@ export function ComposeModal({
       ? `<br/><br/><div>${activeSignature.bodyHtml}</div>`
       : "";
 
-    // Append File Center links at the bottom of the body
-    const fileCenterLinks = attachments
-      .filter((a): a is FileCenterAttachment => a.kind === "file-center")
-      .map(
-        (a) =>
-          `<p><a href="${a.fileUrl}" target="_blank" rel="noreferrer">📎 ${a.name}</a></p>`,
-      )
-      .join("");
-
     const bodyContent = composerRef.current?.innerHTML ?? "";
-    const fullBody = `<div>${bodyContent}</div>${fileCenterLinks ? `<hr/><p><strong>Attached files:</strong></p>${fileCenterLinks}` : ""}${signatureHtml}`;
+    const fullBody = `<div>${bodyContent}</div>${signatureHtml}`;
+
+    const fcAttachments = attachments.filter(
+      (a): a is FileCenterAttachment => a.kind === "file-center",
+    );
+    const localAttachments = attachments.filter(
+      (a): a is LocalAttachment => a.kind === "local",
+    );
 
     sendEmail.mutate(
       {
@@ -166,13 +172,16 @@ export function ComposeModal({
         replyToMessageId,
         signatureId: selectedSignatureId || undefined,
         scheduledAt: scheduledAt || undefined,
-        attachmentFiles: attachments
-          .filter((a): a is LocalAttachment => a.kind === "local")
-          .map(({ name, contentType, contentBase64 }) => ({
-            name,
-            contentType,
-            contentBase64,
-          })),
+        attachmentUrls: fcAttachments.length
+          ? fcAttachments.map((a) => a.fileUrl)
+          : undefined,
+        attachmentFiles: localAttachments.length
+          ? localAttachments.map(({ name, contentType, contentBase64 }) => ({
+              name,
+              contentType,
+              contentBase64,
+            }))
+          : undefined,
       },
       {
         onSuccess: () => {
@@ -232,20 +241,28 @@ export function ComposeModal({
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
-  function handleFileCenterSelect(file: UserPersonalFileRow) {
-    const a: FileCenterAttachment = {
-      kind: "file-center",
-      id: `fc-${file.id}`,
-      name: file.fileName,
-      size: file.sizeBytes,
-      fileUrl: file.fileUrl,
-    };
+  function handleFileCenterSelect(files: PickedFile[]) {
     setAttachments((current) => {
-      if (current.some((f) => f.id === a.id)) return current;
-      return [...current, a];
+      const seen = new Set(current.map((f) => f.id));
+      const toAdd: FileCenterAttachment[] = files
+        .filter((f) => !seen.has(`fc-${f.id}`))
+        .map((f) => ({
+          kind: "file-center",
+          id: `fc-${f.id}`,
+          name: f.fileName,
+          size: f.sizeBytes,
+          fileUrl: f.fileUrl,
+        }));
+      return [...current, ...toAdd];
     });
     setShowFilePicker(false);
-    addToast({ title: `Added "${file.fileName}"`, color: "success" });
+    addToast({
+      title:
+        files.length === 1
+          ? `Added "${files[0].fileName}"`
+          : `Added ${files.length} files`,
+      color: "success",
+    });
   }
 
   const windowCls = cn(
@@ -674,10 +691,11 @@ export function ComposeModal({
       </div>
 
       {/* File Center picker modal */}
-      <FilePickerModal
+      <FileCenterPickerModal
         open={showFilePicker}
-        onOpenChange={setShowFilePicker}
+        onClose={() => setShowFilePicker(false)}
         onSelect={handleFileCenterSelect}
+        multiSelect
       />
     </>
   );

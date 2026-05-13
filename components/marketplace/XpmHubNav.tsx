@@ -11,6 +11,7 @@ const LINKS = [
   { href: "/marketplace/xpm/staff", label: "Staff" },
   { href: "/marketplace/xpm/tasks", label: "Tasks" },
   { href: "/marketplace/xpm/time", label: "Time" },
+  { href: "/marketplace/xpm/groups", label: "Groups" },
 ] as const;
 
 export function XpmHubNav() {

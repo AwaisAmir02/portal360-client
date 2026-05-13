@@ -5,7 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2 } from "lucide-react";
 import { useIntegrationsQuery } from "@/hooks/use-integrations-catalog";
-import { useMyobConnectionStatusQuery, useMyobContactsQuery } from "@/hooks/use-myob";
+import {
+  useMyobConnectionStatusQuery,
+  useMyobContactsQuery,
+  useMyobPushEntityMutation,
+} from "@/hooks/use-myob";
+import { SyncPushButton } from "@/components/marketplace/SyncPushButton";
 
 export default function MyobContactsPage() {
   const { data: connections = [] } = useIntegrationsQuery();
@@ -24,21 +29,33 @@ export default function MyobContactsPage() {
   }, [search]);
 
   const q = useMyobContactsQuery({ page, pageSize, q: search, enabled: hasCompany });
+  const push = useMyobPushEntityMutation("contact");
   const total = q.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-border/60 bg-muted/10 p-3">
-        <Input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search contacts (name, email)"
-          className="max-w-md"
+      <div className="rounded-xl border border-border/60 bg-muted/10 p-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex-1 space-y-2">
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search contacts (name, email)"
+            className="max-w-md"
+          />
+          <p className="text-xs text-muted-foreground">Auto-refresh on focus. Search is server-side.</p>
+        </div>
+        <SyncPushButton
+          label="Push contacts to MYOB"
+          entityLabel="Contacts"
+          onSync={() => push.mutateAsync()}
+          isPending={push.isPending}
+          isError={push.isError}
+          error={push.error}
+          disabled={!hasCompany}
+          buttonClassName="bg-violet-600 text-white hover:bg-violet-700"
+          lastSyncAt={status.data?.lastSyncAt}
         />
-        <p className="mt-2 text-xs text-muted-foreground">
-          Auto-refresh on focus. Search is server-side.
-        </p>
       </div>
 
       <div className="space-y-4">

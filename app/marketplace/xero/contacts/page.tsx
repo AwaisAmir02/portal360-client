@@ -7,6 +7,8 @@ import { useCrmEntities, useCrmMutations } from "@/hooks/crm/use-crm";
 import { useIntegrationsQuery, useXeroSyncedRecordsQuery } from "@/hooks/use-integrations-catalog";
 import type { SyncedDataItemRow } from "@/hooks/use-integrations-catalog";
 import { apiErrorMessage } from "@/lib/api-client";
+import { useXeroPushEntityMutation, useXeroStatusQuery } from "@/hooks/use-xero";
+import { SyncPushButton } from "@/components/marketplace/SyncPushButton";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
 
@@ -58,6 +60,9 @@ export default function MarketplaceXeroContactsPage() {
     [createEntityFromXeroSyncedContact, router],
   );
 
+  const pushContacts = useXeroPushEntityMutation("contact");
+  const { data: xeroStatus } = useXeroStatusQuery(Boolean(xeroConn));
+
   const entityErr =
     createEntityFromXeroSyncedContact.isError && createEntityFromXeroSyncedContact.error
       ? apiErrorMessage(createEntityFromXeroSyncedContact.error)
@@ -88,9 +93,22 @@ export default function MarketplaceXeroContactsPage() {
             <option value="Z_A">Sort: Z to A</option>
           </SelectField>
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">
-          Auto-refresh every 12s. Search/sort works on the current page.
-        </p>
+        <div className="mt-3 flex items-center justify-between flex-wrap gap-2">
+          <p className="text-xs text-muted-foreground">
+            Auto-refresh every 12s. Search/sort works on the current page.
+          </p>
+          <SyncPushButton
+            label="Push contacts to Xero"
+            entityLabel="Contacts"
+            onSync={() => pushContacts.mutateAsync()}
+            isPending={pushContacts.isPending}
+            isError={pushContacts.isError}
+            error={pushContacts.error}
+            disabled={!xeroConn}
+            buttonClassName="bg-[#13B5EA] text-white hover:bg-[#0E96C4]"
+            lastSyncAt={xeroStatus?.lastSyncAt}
+          />
+        </div>
       </div>
     <XeroSyncedRecordsTable
       title="Xero contacts"

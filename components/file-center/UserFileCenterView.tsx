@@ -45,6 +45,7 @@ import {
   Loader2,
   Lock,
   Mail,
+  MessageSquare,
   MoreVertical,
   Music2,
   Pencil,
@@ -1710,6 +1711,14 @@ function FolderRow({
             >
               {folder.name}
             </span>
+            {folder.name === "Chat Shared Files" ? (
+              <span
+                title="Auto-saved from chat messages"
+                className="inline-flex shrink-0 items-center rounded-full bg-sky-400/10 p-0.5 text-sky-500"
+              >
+                <MessageSquare className="size-3" />
+              </span>
+            ) : null}
             {folder.isFavorite ? (
               <Star className="size-3 shrink-0 fill-amber-400 text-amber-500" />
             ) : null}

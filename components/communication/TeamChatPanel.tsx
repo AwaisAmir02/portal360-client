@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ChatMessageRow, PostChatMessageInput } from "@/hooks/use-chat-messages";
 import { useChatFeedUplink, useChatTypingState } from "@/hooks/use-chat-socket";
-import { FilePickerModal } from "@/components/communication/FilePickerModal";
+import type { PickedFile } from "@/components/communication/FileCenterPickerModal";
 import { VoiceNoteClip } from "@/components/communication/VoiceNoteClip";
 import {
   useCreatePersonalFolderMutation,
@@ -36,6 +36,14 @@ import {
   X,
   WifiOff,
 } from "lucide-react";
+
+const FileCenterPickerModal = dynamic(
+  () =>
+    import("@/components/communication/FileCenterPickerModal").then((m) => ({
+      default: m.FileCenterPickerModal,
+    })),
+  { ssr: false },
+);
 
 const EmojiPicker = dynamic(
   () => import("emoji-picker-react").then((mod) => mod.default),
@@ -162,6 +170,7 @@ export function TeamChatPanel({
   const [scheduleOpen, setScheduleOpen] = React.useState(false);
   const [chatScheduleAt, setChatScheduleAt] = React.useState("");
   const [filePickerOpen, setFilePickerOpen] = React.useState(false);
+  const [fileCenterAttachments, setFileCenterAttachments] = React.useState<PickedFile[]>([]);
   const localFileInputRef = React.useRef<HTMLInputElement>(null);
   const imageFileInputRef = React.useRef<HTMLInputElement>(null);
   const [attachMenuOpen, setAttachMenuOpen] = React.useState(false);
@@ -260,10 +269,24 @@ export function TeamChatPanel({
       }
       return;
     }
-    if (!text || composerBusy) return;
+    const hasAttachments = fileCenterAttachments.length > 0;
+    if (!text && !hasAttachments) return;
+    if (composerBusy) return;
     try {
-      await onSend({ body: text, messageType: "text" });
+      await onSend({
+        body: text || " ",
+        messageType: hasAttachments ? "file" : "text",
+        attachments: hasAttachments
+          ? fileCenterAttachments.map((f) => ({
+            fileName: f.fileName,
+            fileUrl: f.fileUrl,
+            mimeType: f.mimeType,
+            sizeBytes: f.sizeBytes,
+          }))
+          : undefined,
+      });
       setDraft("");
+      setFileCenterAttachments([]);
       textareaRef.current?.focus();
     } catch {
       /* parent / mutation surfaces error */
@@ -558,12 +581,12 @@ export function TeamChatPanel({
                 </p>
               </div>
             ) : (
-                <div
-                  className={cn(
-                    "mx-auto flex w-full max-w-5xl flex-col",
-                    density === "compact" ? "gap-1.5" : "gap-3",
-                  )}
-                >
+              <div
+                className={cn(
+                  "mx-auto flex w-full max-w-5xl flex-col",
+                  density === "compact" ? "gap-1.5" : "gap-3",
+                )}
+              >
                 {ordered.map((m, idx) => {
                   const mine = Boolean(
                     currentUserId && m.userId === currentUserId,
@@ -573,8 +596,8 @@ export function TeamChatPanel({
                   const sameSenderAsPrev = Boolean(prev && prevMine === mine);
                   const sameDayAsPrev = Boolean(
                     prev &&
-                      new Date(prev.createdAt).toDateString() ===
-                        new Date(m.createdAt).toDateString(),
+                    new Date(prev.createdAt).toDateString() ===
+                    new Date(m.createdAt).toDateString(),
                   );
                   const showDayDivider = !sameDayAsPrev;
                   const showAvatar = !mine && !sameSenderAsPrev;
@@ -684,6 +707,34 @@ export function TeamChatPanel({
                                       compact
                                     />
                                   </div>
+                                ) : attachment.mimeType?.startsWith("image/") ? (
+                                  <a
+                                    key={`${m.id}:${attachment.fileUrl}`}
+                                    href={attachment.fileUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="block"
+                                    title={attachment.fileName}
+                                  >
+                                    <img
+                                      src={attachment.fileUrl}
+                                      alt={attachment.fileName}
+                                      className="max-w-[200px] rounded-xl border border-white/20 object-cover"
+                                      style={{ maxHeight: 160 }}
+                                      loading="lazy"
+                                    />
+                                    <p
+                                      className={cn(
+                                        "mt-1 truncate text-[10px]",
+                                        mine ? "text-white/60" : "text-muted-foreground",
+                                      )}
+                                    >
+                                      {attachment.fileName}
+                                      {attachment.sizeBytes
+                                        ? ` · ${formatBytes(attachment.sizeBytes)}`
+                                        : ""}
+                                    </p>
+                                  </a>
                                 ) : (
                                   <a
                                     key={`${m.id}:${attachment.fileUrl}`}
@@ -711,7 +762,9 @@ export function TeamChatPanel({
                                       </span>
                                       <span className={cn("block truncate", mine ? "text-white/80" : "text-muted-foreground")}>
                                         {attachment.mimeType || "File"}
-                                        {attachment.sizeBytes ? ` · ${formatBytes(attachment.sizeBytes)}` : ""}
+                                        {attachment.sizeBytes
+                                          ? ` · ${formatBytes(attachment.sizeBytes)}`
+                                          : ""}
                                       </span>
                                     </span>
                                     <Download className={cn("size-4 shrink-0", mine ? "text-white/80" : "text-muted-foreground")} />
@@ -863,11 +916,26 @@ export function TeamChatPanel({
                     ref={localFileInputRef}
                     type="file"
                     className="hidden"
-                    onChange={(event) => {
+                    onChange={async (event) => {
                       const file = event.target.files?.[0];
                       if (!file) return;
-                      void uploadAndSendAttachment(file, "file");
                       event.currentTarget.value = "";
+                      try {
+                        const folderId = await ensureChatUploadFolderId();
+                        const uploaded = await uploadPersonalFile.mutateAsync({ folderId, file });
+                        setFileCenterAttachments((prev) => [
+                          ...prev,
+                          {
+                            id: uploaded.id,
+                            fileName: uploaded.fileName,
+                            fileUrl: uploaded.fileUrl,
+                            mimeType: uploaded.mimeType,
+                            sizeBytes: uploaded.sizeBytes,
+                          },
+                        ]);
+                      } catch {
+                        addToast({ title: "Upload failed", description: "Please try again.", color: "danger" });
+                      }
                     }}
                   />
                   <input
@@ -875,11 +943,26 @@ export function TeamChatPanel({
                     type="file"
                     accept="image/*"
                     className="hidden"
-                    onChange={(event) => {
+                    onChange={async (event) => {
                       const file = event.target.files?.[0];
                       if (!file) return;
-                      void uploadAndSendAttachment(file, "file");
                       event.currentTarget.value = "";
+                      try {
+                        const folderId = await ensureChatUploadFolderId();
+                        const uploaded = await uploadPersonalFile.mutateAsync({ folderId, file });
+                        setFileCenterAttachments((prev) => [
+                          ...prev,
+                          {
+                            id: uploaded.id,
+                            fileName: uploaded.fileName,
+                            fileUrl: uploaded.fileUrl,
+                            mimeType: uploaded.mimeType,
+                            sizeBytes: uploaded.sizeBytes,
+                          },
+                        ]);
+                      } catch {
+                        addToast({ title: "Upload failed", description: "Please try again.", color: "danger" });
+                      }
                     }}
                   />
                   {/* Attach dropdown */}
@@ -985,6 +1068,30 @@ export function TeamChatPanel({
                   </Button>
                 </div>
                 <div className="min-w-0 flex-1">
+                  {fileCenterAttachments.length > 0 && (
+                    <div className="mb-2 flex flex-wrap gap-1.5">
+                      {fileCenterAttachments.map((f) => (
+                        <span
+                          key={f.id}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2 py-1 text-xs font-medium text-indigo-700 dark:text-indigo-300"
+                        >
+                          <span className="max-w-[140px] truncate">{f.fileName}</span>
+                          <button
+                            type="button"
+                            aria-label={`Remove ${f.fileName}`}
+                            className="shrink-0 rounded p-0.5 hover:bg-indigo-500/20"
+                            onClick={() =>
+                              setFileCenterAttachments((prev) =>
+                                prev.filter((x) => x.id !== f.id),
+                              )
+                            }
+                          >
+                            <X className="size-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   <div className="flex items-end gap-2">
                     <div className="relative min-w-0 flex-1">
                       <textarea
@@ -1011,14 +1118,15 @@ export function TeamChatPanel({
                       className={cn(
                         "h-11 shrink-0 rounded-2xl bg-primary px-4 text-primary-foreground shadow-[0_16px_32px_-20px_rgba(99,102,241,0.75)] hover:bg-primary/90",
                         (scheduleOpen ? scheduleFromChatBusy : composerBusy) &&
-                          "opacity-90",
+                        "opacity-90",
                       )}
                       disabled={
                         scheduleOpen
                           ? !draft.trim() ||
-                            scheduleFromChatBusy ||
-                            !chatScheduleAt
-                          : !draft.trim() || composerBusy
+                          scheduleFromChatBusy ||
+                          !chatScheduleAt
+                          : (!draft.trim() && fileCenterAttachments.length === 0) ||
+                          composerBusy
                       }
                       onClick={() => void submit()}
                       title={scheduleOpen ? "Queue send" : "Send"}
@@ -1085,25 +1193,18 @@ export function TeamChatPanel({
           </div>
         </div>
       </div>
-      <FilePickerModal
+      <FileCenterPickerModal
         open={filePickerOpen}
-        onOpenChange={setFilePickerOpen}
-        onSelect={(file) => {
-          void onSend({
-            body: file.fileName,
-            messageType: "file",
-            attachments: [
-              {
-                fileName: file.fileName,
-                fileUrl: file.fileUrl,
-                mimeType: file.mimeType,
-                sizeBytes: file.sizeBytes,
-              },
-            ],
-          });
+        onClose={() => setFilePickerOpen(false)}
+        onSelect={(files) => {
+          setFileCenterAttachments((prev) => [
+            ...prev,
+            ...files.filter((f) => !prev.some((p) => p.id === f.id)),
+          ]);
           setFilePickerOpen(false);
           textareaRef.current?.focus();
         }}
+        multiSelect
       />
     </>
   );

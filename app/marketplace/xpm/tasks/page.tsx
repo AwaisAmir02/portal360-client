@@ -1,8 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { useXpmTasksQuery, useXpmStatusQuery, type XpmTask } from "@/hooks/use-xpm";
+import {
+  useXpmTasksQuery,
+  useXpmStatusQuery,
+  useXpmPushEntityMutation,
+  type XpmTask,
+} from "@/hooks/use-xpm";
 import { XpmDataTable, type XpmColumn } from "@/components/marketplace/XpmDataTable";
+import { SyncPushButton } from "@/components/marketplace/SyncPushButton";
 import { Input } from "@/components/ui/input";
 
 const COLUMNS: XpmColumn<XpmTask>[] = [
@@ -33,6 +39,7 @@ export default function MarketplaceXpmTasksPage() {
   const [search, setSearch] = React.useState("");
 
   const q = useXpmTasksQuery({ page, pageSize: 50, q: search, enabled: connected });
+  const push = useXpmPushEntityMutation("task");
 
   React.useEffect(() => {
     setPage(1);
@@ -40,17 +47,28 @@ export default function MarketplaceXpmTasksPage() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-border/60 bg-muted/10 p-3">
+      <div className="rounded-xl border border-border/60 bg-muted/10 p-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search tasks…"
           className="max-w-md"
         />
+        <SyncPushButton
+          label="Push tasks to XPM"
+          entityLabel="Tasks"
+          onSync={() => push.mutateAsync()}
+          isPending={push.isPending}
+          isError={push.isError}
+          error={push.error}
+          disabled={!connected}
+          buttonClassName="bg-[#D97706] text-white hover:bg-[#B45309]"
+          lastSyncAt={status?.lastSync}
+        />
       </div>
       <XpmDataTable
         title="Tasks"
-        description="Practice Manager tasks synced from XPM (read-only)."
+        description="Practice Manager tasks synced from XPM."
         columns={COLUMNS}
         rows={q.data?.data ?? []}
         total={q.data?.total ?? 0}

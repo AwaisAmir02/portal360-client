@@ -5,7 +5,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Loader2, X } from "lucide-react";
 import { useIntegrationsQuery } from "@/hooks/use-integrations-catalog";
-import { useQBInvoicesQuery, useQBContactsQuery, useCreateQBInvoiceMutation } from "@/hooks/use-quickbooks";
+import {
+  useQBInvoicesQuery,
+  useQBContactsQuery,
+  useCreateQBInvoiceMutation,
+  useQBConnectionStatusQuery,
+  useQBPushEntityMutation,
+} from "@/hooks/use-quickbooks";
+import { SyncPushButton } from "@/components/marketplace/SyncPushButton";
 import type { QBInvoice } from "@/hooks/use-quickbooks";
 import { apiErrorMessage } from "@/lib/api-client";
 import { SelectField } from "@/components/ui/select-field";
@@ -39,6 +46,8 @@ export default function QBInvoicesPage() {
   const [createDueDate, setCreateDueDate] = React.useState("");
   const [createSuccess, setCreateSuccess] = React.useState<string | null>(null);
   const createInvoice = useCreateQBInvoiceMutation();
+  const { data: qbStatus } = useQBConnectionStatusQuery(connected);
+  const pushInvoices = useQBPushEntityMutation("invoice");
 
   React.useEffect(() => {
     setPage(1);
@@ -123,12 +132,23 @@ export default function QBInvoicesPage() {
         </div>
       ) : null}
 
-      <div className="rounded-xl border border-border/60 bg-muted/10 p-3">
+      <div className="rounded-xl border border-border/60 bg-muted/10 p-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search invoices (number, customer, status)"
           className="max-w-md"
+        />
+        <SyncPushButton
+          label="Push invoices to QB"
+          entityLabel="Invoices"
+          onSync={() => pushInvoices.mutateAsync()}
+          isPending={pushInvoices.isPending}
+          isError={pushInvoices.isError}
+          error={pushInvoices.error}
+          disabled={!connected}
+          buttonClassName="bg-[#2CA01C] text-white hover:bg-[#248A18]"
+          lastSyncAt={qbStatus?.lastSyncAt}
         />
       </div>
 

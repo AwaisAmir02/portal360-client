@@ -27,6 +27,7 @@ export const qk = {
   communicationFolders: (entityId?: string | null) =>
     ["communication", "folders", entityId ?? "all"] as const,
   userPersonalWorkspace: ["user-personal", "workspace"] as const,
+  userPersonalFiles: (q?: string) => ["user-personal", "files", q ?? ""] as const,
   chatMessages: (cursor?: string) => ["chat", "messages", cursor ?? ""] as const,
   /** CRM entities module (Nest `/api/crm-v2/entities` — keys are UI cache namespace only). */
   crmEntities: (q?: string, pageSize?: number) =>
@@ -71,4 +72,12 @@ export const qk = {
   xpmTasks: (page: number, q?: string) => ["integrations", "xpm", "tasks", page, q ?? ""] as const,
   xpmTime: (page: number, q?: string) => ["integrations", "xpm", "time", page, q ?? ""] as const,
   xpmOnboarding: ["integrations", "xpm", "onboarding"] as const,
+  xpmGroups: (type?: string) => ["integrations", "xpm", "groups", type ?? "all"] as const,
+  xeroStatus: ["integrations", "xero", "status"] as const,
+  xeroContacts: (page: number, q?: string) => ["integrations", "xero", "contacts", page, q ?? ""] as const,
+  xeroInvoices: (page: number, q?: string) => ["integrations", "xero", "invoices", page, q ?? ""] as const,
+  integrationEntityMappings: (portalId: string, entityType: string) =>
+    ["integrations", "entity-mappings", portalId, entityType] as const,
+  integrationSyncLogs: (provider: string, entityId: string, entityType: string) =>
+    ["integrations", "sync-logs", provider, entityId, entityType] as const,
 };

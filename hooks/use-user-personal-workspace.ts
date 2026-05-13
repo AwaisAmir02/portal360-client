@@ -193,6 +193,27 @@ export function useUploadPersonalFileMutation() {
   });
 }
 
+export type UserPersonalFileWithFolder = UserPersonalFileRow & {
+  folder: { id: string; name: string };
+};
+
+export function usePersonalFilesQuery(q: string) {
+  return useQuery({
+    queryKey: qk.userPersonalFiles(q),
+    queryFn: async () => {
+      const path = q.trim()
+        ? `/api/user-personal/files?q=${encodeURIComponent(q.trim())}`
+        : "/api/user-personal/files";
+      const raw = await apiGet<
+        ApiSuccessEnvelope<UserPersonalFileWithFolder[]> | UserPersonalFileWithFolder[]
+      >(path);
+      if (Array.isArray(raw)) return raw;
+      return unwrapApiData(raw as ApiSuccessEnvelope<UserPersonalFileWithFolder[]>);
+    },
+    staleTime: 10_000,
+  });
+}
+
 export type BatchFileItem = {
   fileName: string;
   fileUrl: string;

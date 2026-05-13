@@ -14,6 +14,8 @@ import { SelectField } from "@/components/ui/select-field";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { apiErrorMessage } from "@/lib/api-client";
+import { useXeroPushEntityMutation, useXeroStatusQuery } from "@/hooks/use-xero";
+import { SyncPushButton } from "@/components/marketplace/SyncPushButton";
 import { X } from "lucide-react";
 
 export default function MarketplaceXeroBillingPage() {
@@ -32,6 +34,8 @@ export default function MarketplaceXeroBillingPage() {
   const [selectedInvoice, setSelectedInvoice] = React.useState<SyncedDataItemRow | null>(null);
   const [createSuccess, setCreateSuccess] = React.useState<string | null>(null);
   const createInvoice = useCreateXeroInvoiceMutation();
+  const pushInvoices = useXeroPushEntityMutation("invoice");
+  const { data: xeroStatus } = useXeroStatusQuery(Boolean(xeroConn));
   React.useEffect(() => {
     setPage(1);
   }, [filterXeroContactId, search, sort]);
@@ -258,9 +262,22 @@ export default function MarketplaceXeroBillingPage() {
             <option value="AMOUNT_ASC">Sort: Amount low to high</option>
           </SelectField>
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">
-          Auto-refresh every 12s. Entity filter is local to current page; search/sort is server-side.
-        </p>
+        <div className="mt-3 flex items-center justify-between flex-wrap gap-2">
+          <p className="text-xs text-muted-foreground">
+            Auto-refresh every 12s. Entity filter is local to current page; search/sort is server-side.
+          </p>
+          <SyncPushButton
+            label="Push invoices to Xero"
+            entityLabel="Invoices"
+            onSync={() => pushInvoices.mutateAsync()}
+            isPending={pushInvoices.isPending}
+            isError={pushInvoices.isError}
+            error={pushInvoices.error}
+            disabled={!xeroConn}
+            buttonClassName="bg-[#13B5EA] text-white hover:bg-[#0E96C4]"
+            lastSyncAt={xeroStatus?.lastSyncAt}
+          />
+        </div>
       </div>
 
       <XeroSyncedRecordsTable

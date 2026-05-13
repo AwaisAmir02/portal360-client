@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 const LINKS = [
   { href: "/marketplace/myob", label: "Overview" },
   { href: "/marketplace/myob/contacts", label: "Contacts" },
+  { href: "/marketplace/myob/invoices", label: "Invoices" },
 ] as const;
 
 export function MyobHubNav() {

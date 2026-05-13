@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import { useSearchParams, useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Search,
   ChevronLeft,
@@ -10,6 +12,8 @@ import {
   RefreshCw,
   Settings,
   X,
+  CheckCircle2,
+  AlertCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -112,6 +116,53 @@ const FEATURED = MARKETPLACE_APPS.filter(
 export function MarketplaceBrowsePage() {
   const [search, setSearch] = useState("");
   const { connectedApps, connectedIds, isLoading, refetch } = useMarketplaceConnections();
+  const router = useRouter();
+  const qc = useQueryClient();
+  const searchParams = useSearchParams();
+  const oauthReturnHandled = useRef(false);
+  const [oauthBanner, setOauthBanner] = useState<{ kind: "ok" | "err"; message: string } | null>(null);
+
+  useEffect(() => {
+    if (oauthReturnHandled.current) return;
+    const cr = (searchParams.get("connect_result") ?? "").toUpperCase();
+    if (!cr) return;
+    oauthReturnHandled.current = true;
+    void refetch();
+    if (["XERO", "XPM", "GMAIL", "OUTLOOK", "QUICKBOOKS", "MYOB"].includes(cr)) {
+      const rs = searchParams.get("result");
+      if (rs === "success") {
+        void qc.invalidateQueries({ queryKey: ["integrations"] });
+        void qc.invalidateQueries({ queryKey: ["integrations", "quickbooks", "status"] });
+        void qc.invalidateQueries({ queryKey: ["integrations", "myob", "status"] });
+        void qc.invalidateQueries({ queryKey: ["integrations", "xpm", "status"] });
+        const needsCompany = searchParams.get("needs_company") === "true";
+        const label =
+          cr === "XERO" ? "Xero"
+          : cr === "XPM" ? "Xero Practice Manager"
+          : cr === "QUICKBOOKS" ? "QuickBooks"
+          : cr === "MYOB" ? "MYOB"
+          : cr === "GMAIL" ? "Gmail"
+          : "Outlook";
+        const msg =
+          cr === "MYOB" && needsCompany
+            ? "MYOB connected. Open the MYOB hub to select your company file, then run a full sync."
+            : cr === "XPM"
+              ? "Xero Practice Manager connected successfully. Open the XPM hub and run a full sync to import your data."
+              : `${label} connected successfully. Open the ${label} hub and run a full sync to import your data.`;
+        setOauthBanner({ kind: "ok", message: msg });
+      } else if (rs === "error") {
+        const er = searchParams.get("error");
+        const ec = searchParams.get("error_code");
+        setOauthBanner({
+          kind: "err",
+          message: er
+            ? `${ec ? `[${ec}] ` : ""}${decodeURIComponent(er)}`
+            : `${cr} connection failed. Please try again.`,
+        });
+      }
+    }
+    router.replace("/marketplace", { scroll: false });
+  }, [searchParams, refetch, router, qc]);
 
   const searchResults = search.trim()
     ? MARKETPLACE_APPS.filter(
@@ -160,6 +211,32 @@ export function MarketplaceBrowsePage() {
           </Link>
         </div>
       </div>
+
+      {/* ── OAuth connection banner ──────────────────────── */}
+      {oauthBanner && (
+        <div
+          className={cn(
+            "flex items-start gap-3 rounded-xl border px-4 py-3 text-sm",
+            oauthBanner.kind === "ok"
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-900 dark:text-emerald-100"
+              : "border-destructive/35 bg-destructive/10 text-destructive",
+          )}
+        >
+          {oauthBanner.kind === "ok" ? (
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          ) : (
+            <AlertCircle className="mt-0.5 size-4 shrink-0" />
+          )}
+          <p className="flex-1">{oauthBanner.message}</p>
+          <button
+            onClick={() => setOauthBanner(null)}
+            className="ml-auto shrink-0 rounded-md p-0.5 opacity-70 hover:opacity-100"
+            aria-label="Dismiss"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
 
       {/* ── Search ───────────────────────────────────────── */}
       <div className="relative max-w-md">

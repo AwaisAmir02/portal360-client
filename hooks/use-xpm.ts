@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiDelete, apiGet, apiPost } from "@/lib/api-client";
+import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api-client";
 import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
 import { qk } from "@/lib/query-keys";
@@ -254,6 +254,123 @@ export function useXpmOnboardingUpdateMutation() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: qk.xpmOnboarding });
+    },
+  });
+}
+
+// ─── Push mutations ───────────────────────────────────────────────────────────
+
+export type IntegrationPushResult = {
+  synced: number;
+  message?: string;
+  queued?: boolean;
+};
+
+export type XpmPushEntity = "client" | "staff" | "job" | "task" | "timesheet";
+
+export function useXpmPushEntityMutation(entity: XpmPushEntity) {
+  return useMutation({
+    mutationFn: async () => {
+      const raw = await apiPost<ApiSuccessEnvelope<IntegrationPushResult>, Record<string, never>>(
+        `/api/integrations/xpm/push/${entity}`,
+        {},
+      );
+      return unwrapApiData(raw);
+    },
+  });
+}
+
+// ─── Groups ───────────────────────────────────────────────────────────────────
+
+export type XpmGroupType = "client" | "staff" | "task";
+
+export type XpmGroup = {
+  id: string;
+  name: string;
+  type: XpmGroupType;
+  xpmGroupId?: string | null;
+  memberCount?: number;
+};
+
+export function useXpmGroupsQuery(type?: XpmGroupType) {
+  return useQuery({
+    queryKey: qk.xpmGroups(type),
+    queryFn: async () => {
+      const sp = new URLSearchParams();
+      if (type) sp.set("type", type);
+      const url = `/api/integrations/xpm/groups${type ? `?${sp.toString()}` : ""}`;
+      const raw = await apiGet<ApiSuccessEnvelope<XpmGroup[]>>(url);
+      return unwrapApiData(raw) ?? [];
+    },
+  });
+}
+
+export function useXpmCreateGroupMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { name: string; type: XpmGroupType; xpmGroupId?: string }) => {
+      const raw = await apiPost<ApiSuccessEnvelope<XpmGroup>, typeof body>(
+        "/api/integrations/xpm/groups",
+        body,
+      );
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["integrations", "xpm", "groups"] });
+    },
+  });
+}
+
+export function useXpmUpdateGroupMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      ...body
+    }: {
+      id: string;
+      name?: string;
+      xpmGroupId?: string;
+    }) => {
+      const raw = await apiPatch<ApiSuccessEnvelope<XpmGroup>, typeof body>(
+        `/api/integrations/xpm/groups/${id}`,
+        body,
+      );
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["integrations", "xpm", "groups"] });
+    },
+  });
+}
+
+export function useXpmDeleteGroupMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const raw = await apiDelete<ApiSuccessEnvelope<{ deleted: boolean }>>(
+        `/api/integrations/xpm/groups/${id}`,
+      );
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["integrations", "xpm", "groups"] });
+    },
+  });
+}
+
+export function useXpmSyncGroupsMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const raw = await apiPost<
+        ApiSuccessEnvelope<{ synced: number }>,
+        Record<string, never>
+      >("/api/integrations/xpm/groups/sync", {});
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["integrations", "xpm", "groups"] });
     },
   });
 }

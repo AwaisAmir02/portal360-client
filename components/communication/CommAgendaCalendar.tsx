@@ -34,9 +34,10 @@ export function CommAgendaCalendar({
     markedDays.length > 0 ? { marked: markedDays } : undefined;
 
   return (
+    
     <div
       className={cn(
-        "rounded-xl border border-border/60 bg-card p-4 shadow-sm ring-1 ring-foreground/5 dark:border-white/10",
+        "rounded-xl border border-border/60 bg-card p-3 shadow-sm ring-1 ring-foreground/5 dark:border-white/10 max-w-75",
         className,
       )}
     >
@@ -52,41 +53,41 @@ export function CommAgendaCalendar({
         modifiersClassNames={
           markedDays.length
             ? {
-                marked:
-                  "[&_button]:relative [&_button]:after:absolute [&_button]:after:bottom-1 [&_button]:after:left-1/2 [&_button]:after:h-1.5 [&_button]:after:w-1.5 [&_button]:after:-translate-x-1/2 [&_button]:after:rounded-full [&_button]:after:bg-primary [&_button]:after:content-['']",
-              }
+              marked:
+                "[&_button]:relative [&_button]:after:absolute [&_button]:after:bottom-1 [&_button]:after:left-1/2 [&_button]:after:h-1.5 [&_button]:after:w-1.5 [&_button]:after:-translate-x-1/2 [&_button]:after:rounded-full [&_button]:after:bg-primary [&_button]:after:content-['']",
+            }
             : undefined
         }
         classNames={{
           root: "w-full",
-          months: "flex flex-col gap-4 sm:flex-row sm:gap-6",
-          month: "space-y-3",
-          month_caption: "flex h-9 items-center justify-center px-1 relative",
-          caption_label: "text-sm font-semibold tracking-tight",
+          months: "flex flex-col gap-2",
+          month: "space-y-2",
+          month_caption: "flex h-8 items-center justify-center px-1 relative mb-2",
+          caption_label: "text-xs font-semibold tracking-tight",
           nav: "flex items-center gap-1",
           button_previous: cn(
-            "absolute left-1 inline-flex size-8 items-center justify-center rounded-lg border border-border/60 bg-background text-foreground",
+            "absolute left-69 mt-5 inline-flex size-7 items-center justify-center rounded-lg border border-border/60 bg-background text-foreground",
             "hover:bg-muted hover:text-foreground aria-disabled:opacity-40 dark:border-white/10",
           ),
           button_next: cn(
-            "absolute right-1 inline-flex size-8 items-center justify-center rounded-lg border border-border/60 bg-background text-foreground",
+            "absolute inline-flex size-7 items-center justify-center rounded-lg border border-border/60 bg-background text-foreground left-137 mt-5",
             "hover:bg-muted hover:text-foreground aria-disabled:opacity-40 dark:border-white/10",
           ),
           month_grid: "w-full border-collapse",
           weekdays: "flex gap-0.5",
           weekday:
-            "w-9 flex-1 text-center text-[11px] font-medium uppercase text-muted-foreground pb-1",
+            "w-8 flex-1 text-center text-[10px] font-medium uppercase text-muted-foreground pb-1",
           week: "mt-1 flex w-full gap-0.5",
           day: "relative flex-1 p-0 text-center text-sm [&:has([aria-selected])]:rounded-lg",
           day_button: cn(
             "mx-auto flex size-9 items-center justify-center rounded-lg font-medium text-foreground",
-            "hover:bg-muted/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+            "hover:bg-muted/80 aria-selected:hover:bg-primary aria-selected:hover:text-primary-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/55",
           ),
           selected:
-            "rounded-lg bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus-visible:bg-primary",
-          today: "font-semibold text-primary",
-          outside: "text-muted-foreground/40",
-          disabled: "text-muted-foreground/30",
+            "rounded-lg bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary",
+          today: "font-bold text-primary underline underline-offset-4",
+          outside: "text-muted-foreground/30",
+          disabled: "text-muted-foreground/20",
         }}
       />
     </div>

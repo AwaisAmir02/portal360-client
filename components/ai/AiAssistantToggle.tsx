@@ -21,7 +21,7 @@ export function AiAssistantToggle({ open, onClick, className, pulse }: Props) {
       aria-label={open ? "Close assistant" : "Open assistant"}
       title={open ? "Close" : "Ask Portal assistant"}
       className={cn(
-        "group relative flex size-[3.75rem] items-center justify-center rounded-[1.35rem] text-white shadow-xl transition-all duration-300 ease-out",
+        "group relative flex size-[3.5rem] items-center justify-center rounded-[1.35rem] text-white shadow-xl transition-all duration-300 ease-out",
         "bg-gradient-to-br from-[#6366F1] via-[#7C3AED] to-[#A855F7]",
         "shadow-[0_12px_40px_-8px_rgba(99,102,241,0.55),0_4px_14px_-4px_rgba(15,23,42,0.25)]",
         "dark:shadow-[0_12px_48px_-8px_rgba(99,102,241,0.45),0_4px_20px_-6px_rgba(0,0,0,0.45)]",

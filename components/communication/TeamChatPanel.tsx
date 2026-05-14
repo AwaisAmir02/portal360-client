@@ -911,163 +911,65 @@ export function TeamChatPanel({
             ) : null}
             <div className="rounded-[24px] border border-border/60 bg-muted/20 p-2.5">
               <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end">
-                <div className="flex shrink-0 items-center gap-1">
-                  <input
-                    ref={localFileInputRef}
-                    type="file"
-                    className="hidden"
-                    onChange={async (event) => {
-                      const file = event.target.files?.[0];
-                      if (!file) return;
-                      event.currentTarget.value = "";
-                      try {
-                        const folderId = await ensureChatUploadFolderId();
-                        const uploaded = await uploadPersonalFile.mutateAsync({ folderId, file });
-                        setFileCenterAttachments((prev) => [
-                          ...prev,
-                          {
-                            id: uploaded.id,
-                            fileName: uploaded.fileName,
-                            fileUrl: uploaded.fileUrl,
-                            mimeType: uploaded.mimeType,
-                            sizeBytes: uploaded.sizeBytes,
-                          },
-                        ]);
-                      } catch {
-                        addToast({ title: "Upload failed", description: "Please try again.", color: "danger" });
-                      }
-                    }}
-                  />
-                  <input
-                    ref={imageFileInputRef}
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={async (event) => {
-                      const file = event.target.files?.[0];
-                      if (!file) return;
-                      event.currentTarget.value = "";
-                      try {
-                        const folderId = await ensureChatUploadFolderId();
-                        const uploaded = await uploadPersonalFile.mutateAsync({ folderId, file });
-                        setFileCenterAttachments((prev) => [
-                          ...prev,
-                          {
-                            id: uploaded.id,
-                            fileName: uploaded.fileName,
-                            fileUrl: uploaded.fileUrl,
-                            mimeType: uploaded.mimeType,
-                            sizeBytes: uploaded.sizeBytes,
-                          },
-                        ]);
-                      } catch {
-                        addToast({ title: "Upload failed", description: "Please try again.", color: "danger" });
-                      }
-                    }}
-                  />
-                  {/* Attach dropdown */}
-                  <div className="relative" ref={attachMenuRef}>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className={cn(
-                        "size-9 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground",
-                        attachMenuOpen && "bg-muted text-foreground",
-                      )}
-                      title="Attach file"
-                      onClick={() => setAttachMenuOpen((v) => !v)}
-                      disabled={uploadPersonalFile.isPending || createFolder.isPending}
-                    >
-                      <Paperclip className="size-4" />
-                    </Button>
-                    {attachMenuOpen && (
-                      <div className="absolute bottom-full left-0 z-50 mb-2 w-52 overflow-hidden rounded-2xl border border-border/60 bg-popover shadow-xl dark:border-white/10 dark:bg-[#0f1722]">
-                        <div className="px-3 py-2 border-b border-border/40">
-                          <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Attach</p>
-                        </div>
-                        <button
-                          type="button"
-                          className="flex w-full items-center gap-3 px-3 py-2.5 text-sm text-foreground transition hover:bg-muted"
-                          onClick={() => { localFileInputRef.current?.click(); setAttachMenuOpen(false); }}
-                        >
-                          <Upload className="size-4 shrink-0 text-muted-foreground" />
-                          <div className="text-left">
-                            <p className="font-medium">Upload file</p>
-                            <p className="text-[11px] text-muted-foreground">From your device</p>
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          className="flex w-full items-center gap-3 px-3 py-2.5 text-sm text-foreground transition hover:bg-muted"
-                          onClick={() => { setFilePickerOpen(true); setAttachMenuOpen(false); }}
-                        >
-                          <FolderOpen className="size-4 shrink-0 text-muted-foreground" />
-                          <div className="text-left">
-                            <p className="font-medium">File Center</p>
-                            <p className="text-[11px] text-muted-foreground">Pick from workspace</p>
-                          </div>
-                        </button>
-                        <button
-                          type="button"
-                          className="flex w-full items-center gap-3 px-3 py-2.5 text-sm text-foreground transition hover:bg-muted"
-                          onClick={() => { imageFileInputRef.current?.click(); setAttachMenuOpen(false); }}
-                        >
-                          <ImageIcon className="size-4 shrink-0 text-muted-foreground" />
-                          <div className="text-left">
-                            <p className="font-medium">Image</p>
-                            <p className="text-[11px] text-muted-foreground">JPG, PNG, GIF, etc.</p>
-                          </div>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className={cn(
-                      "size-9 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground",
-                      recording && "bg-red-500/15 text-red-400",
-                    )}
-                    title={recording ? "Stop recording" : "Record a voice note"}
-                    onClick={() => void startStopVoice()}
-                  >
-                    {recording ? (
-                      <Square className="size-3 fill-current" />
-                    ) : (
-                      <Mic className="size-4" />
-                    )}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className={cn(
-                      "size-9 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground",
-                      scheduleOpen && "bg-[#6366F1]/15 text-[#8ea1ff]",
-                    )}
-                    title="Schedule message"
-                    onClick={() => setScheduleOpen((value) => !value)}
-                    disabled={!scheduleFromChatEnabled}
-                  >
-                    <Clock className="size-4" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className={cn(
-                      "size-9 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground",
-                      emojiOpen && "bg-[#6366F1]/15 text-[#8ea1ff]",
-                    )}
-                    title="Emoji"
-                    onClick={() => setEmojiOpen((o) => !o)}
-                  >
-                    <Smile className="size-4" />
-                  </Button>
-                </div>
+
+                {/* Hidden File Inputs - Logic untouched */}
+                <input
+                  ref={localFileInputRef}
+                  type="file"
+                  className="hidden"
+                  onChange={async (event) => {
+                    const file = event.target.files?.[0];
+                    if (!file) return;
+                    event.currentTarget.value = "";
+                    try {
+                      const folderId = await ensureChatUploadFolderId();
+                      const uploaded = await uploadPersonalFile.mutateAsync({ folderId, file });
+                      setFileCenterAttachments((prev) => [
+                        ...prev,
+                        {
+                          id: uploaded.id,
+                          fileName: uploaded.fileName,
+                          fileUrl: uploaded.fileUrl,
+                          mimeType: uploaded.mimeType,
+                          sizeBytes: uploaded.sizeBytes,
+                        },
+                      ]);
+                    } catch {
+                      addToast({ title: "Upload failed", description: "Please try again.", color: "danger" });
+                    }
+                  }}
+                />
+                <input
+                  ref={imageFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (event) => {
+                    const file = event.target.files?.[0];
+                    if (!file) return;
+                    event.currentTarget.value = "";
+                    try {
+                      const folderId = await ensureChatUploadFolderId();
+                      const uploaded = await uploadPersonalFile.mutateAsync({ folderId, file });
+                      setFileCenterAttachments((prev) => [
+                        ...prev,
+                        {
+                          id: uploaded.id,
+                          fileName: uploaded.fileName,
+                          fileUrl: uploaded.fileUrl,
+                          mimeType: uploaded.mimeType,
+                          sizeBytes: uploaded.sizeBytes,
+                        },
+                      ]);
+                    } catch {
+                      addToast({ title: "Upload failed", description: "Please try again.", color: "danger" });
+                    }
+                  }}
+                />
+
+                {/* Main Input Wrapper - Structural Fix */}
                 <div className="min-w-0 flex-1">
+                  {/* 1. Attachments Preview Area (Logic intact) */}
                   {fileCenterAttachments.length > 0 && (
                     <div className="mb-2 flex flex-wrap gap-1.5">
                       {fileCenterAttachments.map((f) => (
@@ -1092,7 +994,9 @@ export function TeamChatPanel({
                       ))}
                     </div>
                   )}
-                  <div className="flex items-end gap-2">
+
+                  {/* 2. Textarea and Send Button Container */}
+                  <div className="flex items-end gap-2 rounded-2xl border border-border/60 bg-background p-1 shadow-sm focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/20 transition-all">
                     <div className="relative min-w-0 flex-1">
                       <textarea
                         ref={textareaRef}
@@ -1104,7 +1008,7 @@ export function TeamChatPanel({
                         }
                         value={draft}
                         onChange={(e) => setDraft(e.target.value)}
-                        className="max-h-36 min-h-[56px] w-full resize-none rounded-2xl border border-border/60 bg-background px-3 py-3 text-sm text-foreground shadow-sm outline-none placeholder:text-muted-foreground focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20"
+                        className="max-h-36 min-h-[56px] w-full resize-none border-none bg-transparent px-3 py-3 text-sm text-foreground outline-none ring-0 placeholder:text-muted-foreground focus:ring-0"
                         onKeyDown={(e) => {
                           if (e.key === "Enter" && !e.shiftKey) {
                             e.preventDefault();
@@ -1113,80 +1017,163 @@ export function TeamChatPanel({
                         }}
                       />
                     </div>
+
+                    {/* Action Button - Moved inside the container for better alignment */}
                     <Button
                       type="button"
                       className={cn(
-                        "h-11 shrink-0 rounded-2xl bg-primary px-4 text-primary-foreground shadow-[0_16px_32px_-20px_rgba(99,102,241,0.75)] hover:bg-primary/90",
-                        (scheduleOpen ? scheduleFromChatBusy : composerBusy) &&
-                        "opacity-90",
+                        "h-11 shrink-0 rounded-2xl bg-primary px-4 text-primary-foreground shadow-sm hover:bg-primary/90",
+                        (scheduleOpen ? scheduleFromChatBusy : composerBusy) && "opacity-90",
                       )}
                       disabled={
                         scheduleOpen
-                          ? !draft.trim() ||
-                          scheduleFromChatBusy ||
-                          !chatScheduleAt
-                          : (!draft.trim() && fileCenterAttachments.length === 0) ||
-                          composerBusy
+                          ? !draft.trim() || scheduleFromChatBusy || !chatScheduleAt
+                          : (!draft.trim() && fileCenterAttachments.length === 0) || composerBusy
                       }
                       onClick={() => void submit()}
                       title={scheduleOpen ? "Queue send" : "Send"}
-                      aria-busy={
-                        scheduleOpen ? scheduleFromChatBusy : composerBusy
-                      }
+                      aria-busy={scheduleOpen ? scheduleFromChatBusy : composerBusy}
                     >
                       <span className="relative inline-flex items-center justify-center gap-1.5">
                         {scheduleOpen ? (
                           <>
                             <Clock className="size-5" aria-hidden />
-                            <span className="hidden text-sm font-semibold sm:inline">
-                              Queue
-                            </span>
+                            <span className="hidden text-sm font-semibold sm:inline">Queue</span>
                           </>
                         ) : (
                           <>
-                            <Send
-                              className={cn(
-                                "size-5",
-                                composerBusy && "opacity-40",
-                              )}
-                              aria-hidden
-                            />
+                            <Send className={cn("size-5", composerBusy && "opacity-40")} aria-hidden />
                             {composerBusy ? (
-                              <Loader2
-                                className="absolute size-4 animate-spin text-white/90"
-                                aria-hidden
-                              />
+                              <Loader2 className="absolute size-4 animate-spin text-white/90" aria-hidden />
                             ) : null}
                           </>
                         )}
                         {scheduleOpen && scheduleFromChatBusy ? (
-                          <Loader2
-                            className="size-4 animate-spin text-white/90"
-                            aria-hidden
-                          />
+                          <Loader2 className="size-4 animate-spin text-white/90" aria-hidden />
                         ) : null}
                       </span>
                     </Button>
                   </div>
-                  <p className="mt-2 text-[10px] text-muted-foreground dark:text-slate-500">
-                    {scheduleOpen ? (
-                      <>
-                        Pick a time, then this message will be queued for the
-                        selected client.
-                      </>
-                    ) : (
-                      <>
-                        <kbd className="rounded border border-border/60 bg-muted/40 px-1 dark:border-white/10 dark:bg-white/5">
-                          Enter
-                        </kbd>{" "}
-                        send ·{" "}
-                        <kbd className="rounded border border-border/60 bg-muted/40 px-1 dark:border-white/10 dark:bg-white/5">
-                          Shift+Enter
-                        </kbd>{" "}
-                        newline
-                      </>
-                    )}
-                  </p>
+
+                  {/* 3. Toolbar (Icons) and Shortcuts Hint */}
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex shrink-0 items-center gap-1">
+                      {/* Attach dropdown logic remains exact same */}
+                      <div className="relative" ref={attachMenuRef}>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className={cn(
+                            "size-9 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground",
+                            attachMenuOpen && "bg-muted text-foreground",
+                          )}
+                          title="Attach file"
+                          onClick={() => setAttachMenuOpen((v) => !v)}
+                          disabled={uploadPersonalFile.isPending || createFolder.isPending}
+                        >
+                          <Paperclip className="size-4" />
+                        </Button>
+                        {attachMenuOpen && (
+                          <div className="absolute bottom-full left-0 z-50 mb-2 w-52 overflow-hidden rounded-2xl border border-border/60 bg-popover shadow-xl dark:border-white/10 dark:bg-[#0f1722]">
+                            <div className="px-3 py-2 border-b border-border/40">
+                              <p className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Attach</p>
+                            </div>
+                            <button
+                              type="button"
+                              className="flex w-full items-center gap-3 px-3 py-2.5 text-sm text-foreground transition hover:bg-muted"
+                              onClick={() => { localFileInputRef.current?.click(); setAttachMenuOpen(false); }}
+                            >
+                              <Upload className="size-4 shrink-0 text-muted-foreground" />
+                              <div className="text-left">
+                                <p className="font-medium">Upload file</p>
+                                <p className="text-[11px] text-muted-foreground">From your device</p>
+                              </div>
+                            </button>
+                            <button
+                              type="button"
+                              className="flex w-full items-center gap-3 px-3 py-2.5 text-sm text-foreground transition hover:bg-muted"
+                              onClick={() => { setFilePickerOpen(true); setAttachMenuOpen(false); }}
+                            >
+                              <FolderOpen className="size-4 shrink-0 text-muted-foreground" />
+                              <div className="text-left">
+                                <p className="font-medium">File Center</p>
+                                <p className="text-[11px] text-muted-foreground">Pick from workspace</p>
+                              </div>
+                            </button>
+                            <button
+                              type="button"
+                              className="flex w-full items-center gap-3 px-3 py-2.5 text-sm text-foreground transition hover:bg-muted"
+                              onClick={() => { imageFileInputRef.current?.click(); setAttachMenuOpen(false); }}
+                            >
+                              <ImageIcon className="size-4 shrink-0 text-muted-foreground" />
+                              <div className="text-left">
+                                <p className="font-medium">Image</p>
+                                <p className="text-[11px] text-muted-foreground">JPG, PNG, GIF, etc.</p>
+                              </div>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className={cn(
+                          "size-9 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground",
+                          recording && "bg-red-500/15 text-red-400",
+                        )}
+                        title={recording ? "Stop recording" : "Record a voice note"}
+                        onClick={() => void startStopVoice()}
+                      >
+                        {recording ? <Square className="size-3 fill-current" /> : <Mic className="size-4" />}
+                      </Button>
+
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className={cn(
+                          "size-9 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground",
+                          scheduleOpen && "bg-[#6366F1]/15 text-[#8ea1ff]",
+                        )}
+                        title="Schedule message"
+                        onClick={() => setScheduleOpen((value) => !value)}
+                        disabled={!scheduleFromChatEnabled}
+                      >
+                        <Clock className="size-4" />
+                      </Button>
+
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className={cn(
+                          "size-9 rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground",
+                          emojiOpen && "bg-[#6366F1]/15 text-[#8ea1ff]",
+                        )}
+                        title="Emoji"
+                        onClick={() => setEmojiOpen((o) => !o)}
+                      >
+                        <Smile className="size-4" />
+                      </Button>
+                    </div>
+
+                    {/* Keyboard hints at the bottom right */}
+                    <p className="text-[10px] text-muted-foreground dark:text-slate-500">
+                      {scheduleOpen ? (
+                        <>Pick a time, then this message will be queued for the selected client.</>
+                      ) : (
+                        <>
+                          {/* <kbd className="rounded border border-border/60 bg-muted/40 px-1 dark:border-white/10 dark:bg-white/5">Enter</kbd>
+                          {" "}send ·{" "}
+                          <kbd className="rounded border border-border/60 bg-muted/40 px-1 dark:border-white/10 dark:bg-white/5">Shift+Enter</kbd>
+                          {" "}newline */}
+                        </>
+                      )}
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>

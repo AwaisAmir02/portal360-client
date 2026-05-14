@@ -79,6 +79,7 @@ import { CommClientContextPanel } from "@/components/communication/CommClientCon
 import { ConfirmDialog } from "@/components/common/AppDialog";
 import { useCallUi } from "@/contexts/call-ui-context";
 import EmailRulesManager from "../ui/RulesListing";
+import { addToast } from "@heroui/react";
 
 type CommTab =
   | "email"
@@ -488,6 +489,7 @@ export function CommunicationCenterProView() {
       happenedAt: iso,
       metadata: buildMeetingMetadata(meetingPrefs),
     });
+    addToast({ title: "Meeting Created", color: "success" });
     if (meetingReminderOffset !== "none" && clientLabel) {
       const offsetMs = meetingReminderOffset === "15min" ? 15 * 60_000 : meetingReminderOffset === "30min" ? 30 * 60_000 : meetingReminderOffset === "1h" ? 60 * 60_000 : 24 * 60 * 60_000;
       const reminderTime = new Date(new Date(iso).getTime() - offsetMs);

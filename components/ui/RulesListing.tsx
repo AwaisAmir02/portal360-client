@@ -12,6 +12,19 @@ import { Button } from "@/components/ui/button";
 import { useEmailRulesQuery, useEmailRuleMutations, useRuleHistoryQuery } from "@/hooks/use-email-rules";
 import { EmailRuleCondition, EmailRuleAction, EmailRuleField, EmailRuleActionType, EmailRuleOperator } from "@/lib/crm-v2/types";
 
+
+const mapToUpdateDto = (data: any) => {
+    return {
+        name: data.name,
+        description: data.description,
+        stopIfMatch: data.stopIfMatch,
+        priority: Number(data.priority),
+        conditions: data.conditions || [],
+        actions: data.actions || [],
+        isActive: data.isActive
+    };
+};
+
 export default function EmailRulesManager() {
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
     const [selectedRuleId, setSelectedRuleId] = useState<string | null>(null);
@@ -38,11 +51,17 @@ export default function EmailRulesManager() {
     });
 
     const handleSave = () => {
+        const cleanPayload = mapToUpdateDto(formData);
+
         if (selectedRuleId) {
-            update.mutate({ id: selectedRuleId, dto: formData });
+            update.mutate({
+                id: selectedRuleId,
+                dto: cleanPayload
+            });
         } else {
-            create.mutate(formData as any);
+            create.mutate(cleanPayload as any);
         }
+
         setIsSidebarOpen(false);
         resetForm();
     };
@@ -64,71 +83,106 @@ export default function EmailRulesManager() {
         <div className="flex h-[calc(100vh-80px)] gap-0 p-6 bg-[#F3F2F1]"> {/* Outlook Grey Background */}
 
             {/* 1. Main Content Area */}
-            <section className="flex-1 flex flex-col bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-                <header className="p-6 border-b border-slate-100 flex justify-between items-center bg-white/50 backdrop-blur-md sticky top-0 z-10">
+            <section className="flex-1 flex flex-col bg-[#F8FAFC] rounded-3xl border border-slate-200 shadow-xl shadow-slate-200/50 overflow-hidden">
+                {/* Header with better Glassmorphism effect */}
+                <header className="p-8 border-b border-slate-200/60 flex justify-between items-center bg-white/70 backdrop-blur-xl sticky top-0 z-10">
                     <div>
-                        <h2 className="text-xl font-bold text-slate-900">Rules</h2>
-                        <p className="text-sm text-slate-500">Rules run in the order shown below, starting with the top rule.</p>
+                        <h2 className="text-2xl font-extrabold text-slate-900 tracking-tight">Email Rules</h2>
+                        <p className="text-sm text-slate-500 mt-1">
+                            Manage your automation flow. <span className="font-medium text-indigo-600">Rules execute top to bottom.</span>
+                        </p>
                     </div>
                     <Button
                         onClick={() => { resetForm(); setIsSidebarOpen(true); }}
-                        className="bg-[#6366F1] hover:bg-[#4F46E5] text-white rounded-2xl px-6 shadow-lg shadow-indigo-100 transition-all"
+                        className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-6 py-6 shadow-lg shadow-indigo-200 transition-all hover:-translate-y-0.5 active:scale-95 flex gap-2"
                     >
-                        <Plus className="size-4" /> Add new rule
+                        <Plus className="size-5" />
+                        <span className="font-semibold">Create New Rule</span>
                     </Button>
                 </header>
 
-                <div className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar">
-                    <div className="p-8 space-y-3 max-w-5xl mx-auto">
+                <div className="flex-1 overflow-y-auto p-8 space-y-6 custom-scrollbar bg-slate-50/50">
+                    <div className="max-w-5xl mx-auto space-y-4">
                         {isLoading ? (
-                            <div className="flex flex-col items-center justify-center h-64 text-slate-400">
-                                <Loader2 className="animate-spin mb-2 text-[#0078D4]" />
-                                <span className="text-sm font-medium">Loading your rules...</span>
+                            <div className="flex flex-col items-center justify-center h-80 text-slate-400 bg-white rounded-3xl border border-dashed border-slate-300">
+                                <Loader2 className="animate-spin mb-4 text-indigo-500 size-8" />
+                                <span className="text-base font-medium">Fetching your automation rules...</span>
                             </div>
-                        ) : rules.map((rule) => (
-                            <div
-                                key={rule.id}
-                                className={cn(
-                                    "group relative bg-white border p-4 rounded-lg hover:border-[#D2D0CE] hover:shadow-sm transition-all cursor-pointer flex items-center gap-4", selectedRuleId === rule.id && "border-[#0078D4] ring-1 ring-[#0078D4]"
-                                )}
-                                onClick={() => {
-                                    setFormData(rule as any);
-                                    setSelectedRuleId(rule.id);
-                                    setIsSidebarOpen(true);
-                                }}
-                            >
-                                <div className="flex items-center justify-center size-8 bg-slate-100 rounded-full text-slate-500">
-                                    <Mail size={16} />
+                        ) : rules.length === 0 ? (
+                            <div className="text-center p-20 bg-white rounded-3xl border border-dashed border-slate-300">
+                                <div className="bg-indigo-50 size-16 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                                    <Mail className="text-indigo-500 size-8" />
                                 </div>
-
-                                <div className="flex-1 min-w-0">
-                                    <div className="flex items-center gap-2">
-                                        <h3 className="text-sm font-semibold text-[#323130] truncate">{rule.name}</h3>
-                                        {rule.isActive ? (
-                                            <span className="text-[10px] text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">On</span>
-                                        ) : (
-                                            <span className="text-[10px] text-slate-400 bg-slate-50 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">Off</span>
-                                        )}
+                                <h3 className="text-lg font-bold text-slate-900">No rules found</h3>
+                                <p className="text-slate-500">Get started by creating your first email rule.</p>
+                            </div>
+                        ) : (
+                            rules.map((rule, index) => (
+                                <div
+                                    key={rule.id}
+                                    className={cn(
+                                        "group relative bg-white border border-slate-200 p-5 rounded-2xl transition-all duration-300 cursor-pointer flex items-center gap-5 hover:shadow-md hover:border-indigo-200",
+                                        selectedRuleId === rule.id ? "ring-2 ring-indigo-500 border-transparent shadow-indigo-100" : "hover:bg-slate-50/50"
+                                    )}
+                                    onClick={() => {
+                                        setFormData(rule as any);
+                                        setSelectedRuleId(rule.id);
+                                        setIsSidebarOpen(true);
+                                    }}
+                                >
+                                    {/* Order Indicator */}
+                                    <div className="absolute -left-3 flex items-center justify-center size-6 bg-white border border-slate-200 rounded-full text-[10px] font-bold text-slate-400 shadow-sm group-hover:text-indigo-500 group-hover:border-indigo-200 transition-colors">
+                                        {index + 1}
                                     </div>
-                                    <p className="text-[12px] text-[#605E5C] truncate italic">{rule.description || "No description provided"}</p>
-                                </div>
 
-                                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                    <button
-                                        onClick={(e) => { e.stopPropagation(); setViewingHistory(rule.id); }}
-                                        className="p-2 hover:bg-slate-50 rounded text-slate-500 transition-colors"
-                                    >
-                                        <History size={16} />
-                                    </button>
-                                    <button
-                                        onClick={(e) => { e.stopPropagation(); remove.mutate(rule.id); }}
-                                        className="p-2 hover:bg-red-50 rounded text-slate-400 hover:text-red-600 transition-colors"
-                                    >
-                                        <Trash2 size={16} />
-                                    </button>
+                                    {/* Icon Box */}
+                                    <div className={cn(
+                                        "flex items-center justify-center size-12 rounded-xl transition-colors shadow-sm",
+                                        rule.isActive ? "bg-indigo-50 text-indigo-600" : "bg-slate-100 text-slate-400"
+                                    )}>
+                                        <Mail size={22} strokeWidth={2.5} />
+                                    </div>
+
+                                    {/* Content */}
+                                    <div className="flex-1 min-w-0">
+                                        <div className="flex items-center gap-3 mb-1">
+                                            <h3 className="text-base font-bold text-slate-800 truncate leading-tight">
+                                                {rule.name}
+                                            </h3>
+                                            <span className={cn(
+                                                "text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-widest border",
+                                                rule.isActive
+                                                    ? "text-emerald-700 bg-emerald-50 border-emerald-100"
+                                                    : "text-slate-400 bg-slate-50 border-slate-200"
+                                            )}>
+                                                {rule.isActive ? "Active" : "Paused"}
+                                            </span>
+                                        </div>
+                                        <p className="text-sm text-slate-500 truncate font-medium">
+                                            {rule.description || "No description provided"}
+                                        </p>
+                                    </div>
+
+                                    {/* Action Buttons */}
+                                    <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-all translate-x-2 group-hover:translate-x-0">
+                                        <button
+                                            onClick={(e) => { e.stopPropagation(); setViewingHistory(rule.id); }}
+                                            className="p-2.5 hover:bg-white hover:shadow-sm border border-transparent hover:border-slate-200 rounded-xl text-slate-500 hover:text-indigo-600 transition-all"
+                                            title="View History"
+                                        >
+                                            <History size={18} />
+                                        </button>
+                                        <button
+                                            onClick={(e) => { e.stopPropagation(); remove.mutate(rule.id); }}
+                                            className="p-2.5 hover:bg-red-50 hover:shadow-sm border border-transparent hover:border-red-100 rounded-xl text-slate-400 hover:text-red-600 transition-all"
+                                            title="Delete Rule"
+                                        >
+                                            <Trash2 size={18} />
+                                        </button>
+                                    </div>
                                 </div>
-                            </div>
-                        ))}
+                            ))
+                        )}
                     </div>
                 </div>
             </section>

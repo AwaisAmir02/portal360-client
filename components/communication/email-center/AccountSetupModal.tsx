@@ -30,6 +30,7 @@ import { useCrmEntities } from "@/hooks/crm/use-crm";
 import { useTeamMembersQuery, type TeamMemberRow } from "@/hooks/use-team-members";
 import type { CrmEntityV2ListRow } from "@/lib/crm/types";
 
+
 interface AccountSetupModalProps {
   onClose: () => void;
 }
@@ -51,28 +52,35 @@ const PROVIDER_CONFIG: {
   bgColor: string;
   description: string;
 }[] = [
-  {
-    id: "GMAIL",
-    label: "Gmail",
-    color: "text-red-600",
-    bgColor: "bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800/40",
-    description: "Connect via Google OAuth 2.0",
-  },
-  {
-    id: "OUTLOOK",
-    label: "Outlook / Microsoft 365",
-    color: "text-blue-600",
-    bgColor: "bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800/40",
-    description: "Connect via Microsoft OAuth 2.0",
-  },
-  {
-    id: "IMAP",
-    label: "Custom (IMAP)",
-    color: "text-foreground",
-    bgColor: "bg-muted/40 border-border/60",
-    description: "Any email provider via IMAP/SMTP",
-  },
-];
+    {
+      id: "GMAIL",
+      label: "Gmail",
+      color: "text-red-600",
+      bgColor: "bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800/40",
+      description: "Connect via Google OAuth 2.0",
+    },
+    {
+      id: "OUTLOOK",
+      label: "Outlook / Microsoft 365",
+      color: "text-blue-600",
+      bgColor: "bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800/40",
+      description: "Connect via Microsoft OAuth 2.0",
+    },
+    {
+      id: "IMAP",
+      label: "Other Email Provider (IMAP)",
+      color: "text-slate-600", // Ek neutral professional color
+      bgColor: "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800",
+      description: "Connect Yahoo, iCloud, or your private work email",
+    },
+    // {
+    //   id: "IMAP",
+    //   label: "Custom (IMAP)",
+    //   color: "text-foreground",
+    //   bgColor: "bg-muted/40 border-border/60",
+    //   description: "Any email provider via IMAP/SMTP",
+    // },
+  ];
 
 export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
   const { data: accounts = [] } = useEmailAccountsQuery();
@@ -201,7 +209,7 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
     );
   }
 
-  function handleCreateSharedMailbox() {
+  function handleCreateSharedMailbox(closeModal: () => void) {
     if (!sharedName.trim() || !sharedEmail.trim()) {
       addToast({ title: "Enter shared mailbox name and email", color: "danger" });
       return;
@@ -230,8 +238,8 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
         defaultTaskPriority,
       },
       {
-        onSuccess: () => {
-          addToast({ title: "Shared mailbox created", color: "success" });
+        onSuccess: (data) => {
+          addToast({ title: "Shared mailbox created successfully!", color: "success" });
           setSharedName("");
           setSharedEmail("");
           setSharedDescription("");
@@ -240,9 +248,14 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
           setAutoCreateTasks(false);
           setDefaultAssigneeIds([]);
           setDefaultDueDays("3");
+          setTimeout(() => closeModal(), 500);
         },
-        onError: () =>
-          addToast({ title: "Failed to create shared mailbox", color: "danger" }),
+        onError: (error) => {
+          addToast({
+            title: "Failed to create shared mailbox",
+            color: "danger",
+          });
+        },
       },
     );
   }
@@ -336,160 +349,160 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
 
               {setupType === "personal" && (
                 <>
-              {step === "choose" && (
-                <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-                  <div className="space-y-3">
-                    <div>
-                      <p className="text-sm font-semibold">Connect new personal mailbox</p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        Choose provider first. Sync and privacy settings on the right apply to this connection.
-                      </p>
-                    </div>
-                    <div className="grid gap-3">
-                      {PROVIDER_CONFIG.map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => {
-                            if (p.id === "IMAP") setStep("imap");
-                            else void handleOAuthConnect(p.id);
-                          }}
-                          disabled={connecting !== null}
-                          className={cn(
-                            "flex w-full items-center gap-3 rounded-2xl border bg-background px-4 py-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary/30 hover:bg-primary/5 disabled:opacity-60",
-                            connecting === p.id && "opacity-60",
-                          )}
-                        >
-                          <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl border", p.bgColor)}>
-                            <Mail className={cn("size-5", p.color)} />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-semibold">
-                              Connect {p.label}
-                            </p>
-                            <p className="mt-0.5 text-xs text-muted-foreground">
-                              {p.description}
-                            </p>
-                          </div>
-                          <ExternalLink className="size-4 shrink-0 text-muted-foreground" />
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <MailboxSettings
-                    syncTimeframe={syncTimeframe}
-                    onSyncTimeframeChange={setSyncTimeframe}
-                    syncFromDate={syncFromDate}
-                    onSyncFromDateChange={setSyncFromDate}
-                    saveAttachments={saveAttachments}
-                    onSaveAttachmentsChange={setSaveAttachments}
-                    orgVisible={orgVisible}
-                    onOrgVisibleChange={setOrgVisible}
-                    orgVisibleClientMapped={orgVisibleClientMapped}
-                    onOrgVisibleClientMappedChange={setOrgVisibleClientMapped}
-                    allowOrgSend={allowOrgSend}
-                    onAllowOrgSendChange={setAllowOrgSend}
-                  />
-                </div>
-              )}
-
-              {step === "imap" && (
-                <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-                  <div className="space-y-4 rounded-2xl border border-border/70 bg-background p-4">
-                  <button
-                    onClick={() => setStep("choose")}
-                    className="text-xs font-medium text-muted-foreground hover:text-foreground"
-                  >
-                    Back to providers
-                  </button>
-                  <div>
-                    <p className="text-sm font-semibold">Connect IMAP mailbox</p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Use an app password from your email provider.
-                    </p>
-                  </div>
-                  <div className="space-y-3">
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-medium">Email address</label>
-                      <Input
-                        value={imapEmail}
-                        onChange={(e) => setImapEmail(e.target.value)}
-                        placeholder="you@example.com"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-medium">Display name (optional)</label>
-                      <Input
-                        value={imapName}
-                        onChange={(e) => setImapName(e.target.value)}
-                        placeholder="Your Name"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-medium">Password / App password</label>
-                      <Input
-                        type="password"
-                        value={imapPassword}
-                        onChange={(e) => setImapPassword(e.target.value)}
-                        placeholder="••••••••"
-                      />
-                    </div>
-                  </div>
-                  </div>
-                  <MailboxSettings
-                    syncTimeframe={syncTimeframe}
-                    onSyncTimeframeChange={setSyncTimeframe}
-                    syncFromDate={syncFromDate}
-                    onSyncFromDateChange={setSyncFromDate}
-                    saveAttachments={saveAttachments}
-                    onSaveAttachmentsChange={setSaveAttachments}
-                    orgVisible={orgVisible}
-                    onOrgVisibleChange={setOrgVisible}
-                    orgVisibleClientMapped={orgVisibleClientMapped}
-                    onOrgVisibleClientMappedChange={setOrgVisibleClientMapped}
-                    allowOrgSend={allowOrgSend}
-                    onAllowOrgSendChange={setAllowOrgSend}
-                  />
-                </div>
-              )}
-              {accounts.length > 0 && (
-                <div className="space-y-2 rounded-2xl border border-border/70 bg-muted/15 p-3">
-                  <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                    Connected accounts
-                  </p>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {accounts.map((acc) => (
-                      <div
-                        key={acc.id}
-                        className="flex items-center gap-3 rounded-xl border border-border/60 bg-background px-3 py-2.5"
-                      >
-                        <ProviderBadge provider={acc.provider} />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-medium">
-                            {acc.displayName ?? acc.emailAddress}
-                          </p>
-                          <p className="truncate text-xs text-muted-foreground">
-                            {acc.emailAddress}
+                  {step === "choose" && (
+                    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+                      <div className="space-y-3">
+                        <div>
+                          <p className="text-sm font-semibold">Connect new personal mailbox</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Choose provider first. Sync and privacy settings on the right apply to this connection.
                           </p>
                         </div>
-                        {acc.status === "ACTIVE" ? (
-                          <CheckCircle2 className="size-4 shrink-0 text-emerald-500" />
-                        ) : (
-                          <AlertCircle className="size-4 shrink-0 text-red-500" />
-                        )}
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="h-7 text-xs text-red-500 hover:text-red-600"
-                          onClick={() => disconnectMutation.mutate(acc.id)}
-                        >
-                          Remove
-                        </Button>
+                        <div className="grid gap-3">
+                          {PROVIDER_CONFIG.map((p) => (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => {
+                                if (p.id === "IMAP") setStep("imap");
+                                else void handleOAuthConnect(p.id);
+                              }}
+                              disabled={connecting !== null}
+                              className={cn(
+                                "flex w-full items-center gap-3 rounded-2xl border bg-background px-4 py-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-primary/30 hover:bg-primary/5 disabled:opacity-60",
+                                connecting === p.id && "opacity-60",
+                              )}
+                            >
+                              <div className={cn("flex size-10 shrink-0 items-center justify-center rounded-xl border", p.bgColor)}>
+                                <Mail className={cn("size-5", p.color)} />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="text-sm font-semibold">
+                                  Connect {p.label}
+                                </p>
+                                <p className="mt-0.5 text-xs text-muted-foreground">
+                                  {p.description}
+                                </p>
+                              </div>
+                              <ExternalLink className="size-4 shrink-0 text-muted-foreground" />
+                            </button>
+                          ))}
+                        </div>
                       </div>
-                    ))}
-                  </div>
-                </div>
-              )}
+                      <MailboxSettings
+                        syncTimeframe={syncTimeframe}
+                        onSyncTimeframeChange={setSyncTimeframe}
+                        syncFromDate={syncFromDate}
+                        onSyncFromDateChange={setSyncFromDate}
+                        saveAttachments={saveAttachments}
+                        onSaveAttachmentsChange={setSaveAttachments}
+                        orgVisible={orgVisible}
+                        onOrgVisibleChange={setOrgVisible}
+                        orgVisibleClientMapped={orgVisibleClientMapped}
+                        onOrgVisibleClientMappedChange={setOrgVisibleClientMapped}
+                        allowOrgSend={allowOrgSend}
+                        onAllowOrgSendChange={setAllowOrgSend}
+                      />
+                    </div>
+                  )}
+
+                  {step === "imap" && (
+                    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+                      <div className="space-y-4 rounded-2xl border border-border/70 bg-background p-4">
+                        <button
+                          onClick={() => setStep("choose")}
+                          className="text-xs font-medium text-muted-foreground hover:text-foreground"
+                        >
+                          Back to providers
+                        </button>
+                        <div>
+                          <p className="text-sm font-semibold">Connect IMAP mailbox</p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Use an app password from your email provider.
+                          </p>
+                        </div>
+                        <div className="space-y-3">
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-medium">Email address</label>
+                            <Input
+                              value={imapEmail}
+                              onChange={(e) => setImapEmail(e.target.value)}
+                              placeholder="you@example.com"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-medium">Display name (optional)</label>
+                            <Input
+                              value={imapName}
+                              onChange={(e) => setImapName(e.target.value)}
+                              placeholder="Your Name"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className="text-xs font-medium">Password / App password</label>
+                            <Input
+                              type="password"
+                              value={imapPassword}
+                              onChange={(e) => setImapPassword(e.target.value)}
+                              placeholder="••••••••"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                      <MailboxSettings
+                        syncTimeframe={syncTimeframe}
+                        onSyncTimeframeChange={setSyncTimeframe}
+                        syncFromDate={syncFromDate}
+                        onSyncFromDateChange={setSyncFromDate}
+                        saveAttachments={saveAttachments}
+                        onSaveAttachmentsChange={setSaveAttachments}
+                        orgVisible={orgVisible}
+                        onOrgVisibleChange={setOrgVisible}
+                        orgVisibleClientMapped={orgVisibleClientMapped}
+                        onOrgVisibleClientMappedChange={setOrgVisibleClientMapped}
+                        allowOrgSend={allowOrgSend}
+                        onAllowOrgSendChange={setAllowOrgSend}
+                      />
+                    </div>
+                  )}
+                  {accounts.length > 0 && (
+                    <div className="space-y-2 rounded-2xl border border-border/70 bg-muted/15 p-3">
+                      <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                        Connected accounts
+                      </p>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {accounts.map((acc) => (
+                          <div
+                            key={acc.id}
+                            className="flex items-center gap-3 rounded-xl border border-border/60 bg-background px-3 py-2.5"
+                          >
+                            <ProviderBadge provider={acc.provider} />
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-medium">
+                                {acc.displayName ?? acc.emailAddress}
+                              </p>
+                              <p className="truncate text-xs text-muted-foreground">
+                                {acc.emailAddress}
+                              </p>
+                            </div>
+                            {acc.status === "ACTIVE" ? (
+                              <CheckCircle2 className="size-4 shrink-0 text-emerald-500" />
+                            ) : (
+                              <AlertCircle className="size-4 shrink-0 text-red-500" />
+                            )}
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 text-xs text-red-500 hover:text-red-600"
+                              onClick={() => disconnectMutation.mutate(acc.id)}
+                            >
+                              Remove
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </>
               )}
             </ModalBody>
@@ -500,7 +513,7 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
               {setupType === "shared" && (
                 <Button
                   className="bg-[#6366F1] text-white hover:bg-[#4F52D9]"
-                  onClick={handleCreateSharedMailbox}
+                  onClick={() => handleCreateSharedMailbox(close)}
                   disabled={createSharedMailbox.isPending}
                 >
                   {createSharedMailbox.isPending ? "Creating…" : "Create shared mailbox"}
@@ -587,59 +600,83 @@ function SharedMailboxSettings({
   }
 
   return (
-    <div className="space-y-4 rounded-xl border border-border/60 bg-muted/15 p-3">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="space-y-1.5 text-xs font-medium">
-          <span>Mailbox name</span>
-          <Input value={name} onChange={(e) => onNameChange(e.target.value)} placeholder="Support" />
-        </label>
-        <label className="space-y-1.5 text-xs font-medium">
-          <span>Email address</span>
-          <Input value={email} onChange={(e) => onEmailChange(e.target.value)} placeholder="support@company.com" />
-        </label>
-      </div>
-      <label className="space-y-1.5 text-xs font-medium">
-        <span>Description</span>
-        <Input value={description} onChange={(e) => onDescriptionChange(e.target.value)} placeholder="Optional" />
-      </label>
-
-      <div className="grid gap-2 sm:grid-cols-2">
-        <button
-          type="button"
-          onClick={() => onMailboxTypeChange("INTERNAL")}
-          className={cn(
-            "rounded-xl border px-3 py-3 text-left transition",
-            mailboxType === "INTERNAL"
-              ? "border-primary/40 bg-primary/10"
-              : "border-border bg-background hover:bg-muted",
-          )}
-        >
-          <p className="text-sm font-semibold">Internal shared mailbox</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            All staff can read, send, create tasks, and reminders.
-          </p>
-        </button>
-        <button
-          type="button"
-          onClick={() => onMailboxTypeChange("CLIENT")}
-          className={cn(
-            "rounded-xl border px-3 py-3 text-left transition",
-            mailboxType === "CLIENT"
-              ? "border-primary/40 bg-primary/10"
-              : "border-border bg-background hover:bg-muted",
-          )}
-        >
-          <p className="text-sm font-semibold">Client mailbox</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Every incoming email is treated as related to one client.
-          </p>
-        </button>
+    <div className="space-y-6">
+      {/* Section 1: Basic Information */}
+      <div className="space-y-4 rounded-xl border border-border/50 p-4 bg-background">
+        {/* <h3 className="text-sm font-semibold text-foreground/80">Mailbox Details</h3> */}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-2">
+            <label className="text-xs font-medium text-muted-foreground">Mailbox name</label>
+            <Input
+              value={name}
+              onChange={(e) => onNameChange(e.target.value)}
+              placeholder="Support"
+              className="h-10"
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <label className="text-xs font-medium text-muted-foreground">Email address</label>
+            <Input
+              value={email}
+              onChange={(e) => onEmailChange(e.target.value)}
+              placeholder="support@company.com"
+              className="h-10"
+            />
+          </div>
+        </div>
+        <div className="flex flex-col gap-2">
+          <label className="text-xs font-medium text-muted-foreground">Description</label>
+          <Input
+            value={description}
+            onChange={(e) => onDescriptionChange(e.target.value)}
+            placeholder="Brief description of this mailbox (Optional)"
+            className="h-10"
+          />
+        </div>
       </div>
 
+      {/* Section 2: Mailbox Type Selection */}
+      <div className="space-y-3">
+        <label className="text-xs font-medium text-muted-foreground ml-1">Select Mailbox Type</label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <button
+            type="button"
+            onClick={() => onMailboxTypeChange("INTERNAL")}
+            className={cn(
+              "rounded-xl border px-3 py-3 text-left transition",
+              mailboxType === "INTERNAL"
+                ? "border-primary/40 bg-primary/10"
+                : "border-border bg-background hover:bg-muted",
+            )}
+          >
+            <p className="text-sm font-semibold">Internal shared mailbox</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              All staff can read, send, create tasks, and reminders.
+            </p>
+          </button>
+          <button
+            type="button"
+            onClick={() => onMailboxTypeChange("CLIENT")}
+            className={cn(
+              "rounded-xl border px-3 py-3 text-left transition",
+              mailboxType === "CLIENT"
+                ? "border-primary/40 bg-primary/10"
+                : "border-border bg-background hover:bg-muted",
+            )}
+          >
+            <p className="text-sm font-semibold">Client mailbox</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Every incoming email is treated as related to one client.
+            </p>
+          </button>
+        </div>
+      </div>
+
+      {/* Section 3: Conditional Client Settings */}
       {mailboxType === "CLIENT" && (
-        <div className="space-y-4 rounded-xl border border-border/60 bg-background p-3">
-          <label className="space-y-1.5 text-xs font-medium">
-            <span>Assigned client</span>
+        <div className="animate-in fade-in slide-in-from-top-2 duration-300 space-y-4 rounded-xl border border-primary/20 bg-primary/5 p-4">
+          <div className="flex flex-col gap-2">
+            <label className="text-xs font-medium">Assigned client</label>
             <select
               className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none"
               value={clientId}
@@ -652,35 +689,69 @@ function SharedMailboxSettings({
                 </option>
               ))}
             </select>
-          </label>
 
-          <BooleanChoice
-            label="Automatically create tasks for every received email"
-            value={autoCreateTasks}
-            onChange={onAutoCreateTasksChange}
-          />
+          </div>
+
+          <div className="pt-2">
+            <BooleanChoice
+              label="Automatically create tasks for every received email"
+              value={autoCreateTasks}
+              onChange={onAutoCreateTasksChange}
+            />
+
+          </div>
 
           {autoCreateTasks && (
-            <div className="space-y-3">
-              <div className="space-y-1.5">
-                <p className="text-xs font-medium">Default assignees</p>
-                <div className="max-h-28 overflow-y-auto rounded-lg border border-border/60 p-2">
+            <div className="mt-4 space-y-4 border-t border-primary/10 pt-4">
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-muted-foreground">Default assignees</p>
+
+                {/* UI Update: Selected Users as Tags (No logic change) */}
+                <div className="flex flex-wrap gap-1.5 min-h-6.5">
+                  {teamMembers.filter(m => defaultAssigneeIds.includes(m.id)).length === 0 ? (
+                    <span className="text-[10px] text-muted-foreground italic px-1">No one selected</span>
+                  ) : (
+                    teamMembers.filter(m => defaultAssigneeIds.includes(m.id)).map(member => (
+                      <div
+                        key={member.id}
+                        className="flex items-center gap-1 bg-primary/10 border border-primary/20 text-primary px-2 py-0.5 rounded-full text-[10px] font-medium"
+                      >
+                        <span>{member.fullName || member.email}</span>
+                        <button
+                          type="button"
+                          onClick={() => toggleAssignee(member.id)} // Same old function
+                          className="hover:text-destructive transition-colors"
+                        >
+                          <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg>
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div className="max-h-28 overflow-y-auto rounded-lg border border-border/60 bg-background p-1">
                   {teamMembers.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">No staff members found</p>
+                    <p className="p-2 text-xs text-muted-foreground">No staff members found</p>
                   ) : (
                     teamMembers.map((member) => {
-                      const label =
-                        member.fullName ||
-                        [member.firstName, member.lastName].filter(Boolean).join(" ") ||
-                        member.email;
+                      const isSelected = defaultAssigneeIds.includes(member.id);
                       return (
-                        <label key={member.id} className="flex items-center gap-2 py-1 text-xs">
+                        <label
+                          key={member.id}
+                          className={cn(
+                            "flex items-center gap-2 px-2 py-1.5 rounded-md cursor-pointer transition-all text-xs",
+                            isSelected ? "bg-primary/5 font-medium" : "hover:bg-muted"
+                          )}
+                        >
                           <input
                             type="checkbox"
-                            checked={defaultAssigneeIds.includes(member.id)}
+                            checked={isSelected}
                             onChange={() => toggleAssignee(member.id)}
+                            className="accent-primary h-3.5 w-3.5"
                           />
-                          <span>{label}</span>
+                          <span className={isSelected ? "text-primary" : "text-foreground"}>
+                            {member.fullName || member.email}
+                          </span>
                         </label>
                       );
                     })
@@ -688,46 +759,26 @@ function SharedMailboxSettings({
                 </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="space-y-1.5 text-xs font-medium">
-                  <span>Due within days</span>
-                  <Input
-                    type="number"
-                    min={0}
-                    value={defaultDueDays}
-                    onChange={(e) => onDefaultDueDaysChange(e.target.value)}
-                  />
-                </label>
-                <label className="space-y-1.5 text-xs font-medium">
-                  <span>Task type</span>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-medium">Due within days</label>
+                  <Input type="number" min={0} value={defaultDueDays} onChange={(e) => onDefaultDueDaysChange(e.target.value)} />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-medium">Task type</label>
                   <select
-                    className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none"
+                    className="h-10.5 rounded-xl border bg-background px-3 text-sm outline-none"
                     value={defaultBillingType}
-                    onChange={(e) => onDefaultBillingTypeChange(e.target.value as "TIME_BASED" | "VALUE_BASED")}
+                    onChange={(e) => onDefaultBillingTypeChange(e.target.value as any)}
                   >
                     <option value="TIME_BASED">Time-based</option>
                     <option value="VALUE_BASED">Value-based</option>
                   </select>
-                </label>
-              </div>
-
-              {defaultBillingType === "VALUE_BASED" && (
-                <label className="space-y-1.5 text-xs font-medium">
-                  <span>Default task value</span>
-                  <Input
-                    type="number"
-                    min={0}
-                    value={defaultTaskValue}
-                    onChange={(e) => onDefaultTaskValueChange(e.target.value)}
-                  />
-                </label>
-              )}
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="space-y-1.5 text-xs font-medium">
-                  <span>Default status</span>
+                </div>
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-medium">Default status</label>
                   <select
-                    className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none"
+                    className="h-10.5 rounded-xl border bg-background px-3 text-sm outline-none"
                     value={defaultTaskStatus}
                     onChange={(e) => onDefaultTaskStatusChange(e.target.value as "TODO" | "IN_PROGRESS" | "REVIEW" | "COMPLETED")}
                   >
@@ -736,11 +787,12 @@ function SharedMailboxSettings({
                     <option value="REVIEW">Review</option>
                     <option value="COMPLETED">Completed</option>
                   </select>
-                </label>
-                <label className="space-y-1.5 text-xs font-medium">
-                  <span>Default priority</span>
+
+                </div>
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-medium">Default priority</label>
                   <select
-                    className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm outline-none"
+                    className="h-10.5 rounded-xl border bg-background px-3 text-sm outline-none"
                     value={defaultTaskPriority}
                     onChange={(e) => onDefaultTaskPriorityChange(e.target.value as "LOW" | "MEDIUM" | "HIGH" | "URGENT")}
                   >
@@ -749,18 +801,38 @@ function SharedMailboxSettings({
                     <option value="HIGH">High</option>
                     <option value="URGENT">Urgent</option>
                   </select>
-                </label>
+
+                </div>
+
+                {defaultBillingType === "VALUE_BASED" && (
+                  <label className="space-y-1.5 text-xs font-medium">
+                    <span>Default task value</span>
+                    <Input
+                      type="number"
+                      min={0}
+                      value={defaultTaskValue}
+                      onChange={(e) => onDefaultTaskValueChange(e.target.value)}
+                    />
+                  </label>
+                )}
+
+
               </div>
             </div>
           )}
         </div>
-      )}
+      )
+      }
 
-      <div className="rounded-lg border border-border/60 bg-background px-3 py-2 text-xs text-muted-foreground">
-        Attachments for shared mailboxes are marked to save in File Center. The
-        mailbox folder is locked against rename/delete by design.
+      {/* Info Footer */}
+      <div className="flex items-start gap-2 rounded-lg bg-muted/30 p-3 text-xs text-muted-foreground border border-border/40">
+        <div className="mt-0.5">ℹ️</div>
+        <p>
+          Attachments for shared mailboxes are marked to save in File Center. The
+          mailbox folder is locked against rename/delete by design.
+        </p>
       </div>
-    </div>
+    </div >
   );
 }
 

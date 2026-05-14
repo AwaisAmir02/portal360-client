@@ -270,7 +270,21 @@ export function useDisconnectEmailAccountMutation() {
   return useMutation({
     mutationFn: (accountId: string) =>
       apiDelete(`/api/email-center/accounts/${accountId}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: emailCenterQK.accounts() }),
+    onMutate: async (accountId: string) => {
+      await qc.cancelQueries({ queryKey: emailCenterQK.accounts() });
+      const previous = qc.getQueryData<EmailAccountRow[]>(emailCenterQK.accounts());
+      qc.setQueryData<EmailAccountRow[]>(
+        emailCenterQK.accounts(),
+        (old) => old?.filter((a) => a.id !== accountId) ?? [],
+      );
+      return { previous };
+    },
+    onError: (_err, _id, ctx) => {
+      if (ctx?.previous) {
+        qc.setQueryData(emailCenterQK.accounts(), ctx.previous);
+      }
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: emailCenterQK.accounts() }),
   });
 }
 

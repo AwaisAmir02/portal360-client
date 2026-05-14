@@ -470,6 +470,7 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
                       <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                         Connected accounts
                       </p>
+                      {/* {console.log(accounts, "acaccountsaccountscounts")} */}
                       <div className="grid gap-2 sm:grid-cols-2">
                         {accounts.map((acc) => (
                           <div

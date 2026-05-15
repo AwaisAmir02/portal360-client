@@ -147,6 +147,8 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
   const [contactRole, setContactRole] = useState("Director");
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [hubPrefs, setHubPrefs] = useState<CrmHubPrefs>(CRM_HUB_DEFAULT_PREFS);
+  /** Avoid persisting default prefs to localStorage before the first load runs (different-origin prod vs local). */
+  const [hubPrefsHydrated, setHubPrefsHydrated] = useState(false);
   const contactViewMode: "table" | "cards" | "kanban" =
     hubPrefs.contactViewMode === "cards" || hubPrefs.contactViewMode === "kanban"
       ? hubPrefs.contactViewMode
@@ -325,12 +327,15 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
       setHubPrefs(prefs);
     } catch {
       setHubPrefs(loadHubPrefs());
+    } finally {
+      setHubPrefsHydrated(true);
     }
   }, []);
 
   useEffect(() => {
+    if (!hubPrefsHydrated) return;
     persistHubPrefs(hubPrefs);
-  }, [hubPrefs]);
+  }, [hubPrefs, hubPrefsHydrated]);
 
   useLayoutEffect(() => {
     const id = entityIdFromUrl?.trim();
@@ -802,6 +807,45 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                 </p>
               </div>
               <div className="space-y-4 px-3.5 py-3">
+                <div>
+                  <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-foreground">
+                    <Sparkles className="size-3.5 shrink-0 opacity-70" />
+                    Overview &amp; metrics
+                  </p>
+                  <label className="mb-2 flex cursor-pointer items-start gap-2.5 rounded-lg border border-border/50 bg-muted/15 px-2.5 py-2.5 dark:border-white/[0.06] dark:bg-white/[0.03] hover:bg-muted/30 dark:hover:bg-white/[0.05]">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 rounded border-border"
+                      checked={hubPrefs.showCrmCharts}
+                      onChange={(e) =>
+                        setHubPrefs((p) => ({ ...p, showCrmCharts: e.target.checked }))
+                      }
+                    />
+                    <span className="leading-snug">
+                      <span className="font-medium text-foreground">Overview dashboard</span>
+                      <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                        Charts and widgets on CRM Home (<span className="font-medium">/crm</span>). Stored in this browser only — production and localhost keep separate settings.
+                      </span>
+                    </span>
+                  </label>
+                  <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border/50 bg-muted/15 px-2.5 py-2.5 dark:border-white/[0.06] dark:bg-white/[0.03] hover:bg-muted/30 dark:hover:bg-white/[0.05]">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 rounded border-border"
+                      checked={hubPrefs.showMetricsStrip}
+                      onChange={(e) =>
+                        setHubPrefs((p) => ({ ...p, showMetricsStrip: e.target.checked }))
+                      }
+                    />
+                    <span className="leading-snug">
+                      <span className="font-medium text-foreground">Quick metrics strip</span>
+                      <span className="mt-0.5 block text-[11px] text-muted-foreground">
+                        Count cards on Clients, Entities, Contacts, Leads (not on Overview).
+                      </span>
+                    </span>
+                  </label>
+                </div>
+
                 <div>
                   <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-foreground">
                     <Users className="size-3.5 shrink-0 opacity-70" />

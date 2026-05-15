@@ -41,6 +41,7 @@ import {
   formatEntityValidationErrors,
   type EntityFormValues,
 } from "@/components/crm/entity-form-schema";
+import { applyAbnLookupFields, extractAbnLookupResponse } from "@/lib/crm/abn-lookup-apply";
 type Contact = {
   firstName: string;
   lastName: string;
@@ -704,16 +705,22 @@ export function AddClientWizard(props: {
     }
     setIsLookupPending(true);
     try {
-      const res = await apiGet(`/api/crm-v2/abn-lookup/${cleanAbn}`) as any;
-      const data = res?.data ?? res;
+      const raw = await apiGet<unknown>(`/api/crm-v2/abn-lookup/${cleanAbn}`);
+      const data = extractAbnLookupResponse(raw);
       if (data) {
-        form.setValue("entityName", data.entityName, { shouldValidate: true, shouldDirty: true });
-        form.setValue("entityType", data.entityType, { shouldValidate: true, shouldDirty: true });
-        if (data.state) form.setValue("state", data.state);
-        if (data.postcode) form.setValue("postcode", data.postcode);
-        if (data.gstRegistered) form.setValue("gstRegistered", true);
-        
-        showToast({ type: "success", text: "ABN Lookup successful! Fields auto-filled." }, 3000);
+        applyAbnLookupFields(form, data, { abnDigits: cleanAbn });
+        const addrs = data.physicalAddresses;
+        if (Array.isArray(addrs) && addrs.length > 1) {
+          showToast(
+            {
+              type: "success",
+              text: `ABR lists ${addrs.length} business locations — filled the current address. You can edit below.`,
+            },
+            4500,
+          );
+        } else {
+          showToast({ type: "success", text: "ABN lookup successful — fields auto-filled." }, 3000);
+        }
       }
     } catch (err) {
       showToast({ type: "error", text: apiErrorMessage(err) || "ABN lookup failed." }, 4000);

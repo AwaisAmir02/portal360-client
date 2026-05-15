@@ -45,9 +45,13 @@ jobs:
           NEXT_PUBLIC_BACKEND_URL: https://portal360v2backend-chhyc3dccdcug6d9.australiaeast-01.azurewebsites.net
           NEXT_PUBLIC_API_BASE_URL: https://portal360v2backend-chhyc3dccdcug6d9.australiaeast-01.azurewebsites.net
           NEXT_PUBLIC_SOCKET_URL: https://portal360v2backend-chhyc3dccdcug6d9.australiaeast-01.azurewebsites.net
-          NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${{ vars.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
-          NEXT_PUBLIC_GOOGLE_PLACES_API_KEY: ${{ secrets.NEXT_PUBLIC_GOOGLE_PLACES_API_KEY }}
-          NEXT_PUBLIC_ENABLE_EMAIL_UI: ${{ vars.NEXT_PUBLIC_ENABLE_EMAIL_UI }}
+          NEXT_PUBLIC_GOOGLE_CLIENT_ID: 952502319088-sksoki2t721v3eornoqvtm0nkihv3itj.apps.googleusercontent.com
+          NEXT_PUBLIC_GOOGLE_PLACES_API_KEY: AIzaSyDWpS-HBlLJ5E7CM1Z0vMs-bRqwSz5Co2k
+          NEXT_PUBLIC_ENABLE_GOOGLE_PLACES_AUTOCOMPLETE: "true"
+          NEXT_PUBLIC_ENABLE_EMAIL_UI: "1"
+          NEXT_PUBLIC_XERO_MARKETPLACE_ENABLED: "true"
+          NEXT_PUBLIC_REQUIRE_SIGNUP_EMAIL_VERIFICATION: "false"
+          NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: pk_test_51T1ycEAQXAaxMP61POJxpk52e1ba3KnGeVtHq0Ck9O5l7uBhOccYbn8OR3YSt4Fvi73I5uWdoO1ehCuruJx2Smnf00G2VckOf8
         run: npm run build
 
       - name: Verify Next.js build output

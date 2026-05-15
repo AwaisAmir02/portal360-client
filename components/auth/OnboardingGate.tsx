@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 
 import { PortalPageLoader } from "@/components/common/PortalPageLoader";
 import { Button } from "@/components/ui/button";
 import { clearPortalTokens } from "@/lib/api-client";
 import {
+  canUsePortalWorkspace,
   hasActivePlan,
   usePortalSession,
 } from "@/hooks/use-portal-session";
@@ -23,14 +24,24 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
     serverSnapshot,
   );
   const { data, isPending, isError, refetch, isFetching } = usePortalSession();
+  const billingRefetchDoneRef = useRef(false);
 
   useEffect(() => {
     if (isPending || !data) return;
     if (!data.clientRes.success) return;
     if (!hasActivePlan(data)) {
       router.replace("/get-started");
+      return;
     }
-  }, [isPending, data, router]);
+    if (!canUsePortalWorkspace(data)) {
+      if (!billingRefetchDoneRef.current) {
+        billingRefetchDoneRef.current = true;
+        void refetch();
+        return;
+      }
+      router.replace("/billing/activate");
+    }
+  }, [isPending, data, router, refetch]);
 
   useEffect(() => {
     if (isError) {
@@ -134,7 +145,7 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!data || !data.clientRes.success || !hasActivePlan(data)) {
+  if (!data || !data.clientRes.success || !canUsePortalWorkspace(data)) {
     return null;
   }
 

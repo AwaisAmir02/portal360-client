@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 import { FileCenterShareModal } from "@/components/file-center/FileCenterShareModal";
 import { FileCenterCompanyCard } from "@/components/file-center/FileCenterCompanyCard";
 import { FileCenterStatsBar } from "@/components/file-center/FileCenterStatsBar";
+import { PlanUpgradeModal } from "@/components/billing/PlanUpgradeModal";
+import { isPlanLimitError } from "@/lib/limit-errors";
 import {
   useBatchDeletePersonalFilesMutation,
   useCreatePersonalFileMutation,
@@ -667,6 +669,10 @@ export function UserFileCenterView({
   const [uploadQueue, setUploadQueue] = React.useState<
     { name: string; error?: string }[]
   >([]);
+  const [showAddFileModal, setShowAddFileModal] = React.useState(false);
+  const [addFileModalTab, setAddFileModalTab] = React.useState<"upload" | "link">("upload");
+  const [planUpgradeOpen, setPlanUpgradeOpen] = React.useState(false);
+  const [planUpgradeReason, setPlanUpgradeReason] = React.useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [shareFile, setShareFile] = React.useState<UserPersonalFileRow | null>(
     null,
@@ -856,6 +862,11 @@ export function UserFileCenterView({
           file,
         });
       } catch (e) {
+        if (isPlanLimitError(e)) {
+          setPlanUpgradeReason(apiErrorMessage(e));
+          setPlanUpgradeOpen(true);
+          break;
+        }
         errors.push({ name: file.name, error: apiErrorMessage(e) });
       }
     }
@@ -891,7 +902,14 @@ export function UserFileCenterView({
       });
       setLinkUrl("");
       setLinkLabel("");
+      setShowAddFileModal(false);
     } catch (e) {
+      if (isPlanLimitError(e)) {
+        setPlanUpgradeReason(apiErrorMessage(e));
+        setPlanUpgradeOpen(true);
+        setShowAddFileModal(false);
+        return;
+      }
       setLinkErr(apiErrorMessage(e));
     }
   };
@@ -1656,141 +1674,51 @@ export function UserFileCenterView({
                   </div>
                 </div>
 
-                <div className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(360px,0.9fr)]">
-                  <div
-                    className={cn(
-                      "group relative overflow-hidden rounded-2xl border-2 border-dashed border-slate-200 bg-white p-5 shadow-sm transition-all duration-150 dark:border-white/10 dark:bg-neutral-900/30",
-                      dropActive &&
-                        "border-indigo-400 bg-indigo-50 shadow-lg shadow-indigo-500/10 dark:bg-indigo-500/10",
-                    )}
-                    onDragOver={(e) => {
-                      e.preventDefault();
-                      setDropActive(true);
-                    }}
-                    onDragLeave={() => setDropActive(false)}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      setDropActive(false);
-                      if (e.dataTransfer.files?.length)
-                        void processFilesForUpload(e.dataTransfer.files);
-                    }}
+                {/* Add files action bar */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    className="h-9 gap-2 rounded-xl bg-indigo-600 px-4 text-sm text-white shadow-sm shadow-indigo-600/20 hover:bg-indigo-500"
+                    onClick={() => { setAddFileModalTab("upload"); setShowAddFileModal(true); }}
                   >
-                    <div className="flex min-h-[132px] items-center gap-5">
-                      <span className="flex size-16 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100 transition-transform group-hover:scale-[1.03] dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-500/20">
-                        <Upload className="size-7" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-base font-semibold text-slate-950 dark:text-white">
-                          Drop files here
-                        </p>
-                        <p className="mt-1 max-w-md text-sm leading-6 text-slate-500">
-                          Drag and drop files into this folder, or browse from your device. Max {Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))}MB per file.
-                        </p>
-                        <div className="mt-3 flex flex-wrap gap-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                          <span className="rounded-full bg-slate-100 px-2.5 py-1 dark:bg-white/10">
-                            PDF
-                          </span>
-                          <span className="rounded-full bg-slate-100 px-2.5 py-1 dark:bg-white/10">
-                            DOCX
-                          </span>
-                          <span className="rounded-full bg-slate-100 px-2.5 py-1 dark:bg-white/10">
-                            XLSX
-                          </span>
-                          <span className="rounded-full bg-slate-100 px-2.5 py-1 dark:bg-white/10">
-                            Images
-                          </span>
-                        </div>
-                      </div>
-                      <Button
-                        type="button"
-                        className="h-11 shrink-0 rounded-2xl bg-indigo-600 px-5 text-white shadow-lg shadow-indigo-600/20 hover:bg-indigo-500"
-                        disabled={uploadPersonalFile.isPending}
-                        onClick={() => fileInputRef.current?.click()}
-                      >
-                        {uploadPersonalFile.isPending ? (
-                          <Loader2 className="size-4 animate-spin" />
-                        ) : (
-                          "Choose files"
-                        )}
-                      </Button>
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        multiple
-                        className="hidden"
-                        onChange={(e) => {
-                          if (e.target.files?.length)
-                            void processFilesForUpload(e.target.files);
-                          e.target.value = "";
-                        }}
-                      />
-                    </div>
-                    {uploadQueue.length > 0 ? (
-                      <ul className="mt-4 space-y-1 rounded-xl bg-slate-50 p-3 text-left text-xs dark:bg-white/[0.04]">
-                        {uploadQueue.map((u, i) => (
-                          <li key={i} className={u.error ? "text-red-600" : "text-neutral-500"}>
-                            {u.name}
-                            {u.error ? ` - ${u.error}` : null}
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                  </div>
-
-                  <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-neutral-900/30">
-                    <div className="flex items-start gap-4">
-                      <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-cyan-50 text-cyan-700 ring-1 ring-cyan-100 dark:bg-cyan-500/15 dark:text-cyan-300 dark:ring-cyan-500/20">
-                        <Link2 className="size-5" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-base font-semibold text-slate-950 dark:text-white">
-                          Link external file
-                        </p>
-                        <p className="mt-1 text-sm leading-6 text-slate-500">
-                          Add a Drive, OneDrive, S3, or signed URL without uploading a copy.
-                        </p>
-                        <div className="mt-4 space-y-3">
-                          <Input
-                            className="h-11 rounded-2xl border-slate-200 bg-slate-50 px-4 shadow-none dark:border-white/10 dark:bg-neutral-950"
-                            placeholder="Paste file URL"
-                            value={linkUrl}
-                            onChange={(e) => {
-                              setLinkUrl(e.target.value);
-                              if (linkErr) setLinkErr(null);
-                            }}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") void addHostedLink();
-                            }}
-                          />
-                          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-                            <Input
-                              className="h-11 min-w-0 rounded-2xl border-slate-200 bg-slate-50 px-4 shadow-none dark:border-white/10 dark:bg-neutral-950"
-                              placeholder="Display name"
-                              value={linkLabel}
-                              onChange={(e) => setLinkLabel(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") void addHostedLink();
-                              }}
-                            />
-                            <Button
-                              type="button"
-                              className="h-11 shrink-0 rounded-2xl bg-cyan-600 px-5 text-white shadow-lg shadow-cyan-600/15 hover:bg-cyan-500"
-                              disabled={createLinkedFile.isPending || !linkUrl.trim()}
-                              onClick={() => void addHostedLink()}
-                            >
-                              {createLinkedFile.isPending ? (
-                                <Loader2 className="size-4 animate-spin" />
-                              ) : (
-                                "Save link"
-                              )}
-                            </Button>
-                          </div>
-                        </div>
-                        {linkErr ? <p className="mt-2 text-xs text-red-600">{linkErr}</p> : null}
-                      </div>
-                    </div>
-                  </div>
+                    <Upload className="size-4" />
+                    Upload files
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-9 gap-2 rounded-xl px-4 text-sm"
+                    onClick={() => { setAddFileModalTab("link"); setShowAddFileModal(true); }}
+                  >
+                    <Link2 className="size-4" />
+                    Link hosted file
+                  </Button>
+                  {uploadPersonalFile.isPending ? (
+                    <span className="flex items-center gap-1.5 text-xs text-indigo-600">
+                      <Loader2 className="size-3.5 animate-spin" /> Uploading…
+                    </span>
+                  ) : null}
+                  {uploadQueue.filter((u) => u.error).length > 0 ? (
+                    <button
+                      type="button"
+                      className="text-xs text-red-500 underline-offset-2 hover:underline"
+                      onClick={() => setUploadQueue([])}
+                    >
+                      {uploadQueue.filter((u) => u.error).length} upload error(s) — clear
+                    </button>
+                  ) : null}
                 </div>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => {
+                    if (e.target.files?.length)
+                      void processFilesForUpload(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
 
                 <div>
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
@@ -2059,6 +1987,159 @@ export function UserFileCenterView({
         open={shareFile !== null}
         onOpenChange={(v) => !v && setShareFile(null)}
       />
+
+      {/* Add files modal — upload tab + link tab */}
+      {showAddFileModal && selectedId ? (
+        <div
+          className="fixed inset-0 z-[310] flex items-end justify-center p-4 sm:items-center"
+          role="dialog"
+          aria-modal="true"
+        >
+          <button
+            type="button"
+            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            aria-label="Close"
+            onClick={() => { setShowAddFileModal(false); setUploadQueue([]); setLinkErr(null); }}
+          />
+          <motion.div
+            initial={{ opacity: 0, y: 20, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ type: "spring", damping: 28, stiffness: 320 }}
+            className="relative z-10 w-full max-w-lg overflow-hidden rounded-2xl border border-border/60 bg-white shadow-2xl dark:border-white/10 dark:bg-neutral-950"
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between border-b border-border/60 px-5 py-4 dark:border-white/10">
+              <h2 className="text-sm font-semibold text-foreground">Add file to folder</h2>
+              <button
+                type="button"
+                className="rounded-lg p-1 text-muted-foreground hover:bg-muted dark:hover:bg-white/5"
+                onClick={() => { setShowAddFileModal(false); setUploadQueue([]); setLinkErr(null); }}
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            {/* Tabs */}
+            <div className="flex border-b border-border/60 dark:border-white/10">
+              {(["upload", "link"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setAddFileModalTab(t)}
+                  className={cn(
+                    "flex-1 py-2.5 text-sm font-medium transition-colors",
+                    addFileModalTab === t
+                      ? "border-b-2 border-indigo-600 text-indigo-600"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {t === "upload" ? "Upload files" : "Link hosted file"}
+                </button>
+              ))}
+            </div>
+
+            <div className="p-5">
+              {addFileModalTab === "upload" ? (
+                <div className="space-y-4">
+                  {/* Drop zone */}
+                  <div
+                    className={cn(
+                      "flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 py-10 text-center transition-all dark:border-white/10 dark:bg-white/[0.03]",
+                      dropActive && "border-indigo-400 bg-indigo-50 dark:bg-indigo-500/10",
+                    )}
+                    onDragOver={(e) => { e.preventDefault(); setDropActive(true); }}
+                    onDragLeave={() => setDropActive(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setDropActive(false);
+                      if (e.dataTransfer.files?.length) {
+                        void processFilesForUpload(e.dataTransfer.files);
+                        setShowAddFileModal(false);
+                      }
+                    }}
+                  >
+                    <span className="flex size-12 items-center justify-center rounded-2xl bg-indigo-100 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300">
+                      <Upload className="size-5" />
+                    </span>
+                    <div>
+                      <p className="text-sm font-semibold text-foreground">Drag files here</p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        PDF, DOCX, XLSX, images · max {Math.round(MAX_UPLOAD_BYTES / (1024 * 1024))} MB each
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      className="gap-2 rounded-xl bg-indigo-600 text-white hover:bg-indigo-500"
+                      disabled={uploadPersonalFile.isPending}
+                      onClick={() => fileInputRef.current?.click()}
+                    >
+                      {uploadPersonalFile.isPending ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        <>
+                          <Upload className="size-4" /> Choose files
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                  {uploadQueue.filter((u) => u.error).length > 0 ? (
+                    <ul className="space-y-1 rounded-xl bg-red-50 p-3 text-xs dark:bg-red-500/10">
+                      {uploadQueue.filter((u) => u.error).map((u, i) => (
+                        <li key={i} className="text-red-600 dark:text-red-400">
+                          {u.name} — {u.error}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-xs text-muted-foreground">
+                    Add a Drive, OneDrive, S3, or signed URL without uploading a copy.
+                  </p>
+                  <Input
+                    className="h-10 rounded-xl"
+                    placeholder="https://drive.google.com/…"
+                    value={linkUrl}
+                    onChange={(e) => { setLinkUrl(e.target.value); if (linkErr) setLinkErr(null); }}
+                    onKeyDown={(e) => { if (e.key === "Enter") void addHostedLink(); }}
+                    autoFocus
+                  />
+                  <Input
+                    className="h-10 rounded-xl"
+                    placeholder="Display name (optional)"
+                    value={linkLabel}
+                    onChange={(e) => setLinkLabel(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === "Enter") void addHostedLink(); }}
+                  />
+                  {linkErr ? <p className="text-xs text-red-500">{linkErr}</p> : null}
+                  <Button
+                    type="button"
+                    className="w-full gap-2 rounded-xl bg-indigo-600 text-white hover:bg-indigo-500"
+                    disabled={createLinkedFile.isPending || !linkUrl.trim()}
+                    onClick={() => void addHostedLink()}
+                  >
+                    {createLinkedFile.isPending ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <>
+                        <Link2 className="size-4" /> Save link
+                      </>
+                    )}
+                  </Button>
+                </div>
+              )}
+            </div>
+          </motion.div>
+        </div>
+      ) : null}
+
+      <PlanUpgradeModal
+        open={planUpgradeOpen}
+        onClose={() => setPlanUpgradeOpen(false)}
+        reason={planUpgradeReason}
+      />
+
       {showComposer ? (
         <div className="fixed inset-0 z-[280] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
           <motion.div

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Sora, Roboto } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
+import { ChunkLoadRecovery } from "@/components/system/ChunkLoadRecovery";
 
 /* ── Sora: Primary typeface — headings, titles, section headers ── */
 const sora = Sora({
@@ -49,6 +50,7 @@ export default function RootLayout({
       className={`${sora.variable} ${roboto.variable}`}
     >
       <body suppressHydrationWarning className="min-h-screen bg-background">
+        <ChunkLoadRecovery />
         <Providers>{children}</Providers>
       </body>
     </html>

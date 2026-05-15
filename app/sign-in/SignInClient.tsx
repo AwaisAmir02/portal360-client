@@ -204,11 +204,8 @@ export function SignInClient() {
   const [mfaHint, setMfaHint] = useState("");
   const [mfaSending, setMfaSending] = useState(false);
 
-  const googleAuthEnabled =
-    process.env.NEXT_PUBLIC_ENABLE_GOOGLE_AUTH !== "false" &&
-    process.env.NEXT_PUBLIC_ENABLE_GOOGLE_AUTH !== "0";
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
-  const googleLoginAvailable = googleAuthEnabled && Boolean(googleClientId);
+  const googleLoginAvailable = Boolean(googleClientId);
 
   const afterAuthRedirect = useCallback(() => {
     const fromNext = safeInternalPath(nextPath);

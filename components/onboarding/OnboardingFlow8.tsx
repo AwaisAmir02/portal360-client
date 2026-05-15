@@ -478,9 +478,8 @@ export function OnboardingFlow8() {
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
 
   /* ── Google OAuth ────────────────────────────────────── */
-  const googleAuthEnabled = process.env.NEXT_PUBLIC_ENABLE_GOOGLE_AUTH !== "false";
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
-  const googleLoginAvailable = googleAuthEnabled && Boolean(googleClientId);
+  const googleLoginAvailable = Boolean(googleClientId);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googleErr, setGoogleErr] = useState<string | null>(null);
   const [googleAuthDone, setGoogleAuthDone] = useState(false);

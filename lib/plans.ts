@@ -9,6 +9,7 @@ export type Plan = {
   id: string;
   name?: string;
   code?: string;
+  family?: string;
   description?: string;
   monthlyPrice?: number;
   annualPrice?: number;
@@ -20,7 +21,18 @@ export type Plan = {
   billingInterval?: string;
   userLimitMin?: number;
   userLimitMax?: number | null;
+  worksheetsLimit?: number | null;
+  xeroFiles?: number | null;
+  myobFiles?: number | null;
+  quickbooksFiles?: number | null;
+  signatureAllowance?: string;
+  includedIntegrations?: string[];
+  xpmAddonPriceMonthly?: number;
+  trialDays?: number;
+  recommendedUsersLabel?: string;
 };
+
+type LooseRecord = Record<string, unknown>;
 
 function toStringOrUndefined(value: unknown): string | undefined {
   if (value === null || value === undefined) return undefined;
@@ -39,6 +51,30 @@ function parseBoolean(value: unknown): boolean | undefined {
     return value !== 0;
   }
   return undefined;
+}
+
+function parseNumberOrNull(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed || /unlimited/i.test(trimmed)) return null;
+    const direct = Number(trimmed);
+    if (Number.isFinite(direct)) return direct;
+    const first = trimmed.match(/(\d+)/);
+    if (first) {
+      const parsed = Number(first[1]);
+      return Number.isFinite(parsed) ? parsed : null;
+    }
+  }
+  return null;
+}
+
+function parseStringArray(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const next = value
+    .map((item) => toStringOrUndefined(item))
+    .filter(Boolean) as string[];
+  return next.length ? next : undefined;
 }
 
 function humanizeKey(key: string) {
@@ -96,12 +132,14 @@ function normalizeFeaturesFromLimits(limits: unknown): string[] {
 
 export function normalizeAddons(raw: unknown): Addon[] | undefined {
   // Swagger often wraps payload like: { success, message, data: [...] }
+  const rawObj = raw && typeof raw === "object" ? (raw as LooseRecord) : null;
   const arr =
-    Array.isArray(raw) ? raw : (raw as any)?.addons ?? (raw as any)?.data ?? (raw as any)?.result;
+    Array.isArray(raw) ? raw : rawObj?.addons ?? rawObj?.data ?? rawObj?.result;
   if (!Array.isArray(arr)) return undefined;
 
   const next = arr
-    .map((a: any) => {
+    .map((entry) => {
+      const a = entry && typeof entry === "object" ? (entry as LooseRecord) : null;
       const id = toStringOrUndefined(a?.id ?? a?.addonId ?? a?.slug ?? a?.code);
       if (!id) return null;
       const priceNumber =
@@ -114,7 +152,7 @@ export function normalizeAddons(raw: unknown): Addon[] | undefined {
         id,
         name: toStringOrUndefined(a?.name ?? a?.title),
         description: toStringOrUndefined(a?.description ?? a?.shortDescription),
-        price: Number.isFinite(priceNumber as any) ? (priceNumber as number) : undefined,
+        price: typeof priceNumber === "number" && Number.isFinite(priceNumber) ? priceNumber : undefined,
       } satisfies Addon;
     })
     .filter(Boolean);
@@ -122,7 +160,7 @@ export function normalizeAddons(raw: unknown): Addon[] | undefined {
   return next as Addon[];
 }
 
-export function normalizePlans(payload: any): Plan[] {
+export function normalizePlans(payload: unknown): Plan[] {
   // Swagger sample for `GET /api/billing/plans`:
   // { success, message, data: [ { code, name, features: [{ key, limitValue }] } ] }
   const raw =
@@ -136,7 +174,8 @@ export function normalizePlans(payload: any): Plan[] {
   if (!arr) return [];
 
   return arr
-    .map((p: any) => {
+    .map((entry) => {
+      const p = entry && typeof entry === "object" ? (entry as LooseRecord) : null;
       const id = toStringOrUndefined(p?.id ?? p?.planId ?? p?.slug ?? p?.code);
       if (!id) return null;
 
@@ -156,13 +195,25 @@ export function normalizePlans(payload: any): Plan[] {
       const featuresLegacy: string[] = (() => {
         if (Array.isArray(featuresLegacyRaw)) {
           return featuresLegacyRaw
-            .map((f: any) => {
+            .map((featureEntry) => {
+              const f =
+                featureEntry && typeof featureEntry === "object"
+                  ? (featureEntry as LooseRecord)
+                  : featureEntry;
               if (f && typeof f === "object") {
                 const key =
-                  toStringOrUndefined(f.key ?? f.code ?? f.name ?? f.featureKey) ??
+                  toStringOrUndefined(
+                    (f as LooseRecord).key ??
+                      (f as LooseRecord).code ??
+                      (f as LooseRecord).name ??
+                      (f as LooseRecord).featureKey,
+                  ) ??
                   undefined;
                 const limitValue =
-                  f.limitValue ?? f.limit_value ?? f.limit ?? f.value;
+                  (f as LooseRecord).limitValue ??
+                  (f as LooseRecord).limit_value ??
+                  (f as LooseRecord).limit ??
+                  (f as LooseRecord).value;
                 const limitStr =
                   limitValue === undefined || limitValue === null
                     ? undefined
@@ -220,6 +271,31 @@ export function normalizePlans(payload: any): Plan[] {
       const { min: userLimitMin, max: userLimitMax } = parseUsers(
         p?.limits?.users ?? p?.limits?.userLimit ?? p?.limits?.userLimitMax,
       );
+      const code = toStringOrUndefined(p?.code);
+      const family = code?.replace(/_(monthly|yearly)$/i, "");
+      const worksheetsLimit = parseNumberOrNull(
+        p?.limits?.worksheets ?? p?.limits?.maxWorksheets,
+      );
+      const xeroFiles = parseNumberOrNull(
+        p?.limits?.xeroFiles ?? p?.limits?.xeroCompanyFiles,
+      );
+      const myobFiles = parseNumberOrNull(p?.limits?.myobFiles);
+      const quickbooksFiles = parseNumberOrNull(p?.limits?.quickbooksFiles);
+      const signatureAllowance =
+        toStringOrUndefined(
+          p?.limits?.signatureAllowance ?? p?.limits?.maxESignDocuments,
+        ) ?? undefined;
+      const includedIntegrations =
+        parseStringArray(p?.limits?.includedIntegrations) ??
+        (toStringOrUndefined(p?.featuresJson?.Integrations)?.toLowerCase() === "all"
+          ? ["Xero", "MYOB", "QuickBooks"]
+          : undefined);
+      const trialDays = parseNumberOrNull(p?.limits?.trialDays) ?? undefined;
+      const xpmAddonPriceMonthly =
+        parseNumberOrNull(p?.limits?.xpmAddonPriceMonthly) ?? undefined;
+      const recommendedUsersLabel = toStringOrUndefined(
+        p?.limits?.recommendedUsersLabel,
+      );
 
       const monthlyPrice =
         typeof p?.monthlyPrice === "number" ? p.monthlyPrice : Number(p?.monthlyPrice);
@@ -246,7 +322,8 @@ export function normalizePlans(payload: any): Plan[] {
 
       return {
         id,
-        code: toStringOrUndefined(p?.code),
+        code,
+        family,
         name,
         description,
         price,
@@ -264,8 +341,16 @@ export function normalizePlans(payload: any): Plan[] {
         billingInterval,
         userLimitMin: userLimitMin !== undefined ? userLimitMin : undefined,
         userLimitMax: userLimitMax !== undefined ? userLimitMax : undefined,
+        worksheetsLimit,
+        xeroFiles,
+        myobFiles,
+        quickbooksFiles,
+        signatureAllowance,
+        includedIntegrations,
+        xpmAddonPriceMonthly,
+        trialDays,
+        recommendedUsersLabel,
       } satisfies Plan;
     })
     .filter(Boolean) as Plan[];
 }
-

@@ -1,381 +1,577 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
-// No step-change animation in onboarding flow UI.
+import { AnimatePresence, motion } from "framer-motion";
 import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
   CheckCircle2,
-  CreditCard,
+  Eye,
+  EyeOff,
+  Files,
   Loader2,
   Mail,
   ShieldCheck,
+  Building2,
+  Calculator,
+  Scale,
+  Megaphone,
+  Briefcase,
+  PartyPopper,
+  PlugZap,
   Users,
 } from "lucide-react";
 
-import { apiErrorMessage, apiGet, apiPost, storePortalTokens } from "@/lib/api-client";
+import { apiErrorMessage, apiGet, apiPatch, apiPost, storePortalTokens } from "@/lib/api-client";
 import { portalSessionQueryKey } from "@/hooks/use-portal-session";
-import { normalizeAddons, normalizePlans, type Addon, type Plan } from "@/lib/plans";
+import { normalizePlans, type Plan } from "@/lib/plans";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { PricingCard } from "@/components/pricing/PricingCard";
-import { AddonsPicker } from "@/components/pricing/AddonsPicker";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
-import { FormField } from "@/components/onboarding/FormField";
 import { GooglePlacesAddressInput } from "@/components/onboarding/GooglePlacesAddressInput";
-import { GlowingEffect } from "@/components/ui/glowing-effect";
-import { Sparkles, Check } from "lucide-react";
+import { SignupOtpInput } from "@/components/onboarding/SignupOtpInput";
+import { cn } from "@/lib/utils";
 
-type Step = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
-const TOTAL_STEPS = 8;
+/* ─── Types ──────────────────────────────────────────────────── */
+type FlowStep = "plan" | "account" | "workspace" | "payment" | "success";
+
+const VISIBLE_STEPS: FlowStep[] = ["plan", "account", "payment", "workspace"];
+
+const STEP_LABEL: Record<FlowStep, string> = {
+  plan: "Choose plan",
+  account: "Your account",
+  workspace: "Company details",
+  payment: "Card details",
+  success: "Done",
+};
 
 const COUNTRY_OPTIONS = [
-  { name: "Australia" },
-  { name: "New Zealand" },
-  { name: "United Kingdom" },
-  { name: "United States" },
-  { name: "Canada" },
-  { name: "Singapore" },
-  { name: "India" },
-  { name: "Pakistan" },
-  { name: "United Arab Emirates" },
-] as const;
+  "Australia",
+  "New Zealand",
+  "United Kingdom",
+  "United States",
+  "Canada",
+  "Singapore",
+  "India",
+  "Pakistan",
+  "United Arab Emirates",
+];
 
+const INDUSTRY_OPTIONS = [
+  { id: "Accounting", label: "Accounting", icon: Calculator, desc: "Tax, bookkeeping & audit", disabled: false },
+  { id: "Legal", label: "Legal", icon: Scale, desc: "Law firms & conveyancing", disabled: true },
+  { id: "Marketing", label: "Marketing", icon: Megaphone, desc: "Agencies & consultancies", disabled: true },
+  { id: "Consulting", label: "Consulting", icon: Briefcase, desc: "Business & management", disabled: true },
+];
+
+/* ─── Google OAuth helpers ───────────────────────────────────── */
+function decodeGoogleJwt(token: string): Record<string, unknown> {
+  try {
+    const base64 = token.split(".")[1]?.replace(/-/g, "+").replace(/_/g, "/");
+    if (!base64) return {};
+    return JSON.parse(atob(base64));
+  } catch {
+    return {};
+  }
+}
+
+function extractTokens(v: unknown): { accessToken: string; refreshToken?: string } | null {
+  const d = (v as { data?: unknown } | null)?.data ?? v;
+  if (
+    typeof d === "object" &&
+    d !== null &&
+    "accessToken" in d &&
+    typeof (d as Record<string, unknown>).accessToken === "string" &&
+    (d as Record<string, unknown>).accessToken
+  ) {
+    const rec = d as Record<string, unknown>;
+    return {
+      accessToken: rec.accessToken as string,
+      refreshToken: typeof rec.refreshToken === "string" ? rec.refreshToken : undefined,
+    };
+  }
+  return null;
+}
+
+type GoogleWindow = Window & {
+  google?: {
+    accounts: {
+      id: {
+        initialize: (cfg: unknown) => void;
+        renderButton: (el: HTMLElement, opts: unknown) => void;
+      };
+    };
+  };
+};
+
+function GoogleSignInButton({
+  onCredential,
+  loading,
+}: {
+  onCredential: (cred: { credential: string }) => void;
+  loading: boolean;
+}) {
+  const btnRef = useRef<HTMLDivElement>(null);
+  const callbackRef = useRef(onCredential);
+  callbackRef.current = onCredential;
+
+  useEffect(() => {
+    let cancelled = false;
+    const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+    if (!clientId) return;
+
+    const init = () => {
+      if (cancelled || !btnRef.current) return;
+      const g = (window as GoogleWindow).google;
+      if (!g?.accounts?.id) return;
+      g.accounts.id.initialize({
+        client_id: clientId,
+        callback: (cred: { credential: string }) => callbackRef.current(cred),
+      });
+      g.accounts.id.renderButton(btnRef.current, {
+        theme: "outline",
+        size: "large",
+        width: "100%",
+        text: "continue_with",
+        locale: "en",
+      });
+    };
+
+    if ((window as GoogleWindow).google?.accounts?.id) {
+      init();
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = "https://accounts.google.com/gsi/client";
+    script.async = true;
+    script.defer = true;
+    script.onload = init;
+    document.body.appendChild(script);
+    return () => {
+      cancelled = true;
+      script.remove();
+    };
+  }, []);
+
+  return (
+    <div className="relative min-h-12 w-full overflow-hidden rounded-xl">
+      <div
+        className="pointer-events-none relative z-0 flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-border/70 bg-background/80 px-4 shadow-sm"
+        aria-hidden
+      >
+        <Image src="/branding/icons8-google-48.png" alt="" width={24} height={24} className="size-6 shrink-0" />
+        <span className="text-sm font-medium text-foreground">Continue with Google</span>
+      </div>
+      <div
+        ref={btnRef}
+        className={cn(
+          "absolute inset-0 z-10 opacity-0 [&_iframe]:h-full [&_iframe]:min-h-12 [&_iframe]:w-full",
+          loading && "pointer-events-none",
+        )}
+      />
+      {loading && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center gap-2 rounded-xl bg-background/70 text-sm text-muted-foreground backdrop-blur-[2px]">
+          <Loader2 className="size-5 animate-spin shrink-0" aria-hidden />
+          <span>Signing in with Google…</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ─── Animation helpers ──────────────────────────────────────── */
+const pageVariants = {
+  enter: (dir: number) => ({
+    opacity: 0,
+    x: dir > 0 ? 48 : -48,
+  }),
+  center: {
+    opacity: 1,
+    x: 0,
+  },
+  exit: (dir: number) => ({
+    opacity: 0,
+    x: dir > 0 ? -32 : 32,
+  }),
+};
+
+const pageTransition = {
+  duration: 0.32,
+  ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
+};
+
+/* ─── Tiny helpers ───────────────────────────────────────────── */
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-2">
+      <label className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+        {label}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+function TextInput({
+  value,
+  onChange,
+  placeholder,
+  type = "text",
+  disabled,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  type?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <input
+      type={type}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder}
+      disabled={disabled}
+      className="w-full rounded-2xl border border-border/80 bg-background/85 px-4 py-3 text-sm text-foreground shadow-sm outline-none transition placeholder:text-muted-foreground/50 focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
+    />
+  );
+}
+
+function SurfaceCard({
+  eyebrow,
+  title,
+  description,
+  className,
+  children,
+}: {
+  eyebrow?: string;
+  title?: string;
+  description?: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        "rounded-[1.75rem] border border-border/70 bg-card/95 p-5 shadow-[0_24px_80px_-44px_rgba(15,23,42,0.35)] backdrop-blur sm:p-6",
+        className,
+      )}
+    >
+      {(eyebrow || title || description) && (
+        <div className="mb-5 space-y-2">
+          {eyebrow ? (
+            <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
+              {eyebrow}
+            </p>
+          ) : null}
+          {title ? <h2 className="text-2xl font-bold tracking-tight text-foreground">{title}</h2> : null}
+          {description ? <p className="text-sm leading-6 text-muted-foreground">{description}</p> : null}
+        </div>
+      )}
+      {children}
+    </div>
+  );
+}
+
+function StatTile({
+  label,
+  value,
+  hint,
+  className,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+  className?: string;
+}) {
+  return (
+    <div className={cn("rounded-2xl border border-border/70 bg-background/70 px-4 py-3", className)}>
+      <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
+        {label}
+      </p>
+      <p className="mt-2 text-lg font-semibold text-foreground">{value}</p>
+      {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
+    </div>
+  );
+}
+
+function userCapacityLabel(plan: Plan | null) {
+  if (!plan) return "Custom";
+  if (plan.userLimitMax === null) return "Unlimited users";
+  if (typeof plan.userLimitMax === "number" && typeof plan.userLimitMin === "number") {
+    if (plan.userLimitMin === plan.userLimitMax) {
+      return `${plan.userLimitMax} user${plan.userLimitMax === 1 ? "" : "s"}`;
+    }
+    return `${plan.userLimitMin}-${plan.userLimitMax} users`;
+  }
+  if (typeof plan.userLimitMax === "number") {
+    return `Up to ${plan.userLimitMax} users`;
+  }
+  return "Flexible users";
+}
+
+function worksheetsLabel(plan: Plan | null) {
+  if (!plan) return "Flexible";
+  if (plan.worksheetsLimit === null) return "Unlimited";
+  if (typeof plan.worksheetsLimit === "number") return `${plan.worksheetsLimit}`;
+  return "Flexible";
+}
+
+function planSupportsUsers(plan: Plan, requestedUsers: number) {
+  if (plan.userLimitMax === null) return true;
+  if (typeof plan.userLimitMax !== "number") return false;
+  return requestedUsers <= plan.userLimitMax;
+}
+
+/* ─── Main component ─────────────────────────────────────────── */
 export function OnboardingFlow8() {
   const queryClient = useQueryClient();
   const router = useRouter();
   const searchParams = useSearchParams();
   const planFromQuery = searchParams.get("plan");
-  const inviteTokenFromUrl = searchParams.get("invite");
+  const inviteToken = searchParams.get("invite")?.trim() ?? "";
+  const checkoutReturned = searchParams.get("paid") === "1";
+  const checkoutSessionId = searchParams.get("session_id")?.trim() ?? "";
 
-  const [step, setStep] = useState<Step>(1);
+  /* ── Step management ─────────────────────────────────── */
+  const [step, setStep] = useState<FlowStep>(() => {
+    if (checkoutReturned) return "workspace";
+    if (inviteToken) return "account";
+    return "plan";
+  });
+  const [slideDir, setSlideDir] = useState(1);
+
+  const goTo = (next: FlowStep) => {
+    const currentIdx = VISIBLE_STEPS.indexOf(step);
+    const nextIdx = VISIBLE_STEPS.indexOf(next);
+    setSlideDir(nextIdx >= currentIdx ? 1 : -1);
+    setStep(next);
+  };
+
+  const goBack = () => {
+    const idx = VISIBLE_STEPS.indexOf(step);
+    if (idx > 0) goTo(VISIBLE_STEPS[idx - 1]!);
+  };
+
+  /* ── Billing cycle ───────────────────────────────────── */
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
+  const [requestedUsers, setRequestedUsers] = useState(5);
 
+  /* ── Plans ───────────────────────────────────────────── */
   const plansQuery = useQuery({
     queryKey: ["plans", "billing", "onboarding8"],
     queryFn: async () => {
       const payload = await apiGet<unknown>("/api/billing/plans");
       return normalizePlans(payload);
     },
-    enabled: step === 7 || step === 8,
   });
 
-  const addonsQuery = useQuery({
-    queryKey: ["addons", "billing", "onboarding8"],
-    queryFn: async () => {
-      const payload = await apiGet<unknown>("/api/billing/addons");
-      return normalizeAddons(payload);
-    },
-    enabled: step === 7 || step === 8,
-  });
-
-  const plans: Plan[] = plansQuery.data ?? [];
-  const plansLoading = plansQuery.isLoading;
-  const plansError: string | null = plansQuery.error
-    ? (plansQuery.error as Error)?.message ?? "Unable to load plans."
-    : null;
-
-  const addons: Addon[] = addonsQuery.data ?? [];
+  const plans = useMemo(() => plansQuery.data ?? [], [plansQuery.data]);
 
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(planFromQuery ?? null);
+  const displayPlans = useMemo(() => {
+    const orderedFamilies = ["discovery", "starter", "professional", "advanced"];
+    return orderedFamilies
+      .map((family) => {
+        if (family === "discovery") {
+          return plans.find((p) => p.family === family) ?? null;
+        }
+        const exactCode =
+          billingCycle === "annual" ? `${family}_yearly` : `${family}_monthly`;
+        return (
+          plans.find((p) => p.code === exactCode) ??
+          plans.find((p) => p.family === family && p.billingInterval === billingCycle) ??
+          plans.find((p) => p.family === family) ??
+          null
+        );
+      })
+      .filter(Boolean) as Plan[];
+  }, [billingCycle, plans]);
+
+  const recommendedPlan = useMemo(() => {
+    return (
+      displayPlans.find((plan) => planSupportsUsers(plan, requestedUsers)) ??
+      displayPlans[displayPlans.length - 1] ??
+      null
+    );
+  }, [displayPlans, requestedUsers]);
+
+  const selectedPlan =
+    displayPlans.find((p) => p.id === selectedPlanId) ??
+    plans.find((p) => p.id === selectedPlanId) ??
+    null;
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const token = window.localStorage.getItem("portal360-access-token");
-    setStep(Boolean(token) ? 2 : 1);
-  }, []);
+    if (!displayPlans.length) return;
+    if (!selectedPlanId) {
+      setSelectedPlanId(recommendedPlan?.id ?? displayPlans[0]?.id ?? null);
+      return;
+    }
+    const selectedFamily =
+      plans.find((p) => p.id === selectedPlanId)?.family ??
+      selectedPlan?.family ??
+      null;
+    if (!selectedFamily) return;
+    const nextForFamily = displayPlans.find((p) => p.family === selectedFamily);
+    if (nextForFamily && nextForFamily.id !== selectedPlanId) {
+      setSelectedPlanId(nextForFamily.id);
+    }
+  }, [displayPlans, plans, recommendedPlan, selectedPlan, selectedPlanId]);
 
-  // Step 1: Email OTP + account fields
+  const handleSelectPlan = (planId: string) => {
+    setSelectedPlanId(planId);
+    setTimeout(() => goTo("account"), 280);
+  };
+
+  const displayPrice = useMemo(() => {
+    if (!selectedPlan) return null;
+    if (billingCycle === "annual" && typeof selectedPlan.annualPrice === "number")
+      return `$${selectedPlan.annualPrice}/yr`;
+    if (typeof selectedPlan.monthlyPrice === "number")
+      return `$${selectedPlan.monthlyPrice}/mo`;
+    return selectedPlan.price ?? null;
+  }, [billingCycle, selectedPlan]);
+  const [paymentSyncing, setPaymentSyncing] = useState(false);
+  const [paymentSyncError, setPaymentSyncError] = useState<string | null>(null);
+  const [registrationComplete, setRegistrationComplete] = useState(Boolean(checkoutReturned));
+  const [billingCompleted, setBillingCompleted] = useState(Boolean(checkoutReturned));
+
+  /* ── OTP config ──────────────────────────────────────── */
+  const signupConfigQuery = useQuery({
+    queryKey: ["auth", "signup", "public-config"],
+    queryFn: async () => {
+      const raw = (await apiGet<unknown>("/api/auth/signup/config")) as {
+        data?: { requireEmailVerification?: boolean };
+      };
+      return { requireEmailVerification: raw?.data?.requireEmailVerification === true };
+    },
+    staleTime: 60_000,
+  });
+  const requireOtp = inviteToken
+    ? false
+    : signupConfigQuery.data?.requireEmailVerification !== false;
+
+  /* ── Account state ───────────────────────────────────── */
   const [email, setEmail] = useState("");
   const [otpSent, setOtpSent] = useState(false);
-  const [otpVerified, setOtpVerified] = useState(false);
+  const [otpVerified, setOtpVerified] = useState(!requireOtp || Boolean(inviteToken));
   const [otpSending, setOtpSending] = useState(false);
   const [otpVerifying, setOtpVerifying] = useState(false);
   const [otpCode, setOtpCode] = useState("");
   const [otpErr, setOtpErr] = useState<string | null>(null);
+  const [showAccountFields, setShowAccountFields] = useState(
+    Boolean(inviteToken) || !requireOtp,
+  );
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [password, setPassword] = useState("");
+  const [showPw, setShowPw] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
-  const [updatesAccepted, setUpdatesAccepted] = useState(false);
 
-  // Step 2: Company details
-  const [companyName, setCompanyName] = useState("");
-  const [fullAddress, setFullAddress] = useState("");
-  const [city, setCity] = useState("");
-  const [stateProvince, setStateProvince] = useState("");
-  const [country, setCountry] = useState("Australia");
-  const [postcode, setPostcode] = useState("");
-  const [phoneNumber, setPhoneNumber] = useState("");
+  /* ── Google OAuth ────────────────────────────────────── */
+  const googleAuthEnabled = process.env.NEXT_PUBLIC_ENABLE_GOOGLE_AUTH !== "false";
+  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+  const googleLoginAvailable = googleAuthEnabled && Boolean(googleClientId);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [googleErr, setGoogleErr] = useState<string | null>(null);
+  const [googleAuthDone, setGoogleAuthDone] = useState(false);
 
-  // Step 3: Workspace
-  const [practiceName, setPracticeName] = useState("");
+  const onGoogleCredential = async (cred: { credential: string }) => {
+    setGoogleLoading(true);
+    setGoogleErr(null);
+    try {
+      const jwt = decodeGoogleJwt(cred.credential);
 
-  const practiceSuggestions = useMemo(() => {
-    const seed = (companyName || "Practice").split(" ").filter(Boolean)[0] || "Practice";
-    return [seed, `${seed} Firm`, `${seed} Pty Ltd`];
-  }, [companyName]);
+      // Always pre-fill from JWT immediately
+      if (typeof jwt.email === "string" && jwt.email) setEmail(jwt.email);
+      if (typeof jwt.given_name === "string" && jwt.given_name) setFirstName(jwt.given_name);
+      if (typeof jwt.family_name === "string" && jwt.family_name) setLastName(jwt.family_name);
+      setOtpVerified(true);
+      setShowAccountFields(true);
 
-  // Step 4: Industry
-  const industryOptions = useMemo(
-    () => [
-      { id: "Accounting", label: "Accounting", disabled: false },
-      { id: "Conveyancing", label: "Conveyancing", disabled: true },
-      { id: "Marketing", label: "Marketing", disabled: true },
-      { id: "Legal", label: "Legal", disabled: true },
-    ],
-    [],
-  );
-  const [industry, setIndustry] = useState<string | null>(null);
+      const raw = await apiPost("/api/auth/google", {
+        idToken: cred.credential,
+        clientName:
+          [typeof jwt.given_name === "string" ? jwt.given_name : "", typeof jwt.family_name === "string" ? jwt.family_name : ""]
+            .filter(Boolean).join(" ").trim() || "My Workspace",
+        planId: selectedPlanId ?? undefined,
+      });
+      const tokens = extractTokens(raw);
 
-  // Step 5/6: Team members + distribution
-  const [teamSize, setTeamSize] = useState<number>(10);
-  const [partners, setPartners] = useState(0);
-  const [admins, setAdmins] = useState(0);
-  const [techs, setTechs] = useState(0);
-  const [clients, setClients] = useState(0);
-  const distributionSum = partners + admins + techs + clients;
-  const distributionComplete = teamSize > 0 && distributionSum === teamSize;
-
-  // Step 7: Plan auto-change based on team size
-  const selectedPlan = useMemo(() => {
-    if (!selectedPlanId) return null;
-    return plans.find((p) => p.id === selectedPlanId) ?? null;
-  }, [plans, selectedPlanId]);
-
-  const selectedPlanFitsTeamSize = useMemo(() => {
-    if (!selectedPlan) return false;
-    const max = selectedPlan.userLimitMax;
-    if (max === null) return true; // Unlimited
-    if (typeof max === "number") return max >= teamSize;
-    return true;
-  }, [selectedPlan, teamSize]);
-
-  const mostPopularPlanId = useMemo(() => {
-    // Fallback heuristic: highest discountPercentage
-    const withDiscount = plans
-      .filter((p) => typeof p.discountPercentage === "number")
-      .sort((a, b) => (b.discountPercentage ?? 0) - (a.discountPercentage ?? 0));
-    return withDiscount[0]?.id ?? null;
-  }, [plans]);
-
-  const recommendedPlanId = useMemo(() => {
-    if (!teamSize || !plans.length) return selectedPlanId;
-    const sorted = plans
-      .slice()
-      .sort((a, b) => (a.monthlyPrice ?? Number.POSITIVE_INFINITY) - (b.monthlyPrice ?? Number.POSITIVE_INFINITY));
-
-    const fits = sorted.filter((p) => {
-      const max = p.userLimitMax;
-      if (max === null) return true; // Unlimited
-      if (typeof max === "number") return max >= teamSize;
-      // If we can't infer, keep them as candidates (UI fallback)
-      return true;
-    });
-
-    return (fits[0]?.id ?? sorted[0]?.id ?? selectedPlanId) as string | null;
-  }, [plans, selectedPlanId, teamSize]);
-
-  useEffect(() => {
-    if (!recommendedPlanId) return;
-    setSelectedPlanId((prev) => {
-      if (!prev) return recommendedPlanId;
-      // Only upgrade if current selection no longer fits.
-      if (!selectedPlanFitsTeamSize) return recommendedPlanId;
-      return prev;
-    });
-  }, [recommendedPlanId, selectedPlanFitsTeamSize]);
-
-  // Step 8: Add-ons
-  const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
-  useEffect(() => {
-    setSelectedAddonIds([]);
-  }, [selectedPlanId]);
-
-  const [completed, setCompleted] = useState(false);
-
-  // Submit
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-
-  const displayPrice = useMemo(() => {
-    if (!selectedPlan) return null;
-    if (billingCycle === "annual") {
-      if (typeof selectedPlan.annualPrice === "number" && Number.isFinite(selectedPlan.annualPrice)) {
-        return `$${selectedPlan.annualPrice}/yr`;
+      if (tokens) {
+        // Backend confirmed — no password needed
+        storePortalTokens(tokens.accessToken, tokens.refreshToken);
+        void queryClient.invalidateQueries({ queryKey: portalSessionQueryKey });
+        setRegistrationComplete(true);
+        setGoogleAuthDone(true);
+        setTermsAccepted(true);
+        setPrivacyAccepted(true);
+      } else {
+        setGoogleErr("Google sign-in succeeded but no session was returned. Please try again.");
       }
+    } catch (e) {
+      // Backend call failed — email/name pre-filled, password still required
+      setGoogleErr(apiErrorMessage(e) || "Google se email verify hua. Password set karein to signup complete karein.");
+    } finally {
+      setGoogleLoading(false);
     }
-    if (typeof selectedPlan.monthlyPrice === "number" && Number.isFinite(selectedPlan.monthlyPrice)) {
-      return `$${selectedPlan.monthlyPrice}/mo`;
+  };
+
+  useEffect(() => {
+    if (otpVerified && !showAccountFields) {
+      const t = setTimeout(() => setShowAccountFields(true), 350);
+      return () => clearTimeout(t);
     }
-    return selectedPlan.price ?? null;
-  }, [billingCycle, selectedPlan]);
+  }, [otpVerified, showAccountFields]);
 
-  const pricePerUser = useMemo(() => {
-    if (!selectedPlan) return null;
-    if (billingCycle === "annual") {
-      return typeof selectedPlan.annualPrice === "number" && Number.isFinite(selectedPlan.annualPrice)
-        ? selectedPlan.annualPrice
-        : null;
-    }
-    return typeof selectedPlan.monthlyPrice === "number" && Number.isFinite(selectedPlan.monthlyPrice)
-      ? selectedPlan.monthlyPrice
-      : null;
-  }, [billingCycle, selectedPlan]);
+  useEffect(() => {
+    if (!checkoutReturned || !checkoutSessionId) return;
+    let cancelled = false;
+    setPaymentSyncing(true);
+    setPaymentSyncError(null);
+    void (async () => {
+      try {
+        await apiPost("/api/billing/stripe/sync-checkout-session", {
+          sessionId: checkoutSessionId,
+        });
+        await queryClient.refetchQueries({ queryKey: portalSessionQueryKey });
+        if (!cancelled) setBillingCompleted(true);
+      } catch (e) {
+        if (!cancelled) {
+          setPaymentSyncError(apiErrorMessage(e));
+        }
+      } finally {
+        if (!cancelled) {
+          setPaymentSyncing(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [checkoutReturned, checkoutSessionId, queryClient]);
 
-  const totalPriceForTeam = useMemo(() => {
-    if (typeof pricePerUser !== "number") return null;
-    return pricePerUser * Math.max(0, teamSize);
-  }, [pricePerUser, teamSize]);
-
-  const requireSignupOtp =
-    typeof process !== "undefined" &&
-    process.env.NEXT_PUBLIC_REQUIRE_SIGNUP_EMAIL_VERIFICATION === "true";
-
-  const step1CanContinue =
-    firstName.trim().length >= 1 &&
-    lastName.trim().length >= 1 &&
-    password.trim().length >= 8 &&
-    termsAccepted &&
-    privacyAccepted &&
-    (!requireSignupOtp || otpVerified || Boolean(inviteTokenFromUrl?.trim()));
-  const step2CanContinue = companyName.trim().length >= 2 && fullAddress.trim().length >= 3 && city.trim().length >= 2 && stateProvince.trim().length >= 1 && postcode.trim().length >= 2;
-  const step3CanContinue = practiceName.trim().length >= 2;
-  const step4CanContinue = Boolean(industry);
-  const step5CanContinue = teamSize > 0;
-  const step6CanContinue = distributionComplete;
-  const step7CanContinue =
-    Boolean(selectedPlanId) &&
-    !plansLoading &&
-    !plansError &&
-    plans.length > 0;
-
-  const stepper = (
-    <div className="flex flex-wrap gap-2 pb-1">
-      {[
-        { s: 1, label: "Account" },
-        { s: 2, label: "Company" },
-        { s: 3, label: "Workspace" },
-        { s: 4, label: "Industry" },
-        { s: 5, label: "Team" },
-        { s: 6, label: "Roles" },
-        { s: 7, label: "Plan" },
-        { s: 8, label: "Confirm" },
-      ].map((it) => {
-        const complete = step > it.s;
-        const active = step === it.s;
-        const canNavigate = (() => {
-          // Always allow going backwards.
-          if (it.s <= step) return true;
-          // Allow forwards only if the previous step inputs are valid.
-          if (it.s === 2) return step1CanContinue;
-          if (it.s === 3) return step2CanContinue;
-          if (it.s === 4) return step3CanContinue;
-          if (it.s === 5) return step4CanContinue;
-          if (it.s === 6) return step5CanContinue;
-          if (it.s === 7) return step6CanContinue;
-          if (it.s === 8) return step7CanContinue;
-          return false;
-        })();
-        return (
-          <button
-            key={it.s}
-            type="button"
-            disabled={!canNavigate}
-            onClick={() => setStep(it.s as Step)}
-            className={[
-              "inline-flex min-w-[160px] items-center justify-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold whitespace-nowrap",
-              active
-                ? "border-primary bg-primary/10 text-primary"
-                : complete
-                  ? "border-primary bg-primary/10 text-primary"
-                  : canNavigate
-                    ? "border-border/60 bg-muted/20 text-muted-foreground hover:bg-card"
-                    : "cursor-not-allowed opacity-60",
-            ].join(" ")}
-          >
-            <span className="inline-flex items-center justify-center">
-              {complete ? <CheckCircle2 className="size-4" /> : <span className="size-4" />}
-            </span>
-            <span>
-              {it.s}. {it.label}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-
-  const planPreview = (
-    <div className="space-y-4">
-      <div className="rounded-2xl border border-border/60 bg-card p-5">
-        <p className="text-sm font-semibold text-foreground">Plan</p>
-        <p className="mt-1 text-sm text-muted-foreground">{selectedPlan?.name ?? "—"}</p>
-        {typeof totalPriceForTeam === "number" ? (
-          <p className="mt-3 text-3xl font-semibold text-foreground">
-            {billingCycle === "annual" ? `$${totalPriceForTeam}/yr` : `$${totalPriceForTeam}/month`}
-          </p>
-        ) : (
-          <p className="mt-3 text-3xl font-semibold text-foreground">{displayPrice ?? "Custom pricing"}</p>
-        )}
-
-        <div className="mt-2 text-sm text-muted-foreground">
-          <p>Calculated for {teamSize} {teamSize === 1 ? "user" : "users"}</p>
-          {typeof pricePerUser === "number" ? (
-            <p className="mt-1">Actual Price ${pricePerUser}/user</p>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="rounded-2xl border border-border/60 bg-card p-5">
-        <p className="text-sm font-semibold text-foreground">Roles</p>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Requirement: All {teamSize} seats must be distributed.
-        </p>
-        <div className="mt-3 flex flex-col gap-2 text-sm text-muted-foreground">
-          <div className="flex items-center justify-between">
-            <span>Partners</span>
-            <span className="font-semibold text-foreground">{partners}</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span>Admins</span>
-            <span className="font-semibold text-foreground">{admins}</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span>Techs</span>
-            <span className="font-semibold text-foreground">{techs}</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span>Clients</span>
-            <span className="font-semibold text-foreground">{clients}</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
   const onSendOtp = async () => {
-    if (otpSending) return;
-    const addr = email.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr)) {
-      setOtpErr("Enter a valid email address.");
-      return;
-    }
+    if (otpSending || !emailValid) return;
     setOtpErr(null);
     setOtpSending(true);
-    setOtpSent(false);
-    setOtpVerified(false);
     setOtpCode("");
     try {
-      await apiPost<unknown, { email: string }>("/api/auth/signup/send-otp", {
-        email: addr,
-      });
+      await apiPost("/api/auth/signup/send-otp", { email: email.trim() });
       setOtpSent(true);
     } catch (e) {
       setOtpErr(apiErrorMessage(e));
-      setOtpSent(false);
     } finally {
       setOtpSending(false);
     }
@@ -383,42 +579,88 @@ export function OnboardingFlow8() {
 
   const onVerifyOtp = async () => {
     if (otpVerifying) return;
-    const trimmed = otpCode.trim();
-    if (trimmed.length !== 6) {
-      setOtpErr("Enter the 6-digit code from your email.");
+    const code = otpCode.replace(/\D/g, "");
+    if (code.length !== 6) {
+      setOtpErr("Enter the full 6-digit code.");
       return;
     }
     setOtpErr(null);
     setOtpVerifying(true);
     try {
-      await apiPost<unknown, { email: string; code: string }>(
-        "/api/auth/signup/verify-otp",
-        { email: email.trim(), code: trimmed },
-      );
+      await apiPost("/api/auth/signup/verify-otp", {
+        email: email.trim(),
+        code,
+      });
       setOtpVerified(true);
     } catch (e) {
       setOtpErr(apiErrorMessage(e));
-      setOtpVerified(false);
     } finally {
       setOtpVerifying(false);
     }
   };
 
-  const onFinish = async () => {
-    if (completed) return;
-    const inviteTok = inviteTokenFromUrl?.trim();
-    if (!inviteTok && !selectedPlanId) return;
-    const company = companyName.trim();
-    if (!email.trim() || password.length < 8) {
-      setSubmitError("Enter a valid email and password (min 8 characters) before finishing.");
-      return;
+  const accountCanContinue =
+    firstName.trim().length >= 1 &&
+    lastName.trim().length >= 1 &&
+    (googleAuthDone || password.trim().length >= 8) &&
+    termsAccepted &&
+    privacyAccepted &&
+    (otpVerified || Boolean(inviteToken));
+
+  /* ── Workspace state ─────────────────────────────────── */
+  const [companyName, setCompanyName] = useState("");
+  const [fullAddress, setFullAddress] = useState("");
+  const [city, setCity] = useState("");
+  const [stateProvince, setStateProvince] = useState("");
+  const [country, setCountry] = useState("Australia");
+  const [postcode, setPostcode] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState("");
+  const [practiceName, setPracticeName] = useState("");
+  const [industry, setIndustry] = useState<string | null>(null);
+  const practiceSuggestions = useMemo(() => {
+    const seed =
+      companyName.split(" ").filter(Boolean)[0] ?? "My Firm";
+    return [seed, `${seed} Firm`, `${seed} & Co`];
+  }, [companyName]);
+
+  const workspaceCanContinue =
+    companyName.trim().length >= 2 &&
+    fullAddress.trim().length >= 3 &&
+    city.trim().length >= 2 &&
+    stateProvince.trim().length >= 1 &&
+    postcode.trim().length >= 2 &&
+    practiceName.trim().length >= 2 &&
+    Boolean(industry);
+
+  /* ── Payment / submit ────────────────────────────────── */
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const createCheckoutAndRedirect = async () => {
+    const origin = window.location.origin;
+    const checkout = await apiPost<{
+      data?: { url?: string };
+      url?: string;
+    }>("/api/billing/stripe/checkout-session", {
+      planId: selectedPlanId,
+      billingCycle: billingCycle === "annual" ? "YEARLY" : "MONTHLY",
+      successUrl: `${origin}/get-started?paid=1&session_id={CHECKOUT_SESSION_ID}`,
+      cancelUrl: `${origin}/get-started?cancel=1`,
+    });
+    const url = checkout?.data?.url ?? checkout?.url;
+    if (url) {
+      window.location.href = url;
+      return true;
     }
-    if (!inviteTok && company.length < 2) {
-      setSubmitError("Complete company details before finishing, or open your invite link from email.");
-      return;
-    }
-    setSubmitting(true);
-    setSubmitError(null);
+    return false;
+  };
+
+  const ensureRegistered = async () => {
+    if (registrationComplete || inviteToken) return;
+
+    let accessToken: string | undefined;
+    let refreshToken: string | undefined;
+
     try {
       const reg = await apiPost<{
         data?: { accessToken?: string; refreshToken?: string };
@@ -427,848 +669,1367 @@ export function OnboardingFlow8() {
       }>("/api/auth/register", {
         email: email.trim(),
         password,
-        ...(inviteTok
-          ? { inviteToken: inviteTok }
-          : { clientName: company, planId: selectedPlanId }),
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        clientName: companyName.trim() || `${firstName.trim()} ${lastName.trim()}`.trim() || "Portal360 Workspace",
+        planId: selectedPlanId!,
       });
-      const accessToken =
-        reg?.data?.accessToken ?? (reg as { accessToken?: string })?.accessToken;
-      const refreshToken =
-        reg?.data?.refreshToken ?? (reg as { refreshToken?: string })?.refreshToken;
-      if (accessToken && typeof window !== "undefined") {
-        storePortalTokens(accessToken, refreshToken);
-        void queryClient.invalidateQueries({ queryKey: portalSessionQueryKey });
-      }
+      accessToken = reg?.data?.accessToken ?? (reg as { accessToken?: string })?.accessToken;
+      refreshToken = reg?.data?.refreshToken ?? (reg as { refreshToken?: string })?.refreshToken;
+    } catch (regErr: unknown) {
+      const regMsg =
+        regErr && typeof regErr === "object" && "message" in regErr
+          ? String((regErr as { message?: string }).message)
+          : "";
 
-      if (!inviteTok && selectedAddonIds.length) {
-        await Promise.all(
-          selectedAddonIds.map((addOnId) =>
-            apiPost("/api/billing/add-addon", { addOnId, quantity: 1 }),
-          ),
-        );
-      }
-
-      const selected = !inviteTok && selectedPlanId ? plans.find((p) => p.id === selectedPlanId) : null;
-      const monthly = selected?.monthlyPrice ?? 0;
-      const isPaid = typeof monthly === "number" && monthly > 0;
-
-      if (!inviteTok && isPaid && typeof window !== "undefined") {
-        const origin = window.location.origin;
+      if (/already registered|already exists|conflict/i.test(regMsg)) {
         try {
-          const checkout = await apiPost<{
-            data?: { url?: string };
-            url?: string;
-          }>("/api/billing/stripe/checkout-session", {
-            planId: selectedPlanId,
-            billingCycle: billingCycle === "annual" ? "YEARLY" : "MONTHLY",
-            successUrl: `${origin}/dashboard?checkout=success`,
-            cancelUrl: `${origin}/get-started?checkout=cancel`,
-          });
-          const url = checkout?.data?.url ?? checkout?.url;
-          if (url) {
-            window.location.href = url;
-            return;
-          }
+          const loginRes = await apiPost<{
+            data?: { accessToken?: string; refreshToken?: string };
+            accessToken?: string;
+            refreshToken?: string;
+          }>("/api/auth/login", { email: email.trim(), password });
+          accessToken = loginRes?.data?.accessToken ?? (loginRes as { accessToken?: string })?.accessToken;
+          refreshToken = loginRes?.data?.refreshToken ?? (loginRes as { refreshToken?: string })?.refreshToken;
         } catch {
-          // Stripe not configured or checkout failed — account still exists; continue to app.
+          throw new Error(
+            "This email is already registered. Your password may not match, so sign in first.",
+          );
         }
+      } else {
+        throw regErr;
+      }
+    }
+
+    if (accessToken) {
+      storePortalTokens(accessToken, refreshToken);
+      void queryClient.invalidateQueries({ queryKey: portalSessionQueryKey });
+      setRegistrationComplete(true);
+    }
+  };
+
+  const onFinish = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      if (inviteToken) {
+        const reg = await apiPost("/api/auth/register", {
+          email: email.trim(),
+          password,
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          inviteToken,
+        });
+        const accessToken = (reg as { data?: { accessToken?: string }; accessToken?: string })?.data?.accessToken ??
+          (reg as { accessToken?: string })?.accessToken;
+        const refreshToken = (reg as { data?: { refreshToken?: string }; refreshToken?: string })?.data?.refreshToken ??
+          (reg as { refreshToken?: string })?.refreshToken;
+        if (accessToken) {
+          storePortalTokens(accessToken, refreshToken);
+          void queryClient.invalidateQueries({ queryKey: portalSessionQueryKey });
+        }
+        setStep("success");
+        return;
       }
 
-      setCompleted(true);
-      window.setTimeout(() => router.push("/dashboard"), 600);
+      await ensureRegistered();
+
+      if (isPaidPlan && !billingCompleted) {
+        const redirected = await createCheckoutAndRedirect();
+        if (!redirected) {
+          setSubmitError(
+            "Account ready but payment link failed. Sign in and complete billing from settings.",
+          );
+        }
+        return;
+      }
+
+      setBillingCompleted(true);
+      goTo("workspace");
     } catch (e: unknown) {
       const msg =
         e && typeof e === "object" && "message" in e
           ? String((e as { message?: string }).message)
-          : "Unable to complete setup. Please try again.";
-      if (/already registered/i.test(msg)) {
-        setSubmitError("This email is already registered. Sign in instead.");
-      } else {
-        setSubmitError(msg);
-      }
+          : "Something went wrong. Please try again.";
+      setSubmitError(msg);
     } finally {
       setSubmitting(false);
     }
   };
 
-  const canContinue =
-    (step === 1 && step1CanContinue) ||
-    (step === 2 && step2CanContinue) ||
-    (step === 3 && step3CanContinue) ||
-    (step === 4 && step4CanContinue) ||
-    (step === 5 && step5CanContinue) ||
-    (step === 6 && step6CanContinue) ||
-    (step === 7 && step7CanContinue) ||
-    step === 8;
+  const onCompleteWorkspace = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const sizeBucket =
+        requestedUsers <= 1
+          ? "1"
+          : requestedUsers <= 10
+            ? "2-10"
+            : requestedUsers <= 50
+              ? "11-50"
+              : "51+";
 
+      await ensureRegistered();
+
+      await apiPatch("/api/client", {
+        companyName: companyName.trim(),
+        tradingName: practiceName.trim() || undefined,
+        industry: industry ?? undefined,
+        companySize: sizeBucket,
+        registeredAddressLine1: fullAddress.trim() || undefined,
+        registeredCity: city.trim() || undefined,
+        registeredState: stateProvince.trim() || undefined,
+        registeredPostcode: postcode.trim() || undefined,
+        registeredCountry: country.trim() || undefined,
+        companyPhone: phoneNumber.trim() || undefined,
+      });
+
+      await queryClient.refetchQueries({ queryKey: portalSessionQueryKey });
+      setStep("success");
+    } catch (e: unknown) {
+      const msg =
+        e && typeof e === "object" && "message" in e
+          ? String((e as { message?: string }).message)
+          : "Something went wrong. Please try again.";
+      setSubmitError(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  /* ── Derived ─────────────────────────────────────────── */
+  const stepIndex = VISIBLE_STEPS.indexOf(step);
+  const progressPct =
+    step === "success" ? 100 : ((stepIndex + 1) / VISIBLE_STEPS.length) * 100;
+
+  const isPaidPlan =
+    typeof selectedPlan?.monthlyPrice === "number" &&
+    selectedPlan.monthlyPrice > 0;
+
+  const billingJourney = useMemo(() => {
+    if (!selectedPlan) return [];
+    if (!isPaidPlan) {
+      return [
+        "Today: create the workspace and activate your Discovery plan.",
+        "Discovery starts immediately and skips the 7-day trial.",
+        "You can upgrade later from billing settings.",
+      ];
+    }
+    if (selectedPlan.trialDays) {
+      return [
+        "Today: secure your card in Stripe Checkout without a subscription charge.",
+        `After ${selectedPlan.trialDays} days: first prorated charge is applied.`,
+        "After that: billing renews automatically on the 1st of each month.",
+      ];
+    }
+    return [
+      "Today: secure your card in Stripe Checkout.",
+      "Billing starts immediately after card setup.",
+      "After that: billing renews automatically on the 1st of each month.",
+    ];
+  }, [isPaidPlan, selectedPlan]);
+
+  const stepFrameWidth =
+    step === "success" ? "max-w-4xl" : step === "plan" ? "max-w-7xl" : "max-w-4xl";
+
+  /* ─────────────────────────────────────────────────────── */
+  /*  RENDER                                                 */
+  /* ─────────────────────────────────────────────────────── */
   return (
-    <section className="mx-auto w-full max-w-6xl px-6 pb-16 pt-6 md:px-10">
-      <div className="mb-4">{stepper}</div>
+    <div className="relative flex min-h-[calc(100vh-6rem)] flex-col items-center overflow-hidden bg-slate-50/40 px-4 py-10 dark:bg-slate-950/20 sm:px-6 sm:py-14">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(59,130,246,0.08),transparent_24%),radial-gradient(circle_at_top_right,rgba(16,185,129,0.06),transparent_18%)] dark:bg-[radial-gradient(circle_at_top_left,rgba(96,165,250,0.1),transparent_24%),radial-gradient(circle_at_top_right,rgba(52,211,153,0.08),transparent_18%)]" />
 
-      <div className="flex items-center justify-between gap-4">
-        <div className="space-y-1">
-          <p className="text-sm font-semibold text-primary">
-            Step {step} of {TOTAL_STEPS}
-          </p>
-          <p className="text-sm text-muted-foreground">Get everything ready in minutes.</p>
+      {/* ── Progress header ───────────────────────────────── */}
+      {step !== "success" && (
+        <div className={cn("relative mb-8 w-full", stepFrameWidth)}>
+          <div className="rounded-[1.5rem] border border-border/70 bg-card/95 p-4 shadow-sm backdrop-blur sm:p-5">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex items-center gap-3">
+                {step !== "plan" && !inviteToken && (
+                  <button
+                    type="button"
+                    onClick={goBack}
+                    aria-label="Go back"
+                    className="flex h-10 w-10 items-center justify-center rounded-full border border-border/70 bg-background/80 text-muted-foreground transition hover:border-primary/30 hover:text-foreground"
+                  >
+                    <ArrowLeft className="size-4" />
+                  </button>
+                )}
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
+                    Portal360 onboarding
+                  </p>
+                  <span className="mt-1 block text-sm font-semibold text-foreground">
+                    {STEP_LABEL[step]}
+                  </span>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {VISIBLE_STEPS.map((item, index) => {
+                  const isActive = item === step;
+                  const isPast = stepIndex > index;
+                  return (
+                    <div
+                      key={item}
+                      className={cn(
+                        "inline-flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-semibold transition",
+                        isActive
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : isPast
+                            ? "border-primary/20 bg-primary/5 text-primary"
+                            : "border-border/70 bg-background/80 text-muted-foreground",
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "flex h-5 w-5 items-center justify-center rounded-full text-[10px]",
+                          isActive
+                            ? "bg-primary-foreground/15 text-primary-foreground"
+                            : isPast
+                              ? "bg-primary/15 text-primary"
+                              : "bg-muted text-muted-foreground",
+                        )}
+                      >
+                        {isPast ? <Check className="size-3" strokeWidth={3} /> : index + 1}
+                      </span>
+                      {STEP_LABEL[item]}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="mt-4 flex items-center justify-between gap-3">
+              <span className="text-sm font-semibold text-foreground">
+                {selectedPlan ? `${selectedPlan.name} selected` : "No plan selected yet"}
+              </span>
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {stepIndex + 1} / {VISIBLE_STEPS.length}
+              </span>
+            </div>
+            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+              <motion.div
+                className="h-full rounded-full bg-primary"
+                initial={false}
+                animate={{ width: `${progressPct}%` }}
+                transition={{ type: "spring", stiffness: 120, damping: 24 }}
+              />
+            </div>
+          </div>
         </div>
+      )}
 
-      </div>
+      {/* ── Content area ─────────────────────────────────── */}
+      <div className={cn("relative w-full", stepFrameWidth)}>
+        <AnimatePresence mode="wait" custom={slideDir}>
 
-      <div className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
-        <div className="rounded-2xl border border-border/60 bg-card/40 p-1">
-          <Card className="border-border/60 bg-card shadow-sm">
-            <CardContent className="p-6 sm:p-7">
-              <div>
-                  {step === 1 ? (
-                    <div>
-                      <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-                        Create your account
-                      </h1>
-                      <p className="mt-2 text-sm text-muted-foreground">
-                        Get started with Portal360. Fill account details to begin.
-                      </p>
+          {/* ══════════════════════════════════════════════ */}
+          {/*  STEP 1 — PLAN SELECTION                      */}
+          {/* ══════════════════════════════════════════════ */}
+          {step === "plan" && (
+            <motion.div
+              key="plan"
+              custom={slideDir}
+              variants={pageVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              transition={pageTransition}
+              className="space-y-5"
+            >
+              <SurfaceCard className="border-primary/15 bg-card/92">
+                <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                      <div>
+                        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+                          Choose your plan
+                        </h1>
+                      </div>
 
-                      <div className="mt-6 grid gap-4">
-                        <FormField label="Email Address">
-                          <Input
-                            type="email"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            placeholder="you@company.com"
-                            aria-invalid={email.trim().length > 0 && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())}
-                          />
-                        </FormField>
-
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                          <Button
-                            variant="secondary"
+                      <div className="inline-flex items-center rounded-full border border-border/70 bg-background/85 p-1 text-sm shadow-sm">
+                        {(["monthly", "annual"] as const).map((c) => (
+                          <button
+                            key={c}
                             type="button"
-                            onClick={onSendOtp}
-                            disabled={!email.trim() || otpSent || otpSending}
-                            className="w-full sm:w-auto"
-                          >
-                            {otpSending ? (
-                              <Loader2 className="mr-2 size-4 animate-spin" />
-                            ) : (
-                              <Mail className="mr-2 size-4" />
+                            onClick={() => setBillingCycle(c)}
+                            className={cn(
+                              "rounded-full px-4 py-2 font-semibold transition-all duration-200",
+                              billingCycle === c
+                                ? "bg-primary text-primary-foreground shadow-sm"
+                                : "text-muted-foreground hover:text-foreground",
                             )}
-                            {otpSending ? "Sending..." : "Send verification code"}
-                          </Button>
-
-                          <Button
-                            type="button"
-                            onClick={onVerifyOtp}
-                            disabled={!otpSent || otpVerified || otpVerifying || otpCode.trim().length < 4}
-                            className="w-full sm:w-auto"
                           >
-                            {otpVerifying ? (
-                              <Loader2 className="mr-2 size-4 animate-spin" />
-                            ) : (
-                              <ShieldCheck className="mr-2 size-4" />
+                            {c === "monthly" ? "Monthly" : "Yearly"}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="mt-4">
+                      <input
+                        type="range"
+                        min={1}
+                        max={30}
+                        step={1}
+                        value={requestedUsers}
+                        onChange={(e) => setRequestedUsers(Number(e.target.value))}
+                        className="h-2.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+                      />
+                      <div className="mt-3 flex justify-between text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                        <span>1</span>
+                        <span>5</span>
+                        <span>15</span>
+                        <span>30+</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-3 xl:w-[30rem]">
+                    <StatTile label="Users" value={`${requestedUsers}`} />
+                    <StatTile
+                      label="Plan"
+                      value={recommendedPlan?.name ?? "Loading…"}
+                    />
+                    <StatTile
+                      label="Trial"
+                      value={recommendedPlan?.trialDays ? `${recommendedPlan.trialDays} days` : "No trial"}
+                    />
+                  </div>
+                </div>
+              </SurfaceCard>
+
+              {plansQuery.isLoading ? (
+                <div className="flex items-center gap-3 py-10 text-sm text-muted-foreground">
+                  <Loader2 className="size-4 animate-spin" />
+                  Loading plans…
+                </div>
+              ) : plansQuery.isError ? (
+                <p className="text-sm text-destructive">
+                  Unable to load plans. Refresh to try again.
+                </p>
+              ) : displayPlans.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No plans available right now.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 gap-5 xl:grid-cols-4">
+                  {displayPlans.map((plan) => {
+                    const price =
+                      billingCycle === "annual" && typeof plan.annualPrice === "number"
+                        ? `$${plan.annualPrice}/yr`
+                        : typeof plan.monthlyPrice === "number"
+                          ? `$${plan.monthlyPrice}/mo`
+                          : plan.price ?? "—";
+                    const isSelected = plan.id === selectedPlanId;
+                    const isRecommended = recommendedPlan?.id === plan.id;
+                    const supportsUsers = planSupportsUsers(plan, requestedUsers);
+                    const integrations = plan.includedIntegrations ?? ["Xero"];
+
+                    return (
+                      <motion.button
+                        key={plan.id}
+                        type="button"
+                        onClick={() => handleSelectPlan(plan.id)}
+                        whileHover={{ y: -4 }}
+                        whileTap={{ scale: 0.985 }}
+                        transition={{ duration: 0.18 }}
+                        className={cn(
+                          "group relative flex h-full flex-col overflow-hidden rounded-[1.9rem] border p-6 text-left transition-all duration-200",
+                          isSelected
+                            ? "border-primary bg-primary text-primary-foreground shadow-[0_28px_80px_-38px_rgba(15,23,42,0.55)]"
+                            : isRecommended
+                              ? "border-primary/40 bg-primary/5 shadow-[0_28px_80px_-42px_rgba(59,130,246,0.35)]"
+                              : "border-border/70 bg-card/95 shadow-sm hover:border-primary/30 hover:shadow-md",
+                        )}
+                      >
+                        <div
+                          className={cn(
+                            "pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b opacity-80",
+                            isSelected
+                              ? "from-primary-foreground/10 to-transparent"
+                              : isRecommended
+                                ? "from-primary/10 to-transparent"
+                                : "from-muted/40 to-transparent",
+                          )}
+                        />
+                        <div className="flex items-start justify-between gap-3">
+                          <span
+                            className={cn(
+                              "relative inline-flex items-center rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.24em]",
+                              isSelected
+                                ? "bg-primary-foreground/10 text-primary-foreground/80"
+                                : isRecommended
+                                  ? "bg-primary text-primary-foreground"
+                                  : "bg-muted text-muted-foreground",
                             )}
-                            {otpVerifying ? "Verifying..." : otpVerified ? "Verified" : "Verify code"}
-                          </Button>
-                        </div>
-
-                        {otpSent ? (
-                          <FormField label="Enter OTP code">
-                            <Input
-                              value={otpCode}
-                              onChange={(e) =>
-                                setOtpCode(
-                                  e.target.value
-                                    .replace(/\D/g, "")
-                                    .slice(0, 6),
-                                )
-                              }
-                              placeholder="e.g. 123456"
-                              inputMode="numeric"
-                              pattern="[0-9]*"
-                              maxLength={6}
-                            />
-                          </FormField>
-                        ) : null}
-
-                        {otpErr ? (
-                          <p className="text-sm text-destructive" role="alert">
-                            {otpErr}
-                          </p>
-                        ) : null}
-                        {otpVerified ? (
-                          <div className="flex items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-sm text-primary">
-                            <CheckCircle2 className="size-4" />
-                            Email verified — you can continue.
-                          </div>
-                        ) : null}
-                        {!otpVerified ? (
-                          <p className="text-xs text-muted-foreground">
-                            We send a 6-digit code to your inbox. Set <code className="rounded bg-muted px-1">SENDGRID_API_KEY</code> and{" "}
-                            <code className="rounded bg-muted px-1">REQUIRE_SIGNUP_EMAIL_VERIFICATION=true</code> on the server for production.
-                          </p>
-                        ) : null}
-
-                        <div className="grid gap-4 sm:grid-cols-2">
-                          <FormField label="First Name">
-                            <Input value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="First name" />
-                          </FormField>
-                          <FormField label="Last Name">
-                            <Input value={lastName} onChange={(e) => setLastName(e.target.value)} placeholder="Last name" />
-                          </FormField>
-                        </div>
-
-                        <FormField label="Password">
-                          <Input
-                            type="password"
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            placeholder="Minimum 8 characters"
-                          />
-                        </FormField>
-
-                        <div className="grid gap-3 rounded-2xl border border-border/60 bg-background p-4">
-                          <label className="flex items-start gap-2 text-sm text-muted-foreground">
-                            <input
-                              type="checkbox"
-                              checked={termsAccepted}
-                              onChange={(e) => setTermsAccepted(e.target.checked)}
-                              className="mt-1"
-                            />
-                            I agree to the Terms and Conditions
-                          </label>
-                          <label className="flex items-start gap-2 text-sm text-muted-foreground">
-                            <input
-                              type="checkbox"
-                              checked={privacyAccepted}
-                              onChange={(e) => setPrivacyAccepted(e.target.checked)}
-                              className="mt-1"
-                            />
-                            I agree to the Privacy Policy
-                          </label>
-                          <label className="flex items-start gap-2 text-sm text-muted-foreground">
-                            <input
-                              type="checkbox"
-                              checked={updatesAccepted}
-                              onChange={(e) => setUpdatesAccepted(e.target.checked)}
-                              className="mt-1"
-                            />
-                            I'd like to receive updates & news
-                          </label>
-                        </div>
-
-                        {submitError ? (
-                          <p className="mt-2 text-sm text-destructive" role="alert">
-                            {submitError}
-                          </p>
-                        ) : null}
-
-                        <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center">
-                          <Button variant="secondary" type="button" disabled className="w-full sm:w-auto">
-                            Back
-                          </Button>
-                          <Button
-                            type="button"
-                            disabled={!step1CanContinue}
-                            onClick={() => setStep(2)}
-                            className="w-full sm:w-auto"
                           >
-                            Continue
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {step === 2 ? (
-                    <div>
-                      <h1 className="text-2xl font-semibold tracking-tight text-foreground">Company details</h1>
-                      <p className="mt-2 text-sm text-muted-foreground">
-                        Tell us about your company so we can configure your workspace.
-                      </p>
-
-                      <div className="mt-6 grid gap-4">
-                        <FormField label="Company Name *">
-                          <Input value={companyName} onChange={(e) => setCompanyName(e.target.value)} placeholder="360 SaaS Pty Ltd" />
-                        </FormField>
-
-                        <FormField label="Full Address *">
-                          <GooglePlacesAddressInput
-                            value={fullAddress}
-                            onChange={setFullAddress}
-                            placeholder="Office 204, Tower 1"
-                          />
-                        </FormField>
-
-                        <div className="grid gap-4 sm:grid-cols-2">
-                          <FormField label="City *">
-                            <Input value={city} onChange={(e) => setCity(e.target.value)} placeholder="Sydney" />
-                          </FormField>
-                          <FormField label="State / Province *">
-                            <Input
-                              value={stateProvince}
-                              onChange={(e) => setStateProvince(e.target.value)}
-                              placeholder="NSW"
-                            />
-                          </FormField>
-                        </div>
-
-                        <FormField label="Country *">
-                          <Input
-                            value={country}
-                            onChange={(e) => setCountry(e.target.value)}
-                            list="portal360-country-list"
-                            placeholder="Select your country"
-                          />
-                          <datalist id="portal360-country-list">
-                            {COUNTRY_OPTIONS.map((c) => (
-                              <option key={c.name} value={c.name} />
-                            ))}
-                          </datalist>
-                        </FormField>
-
-                        <FormField label="Post Code *">
-                          <Input value={postcode} onChange={(e) => setPostcode(e.target.value)} placeholder="2000" />
-                        </FormField>
-
-                        <FormField label="Phone Number (optional)">
-                          <Input
-                            type="tel"
-                            value={phoneNumber}
-                            onChange={(e) =>
-                              setPhoneNumber(
-                                e.target.value
-                                  .replace(/[^\d+]/g, "")
-                                  .slice(0, 20),
-                              )
-                            }
-                            placeholder="+61 4xx xxx xxx"
-                            inputMode="tel"
-                            autoComplete="tel"
-                          />
-                        </FormField>
-
-                        <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center">
-                          <Button variant="secondary" type="button" onClick={() => setStep(1)} className="w-full sm:w-auto">
-                            Back
-                          </Button>
-                          <Button
-                            type="button"
-                            disabled={!step2CanContinue}
-                            onClick={() => setStep(3)}
-                            className="w-full sm:w-auto"
-                          >
-                            Continue
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {step === 3 ? (
-                    <div>
-                      <h1 className="text-2xl font-semibold tracking-tight text-foreground">Name your practice</h1>
-                      <p className="mt-2 text-sm text-muted-foreground">How should we identify your workspace?</p>
-
-                      <div className="mt-6 space-y-4">
-                        <div className="rounded-2xl border border-border/60 bg-background p-4">
-                          <p className="text-sm font-semibold text-foreground">Suggested for you</p>
-                          <div className="mt-3 flex flex-wrap gap-2">
-                            {practiceSuggestions.map((s) => {
-                              const active = practiceName.trim() === s.trim();
-                              return (
-                                <button
-                                  key={s}
-                                  type="button"
-                                  onClick={() => setPracticeName(s)}
-                                  className={[
-                                    "rounded-full border px-4 py-2 text-sm transition",
-                                    active ? "border-primary bg-primary/10 text-foreground" : "border-border/60 bg-card hover:bg-background",
-                                  ].join(" ")}
-                                >
-                                  {s}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        <FormField label="Your workspace name *">
-                          <Input value={practiceName} onChange={(e) => setPracticeName(e.target.value)} placeholder="Enter your own" />
-                        </FormField>
-
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                          <Button variant="secondary" type="button" onClick={() => setStep(2)} className="w-full sm:w-auto">
-                            Back
-                          </Button>
-                          <Button type="button" disabled={!step3CanContinue} onClick={() => setStep(4)} className="w-full sm:w-auto">
-                            Continue
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {step === 4 ? (
-                    <div>
-                      <h1 className="text-2xl font-semibold tracking-tight text-foreground">Your industry</h1>
-                      <p className="mt-2 text-sm text-muted-foreground">
-                        Select the industry that best describes your practice.
-                      </p>
-
-                      <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                        {industryOptions.map((opt) => {
-                          const active = industry === opt.id;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              disabled={opt.disabled}
-                              onClick={() => setIndustry(opt.id)}
-                              className={[
-                                "rounded-2xl border px-4 py-4 text-left transition",
-                                opt.disabled ? "cursor-not-allowed border-border/60 bg-muted/20 text-muted-foreground" : active ? "border-primary bg-primary/10 text-foreground" : "border-border/60 bg-card hover:bg-background text-foreground",
-                              ].join(" ")}
+                            {userCapacityLabel(plan)}
+                          </span>
+                          {(isRecommended || isSelected) && (
+                            <span
+                              className={cn(
+                                "rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.2em]",
+                                isSelected
+                                  ? "bg-primary-foreground/10 text-primary-foreground/80"
+                                  : "bg-foreground text-background",
+                              )}
                             >
-                              <div className="flex items-center justify-between gap-3">
-                                <span className="text-sm font-semibold">{opt.label}</span>
-                                {opt.disabled ? <Badge variant="secondary">Coming Soon</Badge> : null}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
+                              {isSelected ? "Selected" : "Best fit"}
+                            </span>
+                          )}
+                        </div>
 
-                      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
-                        <Button variant="secondary" type="button" onClick={() => setStep(3)} className="w-full sm:w-auto">
-                          Back
-                        </Button>
-                        <Button type="button" disabled={!step4CanContinue} onClick={() => setStep(5)} className="w-full sm:w-auto">
-                          Continue
-                        </Button>
-                      </div>
-                    </div>
-                  ) : null}
+                        <div className="relative mt-6">
+                          <p className={cn("text-xl font-bold", isSelected ? "text-primary-foreground" : "text-foreground")}>
+                            {plan.name}
+                          </p>
+                          <p
+                            className={cn(
+                              "mt-2 min-h-12 text-sm leading-6",
+                              isSelected ? "text-primary-foreground/75" : "text-muted-foreground",
+                            )}
+                          >
+                            {plan.description}
+                          </p>
+                        </div>
 
-                  {step === 5 ? (
-                    <div>
-                      <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-                        How many in your Team ?
-                      </h1>
-                      <p className="mt-2 text-sm text-muted-foreground">Total Team Members</p>
-
-                      <div className="mt-6 grid gap-4">
-                        <FormField label="Total Team Members *">
-                          <Input
-                            type="number"
-                            min={1}
-                            value={teamSize}
-                            onChange={(e) => setTeamSize(Math.max(1, Math.floor(Number(e.target.value) || 0)))}
-                          />
-                        </FormField>
-
-                        <div className="rounded-2xl border border-border/60 bg-background p-4">
-                          <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                            <Users className="size-4" />
-                            Workspace access quota
+                        <div className="mt-6">
+                          <div className="flex items-end gap-1">
+                            <span className={cn("text-4xl font-bold tracking-tight", isSelected ? "text-primary-foreground" : "text-foreground")}>
+                              {price.replace(/\/.*/, "")}
+                            </span>
+                            <span className={cn("mb-1 text-xs", isSelected ? "text-primary-foreground/70" : "text-muted-foreground")}>
+                              {price.includes("/") ? `/${price.split("/")[1]}` : ""}
+                            </span>
                           </div>
-                          <p className="mt-2 text-sm text-muted-foreground">
-                            Your plan and seat allocation will update automatically.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
-                        <Button variant="secondary" type="button" onClick={() => setStep(4)} className="w-full sm:w-auto">
-                          Back
-                        </Button>
-                        <Button type="button" disabled={!step5CanContinue} onClick={() => setStep(6)} className="w-full sm:w-auto">
-                          Continue
-                        </Button>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {step === 6 ? (
-                    <div>
-                      <h1 className="text-2xl font-semibold tracking-tight text-foreground">Team Distribution</h1>
-                      <p className="mt-2 text-sm text-muted-foreground">
-                        Assign roles so every seat is distributed.
-                      </p>
-
-                      <div className="mt-6 grid gap-4">
-                        <div className="rounded-2xl border border-border/60 bg-background p-4">
-                          <p className="text-sm font-semibold text-foreground">
-                            Requirement: All {teamSize} seats must be distributed.
-                          </p>
-                          <p className="mt-2 text-sm text-muted-foreground">
-                            Total assigned: {distributionSum} / {teamSize}
+                          <p className={cn("mt-2 text-xs", isSelected ? "text-primary-foreground/75" : "text-muted-foreground")}>
+                            {plan.trialDays
+                              ? `${plan.trialDays}-day trial, then monthly auto billing`
+                              : "Starts billing immediately"}
                           </p>
                         </div>
 
-                        <div className="grid gap-4 sm:grid-cols-2">
-                          {[
-                            { key: "partners", label: "Partners", value: partners, set: setPartners },
-                            { key: "admins", label: "Admins", value: admins, set: setAdmins },
-                            { key: "techs", label: "Techs", value: techs, set: setTechs },
-                            { key: "clients", label: "Clients", value: clients, set: setClients },
-                          ].map((row) => (
-                            <div key={row.key} className="rounded-2xl border border-border/60 bg-card p-4">
-                              <p className="text-sm font-semibold text-foreground">{row.label}</p>
-                              <div className="mt-3 flex items-center gap-3">
-                                <Button type="button" variant="secondary" onClick={() => row.set(Math.max(0, row.value - 1))} disabled={row.value <= 0}>
-                                  -
-                                </Button>
-                                <div className="w-16">
-                                  <Input
-                                    type="number"
-                                    min={0}
-                                    value={row.value}
-                                    onChange={(e) => row.set(Math.max(0, Math.floor(Number(e.target.value) || 0)))}
+                        <div className="mt-5 grid grid-cols-2 gap-2">
+                          <div
+                            className={cn(
+                              "rounded-xl px-3 py-3",
+                              isSelected
+                                ? "bg-primary-foreground/8"
+                                : "bg-muted/50",
+                            )}
+                          >
+                            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em]">
+                              <Files className="size-3.5" />
+                              Worksheets
+                            </div>
+                            <p className="mt-2 text-lg font-semibold">{worksheetsLabel(plan)}</p>
+                          </div>
+                          <div
+                            className={cn(
+                              "rounded-xl px-3 py-3",
+                              isSelected
+                                ? "bg-primary-foreground/8"
+                                : "bg-muted/50",
+                            )}
+                          >
+                            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em]">
+                              <Users className="size-3.5" />
+                              Seats
+                            </div>
+                            <p className="mt-2 text-lg font-semibold">{userCapacityLabel(plan)}</p>
+                          </div>
+                        </div>
+
+                        <div className="mt-6">
+                          <p
+                            className={cn(
+                              "text-[11px] font-semibold uppercase tracking-[0.2em]",
+                              isSelected ? "text-primary-foreground/70" : "text-muted-foreground",
+                            )}
+                          >
+                            Included features
+                          </p>
+                          <div className="mt-3 space-y-2">
+                            {(plan.features ?? []).slice(0, 5).map((feature) => (
+                              <div key={feature} className="flex items-start gap-2.5">
+                                <div
+                                  className={cn(
+                                    "mt-0.5 flex h-5 w-5 items-center justify-center rounded-full",
+                                    isSelected ? "bg-primary-foreground/10" : "bg-muted",
+                                  )}
+                                >
+                                  <Check
+                                    className={cn(
+                                      "size-3",
+                                      isSelected ? "text-primary-foreground" : "text-foreground",
+                                    )}
+                                    strokeWidth={3}
                                   />
                                 </div>
-                                <Button type="button" variant="secondary" onClick={() => row.set(row.value + 1)}>
-                                  +
-                                </Button>
+                                <span
+                                  className={cn(
+                                    "text-sm",
+                                    isSelected ? "text-primary-foreground/82" : "text-muted-foreground",
+                                  )}
+                                >
+                                  {feature}
+                                </span>
                               </div>
-                            </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="mt-6">
+                          <p
+                            className={cn(
+                              "text-[11px] font-semibold uppercase tracking-[0.2em]",
+                              isSelected ? "text-primary-foreground/70" : "text-muted-foreground",
+                            )}
+                          >
+                            Added details
+                          </p>
+                          <div className="mt-3 space-y-2">
+                            {[
+                              `${plan.xeroFiles ?? "Flexible"} Xero files`,
+                              `${plan.myobFiles ?? "Flexible"} MYOB files`,
+                              `${plan.quickbooksFiles ?? "Flexible"} QuickBooks files`,
+                              `${plan.signatureAllowance ?? "Standard"} signatures`,
+                              plan.xpmAddonPriceMonthly
+                                ? `XPM add-on available ($${plan.xpmAddonPriceMonthly}/mo)`
+                                : "XPM add-on available",
+                              `${integrations.join(", ")} integrations`,
+                            ].map((item) => (
+                              <div key={item} className="flex items-start gap-2.5">
+                                <div
+                                  className={cn(
+                                    "mt-0.5 flex h-5 w-5 items-center justify-center rounded-full",
+                                    isSelected ? "bg-primary-foreground/10" : "bg-muted",
+                                  )}
+                                >
+                                  <Check
+                                    className={cn("size-3", isSelected ? "text-primary-foreground" : "text-foreground")}
+                                    strokeWidth={3}
+                                  />
+                                </div>
+                                <span className={cn("text-sm", isSelected ? "text-primary-foreground/82" : "text-muted-foreground")}>
+                                  {item}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          {integrations.map((item) => (
+                            <span
+                              key={item}
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium",
+                                isSelected
+                                  ? "bg-primary-foreground/10 text-primary-foreground/75"
+                                  : "bg-muted text-muted-foreground",
+                              )}
+                            >
+                              <PlugZap className="size-3" />
+                              {item}
+                            </span>
                           ))}
                         </div>
 
-                        {!distributionComplete ? (
-                          <p className="text-sm text-destructive" role="alert">
-                            You must distribute all {teamSize} seats before continuing.
-                          </p>
-                        ) : (
-                          <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm text-primary">
-                            <CheckCircle2 className="inline-block size-4" /> Complete Distribution
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
-                        <Button variant="secondary" type="button" onClick={() => setStep(5)} className="w-full sm:w-auto">
-                          Back
-                        </Button>
-                        <Button type="button" disabled={!step6CanContinue} onClick={() => setStep(7)} className="w-full sm:w-auto">
-                          Continue
-                        </Button>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {step === 7 ? (
-                    <div>
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                        <div>
-                          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Plan selection</h1>
-                          <p className="mt-2 text-sm text-muted-foreground">
-                            Choose the plan that matches your team seats.
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant="outline" className="shrink-0">
-                            {plansLoading ? (
-                              <span className="inline-flex items-center gap-2">
-                                <Loader2 className="size-4 animate-spin" />
-                                Loading plans…
-                              </span>
-                            ) : (
-                              `${plans.length} plan${plans.length === 1 ? "" : "s"}`
-                            )}
-                          </Badge>
-                          {recommendedPlanId && recommendedPlanId !== selectedPlanId ? (
-                            <div className="rounded-full border border-primary/20 bg-primary/5 px-3 py-2 text-xs font-semibold text-primary whitespace-nowrap">
-                              Recommended: {plans.find((p) => p.id === recommendedPlanId)?.name ?? "—"}
-                            </div>
-                          ) : null}
-                        </div>
-                      </div>
-
-                      <div className="mt-5 flex items-center gap-3 rounded-full border border-border/60 bg-card/40 p-1">
-                        <button
-                          type="button"
-                          onClick={() => setBillingCycle("monthly")}
-                          className={[
-                            "rounded-full px-4 py-2 text-sm transition",
-                            billingCycle === "monthly" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-                          ].join(" ")}
-                        >
-                          Monthly
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setBillingCycle("annual")}
-                          className={[
-                            "rounded-full px-4 py-2 text-sm transition",
-                            billingCycle === "annual" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-                          ].join(" ")}
-                        >
-                          Yearly
-                        </button>
-                      </div>
-
-                      {plansError ? (
-                        <p className="mt-4 text-sm text-destructive" role="alert">
-                          {plansError}
-                        </p>
-                      ) : null}
-
-                      <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
-                        {plansLoading
-                          ? null
-                          : plans.slice(0, 4).map((p) => (
-                              <PricingCard
-                                key={p.id}
-                                plan={p}
-                                mostPopular={p.id === mostPopularPlanId}
-                                selected={p.id === selectedPlanId}
-                                onSelect={(id) => setSelectedPlanId(id)}
-                                ctaLabel="Select plan"
-                                billingCycle={billingCycle}
-                                addonCount={addons.length}
-                              />
-                            ))}
-                      </div>
-
-                      {!plansLoading && !plans.length && !plansError ? (
-                        <p className="mt-4 text-sm text-muted-foreground">No plans are available right now.</p>
-                      ) : null}
-
-                      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
-                        <Button variant="secondary" type="button" onClick={() => setStep(6)} className="w-full sm:w-auto">
-                          Back
-                        </Button>
-                        <Button type="button" disabled={!step7CanContinue} onClick={() => setStep(8)} className="w-full sm:w-auto">
-                          Continue
-                        </Button>
-                      </div>
-                    </div>
-                  ) : null}
-
-                  {step === 8 ? (
-                    <div>
-                      <div className="flex items-start justify-between gap-4">
-                        <div>
-                          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Confirmation</h1>
-                          <p className="mt-2 text-sm text-muted-foreground">
-                            Review your plan and optionally add features.
-                          </p>
-                        </div>
-                        <div className="rounded-full border border-primary/20 bg-primary/5 px-3 py-2 text-xs font-semibold text-primary whitespace-nowrap">
-                          <CreditCard className="inline-block mr-2 size-4" />
-                          {selectedPlan?.name ?? "—"}
-                        </div>
-                      </div>
-
-                      <div className="mt-6">
-                        <div className="rounded-2xl border border-border/60 bg-background p-4">
-                          <p className="text-sm font-semibold text-foreground">Your setup</p>
-                          <div className="mt-3 grid gap-2 text-sm text-muted-foreground">
-                            <div className="flex items-center justify-between">
-                              <span>Company</span>
-                              <span className="font-semibold text-foreground">{companyName || "—"}</span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                              <span>Workspace</span>
-                              <span className="font-semibold text-foreground">{practiceName || "—"}</span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                              <span>Industry</span>
-                              <span className="font-semibold text-foreground">{industry || "—"}</span>
-                            </div>
-                            <div className="flex items-center justify-between">
-                              <span>Team seats</span>
-                              <span className="font-semibold text-foreground">{teamSize}</span>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="mt-6">
-                        {addonsQuery.isLoading ? (
-                          <div className="flex items-center gap-2 rounded-2xl border border-border/60 bg-card p-6 text-sm text-muted-foreground">
-                            <Loader2 className="size-4 animate-spin" />
-                            Loading add-ons…
-                          </div>
-                        ) : (
-                          <AddonsPicker addons={addons} selectedAddonIds={selectedAddonIds} onChange={setSelectedAddonIds} />
-                        )}
-                      </div>
-
-                      {submitError ? (
-                        <p className="mt-4 text-sm text-destructive" role="alert">
-                          {submitError}
-                        </p>
-                      ) : null}
-
-                      {completed ? (
-                        <div className="mt-4 overflow-hidden rounded-2xl border border-primary/20 bg-card/60 p-4">
-                          <div className="flex items-start gap-3">
-                            <div className="mt-0.5 inline-flex size-9 items-center justify-center rounded-xl bg-primary/10">
-                              <CheckCircle2 className="size-4 text-primary" />
-                            </div>
-                            <div className="space-y-1">
-                              <p className="text-sm font-semibold text-foreground">Setup complete</p>
-                              <p className="text-sm text-muted-foreground">
-                                Your workspace is ready. Redirecting you to the dashboard…
-                              </p>
-                            </div>
-                          </div>
-                          <div className="mt-4 h-1 w-full bg-gradient-to-r from-primary/40 via-indigo-500/30 to-emerald-500/30" />
-                        </div>
-                      ) : null}
-
-                      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
-                        <Button variant="secondary" type="button" onClick={() => setStep(7)} className="w-full sm:w-auto" disabled={submitting}>
-                          Back
-                        </Button>
-                        <Button
-                          type="button"
-                          onClick={onFinish}
-                          disabled={(!inviteTokenFromUrl?.trim() && !selectedPlanId) || submitting || completed}
-                          className="w-full sm:w-auto"
-                        >
-                          {submitting ? (
-                            <span className="inline-flex items-center gap-2">
-                              <Loader2 className="size-4 animate-spin" />
-                              Processing…
-                            </span>
-                          ) : (
-                            completed ? "Completed" : "Get started with Portal360"
+                        <div
+                          className={cn(
+                            "mt-7 rounded-2xl px-4 py-3.5 text-center text-sm font-semibold transition-all duration-200",
+                            isSelected
+                              ? "bg-primary-foreground text-primary"
+                              : supportsUsers
+                                ? "bg-primary text-primary-foreground"
+                                : "bg-muted text-foreground",
                           )}
-                        </Button>
-                      </div>
+                        >
+                          {isSelected
+                            ? "Selected, continue"
+                            : supportsUsers
+                              ? "Select plan"
+                              : "Still available"}
+                        </div>
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              )}
+
+            </motion.div>
+          )}
+
+          {/* ══════════════════════════════════════════════ */}
+          {/*  STEP 2 — ACCOUNT (email + OTP + details)     */}
+          {/* ══════════════════════════════════════════════ */}
+          {step === "account" && (
+            <motion.div
+              key="account"
+              custom={slideDir}
+              variants={pageVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              transition={pageTransition}
+              className="mx-auto max-w-3xl space-y-4"
+            >
+              {selectedPlan && (
+                <SurfaceCard
+                  title={selectedPlan.name}
+                >
+                  {selectedPlan.trialDays ? (
+                    <div className="mb-4 inline-flex items-center rounded-full border border-emerald-500/20 bg-emerald-500/8 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-300">
+                      {selectedPlan.trialDays}-day free trial
                     </div>
                   ) : null}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <StatTile label="Price" value={displayPrice ?? "Free"} />
+                    <StatTile label="Users" value={userCapacityLabel(selectedPlan)} />
+                  </div>
+                </SurfaceCard>
+              )}
 
-        <div className="hidden lg:block">
-          <div className="relative overflow-hidden rounded-2xl border border-border/60 bg-card/40">
-            <GlowingEffect
-              blur={0}
-              spread={60}
-              proximity={80}
-              inactiveZone={0.01}
-              glow
-              disabled={false}
-              borderWidth={2}
-              className="opacity-100"
-            />
+              <div className="space-y-4">
 
-            <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-primary/20 via-transparent to-transparent" />
-            <div className="pointer-events-none absolute -left-14 -top-14 h-56 w-56 rounded-full bg-primary/20 blur-2xl" />
-            <div className="pointer-events-none absolute -bottom-16 -right-16 h-56 w-56 rounded-full bg-indigo-500/10 blur-2xl" />
-
-            <div className="relative z-10 p-6">
-              <div className="flex items-start justify-between gap-4">
-                <div className="space-y-1">
-                  <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.25em] text-primary">
-                    <Sparkles className="size-3.5" />
-                    Onboarding
+              {/* ── Google / Microsoft quick sign-up ── */}
+              {!inviteToken && !googleAuthDone && (
+                <div className="space-y-3">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
+                    Quick sign-up
                   </p>
-                  <h2 className="text-base font-semibold text-foreground">
-                    {step === 1
-                      ? "Verify your email"
-                      : step === 2
-                        ? "Add company details"
-                        : step === 3
-                          ? "Name your workspace"
-                          : step === 4
-                            ? "Choose your industry"
-                            : step === 5
-                              ? "Set team size"
-                              : step === 6
-                                ? "Distribute roles"
-                                : step === 7
-                                  ? "Pick a plan"
-                                  : "Confirm setup"}
-                  </h2>
-                  <p className="text-sm text-muted-foreground">
-                    {step <= 4
-                      ? "Complete the required fields to unlock the next step."
-                      : "Review your plan and optionally add capabilities."}
-                  </p>
-                </div>
-                <div className="rounded-full border border-primary/20 bg-primary/5 px-3 py-2 text-xs font-semibold text-primary">
-                  Step {step} / {TOTAL_STEPS}
-                </div>
-              </div>
-
-              {step >= 5 ? (
-                <div className="mt-5">{planPreview}</div>
-              ) : (
-                <div className="mt-5 space-y-3">
-                  <div className="rounded-2xl border border-border/60 bg-background/60 p-4 backdrop-blur">
-                    <p className="text-sm font-semibold text-foreground">Quick checklist</p>
-                    <div className="mt-3 space-y-2 text-sm text-muted-foreground">
-                      {[
-                        { label: "Email verified", ok: otpVerified },
-                        { label: "Company name", ok: companyName.trim().length >= 2 },
-                        { label: "Workspace name", ok: practiceName.trim().length >= 2 },
-                        { label: "Industry selected", ok: Boolean(industry) },
-                      ].map((row) => (
-                        <div key={row.label} className="flex items-center justify-between">
-                          <span>{row.label}</span>
-                          <span className={row.ok ? "inline-flex items-center gap-1 text-primary" : ""}>
-                            {row.ok ? <Check className="size-3.5" /> : null}
-                            {row.ok ? "Done" : "Pending"}
-                          </span>
-                        </div>
-                      ))}
+                  {googleLoginAvailable && (
+                    <GoogleSignInButton
+                      onCredential={(cred) => void onGoogleCredential(cred)}
+                      loading={googleLoading}
+                    />
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => router.push("/sign-in")}
+                    className="flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-border/70 bg-background/80 text-sm font-medium text-foreground shadow-sm transition hover:bg-muted/50"
+                  >
+                    <Image src="/branding/icons8-microsoft-48.png" alt="" width={24} height={24} className="size-6 shrink-0" />
+                    Continue with Microsoft
+                  </button>
+                  {googleErr && (
+                    <p className="text-xs text-amber-600 dark:text-amber-400">{googleErr}</p>
+                  )}
+                  <div className="relative my-2">
+                    <div className="absolute inset-0 flex items-center" aria-hidden>
+                      <span className="w-full border-t border-border/60" />
                     </div>
-                  </div>
-
-                  <div className="rounded-2xl border border-border/60 bg-background/60 p-4 backdrop-blur">
-                    <p className="text-sm font-semibold text-foreground">Next up</p>
-                    <p className="mt-2 text-sm text-muted-foreground">
-                      {step === 1
-                        ? "Enter OTP and create your account."
-                        : step === 2
-                          ? "Add address and postcode."
-                          : step === 3
-                            ? "Choose a workspace name."
-                            : "Select your industry to continue."}
-                    </p>
-                  </div>
-
-                  <div className="rounded-2xl border border-border/60 bg-background/60 p-4 backdrop-blur">
-                    <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                      <Sparkles className="size-4 text-primary" />
-                      Trusted setup
-                    </p>
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-semibold text-primary">
-                        <img
-                          src="/branding/logo.png"
-                          alt="Portal 360"
-                          className="size-4"
-                        />
-                        Portal360
-                      </span>
-                      <span className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-card px-3 py-1 text-xs font-semibold text-foreground">
-                        <ShieldCheck className="size-4 text-primary" />
-                        ISO27001
-                      </span>
-                      <span className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-card px-3 py-1 text-xs font-semibold text-foreground">
-                        <ShieldCheck className="size-4 text-primary" />
-                        SOC compliant
-                      </span>
-                      <span className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-card px-3 py-1 text-xs font-semibold text-foreground">
-                        <ShieldCheck className="size-4 text-primary" />
-                        On-shore support
-                      </span>
+                    <div className="relative flex justify-center text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                      <span className="bg-background px-3">Or email</span>
                     </div>
                   </div>
                 </div>
               )}
-            </div>
-          </div>
-        </div>
+
+              {/* Email + Send OTP — hidden when invite token present */}
+              {!inviteToken && !googleAuthDone && (
+                <SurfaceCard
+                  eyebrow="Email verification"
+                  title="Create your account"
+                >
+                  <Field label="Work email">
+                    <div className="flex gap-2">
+                      <input
+                        type="email"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && !otpSent) void onSendOtp();
+                        }}
+                        placeholder="you@company.com"
+                        disabled={otpVerified}
+                        className="flex-1 rounded-2xl border border-border/80 bg-background/85 px-4 py-3 text-sm text-foreground shadow-sm outline-none transition placeholder:text-muted-foreground/50 focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
+                      />
+                      <button
+                        type="button"
+                        onClick={onSendOtp}
+                        disabled={!emailValid || otpSending || otpVerified}
+                        className="flex shrink-0 items-center gap-1.5 rounded-2xl border border-border/80 bg-muted/40 px-4 py-3 text-sm font-semibold text-foreground transition hover:bg-muted/70 disabled:pointer-events-none disabled:opacity-50"
+                      >
+                        {otpSending ? (
+                          <Loader2 className="size-4 animate-spin" />
+                        ) : (
+                          <Mail className="size-4" />
+                        )}
+                        {otpSending ? "Sending…" : otpSent && !otpVerified ? "Resend" : "Send code"}
+                      </button>
+                    </div>
+                  </Field>
+
+                  {/* OTP input — appears after send */}
+                  <AnimatePresence>
+                    {otpSent && !otpVerified && (
+                      <motion.div
+                        key="otp-panel"
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -6 }}
+                        transition={{ duration: 0.25, ease: "easeOut" }}
+                        className="mt-4 rounded-[1.5rem] border border-border/70 bg-background/70 p-5 shadow-sm"
+                      >
+                        <p className="text-center text-xs text-muted-foreground">
+                          Code sent to{" "}
+                          <span className="font-medium text-foreground">{email}</span>
+                        </p>
+                        <SignupOtpInput
+                          value={otpCode.replace(/\D/g, "").slice(0, 6)}
+                          onChange={(v) =>
+                            setOtpCode(v.replace(/\D/g, "").slice(0, 6))
+                          }
+                          disabled={otpVerifying}
+                        />
+                        <button
+                          type="button"
+                          onClick={onVerifyOtp}
+                          disabled={
+                            otpVerifying ||
+                            otpCode.replace(/\D/g, "").length !== 6
+                          }
+                          className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-foreground px-4 py-3 text-sm font-semibold text-background transition hover:opacity-90 disabled:opacity-40"
+                        >
+                          {otpVerifying ? (
+                            <Loader2 className="size-4 animate-spin" />
+                          ) : (
+                            <ShieldCheck className="size-4" />
+                          )}
+                          {otpVerifying ? "Verifying…" : "Verify code"}
+                        </button>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  {/* Verified badge */}
+                  <AnimatePresence>
+                    {otpVerified && (
+                      <motion.div
+                        key="verified"
+                        initial={{ opacity: 0, scale: 0.96 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        transition={{ duration: 0.22 }}
+                        className="mt-4 flex items-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-400"
+                      >
+                        <CheckCircle2 className="size-4 shrink-0" />
+                        Email verified
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </SurfaceCard>
+              )}
+
+              {/* Error */}
+              {otpErr && (
+                <p className="text-sm text-destructive" role="alert">
+                  {otpErr}
+                </p>
+              )}
+
+              {/* Account fields — revealed after OTP verified */}
+              <AnimatePresence>
+              {showAccountFields && (
+                  <motion.div
+                    key="account-fields"
+                    initial={{ opacity: 0, y: 18 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                    className="space-y-5 rounded-[1.5rem] border border-border/70 bg-card/95 p-5 shadow-sm sm:p-6"
+                  >
+                    <div className="space-y-2">
+                      <h2 className="text-2xl font-bold tracking-tight text-foreground">Your details</h2>
+                    </div>
+
+                    {/* Email field for invite flow */}
+                    {inviteToken && (
+                      <Field label="Work email">
+                        <TextInput
+                          value={email}
+                          onChange={setEmail}
+                          placeholder="you@company.com"
+                          type="email"
+                        />
+                      </Field>
+                    )}
+
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <Field label="First name">
+                        <TextInput
+                          value={firstName}
+                          onChange={setFirstName}
+                          placeholder="Jane"
+                        />
+                      </Field>
+                      <Field label="Last name">
+                        <TextInput
+                          value={lastName}
+                          onChange={setLastName}
+                          placeholder="Smith"
+                        />
+                      </Field>
+                    </div>
+
+                    {googleAuthDone ? (
+                      <div className="flex items-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+                        <CheckCircle2 className="size-4 shrink-0" />
+                        Signed in with Google — no password needed
+                      </div>
+                    ) : (
+                      <Field label="Password">
+                        <div className="relative">
+                          <input
+                            type={showPw ? "text" : "password"}
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            placeholder="Min. 8 characters"
+                            className="w-full rounded-2xl border border-border/80 bg-background/85 px-4 py-3 pr-11 text-sm text-foreground shadow-sm outline-none transition placeholder:text-muted-foreground/50 focus:border-primary focus:ring-2 focus:ring-primary/20"
+                          />
+                          <button
+                            type="button"
+                            tabIndex={-1}
+                            onClick={() => setShowPw((p) => !p)}
+                            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
+                          >
+                            {showPw ? (
+                              <EyeOff className="size-4" />
+                            ) : (
+                              <Eye className="size-4" />
+                            )}
+                          </button>
+                        </div>
+                        {password.length > 0 && password.length < 8 && (
+                          <p className="mt-1 text-xs text-destructive">
+                            At least 8 characters required.
+                          </p>
+                        )}
+                      </Field>
+                    )}
+
+                    <div className="space-y-2.5">
+                      {[
+                        {
+                          checked: termsAccepted,
+                          set: setTermsAccepted,
+                          label: "I agree to the Terms & Conditions",
+                        },
+                        {
+                          checked: privacyAccepted,
+                          set: setPrivacyAccepted,
+                          label: "I agree to the Privacy Policy",
+                        },
+                      ].map((item) => (
+                        <label
+                          key={item.label}
+                          className="flex cursor-pointer items-start gap-3 rounded-2xl border border-border/70 bg-background/70 px-4 py-3 text-sm text-muted-foreground"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={item.checked}
+                            onChange={(e) => item.set(e.target.checked)}
+                            className="mt-0.5 h-4 w-4 shrink-0 rounded accent-primary"
+                          />
+                          <span>{item.label}</span>
+                        </label>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        inviteToken ? onFinish() : goTo("payment")
+                      }
+                      disabled={
+                        !accountCanContinue ||
+                        (inviteToken ? submitting : false)
+                      }
+                      className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3.5 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/90 disabled:opacity-40"
+                    >
+                      {submitting ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        <>
+                          {inviteToken ? "Complete setup" : "Continue"}
+                          <ArrowRight className="size-4" />
+                        </>
+                      )}
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+              </div>
+            </motion.div>
+          )}
+
+          {/* ══════════════════════════════════════════════ */}
+          {/*  STEP 3 — WORKSPACE                           */}
+          {/* ══════════════════════════════════════════════ */}
+          {step === "workspace" && (
+            <motion.div
+              key="workspace"
+              custom={slideDir}
+              variants={pageVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              transition={pageTransition}
+              className="grid gap-6 xl:grid-cols-[1.1fr_0.9fr]"
+            >
+              <div className="space-y-6">
+                <SurfaceCard
+                  title="Company details"
+                >
+                  {selectedPlan?.trialDays ? (
+                    <div className="mb-4 inline-flex items-center rounded-full border border-emerald-500/20 bg-emerald-500/8 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-300">
+                      {selectedPlan.trialDays}-day free trial
+                    </div>
+                  ) : null}
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <StatTile label="Plan" value={selectedPlan?.name ?? "Selected"} />
+                    <StatTile label="Users" value={`${requestedUsers}`} />
+                    <StatTile label="Worksheets" value={worksheetsLabel(selectedPlan)} />
+                  </div>
+                </SurfaceCard>
+
+                {/* ── Section: Company ──────────────────────── */}
+                <SurfaceCard
+                  title="Company"
+                  className="space-y-5"
+                >
+                  <Field label="Legal company name *">
+                    <TextInput
+                      value={companyName}
+                      onChange={setCompanyName}
+                      placeholder="Acme Accounting Pty Ltd"
+                    />
+                  </Field>
+
+                  <Field label="Workspace / practice name *">
+                    <div className="mb-3 flex flex-wrap gap-2">
+                      {practiceSuggestions.map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => setPracticeName(s)}
+                          className={cn(
+                            "rounded-full border px-3 py-1.5 text-[11px] font-semibold transition",
+                            practiceName === s
+                              ? "border-primary bg-primary/10 text-primary"
+                              : "border-border/60 bg-muted/30 text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                          )}
+                        >
+                          {s}
+                        </button>
+                      ))}
+                    </div>
+                    <TextInput
+                      value={practiceName}
+                      onChange={setPracticeName}
+                      placeholder="Your practice name"
+                    />
+                  </Field>
+
+                  <Field label="Phone (optional)">
+                    <div className="flex overflow-hidden rounded-2xl border border-border/80 bg-background/95 shadow-sm transition focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20">
+                      <div className="flex items-center gap-2 border-r border-border/70 bg-muted/35 px-4 text-sm font-semibold text-foreground">
+                        <span className="rounded-full bg-background px-2 py-1 text-[11px] font-semibold text-muted-foreground">
+                          AU
+                        </span>
+                        +61
+                      </div>
+                      <input
+                        type="tel"
+                        value={phoneNumber}
+                        onChange={(e) =>
+                          setPhoneNumber(e.target.value.replace(/[^\d\s()+-]/g, "").slice(0, 24))
+                        }
+                        placeholder="400 000 000"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        className="h-12 flex-1 bg-transparent px-4 text-sm text-foreground outline-none placeholder:text-muted-foreground/55"
+                      />
+                    </div>
+                  </Field>
+                </SurfaceCard>
+
+                {/* ── Section: Address ──────────────────────── */}
+                <SurfaceCard
+                  title="Address"
+                  className="space-y-5"
+                >
+
+                <Field label="Street address *">
+                  <GooglePlacesAddressInput
+                    value={fullAddress}
+                    onChange={(addr) => {
+                      setFullAddress(addr);
+                    }}
+                    placeholder="Start typing your office address…"
+                  />
+                </Field>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="City *">
+                    <TextInput value={city} onChange={setCity} placeholder="Sydney" />
+                  </Field>
+                  <Field label="State *">
+                    <TextInput value={stateProvince} onChange={setStateProvince} placeholder="NSW" />
+                  </Field>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Postcode *">
+                    <TextInput value={postcode} onChange={setPostcode} placeholder="2000" />
+                  </Field>
+                  <Field label="Country">
+                    <input
+                      value={country}
+                      onChange={(e) => setCountry(e.target.value)}
+                      list="portal360-country-list"
+                      className="w-full rounded-2xl border border-border/80 bg-background/85 px-4 py-3 text-sm text-foreground shadow-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    />
+                    <datalist id="portal360-country-list">
+                      {COUNTRY_OPTIONS.map((c) => (
+                        <option key={c} value={c} />
+                      ))}
+                    </datalist>
+                  </Field>
+                </div>
+                </SurfaceCard>
+              </div>
+
+              <div className="space-y-6 xl:sticky xl:top-6 xl:self-start">
+              {/* ── Section: Industry ────────────────────── */}
+              <SurfaceCard title="Your industry">
+                <p className="mb-4 text-xs text-muted-foreground">Select your primary industry to personalise your workspace.</p>
+                <div className="grid grid-cols-2 gap-3">
+                  {INDUSTRY_OPTIONS.map((opt) => {
+                    const Icon = opt.icon;
+                    const selected = industry === opt.id;
+                    return (
+                      <motion.button
+                        key={opt.id}
+                        type="button"
+                        disabled={opt.disabled}
+                        onClick={() => !opt.disabled && setIndustry(opt.id)}
+                        whileHover={opt.disabled ? {} : { y: -2 }}
+                        whileTap={opt.disabled ? {} : { scale: 0.98 }}
+                        transition={{ duration: 0.15 }}
+                        className={cn(
+                          "relative flex flex-col items-start gap-2 rounded-[1.4rem] border p-4 text-left transition-all duration-200",
+                          opt.disabled
+                            ? "cursor-not-allowed border-border/30 bg-muted/20 opacity-50"
+                            : selected
+                              ? "border-primary bg-primary/5 shadow-md shadow-primary/10 ring-1 ring-primary/30"
+                              : "border-border bg-card hover:border-primary/40 hover:shadow-sm",
+                        )}
+                      >
+                        {selected && (
+                          <div className="absolute right-3 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-primary">
+                            <Check className="size-3 text-primary-foreground" strokeWidth={3} />
+                          </div>
+                        )}
+                        <div className={cn(
+                          "flex h-9 w-9 items-center justify-center rounded-xl",
+                          selected ? "bg-primary/10" : "bg-muted",
+                        )}>
+                          <Icon className={cn("size-4", selected ? "text-primary" : "text-muted-foreground")} />
+                        </div>
+                        <div>
+                          <p className="text-sm font-semibold text-foreground">{opt.label}</p>
+                          <p className="text-xs text-muted-foreground">{opt.desc}</p>
+                        </div>
+                        {opt.disabled && (
+                          <span className="absolute right-3 bottom-3 rounded-full bg-muted px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-muted-foreground">
+                            Coming soon
+                          </span>
+                        )}
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              </SurfaceCard>
+
+              <SurfaceCard className="border-primary/20 bg-primary/5">
+                {selectedPlan?.trialDays ? (
+                  <div className="mb-3 inline-flex items-center rounded-full border border-primary/15 bg-primary/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-primary">
+                    {selectedPlan.trialDays}-day free trial active
+                  </div>
+                ) : null}
+                <p className="text-xs text-muted-foreground leading-5 mb-4">
+                  Fill in your company details above and select an industry to complete setup. You can skip this and add details later from settings.
+                </p>
+                <button
+                  type="button"
+                  onClick={onCompleteWorkspace}
+                  disabled={submitting || !workspaceCanContinue}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3.5 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/90 disabled:opacity-40"
+                >
+                  {submitting ? (
+                    <><Loader2 className="size-4 animate-spin" /> Saving…</>
+                  ) : (
+                    <>Complete setup <ArrowRight className="size-4" /></>
+                  )}
+                </button>
+                {submitError && (
+                  <p className="mt-3 text-xs text-destructive">{submitError}</p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setStep("success")}
+                  disabled={submitting}
+                  className="mt-3 w-full text-center text-xs text-muted-foreground underline-offset-2 hover:underline disabled:opacity-40"
+                >
+                  Skip for now — I&apos;ll add this later
+                </button>
+              </SurfaceCard>
+              </div>
+            </motion.div>
+          )}
+
+          {/* ══════════════════════════════════════════════ */}
+          {/*  STEP 4 — PAYMENT / REVIEW                    */}
+          {/* ══════════════════════════════════════════════ */}
+          {step === "payment" && (
+            <motion.div
+              key="payment"
+              custom={slideDir}
+              variants={pageVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              transition={pageTransition}
+              className="mx-auto max-w-3xl space-y-4"
+            >
+              <SurfaceCard
+                title={isPaidPlan ? "Billing" : "Complete setup"}
+              >
+                {selectedPlan?.trialDays ? (
+                  <div className="mb-4 inline-flex items-center rounded-full border border-emerald-500/20 bg-emerald-500/8 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-300">
+                    {selectedPlan.trialDays}-day free trial
+                  </div>
+                ) : null}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <StatTile label="Plan" value={selectedPlan?.name ?? "Plan"} />
+                  <StatTile label="Price" value={displayPrice ?? "Free"} />
+                </div>
+                <div className="mt-5 space-y-3 rounded-[1.25rem] border border-border/70 bg-background/70 px-4 py-4 text-sm text-muted-foreground">
+                  {billingJourney.map((item) => (
+                    <div key={item} className="flex items-start gap-2">
+                      <div className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                      <p className="leading-6">{item}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-5 space-y-3 text-sm">
+                  <div className="flex gap-3 rounded-2xl border border-border/70 bg-background/70 px-4 py-3">
+                    <span className="w-24 shrink-0 text-muted-foreground">Name</span>
+                    <span className="font-medium text-foreground">
+                      {firstName} {lastName}
+                    </span>
+                  </div>
+                  <div className="flex gap-3 rounded-2xl border border-border/70 bg-background/70 px-4 py-3">
+                    <span className="w-24 shrink-0 text-muted-foreground">Email</span>
+                    <span className="font-medium text-foreground">{email}</span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onFinish}
+                  disabled={submitting}
+                  className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3.5 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/90 disabled:opacity-50"
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 className="size-4 animate-spin" />
+                      Processing…
+                    </>
+                  ) : isPaidPlan ? (
+                    <>
+                      Continue to secure card checkout
+                      <ArrowRight className="size-4" />
+                    </>
+                  ) : (
+                    <>
+                      Complete free setup
+                      <ArrowRight className="size-4" />
+                    </>
+                  )}
+                </button>
+              </SurfaceCard>
+
+              {submitError && (
+                <div className="rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+                  {submitError}
+                </div>
+              )}
+
+              <p className="text-center text-xs text-muted-foreground">
+                By completing setup you agree to our Terms & Privacy Policy.
+              </p>
+            </motion.div>
+          )}
+
+          {/* ══════════════════════════════════════════════ */}
+          {/*  STEP 5 — SUCCESS                             */}
+          {/* ══════════════════════════════════════════════ */}
+          {step === "success" && (
+            <motion.div
+              key="success"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.3 }}
+              className="flex flex-col items-center py-12 text-center"
+            >
+              {/* Confetti-style floating particles */}
+              <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                {[...Array(12)].map((_, i) => (
+                  <motion.div
+                    key={i}
+                    className={cn(
+                      "absolute h-2 w-2 rounded-full",
+                      i % 4 === 0 ? "bg-primary" :
+                      i % 4 === 1 ? "bg-emerald-400" :
+                      i % 4 === 2 ? "bg-amber-400" : "bg-violet-400",
+                    )}
+                    style={{
+                      left: `${10 + (i * 7.5) % 80}%`,
+                      top: `${20 + (i * 13) % 40}%`,
+                    }}
+                    initial={{ y: 0, opacity: 0, scale: 0 }}
+                    animate={{
+                      y: [0, -60 - i * 8, -20 - i * 6],
+                      opacity: [0, 1, 0],
+                      scale: [0, 1.2, 0.6],
+                      rotate: [0, i % 2 === 0 ? 180 : -180],
+                    }}
+                    transition={{
+                      delay: 0.2 + i * 0.08,
+                      duration: 1.4,
+                      ease: "easeOut",
+                    }}
+                  />
+                ))}
+              </div>
+
+              {/* Icon ring */}
+              <motion.div
+                initial={{ scale: 0, opacity: 0, rotate: -30 }}
+                animate={{ scale: 1, opacity: 1, rotate: 0 }}
+                transition={{ delay: 0.1, type: "spring", stiffness: 200, damping: 16 }}
+                className="relative mb-8"
+              >
+                <div className="flex h-28 w-28 items-center justify-center rounded-full bg-gradient-to-br from-primary/20 to-primary/5 ring-4 ring-primary/10">
+                  <motion.div
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    transition={{ delay: 0.3, type: "spring", stiffness: 260, damping: 20 }}
+                  >
+                    <CheckCircle2 className="size-14 text-primary" />
+                  </motion.div>
+                </div>
+                {/* Pulse ring */}
+                <motion.div
+                  className="absolute inset-0 rounded-full border-2 border-primary/30"
+                  initial={{ scale: 1, opacity: 0.6 }}
+                  animate={{ scale: 1.5, opacity: 0 }}
+                  transition={{ delay: 0.5, duration: 1.2, repeat: 1 }}
+                />
+              </motion.div>
+
+              {/* Text */}
+              <motion.div
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.35, duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+                className="space-y-3"
+              >
+                <div className="flex items-center justify-center gap-2">
+                  <PartyPopper className="size-5 text-amber-500" />
+                  <h1 className="text-3xl font-bold tracking-tight text-foreground">
+                    Welcome aboard!
+                  </h1>
+                  <PartyPopper className="size-5 text-amber-500 -scale-x-100" />
+                </div>
+                <p className="mx-auto max-w-xs text-sm leading-relaxed text-muted-foreground">
+                  {paymentSyncing
+                    ? "Finalising your billing setup and activating the workspace."
+                    : "Your Portal360 workspace is all set. Everything is configured and ready to go."}
+                </p>
+              </motion.div>
+
+              {paymentSyncing && (
+                <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-border/70 bg-card px-4 py-2 text-sm text-muted-foreground">
+                  <Loader2 className="size-4 animate-spin" />
+                  Confirming billing…
+                </div>
+              )}
+
+              {paymentSyncError && (
+                <div className="mt-6 max-w-md rounded-2xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+                  {paymentSyncError}
+                </div>
+              )}
+
+              {/* Feature pills */}
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.5 }}
+                className="mt-7 flex flex-wrap justify-center gap-2"
+              >
+                {["Client portal", "Task management", "CRM", "Integrations"].map((f, i) => (
+                  <motion.span
+                    key={f}
+                    initial={{ opacity: 0, scale: 0.8 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ delay: 0.55 + i * 0.07 }}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/40 px-3 py-1 text-xs font-medium text-muted-foreground"
+                  >
+                    <Check className="size-3 text-emerald-500" strokeWidth={3} />
+                    {f}
+                  </motion.span>
+                ))}
+              </motion.div>
+
+              {/* CTA */}
+              <motion.button
+                type="button"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.65 }}
+                whileHover={{ scale: 1.03 }}
+                whileTap={{ scale: 0.97 }}
+                onClick={() => router.push("/dashboard")}
+                disabled={paymentSyncing}
+                className="mt-10 flex items-center gap-2.5 rounded-2xl bg-primary px-10 py-4 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/25 transition hover:bg-primary/90"
+              >
+                <Building2 className="size-4" />
+                Go to my dashboard
+                <ArrowRight className="size-4" />
+              </motion.button>
+
+              <motion.p
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: 0.8 }}
+                className="mt-4 text-xs text-muted-foreground"
+              >
+                You can invite your team from the dashboard settings.
+              </motion.p>
+            </motion.div>
+          )}
+
+        </AnimatePresence>
       </div>
-    </section>
+    </div>
   );
 }
-

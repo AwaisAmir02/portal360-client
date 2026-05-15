@@ -601,3 +601,96 @@
   animation: moveInCircle 20s ease infinite;
   will-change: transform;
 }
+
+/* ── react-phone-input-2 theme override ─────────────────── */
+.phone-input-wrapper .react-tel-input .form-control {
+  width: 100% !important;
+  height: auto !important;
+  border-radius: 0.75rem !important;
+  border-color: hsl(var(--border)) !important;
+  background-color: hsl(var(--background)) !important;
+  color: hsl(var(--foreground)) !important;
+  font-size: 0.875rem !important;
+  padding: 0.625rem 1rem 0.625rem 3.5rem !important;
+  line-height: 1.5 !important;
+  outline: none !important;
+  transition: border-color 0.15s, box-shadow 0.15s !important;
+}
+
+.pac-container {
+  z-index: 99999 !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 1rem !important;
+  box-shadow: 0 24px 60px -32px rgba(15, 23, 42, 0.35) !important;
+  background: var(--card) !important;
+  overflow: hidden !important;
+}
+
+.pac-item {
+  padding: 0.8rem 1rem !important;
+  border-top: 1px solid color-mix(in oklab, var(--border) 70%, transparent) !important;
+  font-size: 0.95rem !important;
+  color: var(--foreground) !important;
+  background: var(--card) !important;
+}
+
+.pac-item:first-child {
+  border-top: 0 !important;
+}
+
+.pac-item:hover,
+.pac-item-selected {
+  background: color-mix(in oklab, var(--primary) 10%, var(--card)) !important;
+}
+
+.pac-item-query {
+  color: var(--foreground) !important;
+}
+.phone-input-wrapper .react-tel-input .form-control:focus {
+  border-color: hsl(var(--primary)) !important;
+  box-shadow: 0 0 0 2px hsl(var(--primary) / 0.2) !important;
+}
+.phone-input-wrapper .react-tel-input .flag-dropdown {
+  border-radius: 0.75rem 0 0 0.75rem !important;
+  border-color: hsl(var(--border)) !important;
+  background-color: hsl(var(--muted) / 0.3) !important;
+  border-right: none !important;
+}
+.phone-input-wrapper .react-tel-input .flag-dropdown.open,
+.phone-input-wrapper .react-tel-input .flag-dropdown:hover {
+  background-color: hsl(var(--muted) / 0.6) !important;
+}
+.phone-input-wrapper .react-tel-input .selected-flag {
+  border-radius: 0.75rem 0 0 0.75rem !important;
+  padding: 0 0.75rem !important;
+  background: transparent !important;
+}
+.phone-input-wrapper .react-tel-input .country-list {
+  border-radius: 0.75rem !important;
+  border-color: hsl(var(--border)) !important;
+  background-color: hsl(var(--card)) !important;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.12) !important;
+  margin-top: 4px !important;
+}
+.phone-input-wrapper .react-tel-input .country-list .country:hover,
+.phone-input-wrapper .react-tel-input .country-list .country.highlight {
+  background-color: hsl(var(--muted)) !important;
+}
+.phone-input-wrapper .react-tel-input .country-list .country-name,
+.phone-input-wrapper .react-tel-input .country-list .dial-code {
+  color: hsl(var(--foreground)) !important;
+  font-size: 0.8125rem !important;
+}
+.phone-input-wrapper .react-tel-input .search {
+  padding: 0.5rem !important;
+  background: hsl(var(--card)) !important;
+}
+.phone-input-wrapper .react-tel-input .search-box {
+  border-radius: 0.5rem !important;
+  border-color: hsl(var(--border)) !important;
+  background: hsl(var(--background)) !important;
+  color: hsl(var(--foreground)) !important;
+  font-size: 0.8125rem !important;
+  padding: 0.375rem 0.75rem !important;
+  width: 100% !important;
+}

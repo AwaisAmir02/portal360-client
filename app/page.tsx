@@ -6,11 +6,13 @@ import { PortalFeaturesCarousel } from "@/components/portal-features-carousel";
 import FeaturesSectionDemo from "@/components/features-section-demo-3";
 import { PortalFooter } from "@/components/portal-footer";
 import { PortalFaq } from "@/components/portal-faq";
+import { HomeRedirectGate } from "@/components/auth/HomeRedirectGate";
 import { Suspense } from "react";
 
 export default function Home() {
   return (
     <main className="relative min-h-screen bg-background">
+      <HomeRedirectGate />
       <PortalHeader />
       <PortalHeroSection />
       <PortalSolutionsSection />

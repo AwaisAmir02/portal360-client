@@ -13,6 +13,14 @@ import { EmailLayout } from "@/components/communication/EmailLayout";
 import { compareAsc, format, isSameDay, isSameMonth, startOfMonth } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import {
   Bell,
@@ -33,17 +41,14 @@ import {
   Search,
   Clock,
 } from "lucide-react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CallHistoryPanel } from "@/components/calls/CallHistoryPanel";
-import { TeamChatPanel } from "@/components/communication/TeamChatPanel";
+import { ChatWorkspaceView } from "@/components/communication/ChatWorkspaceView";
 import { CommunicationClientFilesView } from "@/components/file-center/CommunicationClientFilesView";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
-import { useChatMessagesQuery, usePostChatMessageMutation } from "@/hooks/use-chat-messages";
 import { useChatSocketConnection } from "@/hooks/use-chat-socket";
 import { useTeamMembersQuery } from "@/hooks/use-team-members";
 import { useCrmEntities, useCrmMutations, useCrmTimeline } from "@/hooks/crm/use-crm";
-import { apiErrorMessage } from "@/lib/api-client";
 import type { CrmEntityV2ListRow } from "@/lib/crm/types";
 import { collectEntityEmails, resolveEntityPrimaryEmail } from "@/lib/crm/entity-email";
 import type { CrmTimelineItem } from "@/lib/crm/types";
@@ -79,6 +84,61 @@ import { CommClientContextPanel } from "@/components/communication/CommClientCon
 import { ConfirmDialog } from "@/components/common/AppDialog";
 import { useCallUi } from "@/contexts/call-ui-context";
 import EmailRulesManager from "../ui/RulesListing";
+import type { ClientSidebarSortMode } from "@/components/communication/ClientSidebar";
+
+type CommunicationClientSidebarPrefs = {
+  favoriteClientIds: string[];
+  sortMode: ClientSidebarSortMode;
+};
+
+const DEFAULT_COMMUNICATION_CLIENT_SIDEBAR_PREFS: CommunicationClientSidebarPrefs = {
+  favoriteClientIds: [],
+  sortMode: "modified-desc",
+};
+
+function communicationClientSidebarPrefsKey(userId?: string | null) {
+  return userId ? `portal360.communication.client-sidebar.${userId}` : null;
+}
+
+function readCommunicationClientSidebarPrefs(
+  userId?: string | null,
+): CommunicationClientSidebarPrefs {
+  const key = communicationClientSidebarPrefsKey(userId);
+  if (!key || typeof window === "undefined") {
+    return DEFAULT_COMMUNICATION_CLIENT_SIDEBAR_PREFS;
+  }
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return DEFAULT_COMMUNICATION_CLIENT_SIDEBAR_PREFS;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const favoriteClientIds = Array.isArray(parsed.favoriteClientIds)
+      ? parsed.favoriteClientIds.filter((id): id is string => typeof id === "string")
+      : [];
+    const sortMode =
+      parsed.sortMode === "alpha-asc" ||
+      parsed.sortMode === "alpha-desc" ||
+      parsed.sortMode === "modified-asc" ||
+      parsed.sortMode === "modified-desc"
+        ? (parsed.sortMode as ClientSidebarSortMode)
+        : DEFAULT_COMMUNICATION_CLIENT_SIDEBAR_PREFS.sortMode;
+    return { favoriteClientIds, sortMode };
+  } catch {
+    return DEFAULT_COMMUNICATION_CLIENT_SIDEBAR_PREFS;
+  }
+}
+
+function writeCommunicationClientSidebarPrefs(
+  userId: string | undefined,
+  prefs: CommunicationClientSidebarPrefs,
+) {
+  const key = communicationClientSidebarPrefsKey(userId);
+  if (!key || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(prefs));
+  } catch {
+    // ignore storage failures
+  }
+}
 
 type CommTab =
   | "email"
@@ -100,9 +160,6 @@ const tabs: { id: CommTab; label: string; icon: React.ElementType }[] = [
   { id: "schedule", label: "Schedule", icon: CalendarDays },
 ];
 
-function buildDirectMessageRoomKey(a: string, b: string) {
-  return ["dm", ...[a, b].sort()].join(":");
-}
 
 export function CommunicationCenterProView() {
   const searchParams = useSearchParams();
@@ -118,6 +175,7 @@ export function CommunicationCenterProView() {
   });
   const { data: crmList, isLoading: crmLoading } = useCrmEntities(undefined, { pageSize: 100 });
   const [fullClientSidebarOpen, setFullClientSidebarOpen] = React.useState(true);
+  const [clientSidebarPrefsVersion, setClientSidebarPrefsVersion] = React.useState(0);
 
   React.useEffect(() => {
     if (!isFullMode) setFullClientSidebarOpen(true);
@@ -129,8 +187,6 @@ export function CommunicationCenterProView() {
   );
   const [clientSidebarSearch, setClientSidebarSearch] = React.useState("");
   const [selectedEntityId, setSelectedEntityId] = React.useState<string | null>(null);
-  const [commAudienceMode, setCommAudienceMode] = React.useState<"client" | "team">("client");
-  const [selectedTeamMemberId, setSelectedTeamMemberId] = React.useState<string | null>(null);
   const { data: timelineRaw, isLoading: timelineLoading } = useCrmTimeline(selectedEntityId ?? undefined);
   const { createTimelineItem, updateTimelineItem, deleteTimelineItem } = useCrmMutations();
   const timeline = React.useMemo(() => timelineRaw ?? [], [timelineRaw]);
@@ -153,25 +209,68 @@ export function CommunicationCenterProView() {
     });
   }, [crmRows, clientSidebarSearch]);
 
+  const communicationPrefs = React.useMemo(
+    () => readCommunicationClientSidebarPrefs(userId),
+    [clientSidebarPrefsVersion, userId],
+  );
+
+  const saveCommunicationPrefs = React.useCallback(
+    (next: { favoriteClientIds?: string[]; sortMode?: ClientSidebarSortMode }) => {
+      if (isClientPortalUser || !userId) return;
+      writeCommunicationClientSidebarPrefs(userId, {
+        favoriteClientIds:
+          next.favoriteClientIds ?? communicationPrefs.favoriteClientIds,
+        sortMode: next.sortMode ?? communicationPrefs.sortMode,
+      });
+      setClientSidebarPrefsVersion((value) => value + 1);
+    },
+    [communicationPrefs.favoriteClientIds, communicationPrefs.sortMode, isClientPortalUser, userId],
+  );
+
   const sortedEntities = React.useMemo(() => {
     const q = clientSidebarSearch.trim().toLowerCase();
+    const favoriteOrder = new Map(
+      communicationPrefs.favoriteClientIds.map((id, index) => [id, index]),
+    );
+    const compareModified = (a: CrmEntityV2ListRow, b: CrmEntityV2ListRow) => {
+      const aTime = a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
+      const bTime = b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
+      return aTime - bTime;
+    };
     return [...filteredEntities].sort((a, b) => {
+      const aFav = favoriteOrder.has(a.id);
+      const bFav = favoriteOrder.has(b.id);
+      if (aFav && bFav) {
+        return (favoriteOrder.get(a.id) ?? 0) - (favoriteOrder.get(b.id) ?? 0);
+      }
+      if (aFav !== bFav) return aFav ? -1 : 1;
+
       if (a.id === selectedEntityId) return -1;
       if (b.id === selectedEntityId) return 1;
 
-      const aActive = (a.status ?? "").toUpperCase() === "ACTIVE";
-      const bActive = (b.status ?? "").toUpperCase() === "ACTIVE";
-      if (aActive !== bActive) return aActive ? -1 : 1;
+      const aStarts = q ? a.entityName.toLowerCase().startsWith(q) : false;
+      const bStarts = q ? b.entityName.toLowerCase().startsWith(q) : false;
+      if (aStarts !== bStarts) return aStarts ? -1 : 1;
 
-      if (q) {
-        const aStarts = a.entityName.toLowerCase().startsWith(q);
-        const bStarts = b.entityName.toLowerCase().startsWith(q);
-        if (aStarts !== bStarts) return aStarts ? -1 : 1;
+      switch (communicationPrefs.sortMode) {
+        case "alpha-asc":
+          return a.entityName.localeCompare(b.entityName);
+        case "alpha-desc":
+          return b.entityName.localeCompare(a.entityName);
+        case "modified-asc":
+          return compareModified(a, b);
+        case "modified-desc":
+        default:
+          return compareModified(b, a);
       }
-
-      return a.entityName.localeCompare(b.entityName);
     });
-  }, [filteredEntities, clientSidebarSearch, selectedEntityId]);
+  }, [
+    filteredEntities,
+    clientSidebarSearch,
+    communicationPrefs.favoriteClientIds,
+    communicationPrefs.sortMode,
+    selectedEntityId,
+  ]);
 
   React.useEffect(() => {
     setSelectedEntityId((prev) => {
@@ -195,30 +294,6 @@ export function CommunicationCenterProView() {
     if (!selectedEntity) return [];
     return collectEntityEmails(selectedEntity);
   }, [selectedEntity]);
-
-  const selectedTeamMember = React.useMemo(
-    () => teamMembers.find((m) => m.id === selectedTeamMemberId) ?? null,
-    [teamMembers, selectedTeamMemberId],
-  );
-
-  const activeChatRoomKey = React.useMemo(
-    () =>
-      commAudienceMode === "team" && selectedTeamMemberId && userId
-        ? buildDirectMessageRoomKey(userId, selectedTeamMemberId)
-        : selectedEntityId
-          ? `crm-entity:${selectedEntityId}`
-          : "general",
-    [commAudienceMode, selectedTeamMemberId, selectedEntityId, userId],
-  );
-
-  const {
-    data: chatData,
-    isPending: chatBootPending,
-    isFetching: chatRefetching,
-  } = useChatMessagesQuery(activeChatRoomKey);
-  const postChat = usePostChatMessageMutation(activeChatRoomKey);
-  const messages = chatData?.messages ?? [];
-  const chatInitialOnly = chatBootPending && messages.length === 0;
 
   useChatSocketConnection(true);
 
@@ -754,17 +829,6 @@ export function CommunicationCenterProView() {
     });
   }, []);
 
-  const callUi = useCallUi();
-
-  const chatCallPeer = React.useMemo(() => {
-    if (commAudienceMode !== "team" || !selectedTeamMember) return null;
-    const name =
-      selectedTeamMember.fullName?.trim() ||
-      [selectedTeamMember.firstName, selectedTeamMember.lastName].filter(Boolean).join(" ") ||
-      selectedTeamMember.email;
-    return { userId: selectedTeamMember.id, displayName: name };
-  }, [commAudienceMode, selectedTeamMember]);
-
   const activeTabMeta = tabs.find((item) => item.id === tab) ?? tabs[0]!;
   const clientSelectRows = React.useMemo(() => {
     if (!selectedEntity) return sortedEntities;
@@ -826,41 +890,17 @@ export function CommunicationCenterProView() {
       clientEmails={selectedClientEmails}
     />
   ) : activeSimpleTab === "chat" ? (
-    !selectedEntityId ? selectedClientEmptyState : <div className="flex h-full min-h-0">
-      <TeamChatPanel
-        messages={messages}
-        currentUserId={userId}
-        workspaceLabel={selectedEntity?.entityName?.trim() || companyName?.trim() || displayName || undefined}
-        roomKey={activeChatRoomKey}
+    <div className="flex h-full min-h-0">
+      <ChatWorkspaceView
+        selectedEntity={selectedEntity}
+        selectedEntityId={selectedEntityId}
+        userId={userId}
         displayName={displayName}
-        isInitialLoading={chatInitialOnly}
-        isRefetching={Boolean(chatRefetching && messages.length > 0)}
-        isSending={postChat.isPending}
-        sendError={postChat.isError ? apiErrorMessage(postChat.error) : null}
-        onSend={async (input) => {
-          await postChat.mutateAsync(input);
-        }}
-        scheduleFromChatEnabled={!isClientPortalUser && Boolean(selectedEntityId)}
-        scheduleClientLabel={selectedEntity?.entityName?.trim() || clientLabel}
-        scheduleFromChatBusy={createTimelineItem.isPending}
-        onScheduleFromChat={async (atLocal, body) => {
-          await queueScheduledSend(
-            selectedEntity?.entityName?.trim() || clientLabel || "Client",
-            atLocal,
-            body,
-            { channel: "message" },
-          );
-        }}
-        onStartAudioCall={
-          callUi && chatCallPeer
-            ? () => callUi.startCall("audio", chatCallPeer, { entityId: selectedEntityId })
-            : undefined
-        }
-        onStartVideoCall={
-          callUi && chatCallPeer
-            ? () => callUi.startCall("video", chatCallPeer, { entityId: selectedEntityId })
-            : undefined
-        }
+        companyName={companyName}
+        isClientPortalUser={isClientPortalUser}
+        teamMembers={activeTeamMembers}
+        createTimelineItem={createTimelineItem}
+        clientLabel={clientLabel}
       />
     </div>
   ) : activeSimpleTab === "calls" ? (
@@ -872,15 +912,6 @@ export function CommunicationCenterProView() {
     </div>
   ) : activeSimpleTab === "files" ? (
     !selectedEntityId ? selectedClientEmptyState : <div className="h-full overflow-auto p-3">
-      <div className="mb-3 flex items-center justify-between">
-        <h1 className="text-lg font-semibold">Files</h1>
-        <Link
-          href="/file-center"
-          className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted"
-        >
-          Open full page
-        </Link>
-      </div>
       <CommunicationClientFilesView
         entityId={selectedEntityId}
         entityLabel={selectedEntity?.entityName?.trim() || clientLabel}
@@ -889,82 +920,102 @@ export function CommunicationCenterProView() {
   ) : activeSimpleTab === "notes" ? (
     !selectedEntityId ? selectedClientEmptyState : (
       <div className="grid h-full min-h-0 gap-4 p-4 xl:grid-cols-[360px_minmax(0,1fr)]">
-        <aside className="flex min-h-0 flex-col rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
-          <div className="mb-4">
-            <p className="text-sm font-semibold text-foreground">Create note</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Save a written note or voice note against {clientLabel}.
-            </p>
-          </div>
-          <div className="space-y-3">
-            <Input
-              placeholder="Note title"
-              value={noteTitle}
-              onChange={(e) => setNoteTitle(e.target.value)}
-              disabled={!selectedEntityId}
-              className="h-10 text-sm"
-            />
-            <textarea
-              placeholder="Write the note here..."
-              className="min-h-[150px] w-full resize-none rounded-xl border border-border/60 bg-background px-3 py-2.5 text-sm outline-none transition focus:border-[#6366F1]/50 focus:ring-2 focus:ring-[#6366F1]/10 disabled:opacity-50"
-              value={noteBody}
-              onChange={(e) => setNoteBody(e.target.value)}
-              disabled={!selectedEntityId}
-            />
-            <Button
-              className="h-10 w-full rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
-              disabled={!selectedEntityId || !noteTitle.trim() || createTimelineItem.isPending}
-              onClick={addNote}
-            >
-              {createTimelineItem.isPending ? <Loader2 className="size-4 animate-spin" /> : "Save note"}
-            </Button>
-          </div>
-          <div className="my-4 h-px bg-border/60" />
-          <button
-            type="button"
-            onClick={startStopRecording}
-            disabled={!selectedEntityId || voiceUploading}
-            className={cn(
-              "flex h-12 w-full items-center justify-center gap-2 rounded-xl border text-sm font-semibold transition",
-              recording
-                ? "border-red-500/40 bg-red-500/10 text-red-600"
-                : "border-violet-300/50 bg-violet-500/10 text-violet-700 hover:bg-violet-500/15 disabled:cursor-not-allowed disabled:opacity-45 dark:text-violet-300",
-            )}
-          >
-            {voiceUploading ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <Mic className={cn("size-4", recording && "text-red-600")} />
-            )}
-            {recording ? "Stop and save voice note" : voiceUploading ? "Saving voice note..." : "Record voice note"}
-          </button>
-          {!selectedEntityId ? (
-            <p className="mt-3 rounded-xl border border-dashed border-border/70 px-3 py-2 text-xs text-muted-foreground">
-              Select a client first. Notes and voice notes are stored in that client timeline.
-            </p>
-          ) : recording ? (
-            <p className="mt-3 rounded-xl bg-red-500/10 px-3 py-2 text-xs font-medium text-red-600">
-              Recording now. Click again to stop and save.
-            </p>
-          ) : null}
-        </aside>
-
-        <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm">
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/60 px-4 py-3">
+        <Card className="flex min-h-0 flex-col rounded-[28px] border-border/60 bg-card/95 shadow-sm">
+          <CardHeader className="gap-3 border-b border-border/60 pb-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="outline" className="rounded-full px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em]">
+                Notes
+              </Badge>
+              <Badge variant="secondary" className="rounded-full">
+                {selectedEntity?.entityName?.trim() || clientLabel}
+              </Badge>
+            </div>
             <div>
-              <p className="text-sm font-semibold text-foreground">Client notes</p>
-              <p className="text-xs text-muted-foreground">{visibleNotes.length} notes</p>
+              <CardTitle className="text-xl font-semibold tracking-tight">Create note</CardTitle>
+              <CardDescription>
+                Save a quick written note or voice note directly against this client.
+              </CardDescription>
             </div>
-            <div className="relative w-full sm:w-72">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          </CardHeader>
+          <CardContent className="space-y-4 pb-5">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl border border-border/60 bg-muted/30 p-3">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Saved notes</p>
+                <p className="mt-2 text-2xl font-semibold text-foreground">{visibleNotes.length}</p>
+              </div>
+              <div className="rounded-2xl border border-border/60 bg-muted/30 p-3">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Voice capture</p>
+                <p className="mt-2 text-sm font-medium text-foreground">{recording ? "Recording live" : "Ready"}</p>
+              </div>
+            </div>
+            <div className="space-y-3">
               <Input
-                className="h-9 pl-9 text-sm"
-                placeholder="Search notes"
-                value={noteSearch}
-                onChange={(e) => setNoteSearch(e.target.value)}
+                placeholder="Note title"
+                value={noteTitle}
+                onChange={(e) => setNoteTitle(e.target.value)}
+                disabled={!selectedEntityId}
+                className="h-11 rounded-2xl text-sm"
               />
+              <textarea
+                placeholder="Write the note here..."
+                className="min-h-[190px] w-full resize-none rounded-2xl border border-border/60 bg-background px-4 py-3 text-sm outline-none transition focus:border-[#6366F1]/50 focus:ring-2 focus:ring-[#6366F1]/10 disabled:opacity-50"
+                value={noteBody}
+                onChange={(e) => setNoteBody(e.target.value)}
+                disabled={!selectedEntityId}
+              />
+              <Button
+                className="h-11 w-full rounded-2xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
+                disabled={!selectedEntityId || !noteTitle.trim() || createTimelineItem.isPending}
+                onClick={addNote}
+              >
+                {createTimelineItem.isPending ? <Loader2 className="size-4 animate-spin" /> : "Save note"}
+              </Button>
             </div>
-          </div>
+            <div className="h-px bg-border/60" />
+            <button
+              type="button"
+              onClick={startStopRecording}
+              disabled={!selectedEntityId || voiceUploading}
+              className={cn(
+                "flex h-12 w-full items-center justify-center gap-2 rounded-2xl border text-sm font-semibold transition",
+                recording
+                  ? "border-red-500/40 bg-red-500/10 text-red-600"
+                  : "border-violet-300/50 bg-violet-500/10 text-violet-700 hover:bg-violet-500/15 disabled:cursor-not-allowed disabled:opacity-45 dark:text-violet-300",
+              )}
+            >
+              {voiceUploading ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <Mic className={cn("size-4", recording && "text-red-600")} />
+              )}
+              {recording ? "Stop and save voice note" : voiceUploading ? "Saving voice note..." : "Record voice note"}
+            </button>
+            {recording ? (
+              <p className="rounded-2xl bg-red-500/10 px-3 py-2 text-xs font-medium text-red-600">
+                Recording now. Click again to stop and save.
+              </p>
+            ) : null}
+          </CardContent>
+        </Card>
+
+        <Card className="flex min-h-0 flex-col overflow-hidden rounded-[28px] border-border/60 bg-card/95 shadow-sm">
+          <CardHeader className="gap-3 border-b border-border/60 pb-4">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+              <div>
+                <CardTitle className="text-xl font-semibold tracking-tight">Client notes</CardTitle>
+                <CardDescription>{visibleNotes.length} saved note{visibleNotes.length === 1 ? "" : "s"}</CardDescription>
+              </div>
+              <div className="relative w-full sm:w-72">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  className="h-10 rounded-2xl pl-9 text-sm"
+                  placeholder="Search notes"
+                  value={noteSearch}
+                  onChange={(e) => setNoteSearch(e.target.value)}
+                />
+              </div>
+            </div>
+          </CardHeader>
           {visibleNotes.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
               <FileText className="size-8 text-muted-foreground/40" />
@@ -974,13 +1025,13 @@ export function CommunicationCenterProView() {
           ) : (
             <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-border/50">
               {visibleNotes.map((n) => (
-                <div key={n.id} className="group px-4 py-3 transition hover:bg-muted/30">
+                <div key={n.id} className="group px-5 py-4 transition hover:bg-muted/30">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="truncate text-sm font-semibold text-foreground">{n.title}</p>
                         <span className={cn(
-                          "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                          "rounded-full px-2.5 py-1 text-[10px] font-semibold",
                           n.voiceUrl ? "bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300" : "bg-muted text-muted-foreground",
                         )}>
                           {n.voiceUrl ? "Voice note" : "Note"}
@@ -1007,7 +1058,7 @@ export function CommunicationCenterProView() {
               ))}
             </div>
           )}
-        </section>
+        </Card>
       </div>
     )
   ) : activeSimpleTab === "schedule" ? (
@@ -1451,10 +1502,24 @@ export function CommunicationCenterProView() {
           selectedClientId={selectedEntityId}
           clientSearch={clientSidebarSearch}
           clientsLoading={crmLoading}
+          favoriteClientIds={communicationPrefs.favoriteClientIds}
+          canManageFavorites={!isClientPortalUser}
+          sortMode={communicationPrefs.sortMode}
           onClientSearchChange={setClientSidebarSearch}
+          onToggleFavoriteClient={(id) => {
+            const set = new Set(communicationPrefs.favoriteClientIds);
+            if (set.has(id)) set.delete(id);
+            else set.add(id);
+            saveCommunicationPrefs({ favoriteClientIds: Array.from(set) });
+          }}
+          onFavoriteReorder={(orderedIds) => {
+            saveCommunicationPrefs({ favoriteClientIds: orderedIds });
+          }}
+          onSortModeChange={(mode) => {
+            saveCommunicationPrefs({ sortMode: mode });
+          }}
           onSelectClient={(id) => {
             setSelectedEntityId(id);
-            setCommAudienceMode("client");
           }}
         >
           <section className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">

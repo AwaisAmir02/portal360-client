@@ -17,6 +17,13 @@ export type ChatMessageRow = {
   roomKey: string;
   body: string;
   createdAt: string;
+  replyToId?: string | null;
+  replyTo?: {
+    id: string;
+    body: string;
+    userId: string;
+    user?: { id: string; fullName?: string | null; email?: string | null } | null;
+  } | null;
   user?: {
     id: string;
     email?: string | null;
@@ -37,6 +44,7 @@ export type PostChatMessageInput =
       body: string;
       messageType?: "text" | "file" | "voice";
       attachments?: ChatAttachmentInput[];
+      replyToId?: string | null;
     };
 
 type ChatListResponse = {
@@ -75,6 +83,7 @@ export function usePostChatMessageMutation(roomKey = "general") {
               roomKey,
               messageType: input.messageType ?? "text",
               attachments: input.attachments,
+              ...(input.replyToId ? { replyToId: input.replyToId } : {}),
             };
       const raw = await apiPost<ApiSuccessEnvelope<ChatMessageRow>, typeof payload>(
         "/api/chat/messages",
@@ -96,4 +105,16 @@ export function usePostChatMessageMutation(roomKey = "general") {
       /* Socket + other tabs invalidate; skip immediate refetch to avoid list flicker / full-page spinners. */
     },
   });
+}
+
+export async function exportChatCsv(roomKey = "general"): Promise<void> {
+  const url = `/api/chat/export?roomKey=${encodeURIComponent(roomKey)}&limit=100`;
+  const res = await fetch(url, { credentials: "include" });
+  if (!res.ok) throw new Error("Export failed");
+  const blob = await res.blob();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `chat-${roomKey}-${Date.now()}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
 }

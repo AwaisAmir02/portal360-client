@@ -196,6 +196,27 @@ export type SharedMailboxRow = {
   members: Array<{ role: string }>;
 };
 
+export type SharedMailboxMemberDetail = {
+  role: string;
+  user: {
+    id: string;
+    firstName: string | null;
+    lastName: string | null;
+    email: string;
+    profileImage: string | null;
+  };
+};
+
+export type SharedMailboxDetail = Omit<SharedMailboxRow, "members"> & {
+  members: SharedMailboxMemberDetail[];
+  accounts: Array<{
+    id: string;
+    emailAddress: string;
+    provider: EmailProvider;
+    status: "ACTIVE" | "ERROR" | "DISCONNECTED";
+  }>;
+};
+
 export type EmailTemplateRow = {
   id: string;
   name: string;
@@ -211,6 +232,55 @@ export type EmailSignatureRow = {
   name: string;
   bodyHtml: string;
   isDefault: boolean;
+};
+
+export type ScheduledEmailRow = {
+  id: string;
+  subject: string;
+  dueAt: string;
+  status: string;
+  accountId: string | null;
+  accountEmail: string | null;
+  recipients: string[];
+  cc: string[];
+  bcc: string[];
+  entity: {
+    id: string;
+    entityName: string;
+  };
+  createdBy: {
+    id: string;
+    firstName: string | null;
+    lastName: string | null;
+    email: string;
+  };
+  lastError: string | null;
+};
+
+export type EmailRuleCondition = {
+  field: string;
+  operator: string;
+  value: string;
+  caseSensitive?: boolean;
+};
+
+export type EmailRuleAction = {
+  type: string;
+  value: string;
+  metadata?: Record<string, unknown>;
+};
+
+export type EmailRuleRow = {
+  id: string;
+  name: string;
+  description: string | null;
+  isActive: boolean;
+  priority: number;
+  stopIfMatch: boolean;
+  conditions: EmailRuleCondition[];
+  actions: EmailRuleAction[];
+  createdAt: string;
+  updatedAt: string;
 };
 
 // ─── Query Keys ───────────────────────────────────────────────────────────────
@@ -229,6 +299,7 @@ export const emailCenterQK = {
   templateDetail: (id: string) => ["email-center", "templates", id] as const,
   signatures: () => ["email-center", "signatures"] as const,
   rules: () => ["email-center", "rules"] as const,
+  scheduled: () => ["email-center", "scheduled"] as const,
 };
 
 // ─── Accounts ─────────────────────────────────────────────────────────────────
@@ -308,6 +379,8 @@ export function useEmailMessagesQuery(params: {
   from?: string;
   unreadOnly?: boolean;
   starredOnly?: boolean;
+  sortBy?: "receivedAt" | "fromAddress" | "subject";
+  sortDir?: "asc" | "desc";
   page?: number;
   pageSize?: number;
 }) {
@@ -323,6 +396,8 @@ export function useEmailMessagesQuery(params: {
       if (params.from) sp.set("from", params.from);
       if (params.unreadOnly) sp.set("unreadOnly", "true");
       if (params.starredOnly) sp.set("starredOnly", "true");
+      if (params.sortBy) sp.set("sortBy", params.sortBy);
+      if (params.sortDir) sp.set("sortDir", params.sortDir);
       if (params.page) sp.set("page", String(params.page));
       if (params.pageSize) sp.set("pageSize", String(params.pageSize));
       return apiGet<
@@ -453,6 +528,7 @@ export function useSendEmailMutation() {
       bodyHtml?: string;
       bodyText?: string;
       replyToMessageId?: string;
+      crmEntityId?: string;
       signatureId?: string;
       scheduledAt?: string;
       attachmentUrls?: string[];
@@ -464,6 +540,63 @@ export function useSendEmailMutation() {
     }) => apiPost("/api/email-center/messages/send", dto),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["email-center", "messages"] });
+    },
+  });
+}
+
+export function useScheduledEmailsQuery() {
+  return useQuery({
+    queryKey: emailCenterQK.scheduled(),
+    queryFn: () =>
+      apiGet<ScheduledEmailRow[] | { data?: ScheduledEmailRow[] }>(
+        "/api/email-center/messages/scheduled",
+      ).then((result) =>
+        Array.isArray(result)
+          ? result
+          : (result as { data?: ScheduledEmailRow[] }).data ?? [],
+      ),
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+  });
+}
+
+export function useCancelScheduledEmailMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (scheduledId: string) =>
+      apiDelete(`/api/email-center/messages/scheduled/${scheduledId}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: emailCenterQK.scheduled() });
+    },
+  });
+}
+
+export function useSaveDraftMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (dto: {
+      accountId: string;
+      draftId?: string;
+      to?: string[];
+      cc?: string[];
+      bcc?: string[];
+      subject?: string;
+      bodyHtml?: string;
+      bodyText?: string;
+      attachmentUrls?: string[];
+      attachmentFiles?: Array<{
+        name: string;
+        contentType?: string;
+        contentBase64: string;
+      }>;
+    }) => apiPost<{ id: string }>("/api/email-center/messages/drafts", dto),
+    onSuccess: (_, dto) => {
+      qc.invalidateQueries({ queryKey: ["email-center", "messages"] });
+      if (dto.draftId) {
+        qc.invalidateQueries({
+          queryKey: emailCenterQK.messageDetail(dto.draftId),
+        });
+      }
     },
   });
 }
@@ -543,6 +676,76 @@ export function useCreateSharedMailboxMutation() {
   });
 }
 
+export function useSharedMailboxDetailQuery(mailboxId: string | null) {
+  return useQuery({
+    queryKey: emailCenterQK.sharedMailboxDetail(mailboxId ?? ""),
+    queryFn: () =>
+      apiGet<SharedMailboxDetail | { data?: SharedMailboxDetail }>(
+        `/api/email-center/shared-mailboxes/${mailboxId}`,
+      ).then((result) =>
+        "data" in result && result.data ? result.data : (result as SharedMailboxDetail),
+      ),
+    enabled: !!mailboxId,
+    staleTime: 30_000,
+  });
+}
+
+export function useAddSharedMailboxMemberMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      mailboxId,
+      userId,
+      role,
+    }: {
+      mailboxId: string;
+      userId: string;
+      role: "OWNER" | "MANAGER" | "MEMBER";
+    }) =>
+      apiPost(`/api/email-center/shared-mailboxes/${mailboxId}/members`, {
+        userId,
+        role,
+      }),
+    onSuccess: (_, { mailboxId }) => {
+      qc.invalidateQueries({ queryKey: emailCenterQK.sharedMailboxes() });
+      qc.invalidateQueries({
+        queryKey: emailCenterQK.sharedMailboxDetail(mailboxId),
+      });
+    },
+  });
+}
+
+export function useRemoveSharedMailboxMemberMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      mailboxId,
+      userId,
+    }: {
+      mailboxId: string;
+      userId: string;
+    }) =>
+      apiDelete(`/api/email-center/shared-mailboxes/${mailboxId}/members/${userId}`),
+    onSuccess: (_, { mailboxId }) => {
+      qc.invalidateQueries({ queryKey: emailCenterQK.sharedMailboxes() });
+      qc.invalidateQueries({
+        queryKey: emailCenterQK.sharedMailboxDetail(mailboxId),
+      });
+    },
+  });
+}
+
+export function useArchiveSharedMailboxMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (mailboxId: string) =>
+      apiDelete(`/api/email-center/shared-mailboxes/${mailboxId}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: emailCenterQK.sharedMailboxes() });
+    },
+  });
+}
+
 // ─── Templates & Signatures ───────────────────────────────────────────────────
 
 export function useEmailTemplatesQuery() {
@@ -603,5 +806,66 @@ export function useCreateEmailSignatureMutation() {
     }) => apiPost("/api/email-center/signatures", dto),
     onSuccess: () =>
       qc.invalidateQueries({ queryKey: emailCenterQK.signatures() }),
+  });
+}
+
+// ─── Rules ───────────────────────────────────────────────────────────────────
+
+export function useEmailRulesQuery() {
+  return useQuery({
+    queryKey: emailCenterQK.rules(),
+    queryFn: () =>
+      apiGet<EmailRuleRow[] | { data?: EmailRuleRow[] }>(
+        "/api/email-center/email-rules/rules",
+      ).then((result) =>
+        Array.isArray(result)
+          ? result
+          : (result as { data?: EmailRuleRow[] }).data ?? [],
+      ),
+    staleTime: 30_000,
+  });
+}
+
+export function useCreateEmailRuleMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (dto: {
+      name: string;
+      description?: string;
+      conditions: EmailRuleCondition[];
+      actions: EmailRuleAction[];
+      priority?: number;
+      stopIfMatch?: boolean;
+    }) => apiPost("/api/email-center/email-rules/rules", dto),
+    onSuccess: () => qc.invalidateQueries({ queryKey: emailCenterQK.rules() }),
+  });
+}
+
+export function useUpdateEmailRuleMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      ...dto
+    }: {
+      id: string;
+      name?: string;
+      description?: string;
+      isActive?: boolean;
+      conditions?: EmailRuleCondition[];
+      actions?: EmailRuleAction[];
+      priority?: number;
+      stopIfMatch?: boolean;
+    }) => apiPatch(`/api/email-center/email-rules/rules/${id}`, dto),
+    onSuccess: () => qc.invalidateQueries({ queryKey: emailCenterQK.rules() }),
+  });
+}
+
+export function useDeleteEmailRuleMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ruleId: string) =>
+      apiDelete(`/api/email-center/email-rules/rules/${ruleId}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: emailCenterQK.rules() }),
   });
 }

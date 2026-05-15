@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
@@ -38,7 +37,6 @@ import {
   Plus,
   Search,
   Share2,
-  Sparkles,
   Upload,
 } from "lucide-react";
 
@@ -246,17 +244,11 @@ export function CommunicationClientFilesView({
       <div className="rounded-3xl border border-border/60 bg-card/95 p-5 shadow-sm dark:border-white/10 dark:bg-neutral-950/70">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-muted/35 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground dark:border-white/10 dark:bg-white/[0.05]">
-              <Sparkles className="size-3.5 text-[#8ea1ff]" />
-              Client file workspace
-            </div>
-            <p className="mt-3 text-xl font-semibold tracking-tight text-foreground">
+            <p className="text-xl font-semibold tracking-tight text-foreground">
               {entityLabel || "Selected client"}
             </p>
             <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-              Shared folders and recent files for this client only. Uploads,
-              opens, and share links stay inside the selected communication
-              context.
+              Client folders and files linked to this communication record.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -306,32 +298,34 @@ export function CommunicationClientFilesView({
           </div>
         </div>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <div className="rounded-2xl border border-border/60 bg-background/70 px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              Folders
-            </p>
-            <p className="mt-2 text-2xl font-semibold text-foreground">
-              {folders.length}
-            </p>
+        {folders.length > 0 || recentFiles.length > 0 || selectedFolder ? (
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-2xl border border-border/60 bg-background/70 px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                Folders
+              </p>
+              <p className="mt-2 text-2xl font-semibold text-foreground">
+                {folders.length}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-border/60 bg-background/70 px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                Files
+              </p>
+              <p className="mt-2 text-2xl font-semibold text-foreground">
+                {recentFiles.length}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-border/60 bg-background/70 px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                Active folder
+              </p>
+              <p className="mt-2 truncate text-sm font-semibold text-foreground">
+                {selectedFolder?.name ?? "Choose a folder"}
+              </p>
+            </div>
           </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              Recent files
-            </p>
-            <p className="mt-2 text-2xl font-semibold text-foreground">
-              {recentFiles.length}
-            </p>
-          </div>
-          <div className="rounded-2xl border border-border/60 bg-background/70 px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              Active folder
-            </p>
-            <p className="mt-2 truncate text-sm font-semibold text-foreground">
-              {selectedFolder?.name ?? "Choose a folder"}
-            </p>
-          </div>
-        </div>
+        ) : null}
 
         {showCreate ? (
           <div className="mt-4 grid gap-3 rounded-2xl border border-border/60 bg-background/70 p-4 dark:border-white/10 dark:bg-white/[0.04] lg:grid-cols-[1.2fr_1fr_auto]">
@@ -434,13 +428,6 @@ export function CommunicationClientFilesView({
                   {shareMessage}
                 </span>
               ) : null}
-              <Link
-                href="/file-center"
-                className="inline-flex h-9 items-center justify-center rounded-xl border border-border/60 bg-background/80 px-3 text-xs font-medium text-foreground transition hover:bg-muted/70 dark:border-white/10 dark:bg-white/[0.04] dark:hover:bg-white/[0.08]"
-              >
-                Open full File Center
-                <ExternalLink className="ml-1 size-3.5" />
-              </Link>
               {canManage && selectedFolderId ? (
                 <Button
                   type="button"

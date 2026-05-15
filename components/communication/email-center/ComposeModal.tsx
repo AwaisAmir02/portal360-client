@@ -28,11 +28,15 @@ import {
 } from "@heroui/react";
 import {
   useSendEmailMutation,
+  useSaveDraftMutation,
   useEmailSignaturesQuery,
   useEmailTemplatesQuery,
+  useEmailTemplateDetailQuery,
+  useCreateEmailTemplateMutation,
   useEmailMessageDetailQuery,
   type EmailAccountRow,
 } from "@/hooks/email-center/use-email-center";
+import { useCrmEntities } from "@/hooks/crm/use-crm";
 import dynamic from "next/dynamic";
 import type { PickedFile } from "@/components/communication/FileCenterPickerModal";
 import { formatBytes } from "@/lib/format-bytes";
@@ -47,7 +51,8 @@ const FileCenterPickerModal = dynamic(
 
 interface ComposeModalProps {
   accounts: EmailAccountRow[];
-  replyToMessageId?: string;
+  mode?: "new" | "reply" | "replyAll" | "forward" | "draft";
+  sourceMessageId?: string;
   onClose: () => void;
 }
 
@@ -70,14 +75,59 @@ type FileCenterAttachment = {
 
 type Attachment = LocalAttachment | FileCenterAttachment;
 
+function parseDraftAttachments(
+  attachments: Array<{ name: string; url: string; size?: number }>,
+): Attachment[] {
+  const next: Attachment[] = [];
+  for (const [index, attachment] of attachments.entries()) {
+    if (!attachment || typeof attachment !== "object") continue;
+    const item = attachment as unknown as Record<string, unknown>;
+    if (item.kind === "file-center" && typeof item.fileUrl === "string") {
+      next.push({
+        kind: "file-center",
+        id: typeof item.id === "string" ? item.id : `fc-draft-${index}`,
+        name: typeof item.name === "string" ? item.name : "Attachment",
+        size: typeof item.size === "number" ? item.size : null,
+        fileUrl: item.fileUrl,
+      });
+      continue;
+    }
+    if (
+      item.kind === "local" &&
+      typeof item.name === "string" &&
+      typeof item.contentBase64 === "string"
+    ) {
+      next.push({
+        kind: "local",
+        id: typeof item.id === "string" ? item.id : `local-draft-${index}`,
+        name: item.name,
+        size: typeof item.size === "number" ? item.size : 0,
+        contentType:
+          typeof item.contentType === "string"
+            ? item.contentType
+            : "application/octet-stream",
+        contentBase64: item.contentBase64,
+      });
+    }
+  }
+  return next;
+}
+
 export function ComposeModal({
   accounts,
-  replyToMessageId,
+  mode = "new",
+  sourceMessageId,
   onClose,
 }: ComposeModalProps) {
   const sendEmail = useSendEmailMutation();
+  const saveDraft = useSaveDraftMutation();
+  const createTemplate = useCreateEmailTemplateMutation();
   const { data: signatures = [] } = useEmailSignaturesQuery();
   const { data: templates = [] } = useEmailTemplatesQuery();
+  const [pendingTemplateId, setPendingTemplateId] = React.useState<string | null>(
+    null,
+  );
+  const { data: selectedTemplate } = useEmailTemplateDetailQuery(pendingTemplateId);
 
   const [minimized, setMinimized] = React.useState(false);
   const [maximized, setMaximized] = React.useState(false);
@@ -98,27 +148,141 @@ export function ComposeModal({
   );
   const [scheduledAt, setScheduledAt] = React.useState("");
   const [showSchedule, setShowSchedule] = React.useState(false);
+  const [selectedCrmEntityId, setSelectedCrmEntityId] = React.useState("");
   const [attachments, setAttachments] = React.useState<Attachment[]>([]);
   const composerRef = React.useRef<HTMLDivElement>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const prefilledSourceRef = React.useRef<string | null>(null);
+  const { data: crmEntities } = useCrmEntities(undefined, { pageSize: 100 });
 
-  const { data: replyMsg } = useEmailMessageDetailQuery(replyToMessageId ?? null);
+  const { data: sourceMessage } = useEmailMessageDetailQuery(sourceMessageId ?? null);
 
   React.useEffect(() => {
-    if (replyMsg) {
-      setTo(replyMsg.fromAddress);
-      setSubject(
-        replyMsg.subject.startsWith("Re:")
-          ? replyMsg.subject
-          : `Re: ${replyMsg.subject}`,
-      );
+    const currentKey = sourceMessage ? `${mode}:${sourceMessage.id}` : mode;
+    if (prefilledSourceRef.current === currentKey) return;
+
+    const resetComposeFields = () => {
+      setTo("");
+      setCc("");
+      setBcc("");
+      setShowCc(false);
+      setShowBcc(false);
+      setSubject("");
+      setSelectedCrmEntityId("");
+      setAttachments([]);
+      setScheduledAt("");
+      if (composerRef.current) composerRef.current.innerHTML = "";
+    };
+
+    if (!sourceMessage) {
+      if (mode === "new") {
+        resetComposeFields();
+        prefilledSourceRef.current = currentKey;
+      }
+      return;
     }
-  }, [replyMsg]);
+
+    const account =
+      accounts.find((item) => item.id === sourceMessage.accountId) ??
+      defaultAccount;
+    const accountEmail = account?.emailAddress?.toLowerCase() ?? "";
+    const quotedBlock = sourceMessage.bodyHtml
+      ? `<br/><br/><blockquote style="margin:16px 0 0;padding-left:16px;border-left:3px solid #d4d4d8;color:#71717a;">${sourceMessage.bodyHtml}</blockquote>`
+      : sourceMessage.bodyText
+        ? `<br/><br/><blockquote style="margin:16px 0 0;padding-left:16px;border-left:3px solid #d4d4d8;color:#71717a;white-space:pre-wrap;">${sourceMessage.bodyText}</blockquote>`
+        : "";
+
+    if (mode === "draft") {
+      setAccountId(sourceMessage.accountId);
+      setTo(sourceMessage.toAddresses.join(", "));
+      setCc(sourceMessage.ccAddresses.join(", "));
+      setBcc(sourceMessage.bccAddresses.join(", "));
+      setShowCc(sourceMessage.ccAddresses.length > 0);
+      setShowBcc(sourceMessage.bccAddresses.length > 0);
+      setSubject(sourceMessage.subject === "(no subject)" ? "" : sourceMessage.subject);
+      setSelectedCrmEntityId(sourceMessage.crmEntityId ?? "");
+      setAttachments(
+        Array.isArray(sourceMessage.attachments)
+          ? parseDraftAttachments(sourceMessage.attachments)
+          : [],
+      );
+      if (composerRef.current) {
+        composerRef.current.innerHTML =
+          sourceMessage.bodyHtml ?? sourceMessage.bodyText ?? "";
+      }
+      prefilledSourceRef.current = currentKey;
+      return;
+    }
+
+    setAccountId(account?.id ?? "");
+    if (mode === "reply") {
+      setTo(sourceMessage.fromAddress);
+      setCc("");
+      setBcc("");
+      setShowCc(false);
+      setShowBcc(false);
+      setSelectedCrmEntityId(sourceMessage.crmEntityId ?? "");
+      setSubject(
+        sourceMessage.subject.startsWith("Re:")
+          ? sourceMessage.subject
+          : `Re: ${sourceMessage.subject}`,
+      );
+      if (composerRef.current) composerRef.current.innerHTML = quotedBlock;
+    } else if (mode === "replyAll") {
+      const replyAllRecipients = [
+        sourceMessage.fromAddress,
+        ...sourceMessage.toAddresses.filter(
+          (address) => address.toLowerCase() !== accountEmail,
+        ),
+      ];
+      const uniqueTo = [...new Set(replyAllRecipients)].filter(Boolean);
+      setTo(uniqueTo.join(", "));
+      setCc(
+        [...new Set(sourceMessage.ccAddresses)]
+          .filter((address) => address.toLowerCase() !== accountEmail)
+          .join(", "),
+      );
+      setBcc("");
+      setShowCc(sourceMessage.ccAddresses.length > 0);
+      setShowBcc(false);
+      setSelectedCrmEntityId(sourceMessage.crmEntityId ?? "");
+      setSubject(
+        sourceMessage.subject.startsWith("Re:")
+          ? sourceMessage.subject
+          : `Re: ${sourceMessage.subject}`,
+      );
+      if (composerRef.current) composerRef.current.innerHTML = quotedBlock;
+    } else if (mode === "forward") {
+      setTo("");
+      setCc("");
+      setBcc("");
+      setShowCc(false);
+      setShowBcc(false);
+      setSelectedCrmEntityId(sourceMessage.crmEntityId ?? "");
+      setSubject(
+        sourceMessage.subject.startsWith("Fwd:")
+          ? sourceMessage.subject
+          : `Fwd: ${sourceMessage.subject}`,
+      );
+      if (composerRef.current) composerRef.current.innerHTML = quotedBlock;
+    }
+
+    prefilledSourceRef.current = currentKey;
+  }, [accounts, defaultAccount, mode, sourceMessage]);
 
   React.useEffect(() => {
     const sig = signatures.find((s) => s.isDefault);
-    if (sig && !replyToMessageId) setSelectedSignatureId(sig.id);
-  }, [signatures, replyToMessageId]);
+    if (sig && mode === "new") setSelectedSignatureId(sig.id);
+  }, [mode, signatures]);
+
+  React.useEffect(() => {
+    if (!pendingTemplateId || !selectedTemplate) return;
+    if (selectedTemplate.subject) setSubject(selectedTemplate.subject);
+    if (composerRef.current) {
+      composerRef.current.innerHTML = selectedTemplate.bodyHtml ?? "";
+    }
+    setPendingTemplateId(null);
+  }, [pendingTemplateId, selectedTemplate]);
 
   React.useEffect(() => {
     if (!attachMenuOpen) return;
@@ -132,6 +296,34 @@ export function ComposeModal({
   }, [attachMenuOpen]);
 
   const activeSignature = signatures.find((s) => s.id === selectedSignatureId);
+  const sourceMessageIdForSend =
+    mode === "reply" || mode === "replyAll" ? sourceMessageId : undefined;
+
+  function readComposerHtml() {
+    return composerRef.current?.innerHTML?.trim() ?? "";
+  }
+
+  function currentAttachmentPayload() {
+    const fcAttachments = attachments.filter(
+      (a): a is FileCenterAttachment => a.kind === "file-center",
+    );
+    const localAttachments = attachments.filter(
+      (a): a is LocalAttachment => a.kind === "local",
+    );
+
+    return {
+      attachmentUrls: fcAttachments.length
+        ? fcAttachments.map((attachment) => attachment.fileUrl)
+        : undefined,
+      attachmentFiles: localAttachments.length
+        ? localAttachments.map(({ name, contentType, contentBase64 }) => ({
+            name,
+            contentType,
+            contentBase64,
+          }))
+        : undefined,
+    };
+  }
 
   async function handleSend() {
     const toArr = to
@@ -146,20 +338,18 @@ export function ComposeModal({
       addToast({ title: "Add at least one recipient", color: "danger" });
       return;
     }
+    if (scheduledAt && !selectedCrmEntityId) {
+      addToast({ title: "Select a client for scheduled email", color: "danger" });
+      return;
+    }
 
     const signatureHtml = activeSignature
       ? `<br/><br/><div>${activeSignature.bodyHtml}</div>`
       : "";
 
-    const bodyContent = composerRef.current?.innerHTML ?? "";
+    const bodyContent = readComposerHtml();
     const fullBody = `<div>${bodyContent}</div>${signatureHtml}`;
-
-    const fcAttachments = attachments.filter(
-      (a): a is FileCenterAttachment => a.kind === "file-center",
-    );
-    const localAttachments = attachments.filter(
-      (a): a is LocalAttachment => a.kind === "local",
-    );
+    const attachmentPayload = currentAttachmentPayload();
 
     sendEmail.mutate(
       {
@@ -169,19 +359,11 @@ export function ComposeModal({
         bcc: bcc ? bcc.split(/[,;]/).map((e) => e.trim()).filter(Boolean) : undefined,
         subject,
         bodyHtml: fullBody,
-        replyToMessageId,
+        replyToMessageId: sourceMessageIdForSend,
+        crmEntityId: scheduledAt ? selectedCrmEntityId || undefined : undefined,
         signatureId: selectedSignatureId || undefined,
         scheduledAt: scheduledAt || undefined,
-        attachmentUrls: fcAttachments.length
-          ? fcAttachments.map((a) => a.fileUrl)
-          : undefined,
-        attachmentFiles: localAttachments.length
-          ? localAttachments.map(({ name, contentType, contentBase64 }) => ({
-              name,
-              contentType,
-              contentBase64,
-            }))
-          : undefined,
+        ...attachmentPayload,
       },
       {
         onSuccess: () => {
@@ -197,14 +379,54 @@ export function ComposeModal({
   }
 
   function handleSaveDraft() {
-    addToast({ title: "Draft saved", color: "default" });
-    onClose();
+    if (!accountId) {
+      addToast({ title: "Select an account", color: "danger" });
+      return;
+    }
+    const attachmentPayload = currentAttachmentPayload();
+    saveDraft.mutate(
+      {
+        accountId,
+        draftId: mode === "draft" ? sourceMessageId : undefined,
+        to: to ? to.split(/[,;]/).map((e) => e.trim()).filter(Boolean) : undefined,
+        cc: cc ? cc.split(/[,;]/).map((e) => e.trim()).filter(Boolean) : undefined,
+        bcc: bcc ? bcc.split(/[,;]/).map((e) => e.trim()).filter(Boolean) : undefined,
+        subject,
+        bodyHtml: readComposerHtml(),
+        ...attachmentPayload,
+      },
+      {
+        onSuccess: () => {
+          addToast({ title: "Draft saved", color: "success" });
+          onClose();
+        },
+        onError: () => addToast({ title: "Failed to save draft", color: "danger" }),
+      },
+    );
   }
 
   function applyTemplate(templateId: string) {
-    const tpl = templates.find((t) => t.id === templateId);
-    if (!tpl) return;
-    if (tpl.subject) setSubject(tpl.subject);
+    setPendingTemplateId(templateId);
+  }
+
+  function handleCreateTemplate() {
+    const bodyHtml = readComposerHtml();
+    if (!subject.trim() && !bodyHtml.trim()) {
+      addToast({ title: "Add subject or content first", color: "danger" });
+      return;
+    }
+    createTemplate.mutate(
+      {
+        name: subject.trim() || `Template ${new Date().toLocaleDateString()}`,
+        subject: subject.trim() || "(no subject)",
+        bodyHtml,
+        isShared: true,
+      },
+      {
+        onSuccess: () => addToast({ title: "Template saved", color: "success" }),
+        onError: () => addToast({ title: "Failed to save template", color: "danger" }),
+      },
+    );
   }
 
   function execFormat(cmd: string) {
@@ -265,6 +487,17 @@ export function ComposeModal({
     });
   }
 
+  const composeTitle =
+    mode === "reply"
+      ? "Reply"
+      : mode === "replyAll"
+        ? "Reply all"
+        : mode === "forward"
+          ? "Forward"
+          : mode === "draft"
+            ? "Edit draft"
+            : "New Message";
+
   const windowCls = cn(
     "fixed z-50 flex flex-col border border-border/60 bg-background shadow-2xl transition-all duration-200 dark:border-white/10 dark:bg-neutral-950",
     maximized
@@ -286,7 +519,7 @@ export function ComposeModal({
           onClick={() => minimized && setMinimized(false)}
         >
           <span className="text-sm font-semibold text-white">
-            {replyToMessageId ? "Reply" : "New Message"}
+            {composeTitle}
           </span>
           <div className="flex items-center gap-1">
             <button
@@ -520,7 +753,7 @@ export function ComposeModal({
               <Button
                 className="gap-1.5 bg-[#6366F1] text-sm text-white hover:bg-[#4F52D9]"
                 onClick={handleSend}
-                disabled={sendEmail.isPending}
+                disabled={sendEmail.isPending || saveDraft.isPending}
               >
                 <Send className="size-3.5" />
                 {sendEmail.isPending ? "Sending…" : scheduledAt ? "Schedule" : "Send"}
@@ -532,9 +765,10 @@ export function ComposeModal({
                 size="sm"
                 className="h-9 gap-1.5 text-xs text-muted-foreground"
                 onClick={handleSaveDraft}
+                disabled={saveDraft.isPending || sendEmail.isPending}
               >
                 <Save className="size-3.5" />
-                Draft
+                {saveDraft.isPending ? "Saving…" : "Draft"}
               </Button>
 
               <div className="mx-0.5 h-4 w-px bg-border/60" />
@@ -558,6 +792,16 @@ export function ComposeModal({
                   </DropdownMenu>
                 </Dropdown>
               )}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 gap-1.5 px-2 text-xs"
+                onClick={handleCreateTemplate}
+                disabled={createTemplate.isPending}
+              >
+                <Save className="size-3.5" />
+                {createTemplate.isPending ? "Saving template…" : "Save template"}
+              </Button>
 
               {/* Signatures */}
               {signatures.length > 0 && (
@@ -674,10 +918,30 @@ export function ComposeModal({
                       value={scheduledAt}
                       onChange={(e) => setScheduledAt(e.target.value)}
                     />
+                    <select
+                      className="mt-2 w-full rounded-lg border border-border/60 bg-background px-3 py-2 text-sm dark:border-white/10 dark:bg-neutral-900"
+                      value={selectedCrmEntityId}
+                      onChange={(e) => setSelectedCrmEntityId(e.target.value)}
+                    >
+                      <option value="">Select client for scheduled email</option>
+                      {(crmEntities?.rows ?? []).map((entity) => (
+                        <option key={entity.id} value={entity.id}>
+                          {entity.entityName}
+                        </option>
+                      ))}
+                    </select>
+                    {scheduledAt && !selectedCrmEntityId ? (
+                      <p className="mt-2 text-[11px] text-amber-600">
+                        Pick a client before scheduling this email.
+                      </p>
+                    ) : null}
                     {scheduledAt && (
                       <button
                         className="mt-2 text-xs text-muted-foreground hover:text-foreground"
-                        onClick={() => setScheduledAt("")}
+                        onClick={() => {
+                          setScheduledAt("");
+                          setSelectedCrmEntityId(sourceMessage?.crmEntityId ?? "");
+                        }}
                       >
                         Clear schedule
                       </button>

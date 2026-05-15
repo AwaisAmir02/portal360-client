@@ -155,6 +155,7 @@ export type CrmContactV2 = CrmContactV2Row & {
 
 export type CrmEntityV2ListRow = CrmEntityV2 & {
   contacts?: CrmContactV2Row[];
+  updatedAt?: string;
 };
 
 export type CrmClientRecordV2Row = {

@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { GOOGLE_WEB_CLIENT_ID } from "@/lib/google-auth";
 
 /** Icons8 PNGs in `public/branding/` */
 const BRAND = {
@@ -204,7 +205,7 @@ export function SignInClient() {
   const [mfaHint, setMfaHint] = useState("");
   const [mfaSending, setMfaSending] = useState(false);
 
-  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+  const googleClientId = GOOGLE_WEB_CLIENT_ID;
   const googleLoginAvailable = Boolean(googleClientId);
 
   const afterAuthRedirect = useCallback(() => {

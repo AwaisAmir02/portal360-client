@@ -28,6 +28,7 @@ import {
 import { apiErrorMessage, apiGet, apiPatch, apiPost, storePortalTokens } from "@/lib/api-client";
 import { portalSessionQueryKey } from "@/hooks/use-portal-session";
 import { normalizePlans, type Plan } from "@/lib/plans";
+import { GOOGLE_WEB_CLIENT_ID } from "@/lib/google-auth";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { GooglePlacesAddressInput } from "@/components/onboarding/GooglePlacesAddressInput";
 import { SignupOtpInput } from "@/components/onboarding/SignupOtpInput";
@@ -114,11 +115,14 @@ function GoogleSignInButton({
 }) {
   const btnRef = useRef<HTMLDivElement>(null);
   const callbackRef = useRef(onCredential);
-  callbackRef.current = onCredential;
+
+  useEffect(() => {
+    callbackRef.current = onCredential;
+  }, [onCredential]);
 
   useEffect(() => {
     let cancelled = false;
-    const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+    const clientId = GOOGLE_WEB_CLIENT_ID;
     if (!clientId) return;
 
     const init = () => {
@@ -478,7 +482,7 @@ export function OnboardingFlow8() {
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
 
   /* ── Google OAuth ────────────────────────────────────── */
-  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+  const googleClientId = GOOGLE_WEB_CLIENT_ID;
   const googleLoginAvailable = Boolean(googleClientId);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googleErr, setGoogleErr] = useState<string | null>(null);

@@ -36,7 +36,7 @@
   },
   {
     "name": "NEXT_PUBLIC_ENABLE_GOOGLE_PLACES_AUTOCOMPLETE",
-    "value": "true",
+    "value": "false",
     "slotSetting": false
   },
   {

@@ -12,23 +12,29 @@ import { SyncPushButton } from "@/components/marketplace/SyncPushButton";
 import { Input } from "@/components/ui/input";
 
 const COLUMNS: XpmColumn<XpmClient>[] = [
-  { key: "name", header: "Name", render: (r) => r.name },
+  {
+    key: "name",
+    header: "Name",
+    render: (r) => (r.payload?.Name as string) ?? "—"
+  },
   {
     key: "email",
     header: "Email",
-    render: (r) =>
-      r.email ? (
-        <a href={`mailto:${r.email}`} className="text-primary hover:underline text-sm">
-          {r.email}
+    render: (r) => {
+      const email = r.payload?.Email as string;
+      return email ? (
+        <a href={`mailto:${email}`} className="text-primary hover:underline text-sm">
+          {email}
         </a>
       ) : (
         <span className="text-muted-foreground">—</span>
-      ),
+      );
+    },
   },
   {
     key: "phone",
     header: "Phone",
-    render: (r) => r.phone ?? <span className="text-muted-foreground">—</span>,
+    render: (r) => (r.payload?.Phone as string) || <span className="text-muted-foreground">—</span>,
   },
 ];
 

@@ -9,7 +9,7 @@ import { Loader2 } from "lucide-react";
 import { PortalPageLoader } from "@/components/common/PortalPageLoader";
 import { FormField } from "@/components/onboarding/FormField";
 import { GooglePlacesAddressInput } from "@/components/onboarding/GooglePlacesAddressInput";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
@@ -18,6 +18,7 @@ import {
   usePortalSession,
 } from "@/hooks/use-portal-session";
 import { apiErrorMessage, apiPatch } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
 
 const COUNTRY_OPTIONS = [
   { name: "Australia" },
@@ -287,9 +288,12 @@ export function WorkspaceCompanyOnboarding() {
                   "Save company details"
                 )}
               </Button>
-              <Button variant="secondary" type="button" asChild>
-                <Link href="/dashboard">Back to dashboard</Link>
-              </Button>
+              <Link
+                href="/dashboard"
+                className={cn(buttonVariants({ variant: "secondary" }))}
+              >
+                Back to dashboard
+              </Link>
             </div>
           </div>
         )}

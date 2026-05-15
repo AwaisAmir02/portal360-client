@@ -34,6 +34,13 @@ export type Plan = {
 
 type LooseRecord = Record<string, unknown>;
 
+function asLooseRecord(value: unknown): LooseRecord | null {
+  if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+    return value as LooseRecord;
+  }
+  return null;
+}
+
 function toStringOrUndefined(value: unknown): string | undefined {
   if (value === null || value === undefined) return undefined;
   const s = String(value);
@@ -163,13 +170,12 @@ export function normalizeAddons(raw: unknown): Addon[] | undefined {
 export function normalizePlans(payload: unknown): Plan[] {
   // Swagger sample for `GET /api/billing/plans`:
   // { success, message, data: [ { code, name, features: [{ key, limitValue }] } ] }
-  const raw =
-    Array.isArray(payload)
-      ? payload
-      : payload?.plans ??
-        payload?.data ??
-        payload?.result ??
-        payload;
+  const envelope = asLooseRecord(
+    Array.isArray(payload) ? undefined : payload,
+  );
+  const raw = Array.isArray(payload)
+    ? payload
+    : (envelope?.plans ?? envelope?.data ?? envelope?.result ?? payload);
   const arr = Array.isArray(raw) ? raw : null;
   if (!arr) return [];
 
@@ -268,33 +274,36 @@ export function normalizePlans(payload: unknown): Plan[] {
         return {};
       };
 
+      const limits = asLooseRecord(p?.limits);
+      const featuresJsonRec = asLooseRecord(p?.featuresJson);
+
       const { min: userLimitMin, max: userLimitMax } = parseUsers(
-        p?.limits?.users ?? p?.limits?.userLimit ?? p?.limits?.userLimitMax,
+        limits?.users ?? limits?.userLimit ?? limits?.userLimitMax,
       );
       const code = toStringOrUndefined(p?.code);
       const family = code?.replace(/_(monthly|yearly)$/i, "");
       const worksheetsLimit = parseNumberOrNull(
-        p?.limits?.worksheets ?? p?.limits?.maxWorksheets,
+        limits?.worksheets ?? limits?.maxWorksheets,
       );
       const xeroFiles = parseNumberOrNull(
-        p?.limits?.xeroFiles ?? p?.limits?.xeroCompanyFiles,
+        limits?.xeroFiles ?? limits?.xeroCompanyFiles,
       );
-      const myobFiles = parseNumberOrNull(p?.limits?.myobFiles);
-      const quickbooksFiles = parseNumberOrNull(p?.limits?.quickbooksFiles);
+      const myobFiles = parseNumberOrNull(limits?.myobFiles);
+      const quickbooksFiles = parseNumberOrNull(limits?.quickbooksFiles);
       const signatureAllowance =
         toStringOrUndefined(
-          p?.limits?.signatureAllowance ?? p?.limits?.maxESignDocuments,
+          limits?.signatureAllowance ?? limits?.maxESignDocuments,
         ) ?? undefined;
       const includedIntegrations =
-        parseStringArray(p?.limits?.includedIntegrations) ??
-        (toStringOrUndefined(p?.featuresJson?.Integrations)?.toLowerCase() === "all"
+        parseStringArray(limits?.includedIntegrations) ??
+        (toStringOrUndefined(featuresJsonRec?.Integrations)?.toLowerCase() === "all"
           ? ["Xero", "MYOB", "QuickBooks"]
           : undefined);
-      const trialDays = parseNumberOrNull(p?.limits?.trialDays) ?? undefined;
+      const trialDays = parseNumberOrNull(limits?.trialDays) ?? undefined;
       const xpmAddonPriceMonthly =
-        parseNumberOrNull(p?.limits?.xpmAddonPriceMonthly) ?? undefined;
+        parseNumberOrNull(limits?.xpmAddonPriceMonthly) ?? undefined;
       const recommendedUsersLabel = toStringOrUndefined(
-        p?.limits?.recommendedUsersLabel,
+        limits?.recommendedUsersLabel,
       );
 
       const monthlyPrice =

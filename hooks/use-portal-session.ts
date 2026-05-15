@@ -163,3 +163,15 @@ export function hasActivePlan(data: PortalSessionPayload | undefined): boolean {
 
   return hasPlan && validStatus;
 }
+
+/** Paid plan + Stripe configured server-side but Checkout not completed (`requiresStripeCheckout` on /api/client/me). */
+export function canUsePortalWorkspace(data: PortalSessionPayload | undefined): boolean {
+  if (!hasActivePlan(data)) {
+    return false;
+  }
+  const org = data!.clientRes.data as Record<string, unknown>;
+  if (org.requiresStripeCheckout === true) {
+    return false;
+  }
+  return true;
+}

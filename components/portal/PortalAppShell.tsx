@@ -45,7 +45,7 @@ import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
 import { useCreateWorksheetMutation } from "@/hooks/use-create-worksheet";
 import { useChatSocketConnection } from "@/hooks/use-chat-socket";
 import { useNotificationInbox } from "@/hooks/use-notifications-socket";
-import { isWorksheetLimitError } from "@/lib/limit-errors";
+import { isPlanLimitError } from "@/lib/limit-errors";
 import { GlobalTopLoader } from "@/components/common/GlobalTopLoader";
 import { PostLoginWelcomeOverlay } from "@/components/portal/PostLoginWelcomeOverlay";
 import { WorkspaceUsageChip } from "@/components/portal/WorkspaceUsageChip";
@@ -418,7 +418,7 @@ export function PortalAppShell({
       setNewSidebarClient("");
       setCreateWsSidebarOpen(false);
     } catch (error) {
-      if (isWorksheetLimitError(error)) {
+      if (isPlanLimitError(error)) {
         createWorksheet.reset();
         setPlanUpgradeReason(apiErrorMessage(error));
         setPlanUpgradeOpen(true);

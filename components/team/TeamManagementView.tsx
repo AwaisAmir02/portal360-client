@@ -12,6 +12,9 @@ import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/common/AppDialog";
 import { HardDrive, Loader2, Mail, Settings, Shield, Upload, UserPlus, Users } from "lucide-react";
 import { CsvImportModal } from "@/components/import/CsvImportModal";
+import { PlanUpgradeModal } from "@/components/billing/PlanUpgradeModal";
+import { isPlanLimitError } from "@/lib/limit-errors";
+import { apiErrorMessage } from "@/lib/api-client";
 
 type TeamTab = "people" | "invite" | "access";
 
@@ -54,26 +57,41 @@ export function TeamManagementView({ canManage }: { canManage: boolean }) {
   const [directKind, setDirectKind] = React.useState<"STAFF" | "CLIENT_PORTAL">("STAFF");
   const [removeTarget, setRemoveTarget] = React.useState<TeamMemberRow | null>(null);
   const [showTeamImport, setShowTeamImport] = React.useState(false);
+  const [planUpgradeOpen, setPlanUpgradeOpen] = React.useState(false);
+  const [planUpgradeReason, setPlanUpgradeReason] = React.useState<string | null>(null);
+
+  const openUpgrade = (err: unknown) => {
+    setPlanUpgradeReason(apiErrorMessage(err));
+    setPlanUpgradeOpen(true);
+  };
 
   const onInvite = async () => {
     const e = inviteEmail.trim();
     if (!e) return;
-    await invite.mutateAsync({ email: e, memberKind: kind });
-    setInviteEmail("");
+    try {
+      await invite.mutateAsync({ email: e, memberKind: kind });
+      setInviteEmail("");
+    } catch (err) {
+      if (isPlanLimitError(err)) openUpgrade(err);
+    }
   };
 
   const onCreate = async () => {
     const e = directEmail.trim();
     if (!e || directPassword.length < 8) return;
-    await createMember.mutateAsync({
-      email: e,
-      password: directPassword,
-      fullName: directName.trim() || undefined,
-      memberKind: directKind,
-    });
-    setDirectEmail("");
-    setDirectPassword("");
-    setDirectName("");
+    try {
+      await createMember.mutateAsync({
+        email: e,
+        password: directPassword,
+        fullName: directName.trim() || undefined,
+        memberKind: directKind,
+      });
+      setDirectEmail("");
+      setDirectPassword("");
+      setDirectName("");
+    } catch (err) {
+      if (isPlanLimitError(err)) openUpgrade(err);
+    }
   };
 
   return (
@@ -388,6 +406,11 @@ export function TeamManagementView({ canManage }: { canManage: boolean }) {
         onSuccess={() => { setShowTeamImport(false); void refetch(); }}
       />
     )}
+    <PlanUpgradeModal
+      open={planUpgradeOpen}
+      onClose={() => setPlanUpgradeOpen(false)}
+      reason={planUpgradeReason}
+    />
     </>
   );
 }

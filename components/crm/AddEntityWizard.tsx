@@ -65,6 +65,9 @@ import {
   formatEntityValidationErrors,
   type EntityFormValues,
 } from "@/components/crm/entity-form-schema";
+import { applyAbnLookupFields, extractAbnLookupResponse } from "@/lib/crm/abn-lookup-apply";
+import { PlanUpgradeModal } from "@/components/billing/PlanUpgradeModal";
+import { isPlanLimitError } from "@/lib/limit-errors";
 type Contact = {
   firstName: string;
   lastName: string;
@@ -201,6 +204,8 @@ export function AddEntityWizard(props: {
   const [stepError, setStepError] = useState<string | null>(null);
   const submitModeRef = useRef<"close" | "next">("close");
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [planUpgradeOpen, setPlanUpgradeOpen] = useState(false);
+  const [planUpgradeReason, setPlanUpgradeReason] = useState<string | null>(null);
   const [saveSuccessDialog, setSaveSuccessDialog] = useState<{ title: string; description: string } | null>(null);
   const [contacts, setContacts] = useState<Contact[]>([
     { firstName: "", lastName: "", email: "", phone: "", role: "Director", isPrimaryContact: true },
@@ -768,6 +773,11 @@ export function AddEntityWizard(props: {
       setStep(1);
       props.onCreated?.({ keepOpen, lastEntityId });
     } catch (error) {
+      if (isPlanLimitError(error)) {
+        setPlanUpgradeReason(apiErrorMessage(error));
+        setPlanUpgradeOpen(true);
+        return;
+      }
       showToast(
         { type: "error", text: apiErrorMessage(error) || "Create failed. Fix fields or try again." },
         10000,
@@ -879,16 +889,22 @@ export function AddEntityWizard(props: {
     }
     setIsLookupPending(true);
     try {
-      const res = (await apiGet(`/api/crm-v2/abn-lookup/${cleanAbn}`)) as any;
-      const data = res?.data ?? res;
+      const raw = await apiGet<unknown>(`/api/crm-v2/abn-lookup/${cleanAbn}`);
+      const data = extractAbnLookupResponse(raw);
       if (data) {
-        form.setValue("entityName", data.entityName, { shouldValidate: true, shouldDirty: true });
-        form.setValue("entityType", data.entityType, { shouldValidate: true, shouldDirty: true });
-        if (data.state) form.setValue("state", data.state);
-        if (data.postcode) form.setValue("postcode", data.postcode);
-        if (data.gstRegistered) form.setValue("gstRegistered", true);
-
-        showToast({ type: "success", text: "ABN Lookup successful! Fields auto-filled." }, 3000);
+        applyAbnLookupFields(form, data, { abnDigits: cleanAbn });
+        const addrs = data.physicalAddresses;
+        if (Array.isArray(addrs) && addrs.length > 1) {
+          showToast(
+            {
+              type: "success",
+              text: `ABR lists ${addrs.length} business locations — filled the current address. You can edit below.`,
+            },
+            4500,
+          );
+        } else {
+          showToast({ type: "success", text: "ABN lookup successful — fields auto-filled." }, 3000);
+        }
       }
     } catch (err) {
       showToast({ type: "error", text: apiErrorMessage(err) || "ABN lookup failed." }, 4000);
@@ -2322,6 +2338,11 @@ export function AddEntityWizard(props: {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <PlanUpgradeModal
+        open={planUpgradeOpen}
+        onClose={() => setPlanUpgradeOpen(false)}
+        reason={planUpgradeReason}
+      />
     </div>
   );
 }

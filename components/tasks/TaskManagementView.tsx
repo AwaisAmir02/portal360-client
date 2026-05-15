@@ -58,7 +58,7 @@ import {
 } from "@/components/tasks/TaskWorksheetViews";
 import { cn } from "@/lib/utils";
 import { apiErrorMessage } from "@/lib/api-client";
-import { isWorksheetLimitError } from "@/lib/limit-errors";
+import { isPlanLimitError } from "@/lib/limit-errors";
 
 function filterTasks(
   tasks: PortalTask[],
@@ -245,7 +245,7 @@ export function TaskManagementView({
       setNewWsClientName("");
       setCreateWsOpen(false);
     } catch (error) {
-      if (isWorksheetLimitError(error)) {
+      if (isPlanLimitError(error)) {
         createWs.reset();
         setPlanUpgradeReason(apiErrorMessage(error));
         setPlanUpgradeOpen(true);

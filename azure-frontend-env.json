@@ -1,0 +1,57 @@
+[
+  {
+    "name": "NEXT_PUBLIC_API_BASE_URL",
+    "value": "https://portal360v2backend-chhyc3dccdcug6d9.australiaeast-01.azurewebsites.net",
+    "slotSetting": false
+  },
+  {
+    "name": "NEXT_PUBLIC_BACKEND_URL",
+    "value": "https://portal360adminserver-fkd3d3e8hngabvfd.australiaeast-01.azurewebsites.net",
+    "slotSetting": false
+  },
+  {
+    "name": "NEXT_PUBLIC_SOCKET_URL",
+    "value": "https://portal360v2backend-chhyc3dccdcug6d9.australiaeast-01.azurewebsites.net",
+    "slotSetting": false
+  },
+  {
+    "name": "NEXT_PUBLIC_ENABLE_EMAIL_UI",
+    "value": "1",
+    "slotSetting": false
+  },
+  {
+    "name": "NEXT_PUBLIC_ENABLE_GOOGLE_AUTH",
+    "value": "true",
+    "slotSetting": false
+  },
+  {
+    "name": "NEXT_PUBLIC_GOOGLE_CLIENT_ID",
+    "value": "952502319088-sksoki2t721v3eornoqvtm0nkihv3itj.apps.googleusercontent.com",
+    "slotSetting": false
+  },
+  {
+    "name": "NEXT_PUBLIC_GOOGLE_PLACES_API_KEY",
+    "value": "AIzaSyDWpS-HBlLJ5E7CM1Z0vMs-bRqwSz5Co2k",
+    "slotSetting": false
+  },
+  {
+    "name": "NEXT_PUBLIC_ENABLE_GOOGLE_PLACES_AUTOCOMPLETE",
+    "value": "false",
+    "slotSetting": false
+  },
+  {
+    "name": "NEXT_PUBLIC_XERO_MARKETPLACE_ENABLED",
+    "value": "true",
+    "slotSetting": false
+  },
+  {
+    "name": "NEXT_PUBLIC_REQUIRE_SIGNUP_EMAIL_VERIFICATION",
+    "value": "false",
+    "slotSetting": false
+  },
+  {
+    "name": "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY",
+    "value": "pk_live_REPLACE_WITH_YOUR_LIVE_STRIPE_KEY",
+    "slotSetting": false
+  }
+]

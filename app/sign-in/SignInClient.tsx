@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { GOOGLE_WEB_CLIENT_ID } from "@/lib/google-auth";
 
 /** Icons8 PNGs in `public/branding/` */
 const BRAND = {
@@ -189,6 +190,7 @@ export function SignInClient() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [googleButtonReady, setGoogleButtonReady] = useState(false);
   const googleBtnRef = useRef<HTMLDivElement>(null);
 
   const [twoFactorToken, setTwoFactorToken] = useState<string | null>(null);
@@ -204,11 +206,8 @@ export function SignInClient() {
   const [mfaHint, setMfaHint] = useState("");
   const [mfaSending, setMfaSending] = useState(false);
 
-  const googleAuthEnabled =
-    process.env.NEXT_PUBLIC_ENABLE_GOOGLE_AUTH !== "false" &&
-    process.env.NEXT_PUBLIC_ENABLE_GOOGLE_AUTH !== "0";
-  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
-  const googleLoginAvailable = googleAuthEnabled && Boolean(googleClientId);
+  const googleClientId = GOOGLE_WEB_CLIENT_ID;
+  const googleLoginAvailable = Boolean(googleClientId);
 
   const afterAuthRedirect = useCallback(() => {
     const fromNext = safeInternalPath(nextPath);
@@ -301,6 +300,7 @@ export function SignInClient() {
         text: "signin_with",
         locale: "en",
       });
+      setGoogleButtonReady(true);
     };
     document.body.appendChild(script);
     return () => {
@@ -743,25 +743,28 @@ export function SignInClient() {
 
               {googleLoginAvailable ? (
                 <div className="relative min-h-12 w-full overflow-hidden rounded-xl">
-                  <div
-                    className="pointer-events-none relative z-0 flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-border/70 bg-background/80 px-4 shadow-sm dark:border-white/10"
-                    aria-hidden
-                  >
-                    <Image
-                      src={BRAND.google}
-                      alt=""
-                      width={24}
-                      height={24}
-                      className="size-6 shrink-0"
-                    />
-                    <span className="text-sm font-medium text-foreground">
-                      Continue with Google
-                    </span>
-                  </div>
+                  {!googleButtonReady ? (
+                    <div
+                      className="pointer-events-none relative z-0 flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-border/70 bg-background/80 px-4 shadow-sm dark:border-white/10"
+                      aria-hidden
+                    >
+                      <Image
+                        src={BRAND.google}
+                        alt=""
+                        width={24}
+                        height={24}
+                        className="size-6 shrink-0"
+                      />
+                      <span className="text-sm font-medium text-foreground">
+                        Continue with Google
+                      </span>
+                    </div>
+                  ) : null}
                   <div
                     ref={googleBtnRef}
                     className={cn(
-                      "absolute inset-0 z-10 opacity-0 [&_iframe]:h-full [&_iframe]:min-h-12 [&_iframe]:w-full",
+                      "absolute inset-0 z-10 [&_div]:!w-full [&_iframe]:h-full [&_iframe]:min-h-12 [&_iframe]:w-full",
+                      !googleButtonReady && "opacity-0",
                       googleLoading && "pointer-events-none",
                     )}
                   />
@@ -771,24 +774,6 @@ export function SignInClient() {
                       <span>Signing in…</span>
                     </div>
                   ) : null}
-                </div>
-              ) : !googleAuthEnabled ? (
-                <div className="rounded-xl border border-border/70 bg-muted/35 px-4 py-3.5 dark:border-white/10 dark:bg-white/[0.04]">
-                  <div className="flex items-center gap-3 opacity-65">
-                    <Image
-                      src={BRAND.google}
-                      alt=""
-                      width={24}
-                      height={24}
-                      className="size-6 shrink-0"
-                    />
-                    <span className="text-sm font-medium text-foreground">
-                      Continue with Google
-                    </span>
-                  </div>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    Google login will be available soon.
-                  </p>
                 </div>
               ) : null}
             </div>

@@ -115,6 +115,7 @@ function GoogleSignInButton({
 }) {
   const btnRef = useRef<HTMLDivElement>(null);
   const callbackRef = useRef(onCredential);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     callbackRef.current = onCredential;
@@ -140,6 +141,7 @@ function GoogleSignInButton({
         text: "continue_with",
         locale: "en",
       });
+      setReady(true);
     };
 
     if ((window as GoogleWindow).google?.accounts?.id) {
@@ -161,17 +163,20 @@ function GoogleSignInButton({
 
   return (
     <div className="relative min-h-12 w-full overflow-hidden rounded-xl">
-      <div
-        className="pointer-events-none relative z-0 flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-border/70 bg-background/80 px-4 shadow-sm"
-        aria-hidden
-      >
-        <Image src="/branding/icons8-google-48.png" alt="" width={24} height={24} className="size-6 shrink-0" />
-        <span className="text-sm font-medium text-foreground">Continue with Google</span>
-      </div>
+      {!ready ? (
+        <div
+          className="pointer-events-none relative z-0 flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-border/70 bg-background/80 px-4 shadow-sm"
+          aria-hidden
+        >
+          <Image src="/branding/icons8-google-48.png" alt="" width={24} height={24} className="size-6 shrink-0" />
+          <span className="text-sm font-medium text-foreground">Continue with Google</span>
+        </div>
+      ) : null}
       <div
         ref={btnRef}
         className={cn(
-          "absolute inset-0 z-10 opacity-0 [&_iframe]:h-full [&_iframe]:min-h-12 [&_iframe]:w-full",
+          "absolute inset-0 z-10 [&_div]:!w-full [&_iframe]:h-full [&_iframe]:min-h-12 [&_iframe]:w-full",
+          !ready && "opacity-0",
           loading && "pointer-events-none",
         )}
       />

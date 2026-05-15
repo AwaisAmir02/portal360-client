@@ -16,6 +16,7 @@ import {
   LockKeyhole, Heart, Globe, Settings, FileCheck,
 } from "lucide-react";
 import { type CrmContactV2 } from "@/lib/crm/types";
+import { VerifimeContactKycPanel } from "@/components/crm/verifime/VerifimeContactKycPanel";
 
 interface ContactEditModalProps {
   open: boolean;
@@ -767,6 +768,16 @@ export function ContactEditModal({ open, onClose, contactId, entityContextId }: 
 
               {/* ── KYC / AML ── */}
               <TabsContent value="kyc" className="mt-0 space-y-6">
+                {/* VeriFime digital verification panel */}
+                <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/[0.03] p-4 dark:border-indigo-500/20 dark:bg-indigo-500/[0.06]">
+                  <VerifimeContactKycPanel
+                    crmEntityId={entityContextId}
+                    contactId={contactId ?? ""}
+                    contactEmail={formData.email}
+                    clientRecordId={undefined}
+                  />
+                </div>
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
                   <div className="flex items-center gap-3 pt-2">
                     <Switch checked={formData.idVerified || false} onCheckedChange={(v) => handleChange("idVerified", v)} />

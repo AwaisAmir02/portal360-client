@@ -360,7 +360,7 @@ export function TaskManagementView({
         const parsed = JSON.parse(rawActive) as Record<string, WorksheetView>;
         if (parsed && typeof parsed === "object") setSheetActiveViewByWorksheet(parsed);
       }
-    } catch {}
+    } catch { }
   }, []);
 
   React.useEffect(() => {
@@ -368,7 +368,7 @@ export function TaskManagementView({
     try {
       window.localStorage.setItem(WORKSHEET_EXTRA_VIEWS_KEY, JSON.stringify(sheetExtraViewsByWorksheet));
       window.localStorage.setItem(WORKSHEET_ACTIVE_VIEW_KEY, JSON.stringify(sheetActiveViewByWorksheet));
-    } catch {}
+    } catch { }
   }, [sheetExtraViewsByWorksheet, sheetActiveViewByWorksheet]);
 
   React.useEffect(() => {
@@ -451,15 +451,15 @@ export function TaskManagementView({
     : view;
   const toolbarActiveStandardView: TaskViewMode | null =
     isWorksheetScoped &&
-    (activeWorksheetView === "calendar" ||
-      activeWorksheetView === "team" ||
-      activeWorksheetView === "gantt")
+      (activeWorksheetView === "calendar" ||
+        activeWorksheetView === "team" ||
+        activeWorksheetView === "gantt")
       ? null
       : resolvedTaskView;
   const toolbarExtraViews = isWorksheetScoped
     ? worksheetExtraViews
-        .filter((v): v is "calendar" | "team" => v === "calendar" || v === "team")
-        .map((id) => ({ id, label: EXTRA_VIEW_OPTIONS.find((x) => x.id === id)?.label ?? id }))
+      .filter((v): v is "calendar" | "team" => v === "calendar" || v === "team")
+      .map((id) => ({ id, label: EXTRA_VIEW_OPTIONS.find((x) => x.id === id)?.label ?? id }))
     : [];
   const toolbarActiveExtraViewId =
     activeWorksheetView === "calendar" || activeWorksheetView === "team"
@@ -617,15 +617,6 @@ export function TaskManagementView({
               )}
               <Button
                 type="button"
-                variant="outline"
-                className="rounded-xl"
-                onClick={() => setShowTaskImport(true)}
-              >
-                <Upload className="mr-1 size-3.5" />
-                Import CSV
-              </Button>
-              <Button
-                type="button"
                 className="rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
                 disabled={wsLoading || worksheets.length === 0 || createTask.isPending}
                 onClick={() => {
@@ -644,6 +635,15 @@ export function TaskManagementView({
                 onClick={() => setCreateWsOpen(true)}
               >
                 Create worksheet
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-xl"
+                onClick={() => setShowTaskImport(true)}
+              >
+                <Upload className="mr-1 size-3.5" />
+                Import CSV
               </Button>
             </div>
           )}
@@ -1069,7 +1069,7 @@ export function TaskManagementView({
                       onDuplicate={showCreateForms ? async (t) => {
                         setDuplicatingTaskId(t.id);
                         try { await duplicateTask.mutateAsync(t.id); setDuplicateSuccess(true); setTimeout(() => setDuplicateSuccess(false), 3000); }
-                        catch {} finally { setDuplicatingTaskId(null); }
+                        catch { } finally { setDuplicatingTaskId(null); }
                       } : undefined}
                       onDelete={showCreateForms ? (t) => setDeleteConfirmTask(t) : undefined}
                     />
@@ -1092,7 +1092,7 @@ export function TaskManagementView({
                     onDuplicateTask={showCreateForms ? async (t) => {
                       setDuplicatingTaskId(t.id);
                       try { await duplicateTask.mutateAsync(t.id); setDuplicateSuccess(true); setTimeout(() => setDuplicateSuccess(false), 3000); }
-                      catch {} finally { setDuplicatingTaskId(null); }
+                      catch { } finally { setDuplicatingTaskId(null); }
                     } : undefined}
                     onDeleteTask={showCreateForms ? (t) => setDeleteConfirmTask(t) : undefined}
                     updateTask={updateTask}
@@ -1132,7 +1132,7 @@ export function TaskManagementView({
                 if (!deleteConfirmTask) return;
                 setDeletingTaskId(deleteConfirmTask.id);
                 try { await deleteTask.mutateAsync(deleteConfirmTask.id); setDeleteConfirmTask(null); }
-                catch {} finally { setDeletingTaskId(null); }
+                catch { } finally { setDeletingTaskId(null); }
               }}
             />
           </>

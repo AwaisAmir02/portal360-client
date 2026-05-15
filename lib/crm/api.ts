@@ -131,6 +131,26 @@ export async function createEntityFromXeroSyncedContact(body: { syncedRecordId: 
   }>(res);
 }
 
+export async function createEntityFromMyobSyncedContact(body: { syncedRecordId: string }) {
+  const res = await apiPost("/api/crm-v2/entities/from-myob-synced-contact", body);
+  return unwrapApiData<{
+    entityId: string;
+    entityName: string;
+    myobContactId: string;
+    alreadyLinked: boolean;
+  }>(res);
+}
+
+export async function createEntityFromQuickbooksSyncedContact(body: { syncedRecordId: string }) {
+  const res = await apiPost("/api/crm-v2/entities/from-quickbooks-synced-contact", body);
+  return unwrapApiData<{
+    entityId: string;
+    entityName: string;
+    quickbooksContactId: string;
+    alreadyLinked: boolean;
+  }>(res);
+}
+
 export async function fetchEntities(q?: string, listOpts?: { pageSize?: number }) {
   const params = new URLSearchParams();
   if (q) params.set("q", q);

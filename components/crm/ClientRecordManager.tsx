@@ -40,6 +40,7 @@ import { cn } from "@/lib/utils";
 import { SelectField } from "@/components/ui/select-field";
 import { CrmSearchBar } from "@/components/crm/CrmSearchBar";
 import { CrmStatGrid } from "@/components/crm/CrmStatGrid";
+import { VerifimeClientKycCard } from "@/components/crm/verifime/VerifimeClientKycCard";
 
 type TreeNode = { id: string; entityName: string; children?: TreeNode[] };
 
@@ -559,18 +560,24 @@ export function ClientRecordManager({
                     {isOpen && (
                       <tr>
                         <td colSpan={5} className="bg-muted/5 px-4 py-4">
-                          <div className="rounded-xl border border-border/60 bg-background/50 p-4 shadow-inner dark:border-white/10">
-                            {/* Expansion content here */}
-                            {rootNode ? (
-                              <ClientOwnershipHierarchy
-                                clientLabel={r.clientName}
-                                root={rootNode as any}
-                                ownerships={ownershipsForClient as any}
-                                entityRows={entities}
-                              />
-                            ) : (
-                              <p className="text-xs text-muted-foreground">No primary entity set for this client.</p>
-                            )}
+                          <div className="space-y-4">
+                            <div className="rounded-xl border border-border/60 bg-background/50 p-4 shadow-inner dark:border-white/10">
+                              {rootNode ? (
+                                <ClientOwnershipHierarchy
+                                  clientLabel={r.clientName}
+                                  root={rootNode as any}
+                                  ownerships={ownershipsForClient as any}
+                                  entityRows={entities}
+                                />
+                              ) : (
+                                <p className="text-xs text-muted-foreground">No primary entity set for this client.</p>
+                              )}
+                            </div>
+                            <VerifimeClientKycCard
+                              clientRecordId={r.id}
+                              clientName={r.clientName}
+                              primaryEntityId={r.primaryEntityId}
+                            />
                           </div>
                         </td>
                       </tr>

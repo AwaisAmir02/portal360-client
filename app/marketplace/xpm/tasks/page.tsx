@@ -12,11 +12,11 @@ import { SyncPushButton } from "@/components/marketplace/SyncPushButton";
 import { Input } from "@/components/ui/input";
 
 const COLUMNS: XpmColumn<XpmTask>[] = [
-  { key: "name", header: "Task", render: (r) => r.name },
+  { key: "name", header: "Task", render: (r) => r.payload?.Name ?? <span className="text-muted-foreground">—</span> },
   {
-    key: "jobName",
-    header: "Job",
-    render: (r) => r.jobName ?? <span className="text-muted-foreground">—</span>,
+    key: "description",
+    header: "Description",
+    render: (r) => r.payload?.Description ?? <span className="text-muted-foreground">—</span>,
   },
   {
     key: "estimatedHours",

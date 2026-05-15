@@ -15,43 +15,55 @@ const COLUMNS: XpmColumn<XpmTimeEntry>[] = [
   {
     key: "date",
     header: "Date",
-    render: (r) =>
-      r.date ? (
-        new Date(r.date).toLocaleDateString()
+    render: (r) => {
+      const date = r.payload?.Date as string;
+      return date ? (
+        new Date(date).toLocaleDateString("en-AU")
       ) : (
         <span className="text-muted-foreground">—</span>
-      ),
+      );
+    },
   },
   {
     key: "staffName",
     header: "Staff",
-    render: (r) => r.staffName ?? <span className="text-muted-foreground">—</span>,
+    render: (r) => {
+      const staff = r.payload?.Staff as Array<{ Name: string }> | undefined;
+      const name = Array.isArray(staff) ? staff[0]?.Name : undefined;
+      return name ?? <span className="text-muted-foreground">—</span>;
+    },
   },
   {
     key: "jobName",
     header: "Job",
-    render: (r) => r.jobName ?? <span className="text-muted-foreground">—</span>,
+    render: (r) => {
+      const job = r.payload?.Job as Array<{ Name: string }> | undefined;
+      const name = Array.isArray(job) ? job[0]?.Name : undefined;
+      return name ?? <span className="text-muted-foreground">—</span>;
+    },
   },
   {
     key: "hours",
     header: "Hours",
-    render: (r) =>
-      r.hours != null ? (
-        <span>{r.hours.toLocaleString()}h</span>
-      ) : (
-        <span className="text-muted-foreground">—</span>
-      ),
+    render: (r) => {
+      const minutes = r.payload?.Minutes as number | undefined;
+      if (minutes == null) return <span className="text-muted-foreground">—</span>;
+      const hours = (minutes / 60).toFixed(2);
+      return <span>{hours}h</span>;
+    },
     className: "text-right",
   },
   {
     key: "notes",
     header: "Notes",
-    render: (r) =>
-      r.notes ? (
-        <span className="text-sm text-muted-foreground truncate max-w-xs block">{r.notes}</span>
+    render: (r) => {
+      const note = r.payload?.Note as string | undefined;
+      return note ? (
+        <span className="text-sm text-muted-foreground truncate max-w-xs block">{note}</span>
       ) : (
         <span className="text-muted-foreground">—</span>
-      ),
+      );
+    },
   },
 ];
 

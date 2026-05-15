@@ -346,10 +346,10 @@ export default function MarketplaceXpmOverviewPage() {
       )}
 
       {/* Integration sync status card */}
-      <IntegrationSyncStatusCard
+      {/* <IntegrationSyncStatusCard
         title="Integration Sync Status (Clients / Contacts)"
         entries={syncEntries}
-      />
+      /> */}
 
       <div className="rounded-2xl border border-border/60 bg-muted/15 p-4 text-sm text-muted-foreground">
         <p className="font-medium text-foreground">About XPM sync</p>

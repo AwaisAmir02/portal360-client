@@ -18,6 +18,8 @@ import {
   patchHubPreferences,
   updateEntityContact,
   createEntityFromXeroSyncedContact,
+  createEntityFromMyobSyncedContact,
+  createEntityFromQuickbooksSyncedContact,
   createEntityWizard,
   createSavedFilter,
   createTimelineItem,
@@ -138,6 +140,14 @@ export function useCrmMutations() {
     }),
     createEntityFromXeroSyncedContact: useMutation({
       mutationFn: createEntityFromXeroSyncedContact,
+      onSuccess: invalidateCore,
+    }),
+    createEntityFromMyobSyncedContact: useMutation({
+      mutationFn: createEntityFromMyobSyncedContact,
+      onSuccess: invalidateCore,
+    }),
+    createEntityFromQuickbooksSyncedContact: useMutation({
+      mutationFn: createEntityFromQuickbooksSyncedContact,
       onSuccess: invalidateCore,
     }),
     createEntityContact: useMutation({

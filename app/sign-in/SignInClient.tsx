@@ -769,24 +769,6 @@ export function SignInClient() {
                     </div>
                   ) : null}
                 </div>
-              ) : !googleAuthEnabled ? (
-                <div className="rounded-xl border border-border/70 bg-muted/35 px-4 py-3.5 dark:border-white/10 dark:bg-white/[0.04]">
-                  <div className="flex items-center gap-3 opacity-65">
-                    <Image
-                      src={BRAND.google}
-                      alt=""
-                      width={24}
-                      height={24}
-                      className="size-6 shrink-0"
-                    />
-                    <span className="text-sm font-medium text-foreground">
-                      Continue with Google
-                    </span>
-                  </div>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    Google login will be available soon.
-                  </p>
-                </div>
               ) : null}
             </div>
 

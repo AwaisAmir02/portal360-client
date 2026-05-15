@@ -195,12 +195,44 @@ export type VerifimeScheduleResultDetail = {
   failedChecks: number;
 };
 
+// ─── Scoped run-check types ───────────────────────────────────────────────
+
+export type RunCheckScope =
+  | { scope: "entity" }
+  | { scope: "all_contacts"; checkTypes?: string[] }
+  | { scope: "single_contact"; contactId: string; checkTypes?: string[] };
+
+export type RunCheckResult = {
+  orderId?: string;
+  inviteSent?: boolean;
+  referenceId?: string;
+  requiresAction?: boolean;
+  clientSecret?: string;
+  paymentIntentId?: string;
+  message?: string;
+  results?: Array<{ email: string; status: string; orderId?: string; reason?: string }>;
+};
+
+export type RunBulkPayload = {
+  clientRecordId: string;
+  checkTypes?: string[];
+};
+
+export type RunBulkResult = {
+  total: number;
+  processed: number;
+  skipped: number;
+  failed: number;
+  results?: Array<{ entityId: string; email?: string; status: string; reason?: string; orderId?: string }>;
+};
+
 // ─── Query keys ───────────────────────────────────────────────────────────
 
 export const verifimeQk = {
   connection: ["verifime", "connection"] as const,
   pricing: ["verifime", "pricing"] as const,
   orders: (crmEntityId: string) => ["verifime", "orders", crmEntityId] as const,
+  recordOrders: (clientRecordId: string) => ["verifime", "record-orders", clientRecordId] as const,
   orderStatus: (orderId: string) => ["verifime", "order-status", orderId] as const,
   onboardingStatus: ["verifime", "onboarding-status"] as const,
   program: ["verifime", "program"] as const,
@@ -583,5 +615,56 @@ export function useVerifimeResultDetailQuery(crmEntityId: string | null, resultI
       return unwrapApiData(raw);
     },
     enabled: !!crmEntityId && !!resultId,
+  });
+}
+
+// ─── CRM-level bulk & scoped verification ────────────────────────────────
+
+/** Fetch all VeriFime orders associated with a CRM client record. */
+export function useVerifimeOrdersByClientRecord(clientRecordId: string | null) {
+  return useQuery({
+    queryKey: clientRecordId ? verifimeQk.recordOrders(clientRecordId) : ["verifime", "record-orders", "_none"],
+    queryFn: async () => {
+      const raw = await apiGet<ApiSuccessEnvelope<VerifimeOrder[]>>(`/api/verifime/orders/record/${clientRecordId}`);
+      return unwrapApiData(raw) ?? [];
+    },
+    enabled: !!clientRecordId,
+  });
+}
+
+/** Run a scoped verification for a specific CRM entity (entity / all_contacts / single_contact). */
+export function useVerifimeScopedRunCheckMutation(crmEntityId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: RunCheckScope) => {
+      const raw = await apiPost<ApiSuccessEnvelope<RunCheckResult>, RunCheckScope>(
+        `/api/verifime/schedule/${crmEntityId}/run-check`,
+        payload,
+      );
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: verifimeQk.schedule(crmEntityId) });
+      void qc.invalidateQueries({ queryKey: verifimeQk.scheduleResults(crmEntityId, 1) });
+      void qc.invalidateQueries({ queryKey: verifimeQk.orders(crmEntityId) });
+    },
+  });
+}
+
+/** Run bulk verification across all entities and contacts for a client record. */
+export function useVerifimeRunBulkMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: RunBulkPayload) => {
+      const raw = await apiPost<ApiSuccessEnvelope<RunBulkResult>, RunBulkPayload>(
+        "/api/verifime/run-bulk",
+        payload,
+      );
+      return unwrapApiData(raw);
+    },
+    onSuccess: (_data, variables) => {
+      void qc.invalidateQueries({ queryKey: verifimeQk.recordOrders(variables.clientRecordId) });
+      void qc.invalidateQueries({ queryKey: verifimeQk.connection });
+    },
   });
 }

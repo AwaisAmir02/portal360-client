@@ -25,6 +25,7 @@ import { useCrmStore } from "@/lib/crm/store";
 import { EntityEditForm } from "@/components/crm/EntityEditForm";
 import { CrmVisualHierarchy } from "@/components/crm/CrmVisualHierarchy";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
+import { VerifimeEntityKycCard } from "@/components/crm/verifime/VerifimeEntityKycCard";
 import { CrmProtectedFieldInline } from "@/components/crm/CrmProtectedFieldInline";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -1006,6 +1007,13 @@ export function EntityDetailWorkspace({
                       )}
                     </div>
                   </section>
+                  {selectedEntityId ? (
+                    <VerifimeEntityKycCard
+                      crmEntityId={selectedEntityId}
+                      clientRecordId={scopedClientRecordId}
+                    />
+                  ) : null}
+
                   <section className="rounded-xl border border-border/60 bg-background p-4">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Workspace</p>
                     <div className="mt-3 space-y-2 text-sm">

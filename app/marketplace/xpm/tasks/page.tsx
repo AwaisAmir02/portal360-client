@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   useXpmTasksQuery,
   useXpmStatusQuery,
@@ -10,6 +11,7 @@ import {
 import { XpmDataTable, type XpmColumn } from "@/components/marketplace/XpmDataTable";
 import { SyncPushButton } from "@/components/marketplace/SyncPushButton";
 import { Input } from "@/components/ui/input";
+import { X } from "lucide-react";
 
 const COLUMNS: XpmColumn<XpmTask>[] = [
   { key: "name", header: "Task", render: (r) => r.payload?.Name ?? <span className="text-muted-foreground">—</span> },
@@ -34,26 +36,45 @@ const COLUMNS: XpmColumn<XpmTask>[] = [
 export default function MarketplaceXpmTasksPage() {
   const { data: status } = useXpmStatusQuery();
   const connected = Boolean(status?.connected);
+  const router = useRouter();
+  const searchParams = useSearchParams();
 
+  // Pre-populate search from ?job= URL param (drill-down from jobs page)
   const [page, setPage] = React.useState(1);
-  const [search, setSearch] = React.useState("");
-
-  const q = useXpmTasksQuery({ page, pageSize: 50, q: search, enabled: connected });
-  const push = useXpmPushEntityMutation("task");
+  const [search, setSearch] = React.useState(() => searchParams.get("job") ?? "");
 
   React.useEffect(() => {
     setPage(1);
   }, [search]);
 
+  const q = useXpmTasksQuery({ page, pageSize: 50, q: search, enabled: connected });
+  const push = useXpmPushEntityMutation("task");
+
+  const clearFilter = () => {
+    setSearch("");
+    router.replace("/marketplace/xpm/tasks");
+  };
+
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-border/60 bg-muted/10 p-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <Input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search tasks…"
-          className="max-w-md"
-        />
+        <div className="relative max-w-md w-full">
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search tasks or job name…"
+            className="max-w-md pr-8"
+          />
+          {search && (
+            <button
+              onClick={clearFilter}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              aria-label="Clear filter"
+            >
+              <X className="size-3.5" />
+            </button>
+          )}
+        </div>
         <SyncPushButton
           label="Push tasks to XPM"
           entityLabel="Tasks"
@@ -66,6 +87,15 @@ export default function MarketplaceXpmTasksPage() {
           lastSyncAt={status?.lastSync}
         />
       </div>
+      {search && (
+        <p className="text-xs text-muted-foreground px-1">
+          Filtering by job: <span className="font-medium text-foreground">&ldquo;{search}&rdquo;</span>
+          {" — "}
+          <button className="text-primary hover:underline" onClick={clearFilter}>
+            Clear
+          </button>
+        </p>
+      )}
       <XpmDataTable
         title="Tasks"
         description="Practice Manager tasks synced from XPM."

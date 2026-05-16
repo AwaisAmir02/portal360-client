@@ -1,19 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { DEFAULT_BACKEND_ORIGIN } from "@/lib/backend-default-origin";
-
-function backendBaseUrl() {
-  const raw =
-    process.env.NEXT_PUBLIC_BACKEND_URL ||
-    process.env.BACKEND_URL ||
-    DEFAULT_BACKEND_ORIGIN;
-  return raw.replace(/\/$/, "");
-}
-
 /**
- * Xero redirects here when `XERO_REDIRECT_URI` is e.g. `http://localhost:8080/xero-callback`.
- * We forward to the Nest handler (same-origin `/api/...` → rewrite to backend) so the
- * authorization code is exchanged with the same `redirect_uri` registered in Xero.
+ * Xero OAuth redirects here after the user grants/denies access.
+ *
+ * We forward code + state to the client-side page at /marketplace/xero-oauth
+ * so that:
+ *   1. CSRF state validation can be done via sessionStorage (client-only API).
+ *   2. The PKCE code_verifier stored in sessionStorage["xero_code_verifier"]
+ *      by getOAuthAuthorizeUrl() can be read and forwarded to the backend.
+ *
+ * If the backend manages the PKCE verifier server-side (e.g. Redis keyed by
+ * the OAuth state value), the codeVerifier query param is simply ignored.
  */
 export function GET(request: NextRequest) {
   const url = request.nextUrl;
@@ -23,6 +20,7 @@ export function GET(request: NextRequest) {
   const origin = url.origin;
 
   if (oauthError) {
+    // Surface Xero's own error immediately — no sessionStorage needed for this path
     const desc = url.searchParams.get("error_description") ?? oauthError;
     return NextResponse.redirect(
       new URL(
@@ -41,51 +39,9 @@ export function GET(request: NextRequest) {
     );
   }
 
-  // Don’t bounce the user to a JSON API response. Instead, handle the callback
-  // here, then redirect back to Marketplace UI so it doesn’t look “stuck”.
+  // Pass code + state to the client-side page for CSRF check and PKCE exchange
   const qs = new URLSearchParams({ code: code.trim(), state: state.trim() });
-
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 35_000);
-
-  return (async () => {
-    try {
-      const res = await fetch(
-        `${backendBaseUrl()}/api/integrations/xero/callback?${qs.toString()}`,
-        {
-          method: "GET",
-          headers: { Accept: "application/json" },
-          signal: controller.signal,
-        },
-      );
-
-      if (!res.ok) {
-        const bodyText = await res.text().catch(() => "");
-        throw new Error(
-          `Xero callback failed (${res.status})${
-            bodyText ? `: ${bodyText}` : ""
-          }`,
-        );
-      }
-
-      // Success payload: { provider: 'XERO', tenantName: string }
-      await res.json().catch(() => undefined);
-
-      return NextResponse.redirect(
-        new URL("/marketplace?connect_result=XERO&result=success", origin),
-      );
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "xero_callback_failed";
-      return NextResponse.redirect(
-        new URL(
-          `/marketplace?connect_result=XERO&result=error&error=${encodeURIComponent(
-            msg,
-          )}`,
-          origin,
-        ),
-      );
-    } finally {
-      clearTimeout(timeoutId);
-    }
-  })();
+  return NextResponse.redirect(
+    new URL(`/marketplace/xero-oauth?${qs.toString()}`, origin),
+  );
 }

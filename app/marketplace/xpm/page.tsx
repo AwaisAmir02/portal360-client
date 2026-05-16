@@ -19,11 +19,12 @@ import {
 import { useXeroPushEntityMutation, useXeroStatusQuery } from "@/hooks/use-xero";
 import { useQBConnectionStatusQuery, useQBPushEntityMutation } from "@/hooks/use-quickbooks";
 import { useMyobConnectionStatusQuery, useMyobPushEntityMutation } from "@/hooks/use-myob";
-import { useIntegrationsQuery } from "@/hooks/use-integrations-catalog";
+import { useIntegrationsQuery, getOAuthAuthorizeUrl } from "@/hooks/use-integrations-catalog";
 import { IntegrationSyncStatusCard, type IntegrationSyncEntry } from "@/components/marketplace/IntegrationSyncStatusCard";
+import { ConfirmDialog } from "@/components/common/AppDialog";
 import { apiErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import { RefreshCw, Unplug, Users } from "lucide-react";
+import { AlertTriangle, RefreshCw, Unplug, Users } from "lucide-react";
 
 const outlineLinkClass = cn(
   "inline-flex h-10 items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium ring-offset-background transition-colors",
@@ -35,6 +36,9 @@ export default function MarketplaceXpmOverviewPage() {
   const sync = useXpmSyncMutation();
   const disconnect = useXpmDisconnectMutation();
   const [syncHint, setSyncHint] = React.useState<string | null>(null);
+  const [confirmDisconnect, setConfirmDisconnect] = React.useState(false);
+  const [toast, setToast] = React.useState<string | null>(null);
+  const [reconnecting, setReconnecting] = React.useState(false);
 
   const connected = Boolean(status?.connected);
 
@@ -55,6 +59,11 @@ export default function MarketplaceXpmOverviewPage() {
     (q) => q.isLoading,
   );
 
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 4000);
+  };
+
   const runSync = React.useCallback(async () => {
     setSyncHint(null);
     try {
@@ -67,9 +76,15 @@ export default function MarketplaceXpmOverviewPage() {
     }
   }, [sync]);
 
-  const handleDisconnect = React.useCallback(async () => {
-    await disconnect.mutateAsync();
-  }, [disconnect]);
+  const handleReconnect = React.useCallback(async () => {
+    setReconnecting(true);
+    try {
+      const { url } = await getOAuthAuthorizeUrl("xpm");
+      window.location.href = url;
+    } catch {
+      setReconnecting(false);
+    }
+  }, []);
 
   // ── Groups section ──────────────────────────────────────────────────────────
   const clientGroupsQ = useXpmGroupsQuery("client");
@@ -159,9 +174,59 @@ export default function MarketplaceXpmOverviewPage() {
 
   return (
     <div className="space-y-6">
+      {/* Disconnect confirmation modal */}
+      <ConfirmDialog
+        open={confirmDisconnect}
+        onOpenChange={(open) => { if (!open) setConfirmDisconnect(false); }}
+        title="Disconnect XPM?"
+        description="Synced records will remain in Portal 360 but will not update until you reconnect. Scheduled syncs will stop."
+        confirmLabel="Disconnect"
+        cancelLabel="Cancel"
+        variant="danger"
+        loading={disconnect.isPending}
+        onConfirm={async () => {
+          await disconnect.mutateAsync();
+          setConfirmDisconnect(false);
+          showToast("XPM has been disconnected.");
+        }}
+      />
+
+      {/* Success / error toast */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-[250] rounded-xl border border-emerald-300/50 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 shadow-lg dark:bg-emerald-950 dark:text-emerald-300">
+          {toast}
+        </div>
+      )}
+
+      {/* Reconnect banner — shown when not connected */}
+      {!connected && !statusLoading && (
+        <div className="flex items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
+          <AlertTriangle className="size-4 shrink-0" />
+          <span className="flex-1">
+            Your XPM connection needs to be reconnected.
+          </span>
+          <Button
+            size="sm"
+            disabled={reconnecting}
+            onClick={() => void handleReconnect()}
+            className="bg-amber-600 text-white hover:bg-amber-700 gap-1.5"
+          >
+            {reconnecting ? (
+              <RefreshCw className="size-3.5 animate-spin" />
+            ) : null}
+            Reconnect →
+          </Button>
+        </div>
+      )}
+
       {/* Connection status banner */}
       <div className="rounded-2xl border border-border/60 bg-muted/10 p-4 text-sm leading-relaxed text-muted-foreground">
         <p className="font-medium text-foreground">XPM Connection Status</p>
+        {status?.practiceName && connected && (
+          <p className="mt-1 text-xs font-medium text-foreground">
+            Connected to: {status.practiceName}
+          </p>
+        )}
         <p className="mt-2">
           {statusLoading
             ? "Checking connection…"
@@ -186,9 +251,15 @@ export default function MarketplaceXpmOverviewPage() {
           <p className="mt-2 text-lg font-semibold text-foreground">
             {statusLoading ? "…" : connected ? "Connected" : "Not connected"}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {connected ? "XPM OAuth active" : "Connect XPM to start syncing"}
-          </p>
+          {status?.practiceName && connected ? (
+            <p className="mt-1 text-xs text-muted-foreground truncate" title={status.practiceName}>
+              {status.practiceName}
+            </p>
+          ) : (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {connected ? "XPM OAuth active" : "Connect XPM to start syncing"}
+            </p>
+          )}
         </div>
         <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
@@ -261,10 +332,10 @@ export default function MarketplaceXpmOverviewPage() {
             variant="outline"
             className="gap-2 text-destructive border-destructive/40 hover:bg-destructive/10"
             disabled={disconnect.isPending}
-            onClick={() => void handleDisconnect()}
+            onClick={() => setConfirmDisconnect(true)}
           >
             <Unplug className="size-4" />
-            {disconnect.isPending ? "Disconnecting…" : "Disconnect XPM"}
+            Disconnect XPM
           </Button>
         )}
       </div>
@@ -344,12 +415,6 @@ export default function MarketplaceXpmOverviewPage() {
           </div>
         </div>
       )}
-
-      {/* Integration sync status card */}
-      {/* <IntegrationSyncStatusCard
-        title="Integration Sync Status (Clients / Contacts)"
-        entries={syncEntries}
-      /> */}
 
       <div className="rounded-2xl border border-border/60 bg-muted/15 p-4 text-sm text-muted-foreground">
         <p className="font-medium text-foreground">About XPM sync</p>

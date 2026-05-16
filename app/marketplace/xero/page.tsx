@@ -210,9 +210,9 @@ export default function MarketplaceXeroOverviewPage() {
       <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold text-foreground">Jobs / Work items (A-Z)</p>
+            <p className="text-sm font-semibold text-foreground">Invoices (A-Z)</p>
             <p className="text-xs text-muted-foreground">
-              A-Z from synced invoices (practice-manager style quick board)
+              Accounting invoices synced from Xero, sorted A-Z
             </p>
           </div>
           <Input

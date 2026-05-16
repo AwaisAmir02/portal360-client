@@ -360,7 +360,7 @@ export function ComposeModal({
         subject,
         bodyHtml: fullBody,
         replyToMessageId: sourceMessageIdForSend,
-        crmEntityId: scheduledAt ? selectedCrmEntityId || undefined : undefined,
+        crmEntityId: selectedCrmEntityId || undefined,
         signatureId: selectedSignatureId || undefined,
         scheduledAt: scheduledAt || undefined,
         ...attachmentPayload,

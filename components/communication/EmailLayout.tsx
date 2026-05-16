@@ -319,6 +319,7 @@ export function EmailLayout({
           accounts={accounts}
           clients={clients}
           selectedClientId={selectedClientId}
+          sidebarClientEmails={clientEmails}
           replyToMessageId={replyToId}
           prefillTo={composeToParam}
           onClose={() => {

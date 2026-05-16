@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 
 import { PortalPageLoader } from "@/components/common/PortalPageLoader";
 import { Button } from "@/components/ui/button";
-import { clearPortalTokens } from "@/lib/api-client";
+import { performPortalLogout } from "@/lib/portal-logout";
 import {
   canUsePortalWorkspace,
   hasActivePlan,
@@ -132,8 +132,7 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
                 variant="outline"
                 className="rounded-xl"
                 onClick={() => {
-                  clearPortalTokens();
-                  router.replace("/sign-in");
+                  void performPortalLogout({ redirectTo: "/sign-in" });
                 }}
               >
                 Sign out
@@ -145,7 +144,19 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!data || !data.clientRes.success || !canUsePortalWorkspace(data)) {
+  if (!data) {
+    return <PortalPageLoader label="Verifying your workspace…" />;
+  }
+
+  if (data.clientRes.success && !hasActivePlan(data)) {
+    return <PortalPageLoader label="Opening setup…" />;
+  }
+
+  if (data.clientRes.success && !canUsePortalWorkspace(data)) {
+    return <PortalPageLoader label="Checking billing…" />;
+  }
+
+  if (!data.clientRes.success || !canUsePortalWorkspace(data)) {
     return null;
   }
 

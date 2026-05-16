@@ -29,6 +29,11 @@ import { apiErrorMessage, apiGet, apiPatch, apiPost, storePortalTokens } from "@
 import { portalSessionQueryKey } from "@/hooks/use-portal-session";
 import { normalizePlans, type Plan } from "@/lib/plans";
 import { GOOGLE_WEB_CLIENT_ID } from "@/lib/google-auth";
+import { linkedAccountAuthMessage } from "@/lib/linked-account-message";
+import { startXeroAuth, XERO_AUTH_ENABLED, xeroAuthErrorMessage } from "@/lib/xero-auth";
+import { hasPortalAccessToken, performPortalLogout } from "@/lib/portal-logout";
+import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
+import { SocialOAuthButton } from "@/components/auth/SocialOAuthButton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { GooglePlacesAddressInput } from "@/components/onboarding/GooglePlacesAddressInput";
 import { SignupOtpInput } from "@/components/onboarding/SignupOtpInput";
@@ -93,101 +98,6 @@ function extractTokens(v: unknown): { accessToken: string; refreshToken?: string
     };
   }
   return null;
-}
-
-type GoogleWindow = Window & {
-  google?: {
-    accounts: {
-      id: {
-        initialize: (cfg: unknown) => void;
-        renderButton: (el: HTMLElement, opts: unknown) => void;
-      };
-    };
-  };
-};
-
-function GoogleSignInButton({
-  onCredential,
-  loading,
-}: {
-  onCredential: (cred: { credential: string }) => void;
-  loading: boolean;
-}) {
-  const btnRef = useRef<HTMLDivElement>(null);
-  const callbackRef = useRef(onCredential);
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    callbackRef.current = onCredential;
-  }, [onCredential]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const clientId = GOOGLE_WEB_CLIENT_ID;
-    if (!clientId) return;
-
-    const init = () => {
-      if (cancelled || !btnRef.current) return;
-      const g = (window as GoogleWindow).google;
-      if (!g?.accounts?.id) return;
-      g.accounts.id.initialize({
-        client_id: clientId,
-        callback: (cred: { credential: string }) => callbackRef.current(cred),
-      });
-      g.accounts.id.renderButton(btnRef.current, {
-        theme: "outline",
-        size: "large",
-        width: "100%",
-        text: "continue_with",
-        locale: "en",
-      });
-      setReady(true);
-    };
-
-    if ((window as GoogleWindow).google?.accounts?.id) {
-      init();
-      return;
-    }
-
-    const script = document.createElement("script");
-    script.src = "https://accounts.google.com/gsi/client";
-    script.async = true;
-    script.defer = true;
-    script.onload = init;
-    document.body.appendChild(script);
-    return () => {
-      cancelled = true;
-      script.remove();
-    };
-  }, []);
-
-  return (
-    <div className="relative min-h-12 w-full overflow-hidden rounded-xl">
-      {!ready ? (
-        <div
-          className="pointer-events-none relative z-0 flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-border/70 bg-background/80 px-4 shadow-sm"
-          aria-hidden
-        >
-          <Image src="/branding/icons8-google-48.png" alt="" width={24} height={24} className="size-6 shrink-0" />
-          <span className="text-sm font-medium text-foreground">Continue with Google</span>
-        </div>
-      ) : null}
-      <div
-        ref={btnRef}
-        className={cn(
-          "absolute inset-0 z-10 [&_div]:!w-full [&_iframe]:h-full [&_iframe]:min-h-12 [&_iframe]:w-full",
-          !ready && "opacity-0",
-          loading && "pointer-events-none",
-        )}
-      />
-      {loading && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center gap-2 rounded-xl bg-background/70 text-sm text-muted-foreground backdrop-blur-[2px]">
-          <Loader2 className="size-5 animate-spin shrink-0" aria-hidden />
-          <span>Signing in with Google…</span>
-        </div>
-      )}
-    </div>
-  );
 }
 
 /* ─── Animation helpers ──────────────────────────────────────── */
@@ -346,6 +256,12 @@ export function OnboardingFlow8() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const planFromQuery = searchParams.get("plan");
+  const emailFromXero = searchParams.get("email");
+  const fromXero = searchParams.get("from") === "xero";
+  const xeroSignupReturn = searchParams.get("xero_signup") === "1";
+  const xeroPlanFromQuery = searchParams.get("plan");
+  const xeroFirstFromQuery = searchParams.get("firstName");
+  const xeroLastFromQuery = searchParams.get("lastName");
   const inviteToken = searchParams.get("invite")?.trim() ?? "";
   const checkoutReturned = searchParams.get("paid") === "1";
   const checkoutSessionId = searchParams.get("session_id")?.trim() ?? "";
@@ -490,8 +406,64 @@ export function OnboardingFlow8() {
   const googleClientId = GOOGLE_WEB_CLIENT_ID;
   const googleLoginAvailable = Boolean(googleClientId);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [xeroLoading, setXeroLoading] = useState(false);
   const [googleErr, setGoogleErr] = useState<string | null>(null);
+  const [xeroErr, setXeroErr] = useState<string | null>(null);
   const [googleAuthDone, setGoogleAuthDone] = useState(false);
+  const [xeroAuthDone, setXeroAuthDone] = useState(false);
+  const [hasStoredSession, setHasStoredSession] = useState(false);
+  const [logoutLoading, setLogoutLoading] = useState(false);
+
+  useEffect(() => {
+    const sync = () => setHasStoredSession(hasPortalAccessToken());
+    sync();
+    window.addEventListener("portal360-auth-changed", sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("portal360-auth-changed", sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (searchParams.get("auth_error") !== "account_exists") return;
+    const fromServer = searchParams.get("message")?.trim();
+    setXeroErr(
+      fromServer
+        ? decodeURIComponent(fromServer)
+        : linkedAccountAuthMessage(searchParams.get("linked_provider")),
+    );
+    const linkedEmail = searchParams.get("email")?.trim();
+    if (linkedEmail) setEmail(linkedEmail);
+    goTo("account");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-shot OAuth return
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (fromXero && emailFromXero?.trim()) {
+      setEmail(emailFromXero.trim());
+      setOtpVerified(true);
+      setShowAccountFields(true);
+    }
+  }, [fromXero, emailFromXero]);
+
+  /** After Xero OAuth signup: same as Google — account registered, continue to payment → workspace. */
+  useEffect(() => {
+    if (!xeroSignupReturn || !hasPortalAccessToken()) return;
+    if (xeroPlanFromQuery) setSelectedPlanId(xeroPlanFromQuery);
+    if (emailFromXero?.trim()) setEmail(emailFromXero.trim());
+    if (xeroFirstFromQuery?.trim()) setFirstName(xeroFirstFromQuery.trim());
+    if (xeroLastFromQuery?.trim()) setLastName(xeroLastFromQuery.trim());
+    setOtpVerified(true);
+    setShowAccountFields(true);
+    setXeroAuthDone(true);
+    setRegistrationComplete(true);
+    setTermsAccepted(true);
+    setPrivacyAccepted(true);
+    void queryClient.invalidateQueries({ queryKey: portalSessionQueryKey });
+    goTo("account");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once when returning from Xero OAuth
+  }, [xeroSignupReturn]);
 
   const onGoogleCredential = async (cred: { credential: string }) => {
     setGoogleLoading(true);
@@ -531,6 +503,42 @@ export function OnboardingFlow8() {
       setGoogleErr(apiErrorMessage(e) || "Google se email verify hua. Password set karein to signup complete karein.");
     } finally {
       setGoogleLoading(false);
+    }
+  };
+
+  const onSignOutBeforeSignup = async () => {
+    setLogoutLoading(true);
+    try {
+      await performPortalLogout({ queryClient, redirectTo: "/get-started" });
+    } finally {
+      setLogoutLoading(false);
+    }
+  };
+
+  const onContinueWithXero = async () => {
+    if (hasStoredSession) {
+      setXeroErr("Pehle sign out karein, phir naya account Xero se banayein.");
+      return;
+    }
+    if (!selectedPlanId) {
+      setXeroErr("Pehle plan select karein, phir Continue with Xero use karein.");
+      return;
+    }
+    setXeroLoading(true);
+    setXeroErr(null);
+    const workspaceName =
+      [firstName.trim(), lastName.trim()].filter(Boolean).join(" ").trim() ||
+      "My Workspace";
+    try {
+      await startXeroAuth({
+        mode: "signup",
+        planId: selectedPlanId,
+        clientName: workspaceName,
+        next: `/get-started?xero_signup=1&plan=${encodeURIComponent(selectedPlanId)}`,
+      });
+    } catch (e) {
+      setXeroErr(xeroAuthErrorMessage(e));
+      setXeroLoading(false);
     }
   };
 
@@ -610,7 +618,7 @@ export function OnboardingFlow8() {
   const accountCanContinue =
     firstName.trim().length >= 1 &&
     lastName.trim().length >= 1 &&
-    (googleAuthDone || password.trim().length >= 8) &&
+    (googleAuthDone || xeroAuthDone || password.trim().length >= 8) &&
     termsAccepted &&
     privacyAccepted &&
     (otpVerified || Boolean(inviteToken));
@@ -1305,27 +1313,62 @@ export function OnboardingFlow8() {
               <div className="space-y-4">
 
               {/* ── Google / Microsoft quick sign-up ── */}
-              {!inviteToken && !googleAuthDone && (
+              {!inviteToken && !googleAuthDone && !xeroAuthDone && (
                 <div className="space-y-3">
                   <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
                     Quick sign-up
                   </p>
+                  {hasStoredSession ? (
+                    <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-sm text-amber-950 dark:text-amber-100">
+                      <p className="font-medium">You are already signed in.</p>
+                      <p className="mt-1 text-xs opacity-90">
+                        Sign out first so Google or Xero sign-up does not mix with your current session.
+                      </p>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => router.push("/dashboard")}
+                          className="rounded-lg bg-background px-3 py-1.5 text-xs font-semibold shadow-sm"
+                        >
+                          Go to dashboard
+                        </button>
+                        <button
+                          type="button"
+                          disabled={logoutLoading}
+                          onClick={() => void onSignOutBeforeSignup()}
+                          className="rounded-lg border border-amber-600/30 px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
+                        >
+                          {logoutLoading ? "Signing out…" : "Sign out"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                  {XERO_AUTH_ENABLED && (
+                    <SocialOAuthButton
+                      label="Continue with Xero"
+                      loadingLabel="Redirecting to Xero…"
+                      iconSrc="/branding/icons8-xero-24.png"
+                      loading={xeroLoading}
+                      disabled={googleLoading || logoutLoading || hasStoredSession}
+                      onClick={() => void onContinueWithXero()}
+                    />
+                  )}
                   {googleLoginAvailable && (
                     <GoogleSignInButton
                       onCredential={(cred) => void onGoogleCredential(cred)}
                       loading={googleLoading}
                     />
                   )}
-                  <button
-                    type="button"
+                  <SocialOAuthButton
+                    label="Continue with Microsoft"
+                    iconSrc="/branding/icons8-microsoft-48.png"
+                    disabled={xeroLoading || googleLoading || logoutLoading}
                     onClick={() => router.push("/sign-in")}
-                    className="flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-border/70 bg-background/80 text-sm font-medium text-foreground shadow-sm transition hover:bg-muted/50"
-                  >
-                    <Image src="/branding/icons8-microsoft-48.png" alt="" width={24} height={24} className="size-6 shrink-0" />
-                    Continue with Microsoft
-                  </button>
-                  {googleErr && (
-                    <p className="text-xs text-amber-600 dark:text-amber-400">{googleErr}</p>
+                  />
+                  {(googleErr || xeroErr) && (
+                    <p className="text-xs text-amber-600 dark:text-amber-400">
+                      {googleErr ?? xeroErr}
+                    </p>
                   )}
                   <div className="relative my-2">
                     <div className="absolute inset-0 flex items-center" aria-hidden>
@@ -1339,7 +1382,7 @@ export function OnboardingFlow8() {
               )}
 
               {/* Email + Send OTP — hidden when invite token present */}
-              {!inviteToken && !googleAuthDone && (
+              {!inviteToken && !googleAuthDone && !xeroAuthDone && (
                 <SurfaceCard
                   eyebrow="Email verification"
                   title="Create your account"
@@ -1488,6 +1531,11 @@ export function OnboardingFlow8() {
                       <div className="flex items-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-400">
                         <CheckCircle2 className="size-4 shrink-0" />
                         Signed in with Google — no password needed
+                      </div>
+                    ) : xeroAuthDone ? (
+                      <div className="flex items-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+                        <CheckCircle2 className="size-4 shrink-0" />
+                        Signed in with Xero — continue to payment and workspace setup
                       </div>
                     ) : (
                       <Field label="Password">

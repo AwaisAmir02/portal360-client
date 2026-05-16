@@ -18,6 +18,10 @@ import { Card, CardContent } from "@/components/ui/card";
 import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { GOOGLE_WEB_CLIENT_ID } from "@/lib/google-auth";
+import { linkedAccountAuthMessage } from "@/lib/linked-account-message";
+import { startXeroAuth, XERO_AUTH_ENABLED, xeroAuthErrorMessage } from "@/lib/xero-auth";
+import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
+import { SocialOAuthButton } from "@/components/auth/SocialOAuthButton";
 
 /** Icons8 PNGs in `public/branding/` */
 const BRAND = {
@@ -190,8 +194,7 @@ export function SignInClient() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [googleButtonReady, setGoogleButtonReady] = useState(false);
-  const googleBtnRef = useRef<HTMLDivElement>(null);
+  const [xeroLoading, setXeroLoading] = useState(false);
 
   const [twoFactorToken, setTwoFactorToken] = useState<string | null>(null);
   const [totpCode, setTotpCode] = useState("");
@@ -209,6 +212,16 @@ export function SignInClient() {
   const googleClientId = GOOGLE_WEB_CLIENT_ID;
   const googleLoginAvailable = Boolean(googleClientId);
 
+  useEffect(() => {
+    if (searchParams.get("auth_error") !== "account_exists") return;
+    const fromServer = searchParams.get("message")?.trim();
+    setError(
+      fromServer
+        ? decodeURIComponent(fromServer)
+        : linkedAccountAuthMessage(searchParams.get("linked_provider")),
+    );
+  }, [searchParams]);
+
   const afterAuthRedirect = useCallback(() => {
     const fromNext = safeInternalPath(nextPath);
     if (fromNext) {
@@ -222,9 +235,6 @@ export function SignInClient() {
     router.push("/dashboard");
   }, [nextPath, planFromQuery, router]);
 
-  const redirectRef = useRef(afterAuthRedirect);
-  redirectRef.current = afterAuthRedirect;
-
   const persistToken = useCallback((accessToken: string, refreshToken?: string) => {
     storePortalTokens(accessToken, refreshToken);
   }, []);
@@ -234,80 +244,44 @@ export function SignInClient() {
     queryClient.removeQueries({ queryKey: portalSessionQueryKey });
   }, [queryClient]);
 
-  /** Refs keep Google script effect deps length stable (avoids React "dependency array changed size" with Fast Refresh). */
-  const persistTokenRef = useRef(persistToken);
-  persistTokenRef.current = persistToken;
-  const afterTokensStoredRef = useRef(afterTokensStored);
-  afterTokensStoredRef.current = afterTokensStored;
-
-  useEffect(() => {
-    if (!googleLoginAvailable || !googleBtnRef.current) return;
-
-    let cancelled = false;
-    const el = googleBtnRef.current;
-    const script = document.createElement("script");
-    script.src = "https://accounts.google.com/gsi/client";
-    script.async = true;
-    script.defer = true;
-    script.onload = () => {
-      const g = (window as unknown as { google?: { accounts: { id: { initialize: (c: unknown) => void; renderButton: (el: HTMLElement, o: unknown) => void } } } }).google;
-      if (cancelled || !g?.accounts?.id) return;
-      g.accounts.id.initialize({
-        client_id: googleClientId,
-        callback: async (credential: { credential: string }) => {
-          setGoogleLoading(true);
-          setError(null);
-          try {
-            const raw = await apiPost<ApiSuccessEnvelope<unknown>, { idToken: string }>(
-              "/api/auth/google",
-              { idToken: credential.credential },
-            );
-            const data = unwrapApiData(raw);
-            if (isLoginSuccess(data)) {
-              persistTokenRef.current(data.accessToken, data.refreshToken);
-              afterTokensStoredRef.current();
-              redirectRef.current();
-              return;
-            }
-            const statusMessage = getGoogleStatusMessage(data);
-            if (statusMessage) {
-              setError(
-                /temporarily disabled/i.test(statusMessage)
-                  ? "Google login will be available soon"
-                  : statusMessage,
-              );
-              return;
-            }
-            setError("Google sign-in did not return a session.");
-          } catch (err: unknown) {
-            const msg = apiErrorMessage(err);
-            setError(
-              /temporarily disabled/i.test(msg)
-                ? "Google login will be available soon"
-                : /not configured/i.test(msg)
-                  ? "Google Sign-In is not configured on the server (set GOOGLE_CLIENT_ID)."
-                  : msg,
-            );
-          } finally {
-            setGoogleLoading(false);
-          }
-        },
-      });
-      g.accounts.id.renderButton(el, {
-        theme: "outline",
-        size: "large",
-        width: "100%",
-        text: "signin_with",
-        locale: "en",
-      });
-      setGoogleButtonReady(true);
-    };
-    document.body.appendChild(script);
-    return () => {
-      cancelled = true;
-      script.remove();
-    };
-  }, [googleClientId, googleLoginAvailable]);
+  const onGoogleCredential = async (credential: { credential: string }) => {
+    setGoogleLoading(true);
+    setError(null);
+    try {
+      const raw = await apiPost<ApiSuccessEnvelope<unknown>, { idToken: string }>(
+        "/api/auth/google",
+        { idToken: credential.credential },
+      );
+      const data = unwrapApiData(raw);
+      if (isLoginSuccess(data)) {
+        persistToken(data.accessToken, data.refreshToken);
+        afterTokensStored();
+        afterAuthRedirect();
+        return;
+      }
+      const statusMessage = getGoogleStatusMessage(data);
+      if (statusMessage) {
+        setError(
+          /temporarily disabled/i.test(statusMessage)
+            ? "Google login will be available soon"
+            : statusMessage,
+        );
+        return;
+      }
+      setError("Google sign-in did not return a session.");
+    } catch (err: unknown) {
+      const msg = apiErrorMessage(err);
+      setError(
+        /temporarily disabled/i.test(msg)
+          ? "Google login will be available soon"
+          : /not configured/i.test(msg)
+            ? "Google Sign-In is not configured on the server (set GOOGLE_CLIENT_ID)."
+            : msg,
+      );
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -473,8 +447,23 @@ export function SignInClient() {
     }
   };
 
-  const onContinueWithXero = () => {
-    router.push("/sign-in?next=/marketplace%3Fconnect%3DXERO");
+  const onContinueWithXero = async () => {
+    if (!XERO_AUTH_ENABLED) {
+      setError("Sign in with Xero is not enabled.");
+      return;
+    }
+    setXeroLoading(true);
+    setError(null);
+    try {
+      const fromNext = safeInternalPath(nextPath);
+      await startXeroAuth({
+        mode: "login",
+        next: fromNext ?? (planFromQuery ? `/get-started?plan=${encodeURIComponent(planFromQuery)}` : "/dashboard"),
+      });
+    } catch (err: unknown) {
+      setError(xeroAuthErrorMessage(err));
+      setXeroLoading(false);
+    }
   };
 
   const onContinueWithMicrosoft = () => {
@@ -709,73 +698,32 @@ export function SignInClient() {
               <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-muted-foreground">
                 Quick sign-in
               </p>
-              <Button
-                type="button"
-                variant="outline"
-                className={cn(socialOutlineClass)}
-                onClick={onContinueWithXero}
-              >
-                <Image
-                  src={BRAND.xero}
-                  alt=""
-                  width={24}
-                  height={24}
-                  className="size-6 shrink-0"
+              {XERO_AUTH_ENABLED ? (
+                <SocialOAuthButton
+                  label="Continue with Xero"
+                  loadingLabel="Redirecting to Xero…"
+                  iconSrc={BRAND.xero}
+                  loading={xeroLoading}
+                  disabled={googleLoading}
+                  onClick={() => void onContinueWithXero()}
+                  className={socialOutlineClass}
                 />
-                Continue with Xero
-              </Button>
-
-              <Button
-                type="button"
-                variant="outline"
-                className={cn(socialOutlineClass)}
-                onClick={onContinueWithMicrosoft}
-              >
-                <Image
-                  src={BRAND.microsoft}
-                  alt=""
-                  width={24}
-                  height={24}
-                  className="size-6 shrink-0"
-                />
-                Continue with Microsoft
-              </Button>
+              ) : null}
 
               {googleLoginAvailable ? (
-                <div className="relative min-h-12 w-full overflow-hidden rounded-xl">
-                  {!googleButtonReady ? (
-                    <div
-                      className="pointer-events-none relative z-0 flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-border/70 bg-background/80 px-4 shadow-sm dark:border-white/10"
-                      aria-hidden
-                    >
-                      <Image
-                        src={BRAND.google}
-                        alt=""
-                        width={24}
-                        height={24}
-                        className="size-6 shrink-0"
-                      />
-                      <span className="text-sm font-medium text-foreground">
-                        Continue with Google
-                      </span>
-                    </div>
-                  ) : null}
-                  <div
-                    ref={googleBtnRef}
-                    className={cn(
-                      "absolute inset-0 z-10 [&_div]:!w-full [&_iframe]:h-full [&_iframe]:min-h-12 [&_iframe]:w-full",
-                      !googleButtonReady && "opacity-0",
-                      googleLoading && "pointer-events-none",
-                    )}
-                  />
-                  {googleLoading ? (
-                    <div className="absolute inset-0 z-20 flex items-center justify-center gap-2 rounded-xl bg-background/70 text-sm text-muted-foreground backdrop-blur-[2px] dark:bg-neutral-950/60">
-                      <Loader2 className="size-5 animate-spin shrink-0" aria-hidden />
-                      <span>Signing in…</span>
-                    </div>
-                  ) : null}
-                </div>
+                <GoogleSignInButton
+                  onCredential={(cred) => void onGoogleCredential(cred)}
+                  loading={googleLoading}
+                />
               ) : null}
+
+              <SocialOAuthButton
+                label="Continue with Microsoft"
+                iconSrc={BRAND.microsoft}
+                disabled={xeroLoading || googleLoading}
+                onClick={onContinueWithMicrosoft}
+                className={socialOutlineClass}
+              />
             </div>
 
             <div className="relative my-7">

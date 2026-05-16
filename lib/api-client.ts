@@ -64,8 +64,9 @@ function getApiBaseUrl() {
   if (typeof window !== "undefined") return "";
   const fromEnv =
     (typeof process !== "undefined" &&
-      (process.env.NEXT_PUBLIC_API_BASE_URL ||
-        process.env.NEXT_PUBLIC_BACKEND_URL)) ||
+      (process.env.NEXT_PUBLIC_API_BASE_URL?.trim() ||
+        process.env.NEXT_PUBLIC_BACKEND_URL?.trim() ||
+        process.env.BACKEND_URL?.trim())) ||
     "";
   if (fromEnv) return fromEnv.replace(/\/$/, "");
   return DEFAULT_API_BASE_URL;

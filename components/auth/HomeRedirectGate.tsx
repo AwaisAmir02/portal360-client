@@ -1,31 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
 import { usePortalSession } from "@/hooks/use-portal-session";
 
+/**
+ * Redirects authenticated users from the marketing home page to /dashboard.
+ * Renders nothing — token checks run only after mount to avoid hydration mismatch.
+ */
 export function HomeRedirectGate() {
   const router = useRouter();
-  const { data, isPending } = usePortalSession();
-  const [hasToken] = useState(() => {
-    if (typeof window === "undefined") return false;
-    try {
-      return Boolean(window.localStorage.getItem("portal360-access-token"));
-    } catch {
-      return false;
-    }
-  });
+  const { data } = usePortalSession();
 
   useEffect(() => {
     if (data?.userRes?.data) {
       router.replace("/dashboard");
     }
   }, [data, router]);
-
-  if (hasToken && isPending) {
-    return <div className="sr-only">Redirecting to dashboard…</div>;
-  }
 
   return null;
 }

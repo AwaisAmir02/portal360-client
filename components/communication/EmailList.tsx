@@ -8,6 +8,7 @@ import {
   type EmailFolder,
   type EmailMessageRow,
 } from "@/hooks/email-center/use-email-center";
+import { parseEmailAddressList } from "@/lib/email-addresses";
 
 const PAGE_SIZE = 100;
 const CLIENT_FILTER_PAGE_SIZE = 500;
@@ -26,13 +27,13 @@ function matchesClient(
   const emailSet = new Set(clientEmails.map(normalizeEmail).filter(Boolean));
   if (emailSet.size === 0) return false;
 
-  const messageEmails = [
+  const messageEmails = parseEmailAddressList([
     message.fromAddress,
     ...message.toAddresses,
     ...message.ccAddresses,
-  ].map(normalizeEmail);
+  ]);
 
-  return messageEmails.some((email) => emailSet.has(email));
+  return messageEmails.some((email) => emailSet.has(normalizeEmail(email)));
 }
 
 type EmailListProps = {

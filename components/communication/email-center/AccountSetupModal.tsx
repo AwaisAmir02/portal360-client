@@ -25,7 +25,8 @@ import {
   useDisconnectEmailAccountMutation,
   type EmailSyncTimeframe,
 } from "@/hooks/email-center/use-email-center";
-import { apiGet } from "@/lib/api-client";
+import { apiErrorMessage, apiGet } from "@/lib/api-client";
+import { GOOGLE_WEB_CLIENT_ID } from "@/lib/google-auth";
 import { unwrapApiData, type ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { useCrmEntities } from "@/hooks/crm/use-crm";
 import { useTeamMembersQuery, type TeamMemberRow } from "@/hooks/use-team-members";
@@ -57,7 +58,8 @@ const PROVIDER_CONFIG: {
     label: "Gmail",
     color: "text-red-600",
     bgColor: "bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-800/40",
-    description: "Connect via Google OAuth 2.0",
+    description:
+      "Gmail API OAuth (not Sign in with Google). In Google Cloud → Credentials → open the Web client with this Client ID, then under Authorized redirect URIs (not JavaScript origins) add the exact URI below.",
   },
   {
     id: "OUTLOOK",
@@ -163,17 +165,49 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
         String(settingsPayload.orgVisibleClientMapped),
       );
       params.set("allowOrgSend", String(settingsPayload.allowOrgSend));
-      const res = await apiGet<ApiSuccessEnvelope<{ url: string }>>(
-        `${endpoint}?${params}`,
-      );
-      const { url } = unwrapApiData<{ url: string }>(res);
+      const res = await apiGet<
+        ApiSuccessEnvelope<{
+          url: string;
+          oauthRedirectUri?: string;
+          oauthClientId?: string;
+        }>
+      >(`${endpoint}?${params}`);
+      const { url, oauthRedirectUri, oauthClientId } = unwrapApiData<{
+        url: string;
+        oauthRedirectUri?: string;
+        oauthClientId?: string;
+      }>(res);
       if (!url) {
         throw new Error("Missing OAuth redirect URL");
       }
+      const parsed = new URL(url);
+      const redirectFromUrl = parsed.searchParams.get("redirect_uri");
+      const expectedRedirect = oauthRedirectUri?.trim() || redirectFromUrl;
+      const expectedClient =
+        oauthClientId?.trim() || GOOGLE_WEB_CLIENT_ID || parsed.searchParams.get("client_id");
+      if (
+        provider === "GMAIL" &&
+        redirectFromUrl &&
+        expectedRedirect &&
+        redirectFromUrl !== expectedRedirect
+      ) {
+        throw new Error(
+          `OAuth redirect mismatch (server config). Register in Google Console: ${expectedRedirect}`,
+        );
+      }
+      if (provider === "GMAIL" && expectedRedirect && expectedClient) {
+        addToast({
+          title: "Gmail OAuth — verify Google Console",
+          description: `Client ID: ${expectedClient}\nRedirect URI: ${expectedRedirect}`,
+          color: "primary",
+        });
+      }
       window.location.assign(url);
-    } catch {
+    } catch (err) {
+      const msg = apiErrorMessage(err);
       addToast({
         title: `Failed to start ${provider} OAuth`,
+        description: msg,
         color: "danger",
       });
       setConnecting(null);
@@ -381,6 +415,16 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
                           <ExternalLink className="size-4 shrink-0 text-muted-foreground" />
                         </button>
                       ))}
+                    </div>
+                    <div className="rounded-xl border border-amber-200/80 bg-amber-50/80 px-3 py-2 text-xs text-amber-950 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-100">
+                      <p className="font-medium">Gmail still blocked?</p>
+                      <p className="mt-1 break-all font-mono">
+                        Client ID: {GOOGLE_WEB_CLIENT_ID}
+                      </p>
+                      <p className="mt-1 break-all font-mono">
+                        Redirect URI (Authorized redirect URIs only):{" "}
+                        http://localhost:8080/api/v2/google/callback
+                      </p>
                     </div>
                   </div>
                   <MailboxSettings

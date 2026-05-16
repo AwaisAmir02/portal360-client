@@ -8,7 +8,7 @@ import { ArrowRight, LogOut, Menu, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 
 import { ThemeToggle } from "@/components/theme-toggle";
-import { apiPost, clearPortalTokens } from "@/lib/api-client";
+import { performPortalLogout, hasPortalAccessToken } from "@/lib/portal-logout";
 import { cn } from "@/lib/utils";
 
 function resolveLink(link: string, pathname: string): string {
@@ -302,24 +302,24 @@ export function PortalHeader() {
   }, []);
 
   useEffect(() => {
-    const read = () => {
-      if (typeof window === "undefined") return;
-      setLoggedIn(Boolean(localStorage.getItem("portal360-access-token")));
-    };
+    const read = () => setLoggedIn(hasPortalAccessToken());
     read();
     window.addEventListener("storage", read);
-    return () => window.removeEventListener("storage", read);
+    window.addEventListener("portal360-auth-changed", read);
+    return () => {
+      window.removeEventListener("storage", read);
+      window.removeEventListener("portal360-auth-changed", read);
+    };
   }, []);
 
   const onLogout = async () => {
     setAuthLoading(true);
-    try { await apiPost("/api/auth/logout", {}); } catch { /* ignore */ }
-    finally {
-      if (typeof window !== "undefined") clearPortalTokens();
+    setMobileOpen(false);
+    try {
+      await performPortalLogout({ redirectTo: "/sign-in" });
+    } finally {
       setLoggedIn(false);
       setAuthLoading(false);
-      setMobileOpen(false);
-      router.push("/sign-in");
     }
   };
 
@@ -359,29 +359,27 @@ export function PortalHeader() {
           {/* Theme */}
           <ThemeToggle />
 
-          {!isOnboarding && (
-            <>
-              {/* Sign in / Logout */}
-              {loggedIn ? (
-                <button
-                  type="button"
-                  onClick={onLogout}
-                  disabled={authLoading}
-                  className="ml-2 inline-flex items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-5 py-2 text-[14px] font-semibold text-zinc-800 shadow-sm transition hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
-                >
-                  <LogOut className="size-3.5" />
-                  {authLoading ? "Logging out…" : "Logout"}
-                </button>
-              ) : (
-                <Link
-                  href="/sign-in"
-                  className="ml-2 inline-flex items-center rounded-full border border-zinc-300 bg-white px-5 py-2 text-[14px] font-semibold text-zinc-800 shadow-sm transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
-                >
-                  Sign in
-                </Link>
-              )}
+          <>
+            {loggedIn ? (
+              <button
+                type="button"
+                onClick={onLogout}
+                disabled={authLoading}
+                className="ml-2 inline-flex items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-5 py-2 text-[14px] font-semibold text-zinc-800 shadow-sm transition hover:bg-zinc-50 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+              >
+                <LogOut className="size-3.5" />
+                {authLoading ? "Logging out…" : "Logout"}
+              </button>
+            ) : !isOnboarding ? (
+              <Link
+                href="/sign-in"
+                className="ml-2 inline-flex items-center rounded-full border border-zinc-300 bg-white px-5 py-2 text-[14px] font-semibold text-zinc-800 shadow-sm transition hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+              >
+                Sign in
+              </Link>
+            ) : null}
 
-              {/* Get started CTA */}
+            {!isOnboarding ? (
               <Link
                 href="/get-started"
                 className="hidden items-center rounded-full px-5 py-2 text-[14px] font-semibold text-white shadow-sm transition hover:-translate-y-px hover:opacity-90 sm:inline-flex"
@@ -392,8 +390,8 @@ export function PortalHeader() {
               >
                 Get started
               </Link>
-            </>
-          )}
+            ) : null}
+          </>
 
           {/* Mobile hamburger */}
           {!isOnboarding && (
@@ -411,7 +409,7 @@ export function PortalHeader() {
 
       {/* ── Mobile menu ── */}
       <AnimatePresence>
-        {mobileOpen && !isOnboarding && (
+        {mobileOpen && (
           <motion.div
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}

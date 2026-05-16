@@ -12,7 +12,8 @@ import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 import { PlanUpgradeModal } from "@/components/billing/PlanUpgradeModal";
 import { AiAssistantDrawer } from "@/components/ai/AiAssistantDrawer";
 import { AiAssistantToggle } from "@/components/ai/AiAssistantToggle";
-import { apiErrorMessage, apiPatch, apiPost, apiPostForm, clearPortalTokens } from "@/lib/api-client";
+import { apiErrorMessage, apiPatch, apiPost, apiPostForm } from "@/lib/api-client";
+import { performPortalLogout } from "@/lib/portal-logout";
 import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
 import { useQueryClient } from "@tanstack/react-query";
@@ -346,19 +347,14 @@ export function PortalAppShell({
     setProfileMenuOpen(false);
     setQuickOpen(false);
     try {
-      await apiPost("/api/auth/logout", {});
-    } catch {
-      /* still clear local session */
+      await performPortalLogout({
+        queryClient,
+        redirectTo: "/sign-in",
+      });
     } finally {
-      try {
-        clearPortalTokens();
-      } catch {
-        /* ignore */
-      }
       setLogoutLoading(false);
-      router.push("/sign-in");
     }
-  }, [router]);
+  }, [queryClient]);
 
   React.useEffect(() => {
     if (!createWsSidebarOpen) return;

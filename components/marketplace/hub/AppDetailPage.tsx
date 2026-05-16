@@ -300,6 +300,7 @@ function DisconnectConfirmModal({
             reconnect. You can reconnect at any time from this page.
           </DialogDescription>
         </DialogHeader>
+        
 
         {error ? (
           <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">

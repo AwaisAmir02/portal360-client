@@ -12,6 +12,12 @@ export type XpmStatus = {
   connected: boolean;
   lastSync: string | null;
   provider: "XPM";
+  /** Practice name returned by the backend (coordinate with backend to add this field). */
+  practiceName?: string;
+  /** True when the OAuth token is expired or revoked and a reconnect is required. */
+  reconnectRequired?: boolean;
+  /** Overall connection health; mirrors the Xero pattern. */
+  connectionHealth?: "healthy" | "degraded" | "not_connected";
 };
 
 export type XpmPageResult<T> = {

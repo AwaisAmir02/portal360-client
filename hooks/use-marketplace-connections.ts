@@ -66,10 +66,17 @@ export function useMarketplaceConnections() {
 
       // XPM has its own independent backend — use its own status endpoint
       if (app.id === "xpm") {
-        if (xpmStatus?.connected) {
-          return { isConnected: true, label: "Connected", tone: "ok" };
+        if (!xpmStatus?.connected) {
+          return { isConnected: false, label: "Not connected", tone: "neutral" };
         }
-        return { isConnected: false, label: "Not connected", tone: "neutral" };
+        // Mirror Xero's health-check order: reconnect > degraded > ok
+        if (xpmStatus.reconnectRequired) {
+          return { isConnected: true, label: "Reconnect required", tone: "critical" };
+        }
+        if (xpmStatus.connectionHealth === "degraded") {
+          return { isConnected: true, label: "Connection degraded", tone: "warning" };
+        }
+        return { isConnected: true, label: "Connected", tone: "ok" };
       }
 
       // Demo / discovery-only apps have no real provider

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   useXpmClientsQuery,
   useXpmStatusQuery,
@@ -15,7 +16,20 @@ const COLUMNS: XpmColumn<XpmClient>[] = [
   {
     key: "name",
     header: "Name",
-    render: (r) => (r.payload?.Name as string) ?? "—"
+    render: (r) => {
+      const name = (r.payload?.Name as string) ?? "—";
+      return name !== "—" ? (
+        <Link
+          href={`/marketplace/xpm/jobs?q=${encodeURIComponent(name)}`}
+          className="text-primary hover:underline text-sm font-medium"
+          title={`View jobs for ${name}`}
+        >
+          {name}
+        </Link>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      );
+    },
   },
   {
     key: "email",
@@ -75,7 +89,7 @@ export default function MarketplaceXpmClientsPage() {
       </div>
       <XpmDataTable
         title="Clients"
-        description="Practice Manager clients synced from XPM."
+        description="Practice Manager clients synced from XPM. Click a client name to view their jobs."
         columns={COLUMNS}
         rows={q.data?.data ?? []}
         total={q.data?.total ?? 0}

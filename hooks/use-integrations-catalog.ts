@@ -313,9 +313,13 @@ export async function getOAuthAuthorizeUrl(
       "/api/integrations/xero/auth-url",
     );
     const result = unwrapApiData(raw);
-    if (result.codeVerifier && typeof sessionStorage !== "undefined") {
-      sessionStorage.setItem("xero_code_verifier", result.codeVerifier);
+    if (typeof sessionStorage !== "undefined") {
+      // Always store state for CSRF validation in the client-side callback page
       sessionStorage.setItem("xero_state", result.state);
+      // Store code_verifier if returned; if absent the backend manages PKCE server-side
+      if (result.codeVerifier) {
+        sessionStorage.setItem("xero_code_verifier", result.codeVerifier);
+      }
     }
     return result;
   }

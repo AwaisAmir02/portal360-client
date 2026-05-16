@@ -16,7 +16,12 @@ export function useCreateTaskTemplateMutation() {
       name: string;
       title: string;
       description?: string;
+      priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+      billingMode?: string;
+      billingRate?: number;
       checklistTemplateId?: string;
+      assigneeIds?: string[];
+      subtasks?: { title: string; priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT"; orderIndex?: number }[];
     }) => {
       const raw = await apiPost<ApiSuccessEnvelope<TaskTemplateRow>, typeof body>(
         "/api/task-templates",
@@ -42,7 +47,12 @@ export function useUpdateTaskTemplateMutation() {
         name: string;
         title: string;
         description: string;
+        priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+        billingMode: string;
+        billingRate: number;
         checklistTemplateId: string;
+        assigneeIds: string[];
+        subtasks: { title: string; priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT"; orderIndex?: number }[];
       }>;
     }) => {
       const raw = await apiPatch<ApiSuccessEnvelope<TaskTemplateRow>, typeof patch>(

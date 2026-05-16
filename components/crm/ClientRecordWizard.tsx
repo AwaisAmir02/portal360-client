@@ -43,23 +43,25 @@ import {
 } from "@/lib/crm/industry-standards";
 import { crmContactLabel } from "@/lib/crm/display-labels";
 import { motion, AnimatePresence } from "framer-motion";
-import { 
-  UserRound, 
-  Users, 
-  Mail, 
-  Send, 
-  ChevronRight, 
-  ChevronLeft, 
-  Building2, 
-  Briefcase, 
-  Tags, 
+import {
+  UserRound,
+  Users,
+  Mail,
+  Send,
+  ChevronRight,
+  ChevronLeft,
+  Building2,
+  Briefcase,
+  Tags,
   Info,
   CheckCircle2,
   Settings,
   ShieldAlert,
   ChevronDown,
   Loader2,
-  UserCheck
+  UserCheck,
+  AlertTriangle,
+
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ImageUpload } from "@/components/ui/image-upload";
@@ -182,17 +184,17 @@ function buildPayload(
   const self = Boolean(opts?.selfServeInvite);
   const base: CreateCrmClientRecordPayload = {
     ...(self &&
-    v.newPrimaryEmail?.trim() &&
-    v.newPrimaryFirstName?.trim() &&
-    v.newPrimaryLastName?.trim()
+      v.newPrimaryEmail?.trim() &&
+      v.newPrimaryFirstName?.trim() &&
+      v.newPrimaryLastName?.trim()
       ? {
-          invitePrimaryContact: {
-            firstName: v.newPrimaryFirstName.trim(),
-            lastName: v.newPrimaryLastName.trim(),
-            email: v.newPrimaryEmail.trim(),
-            phone: v.newPrimaryPhone?.trim(),
-          },
-        }
+        invitePrimaryContact: {
+          firstName: v.newPrimaryFirstName.trim(),
+          lastName: v.newPrimaryLastName.trim(),
+          email: v.newPrimaryEmail.trim(),
+          phone: v.newPrimaryPhone?.trim(),
+        },
+      }
       : {}),
     identity: {
       /* Client number is assigned by the server (AUTO-* / XPM sync) — not collected in the form */
@@ -317,6 +319,7 @@ export function ClientRecordWizard(props: {
   const [tagInput, setTagInput] = useState("");
   const [createdClientId, setCreatedClientId] = useState<string | null>(null);
   const [createEntityOpen, setCreateEntityOpen] = useState(false);
+  const [limitReached, setLimitReached] = useState(false);
   const router = useRouter();
   const qc = useQueryClient();
 
@@ -423,6 +426,7 @@ export function ClientRecordWizard(props: {
   };
 
   const onSubmit = form.handleSubmit(async (values) => {
+    setLimitReached(false);
     setBusy(true);
     try {
       if (isEditMode && props.editRecordId && values.mode === "manual") {
@@ -534,8 +538,17 @@ export function ClientRecordWizard(props: {
       void qc.invalidateQueries({ queryKey: ["crm", "entities"] });
       setCreatedClientId(res.record.id);
       setStep(4); // Success step
-    } catch (e) {
-      showToast({ type: "error", text: apiErrorMessage(e) || "Save failed." }, 9000);
+    } catch (error) {
+
+      const msg = apiErrorMessage(error) || "Create failed. Fix fields or try again.";
+      const is403 = typeof error === "object" && error !== null && (error as { status?: number }).status === 403;
+      if (is403 && msg.toLowerCase().includes("plan limit")) {
+        setLimitReached(true);
+      } else {
+        showToast({ type: "error", text: msg }, 10000);
+      }
+      // shayan
+      // showToast({ type: "error", text: apiErrorMessage(e) || "Save failed." }, 9000);
     } finally {
       setBusy(false);
     }
@@ -554,7 +567,7 @@ export function ClientRecordWizard(props: {
   const goNext = async () => {
     let fields: Parameters<typeof form.trigger>[0] = undefined;
     if (step === 1) fields = ["clientName", "clientType"] as const;
-    
+
     const valid = await form.trigger(fields);
     if (valid) setStep((s) => s + 1);
   };
@@ -578,9 +591,8 @@ export function ClientRecordWizard(props: {
             : step === 0
               ? "Select setup method"
               : isClientSelfServe
-                ? `Step ${step} of 2 · ${
-                    step === 1 ? "About your group" : "Your details & preferences"
-                  }`
+                ? `Step ${step} of 2 · ${step === 1 ? "About your group" : "Your details & preferences"
+                }`
                 : `Step ${step} of 3 · ${step === 1 ? "Identity" : step === 2 ? "Relationships" : "Advanced"}`}
         </p>
         {isClientSelfServe && step < 4 ? (
@@ -600,658 +612,706 @@ export function ClientRecordWizard(props: {
           Could not load this client record. Close and try again.
         </div>
       ) : (
-      <AnimatePresence mode="wait">
-        {step === 0 && !props.inviteToken && !isEditMode && (
-          <motion.div
-            key="step0"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            className="grid gap-4 md:grid-cols-2"
-          >
-            <button
-              type="button"
-              onClick={() => {
-                form.setValue("mode", "manual");
-                setStep(1);
-              }}
-              className="group relative flex flex-col items-start rounded-2xl border-2 border-border/60 bg-card p-6 text-left transition-all hover:border-indigo-500 hover:shadow-xl hover:shadow-indigo-500/10"
+        <AnimatePresence mode="wait">
+          {step === 0 && !props.inviteToken && !isEditMode && (
+            <motion.div
+              key="step0"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              className="grid gap-4 md:grid-cols-2"
             >
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
-                <Settings className="size-6" />
-              </div>
-              <h3 className="mb-2 font-bold text-foreground">Manual Setup</h3>
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                Manually enter client details, classifications, and primary relationships.
-              </p>
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  form.setValue("mode", "manual");
+                  setStep(1);
+                }}
+                className="group relative flex flex-col items-start rounded-2xl border-2 border-border/60 bg-card p-6 text-left transition-all hover:border-indigo-500 hover:shadow-xl hover:shadow-indigo-500/10"
+              >
+                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
+                  <Settings className="size-6" />
+                </div>
+                <h3 className="mb-2 font-bold text-foreground">Manual Setup</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  Manually enter client details, classifications, and primary relationships.
+                </p>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                form.setValue("mode", "invite");
-                setStep(1);
-              }}
-              className="group relative flex flex-col items-start rounded-2xl border-2 border-border/60 bg-card p-6 text-left transition-all hover:border-emerald-500 hover:shadow-xl hover:shadow-emerald-500/10"
+              <button
+                type="button"
+                onClick={() => {
+                  form.setValue("mode", "invite");
+                  setStep(1);
+                }}
+                className="group relative flex flex-col items-start rounded-2xl border-2 border-border/60 bg-card p-6 text-left transition-all hover:border-emerald-500 hover:shadow-xl hover:shadow-emerald-500/10"
+              >
+                <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
+                  <Send className="size-6" />
+                </div>
+                <h3 className="mb-2 font-bold text-foreground">Invite via Email</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  Send a secure link to the client to complete their own record setup.
+                </p>
+              </button>
+            </motion.div>
+          )}
+
+          {step === 1 && (
+            <motion.div
+              key="step1"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              className="space-y-6"
             >
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white transition-colors">
-                <Send className="size-6" />
-              </div>
-              <h3 className="mb-2 font-bold text-foreground">Invite via Email</h3>
-              <p className="text-sm text-muted-foreground leading-relaxed">
-                Send a secure link to the client to complete their own record setup.
-              </p>
-            </button>
-          </motion.div>
-        )}
-
-        {step === 1 && (
-          <motion.div
-            key="step1"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            className="space-y-6"
-          >
-            {mode === "invite" ? (
-              <Card className="rounded-2xl border-emerald-500/20 bg-emerald-500/5 backdrop-blur-sm">
-                <CardContent className="pt-6">
-                  <div className="flex items-start gap-4">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600">
-                      <Mail className="size-5" />
-                    </div>
-                    <div className="flex-1 space-y-4">
-                      <div>
-                        <h4 className="font-bold text-foreground">Send Client Invitation</h4>
-                        <p className="text-xs text-muted-foreground">The client will receive an email to securely provide their details.</p>
+              {mode === "invite" ? (
+                <Card className="rounded-2xl border-emerald-500/20 bg-emerald-500/5 backdrop-blur-sm">
+                  <CardContent className="pt-6">
+                    <div className="flex items-start gap-4">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600">
+                        <Mail className="size-5" />
                       </div>
-                      <div className="grid gap-3">
-                        <div className="grid grid-cols-2 gap-3">
-                          <div className="space-y-1.5">
-                            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">First Name</label>
-                            <Input placeholder="John" {...form.register("inviteFirstName")} className="h-10 rounded-xl" />
+                      <div className="flex-1 space-y-4">
+                        <div>
+                          <h4 className="font-bold text-foreground">Send Client Invitation</h4>
+                          <p className="text-xs text-muted-foreground">The client will receive an email to securely provide their details.</p>
+                        </div>
+                        <div className="grid gap-3">
+                          <div className="grid grid-cols-2 gap-3">
+                            <div className="space-y-1.5">
+                              <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">First Name</label>
+                              <Input placeholder="John" {...form.register("inviteFirstName")} className="h-10 rounded-xl" />
+                            </div>
+                            <div className="space-y-1.5">
+                              <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Last Name</label>
+                              <Input placeholder="Smith" {...form.register("inviteLastName")} className="h-10 rounded-xl" />
+                            </div>
                           </div>
                           <div className="space-y-1.5">
-                            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Last Name</label>
-                            <Input placeholder="Smith" {...form.register("inviteLastName")} className="h-10 rounded-xl" />
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Client Email Address</label>
+                            <div className="flex gap-2">
+                              <Input
+                                placeholder="client@example.com"
+                                type="email"
+                                {...form.register("inviteEmail")}
+                                className="h-11 rounded-xl"
+                              />
+                              <Button
+                                type="submit"
+                                disabled={busy}
+                                className="h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-6 font-bold text-white shadow-lg shadow-emerald-500/20"
+                              >
+                                {busy ? "Sending..." : "Send Invite"}
+                              </Button>
+                            </div>
                           </div>
                         </div>
+                        {inviteToken && (
+                          <div className="rounded-lg bg-emerald-500/10 p-3 text-[11px] text-emerald-700 dark:text-emerald-400">
+                            Invite sent! Token: <code className="font-mono font-bold">{inviteToken}</code>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ) : (
+                <div className="grid gap-6">
+                  <Card className="overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
+                    <CardHeader className="px-5 py-4 bg-muted/20 dark:bg-white/5 border-b border-border/40">
+                      <div className="flex items-center gap-2">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
+                          <UserRound className="size-4" />
+                        </div>
+                        <CardTitle className="text-sm font-bold">
+                          {isClientSelfServe ? "About your group" : "Identity & Classification"}
+                        </CardTitle>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="p-5 grid gap-4 md:grid-cols-2">
+                      <div className="md:col-span-2 space-y-1.5">
+                        <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                          Client Name <span className="text-red-500 font-bold">*</span>
+                        </label>
+                        <Input
+                          placeholder='e.g. "The Smith Family" or "Jones Business Group"'
+                          {...form.register("clientName")}
+                          className="h-10 rounded-xl"
+                        />
+                        {(() => {
+                          const errs = form.formState.errors as Record<string, { message?: unknown } | undefined>;
+                          const msg = errs.clientName?.message;
+                          if (typeof msg !== "string" || !msg.trim()) return null;
+                          return (
+                            <p className="text-[10px] font-bold text-red-500 ml-1">
+                              {msg}
+                            </p>
+                          );
+                        })()}
+                        <p className="text-[10px] text-muted-foreground italic">Use a household or group label. Legal names belong to Entity records.</p>
+                      </div>
+
+                      {!isClientSelfServe ? (
+                        <div className="md:col-span-2 rounded-xl border border-border/60 bg-muted/25 px-3 py-2.5 text-[11px] leading-snug text-muted-foreground dark:border-white/10 dark:bg-white/[0.04]">
+                          <span className="font-semibold text-foreground">Client number</span> is generated automatically when you save
+                          (practice rules / XPM). You don&apos;t need to enter one here.
+                        </div>
+                      ) : null}
+
+                      <div className="space-y-1.5">
+                        <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Client Type</label>
+                        <CrmSearchableSelect
+                          value={form.watch("clientType") as string}
+                          onValueChange={(value) => form.setValue("clientType", value, { shouldValidate: true, shouldDirty: true })}
+                          placeholder="Select client type..."
+                          searchPlaceholder="Search client type..."
+                          allowCreate
+                          triggerClassName="h-10 rounded-xl"
+                          options={[
+                            ...(form.watch("clientType") && !typeOptions.includes(form.watch("clientType") as string)
+                              ? [{ value: form.watch("clientType") as string, label: `${form.watch("clientType") as string} (custom)` }]
+                              : []),
+                            ...typeOptions.map((x) => ({ value: x, label: x })),
+                          ]}
+                        />
+                      </div>
+
+                      {!isClientSelfServe ? (
                         <div className="space-y-1.5">
-                          <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Client Email Address</label>
-                          <div className="flex gap-2">
-                            <Input 
-                              placeholder="client@example.com" 
-                              type="email" 
-                              {...form.register("inviteEmail")} 
-                              className="h-11 rounded-xl"
-                            />
-                            <Button 
-                              type="submit" 
-                              disabled={busy}
-                              className="h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-6 font-bold text-white shadow-lg shadow-emerald-500/20"
+                          <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Status</label>
+                          <SelectField {...form.register("clientStatus")} className="h-10 rounded-xl">
+                            {clientStatusOptions.map((x) => <option key={x} value={x}>{x}</option>)}
+                          </SelectField>
+                        </div>
+                      ) : null}
+
+                      <div className="space-y-1.5 md:col-span-2">
+                        <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Client image</label>
+                        <ImageUpload
+                          value={form.watch("imageUrl")}
+                          onChange={(url) => form.setValue("imageUrl", url, { shouldValidate: true, shouldDirty: true })}
+                          placeholder="Upload client logo or photo"
+                        />
+                      </div>
+
+                      {!isClientSelfServe ? (
+                        <div className="space-y-1.5">
+                          <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Tier</label>
+                          <SelectField {...form.register("clientTier")} className="h-10 rounded-xl">
+                            <option value="">(optional)</option>
+                            {/* If record value is no longer in the configured list, keep it selectable. */}
+                            {form.watch("clientTier") &&
+                              !tierOptions.includes(form.watch("clientTier") as string) && (
+                                <option value={form.watch("clientTier") as string}>
+                                  {form.watch("clientTier") as string} (legacy)
+                                </option>
+                              )}
+                            {tierOptions.map((x) => <option key={x} value={x}>{x}</option>)}
+                          </SelectField>
+                        </div>
+                      ) : null}
+
+                      {!isClientSelfServe ? (
+                        <div className="space-y-1.5">
+                          <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Client Since</label>
+                          <Input type="date" {...form.register("clientSinceDate")} className="h-10 rounded-xl" />
+                        </div>
+                      ) : null}
+
+                      <div className="space-y-1.5">
+                        <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Industry</label>
+                        <div className="grid grid-cols-1 gap-2">
+                          <div className="grid grid-cols-2 gap-2">
+                            <SelectField
+                              value={industryDivision}
+                              onChange={(e) => setIndustryDivision(e.target.value)}
+                              className="h-10 rounded-xl"
+                              aria-label="Industry division"
                             >
-                              {busy ? "Sending..." : "Send Invite"}
+                              {divisions.map((d) => (
+                                <option key={d.code} value={d.code}>
+                                  {d.code} — {d.title}
+                                </option>
+                              ))}
+                            </SelectField>
+                            <SelectField
+                              value={(() => {
+                                const parsed = parseIndustryValue(form.watch("industry"));
+                                return parsed.code ? `${parsed.code}` : "";
+                              })()}
+                              onChange={(e) => {
+                                const code = e.target.value;
+                                if (!code) {
+                                  form.setValue("industry", "");
+                                  return;
+                                }
+                                const div = divisions.find((d) => d.code === industryDivision) ?? divisions[0];
+                                const sub = div?.subdivisions.find((s) => s.code === code);
+                                if (!sub) return;
+                                form.setValue("industry", formatIndustryValue({ standard: industryStandard, code: sub.code, title: sub.title }));
+                              }}
+                              className="h-10 rounded-xl"
+                              aria-label="Industry subdivision"
+                            >
+                              <option value="">(optional)</option>
+                              {/* Keep existing legacy value selectable if it doesn't match our code list. */}
+                              {(() => {
+                                const parsed = parseIndustryValue(form.watch("industry"));
+                                if (!parsed.code || !parsed.title) return null;
+                                const exists = divisions.some((d) =>
+                                  d.subdivisions.some((s) => s.code === parsed.code && s.title === parsed.title),
+                                );
+                                if (exists) return null;
+                                return (
+                                  <option value={parsed.code}>
+                                    {parsed.code} — {parsed.title} (legacy)
+                                  </option>
+                                );
+                              })()}
+                              {(divisions.find((d) => d.code === industryDivision)?.subdivisions ?? []).map((s) => (
+                                <option key={s.code} value={s.code}>
+                                  {s.code} — {s.title}
+                                </option>
+                              ))}
+                            </SelectField>
+                          </div>
+                          <p className="text-[10px] text-muted-foreground italic">
+                            {isClientSelfServe
+                              ? "Pick the industry that best describes your household or group (optional)."
+                              : (
+                                <>
+                                  Stored as{" "}
+                                  <span className="font-mono">
+                                    {industryStandard.replaceAll("_", " ")}:XX
+                                  </span>{" "}
+                                  (2-digit subdivision code).
+                                </>
+                              )}
+                          </p>
+                        </div>
+                      </div>
+
+                      {!isClientSelfServe ? (
+                        <div className="md:col-span-2 space-y-2 pt-2 border-t dark:border-white/10">
+                          <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                            <Tags className="size-3" /> Client Tags
+                          </label>
+                          <div className="flex flex-wrap gap-2 mb-2">
+                            {tags.map((t, idx) => (
+                              <Badge key={idx} variant="secondary" className="bg-indigo-500/10 text-indigo-700 border-indigo-200/50 flex items-center gap-1.5 px-2 py-1">
+                                {t}
+                                <button
+                                  type="button"
+                                  onClick={() => setTags(prev => prev.filter((_, i) => i !== idx))}
+                                  className="hover:text-red-500 transition-colors"
+                                >
+                                  ×
+                                </button>
+                              </Badge>
+                            ))}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Input
+                              value={tagInput}
+                              onChange={(e) => setTagInput(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  const val = tagInput.trim();
+                                  if (val && !tags.includes(val)) {
+                                    setTags(prev => [...prev, val]);
+                                    setTagInput("");
+                                  }
+                                }
+                              }}
+                              placeholder="Type tag and press Enter..."
+                              className="h-10 w-full max-w-[240px] shrink-0 rounded-xl sm:max-w-xs"
+                            />
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="h-10 shrink-0 px-3 rounded-xl border-dashed border-indigo-300 text-indigo-600 hover:bg-indigo-50"
+                              onClick={() => {
+                                const val = tagInput.trim();
+                                if (val && !tags.includes(val)) {
+                                  setTags(prev => [...prev, val]);
+                                  setTagInput("");
+                                }
+                              }}
+                            >
+                              Add
                             </Button>
                           </div>
                         </div>
-                      </div>
-                      {inviteToken && (
-                        <div className="rounded-lg bg-emerald-500/10 p-3 text-[11px] text-emerald-700 dark:text-emerald-400">
-                          Invite sent! Token: <code className="font-mono font-bold">{inviteToken}</code>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="grid gap-6">
-                <Card className="overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
-                  <CardHeader className="px-5 py-4 bg-muted/20 dark:bg-white/5 border-b border-border/40">
-                    <div className="flex items-center gap-2">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
-                        <UserRound className="size-4" />
-                      </div>
-                      <CardTitle className="text-sm font-bold">
-                        {isClientSelfServe ? "About your group" : "Identity & Classification"}
-                      </CardTitle>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="p-5 grid gap-4 md:grid-cols-2">
-                    <div className="md:col-span-2 space-y-1.5">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                        Client Name <span className="text-red-500 font-bold">*</span>
-                      </label>
-                      <Input
-                        placeholder='e.g. "The Smith Family" or "Jones Business Group"'
-                        {...form.register("clientName")}
-                        className="h-10 rounded-xl"
-                      />
-                      {(() => {
-                        const errs = form.formState.errors as Record<string, { message?: unknown } | undefined>;
-                        const msg = errs.clientName?.message;
-                        if (typeof msg !== "string" || !msg.trim()) return null;
-                        return (
-                        <p className="text-[10px] font-bold text-red-500 ml-1">
-                          {msg}
-                        </p>
-                        );
-                      })()}
-                      <p className="text-[10px] text-muted-foreground italic">Use a household or group label. Legal names belong to Entity records.</p>
-                    </div>
-
-                    {!isClientSelfServe ? (
-                      <div className="md:col-span-2 rounded-xl border border-border/60 bg-muted/25 px-3 py-2.5 text-[11px] leading-snug text-muted-foreground dark:border-white/10 dark:bg-white/[0.04]">
-                        <span className="font-semibold text-foreground">Client number</span> is generated automatically when you save
-                        (practice rules / XPM). You don&apos;t need to enter one here.
-                      </div>
-                    ) : null}
-
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Client Type</label>
-                      <CrmSearchableSelect
-                        value={form.watch("clientType") as string}
-                        onValueChange={(value) => form.setValue("clientType", value, { shouldValidate: true, shouldDirty: true })}
-                        placeholder="Select client type..."
-                        searchPlaceholder="Search client type..."
-                        allowCreate
-                        triggerClassName="h-10 rounded-xl"
-                        options={[
-                          ...(form.watch("clientType") && !typeOptions.includes(form.watch("clientType") as string)
-                            ? [{ value: form.watch("clientType") as string, label: `${form.watch("clientType") as string} (custom)` }]
-                            : []),
-                          ...typeOptions.map((x) => ({ value: x, label: x })),
-                        ]}
-                      />
-                    </div>
-
-                    {!isClientSelfServe ? (
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Status</label>
-                      <SelectField {...form.register("clientStatus")} className="h-10 rounded-xl">
-                        {clientStatusOptions.map((x) => <option key={x} value={x}>{x}</option>)}
-                      </SelectField>
-                    </div>
-                    ) : null}
-
-                    <div className="space-y-1.5 md:col-span-2">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Client image</label>
-                      <ImageUpload
-                        value={form.watch("imageUrl")}
-                        onChange={(url) => form.setValue("imageUrl", url, { shouldValidate: true, shouldDirty: true })}
-                        placeholder="Upload client logo or photo"
-                      />
-                    </div>
-
-                    {!isClientSelfServe ? (
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Tier</label>
-                      <SelectField {...form.register("clientTier")} className="h-10 rounded-xl">
-                        <option value="">(optional)</option>
-                        {/* If record value is no longer in the configured list, keep it selectable. */}
-                        {form.watch("clientTier") &&
-                          !tierOptions.includes(form.watch("clientTier") as string) && (
-                            <option value={form.watch("clientTier") as string}>
-                              {form.watch("clientTier") as string} (legacy)
-                            </option>
-                          )}
-                        {tierOptions.map((x) => <option key={x} value={x}>{x}</option>)}
-                      </SelectField>
-                    </div>
-                    ) : null}
-
-                    {!isClientSelfServe ? (
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Client Since</label>
-                      <Input type="date" {...form.register("clientSinceDate")} className="h-10 rounded-xl" />
-                    </div>
-                    ) : null}
-
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Industry</label>
-                      <div className="grid grid-cols-1 gap-2">
-                        <div className="grid grid-cols-2 gap-2">
-                          <SelectField
-                            value={industryDivision}
-                            onChange={(e) => setIndustryDivision(e.target.value)}
-                            className="h-10 rounded-xl"
-                            aria-label="Industry division"
-                          >
-                            {divisions.map((d) => (
-                              <option key={d.code} value={d.code}>
-                                {d.code} — {d.title}
-                              </option>
-                            ))}
-                          </SelectField>
-                          <SelectField
-                            value={(() => {
-                              const parsed = parseIndustryValue(form.watch("industry"));
-                              return parsed.code ? `${parsed.code}` : "";
-                            })()}
-                            onChange={(e) => {
-                              const code = e.target.value;
-                              if (!code) {
-                                form.setValue("industry", "");
-                                return;
-                              }
-                              const div = divisions.find((d) => d.code === industryDivision) ?? divisions[0];
-                              const sub = div?.subdivisions.find((s) => s.code === code);
-                              if (!sub) return;
-                              form.setValue("industry", formatIndustryValue({ standard: industryStandard, code: sub.code, title: sub.title }));
-                            }}
-                            className="h-10 rounded-xl"
-                            aria-label="Industry subdivision"
-                          >
-                            <option value="">(optional)</option>
-                            {/* Keep existing legacy value selectable if it doesn't match our code list. */}
-                            {(() => {
-                              const parsed = parseIndustryValue(form.watch("industry"));
-                              if (!parsed.code || !parsed.title) return null;
-                              const exists = divisions.some((d) =>
-                                d.subdivisions.some((s) => s.code === parsed.code && s.title === parsed.title),
-                              );
-                              if (exists) return null;
-                              return (
-                                <option value={parsed.code}>
-                                  {parsed.code} — {parsed.title} (legacy)
-                                </option>
-                              );
-                            })()}
-                            {(divisions.find((d) => d.code === industryDivision)?.subdivisions ?? []).map((s) => (
-                              <option key={s.code} value={s.code}>
-                                {s.code} — {s.title}
-                              </option>
-                            ))}
-                          </SelectField>
-                        </div>
-                        <p className="text-[10px] text-muted-foreground italic">
-                          {isClientSelfServe
-                            ? "Pick the industry that best describes your household or group (optional)."
-                            : (
-                              <>
-                                Stored as{" "}
-                                <span className="font-mono">
-                                  {industryStandard.replaceAll("_", " ")}:XX
-                                </span>{" "}
-                                (2-digit subdivision code).
-                              </>
-                            )}
-                        </p>
-                      </div>
-                    </div>
-
-                    {!isClientSelfServe ? (
-                    <div className="md:col-span-2 space-y-2 pt-2 border-t dark:border-white/10">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                        <Tags className="size-3" /> Client Tags
-                      </label>
-                      <div className="flex flex-wrap gap-2 mb-2">
-                        {tags.map((t, idx) => (
-                          <Badge key={idx} variant="secondary" className="bg-indigo-500/10 text-indigo-700 border-indigo-200/50 flex items-center gap-1.5 px-2 py-1">
-                            {t}
-                            <button 
-                              type="button" 
-                              onClick={() => setTags(prev => prev.filter((_, i) => i !== idx))}
-                              className="hover:text-red-500 transition-colors"
-                            >
-                              ×
-                            </button>
-                          </Badge>
-                        ))}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Input 
-                          value={tagInput}
-                          onChange={(e) => setTagInput(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              const val = tagInput.trim();
-                              if (val && !tags.includes(val)) {
-                                setTags(prev => [...prev, val]);
-                                setTagInput("");
-                              }
-                            }
-                          }}
-                          placeholder="Type tag and press Enter..." 
-                          className="h-10 w-full max-w-[240px] shrink-0 rounded-xl sm:max-w-xs" 
-                        />
-                        <Button 
-                          type="button" 
-                          variant="outline" 
-                          className="h-10 shrink-0 px-3 rounded-xl border-dashed border-indigo-300 text-indigo-600 hover:bg-indigo-50"
-                          onClick={() => {
-                            const val = tagInput.trim();
-                            if (val && !tags.includes(val)) {
-                              setTags(prev => [...prev, val]);
-                              setTagInput("");
-                            }
-                          }}
-                        >
-                          Add
-                        </Button>
-                      </div>
-                    </div>
-                    ) : null}
-                  </CardContent>
-                </Card>
-              </div>
-            )}
-          </motion.div>
-        )}
-
-        {step === 2 && !isClientSelfServe && (
-          <motion.div
-            key="step2-staff"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            className="space-y-6"
-          >
-            <Card className="overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
-              <CardHeader className="px-5 py-4 bg-muted/20 dark:bg-white/5 border-b border-border/40">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
-                    <Users className="size-4" />
-                  </div>
-                  <CardTitle className="text-sm font-bold">
-                    {isClientSelfServe ? "Business & main contact" : "Primary Relationships"}
-                  </CardTitle>
+                      ) : null}
+                    </CardContent>
+                  </Card>
                 </div>
-              </CardHeader>
-              <CardContent className="p-5 grid gap-6">
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                      <Building2 className="size-3" />{" "}
-                      {isClientSelfServe ? "Main legal entity" : "Primary Entity"}
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setCreateEntityOpen(true)}
-                      className="text-[10px] font-bold text-indigo-600 hover:underline"
-                    >
-                      Create New
-                    </button>
-                  </div>
-                  <SelectField {...form.register("primaryEntityId")} className="h-11 rounded-xl">
-                    <option value="">Select primary entity...</option>
-                    {entities.map((e) => (
-                      <option key={e.id} value={e.id}>{e.entityName}</option>
-                    ))}
-                  </SelectField>
-                  <div className="flex items-start gap-2 rounded-lg bg-indigo-500/5 p-3 text-[11px] text-indigo-600 dark:text-indigo-400">
-                    <Info className="size-3.5 mt-0.5 shrink-0" />
-                    <p>
-                      {isClientSelfServe
-                        ? "Select the company or trust that belongs to this group, or use Create New. Your advisor can tidy this up later."
-                        : "This entity will be the root for the client’s visual hierarchy."}
-                    </p>
-                  </div>
-                </div>
+              )}
+            </motion.div>
+          )}
 
-                <div className={cn("grid gap-4", !isClientSelfServe && "md:grid-cols-2")}>
+          {step === 2 && !isClientSelfServe && (
+            <motion.div
+              key="step2-staff"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              className="space-y-6"
+            >
+              <Card className="overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
+                <CardHeader className="px-5 py-4 bg-muted/20 dark:bg-white/5 border-b border-border/40">
+                  <div className="flex items-center gap-2">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
+                      <Users className="size-4" />
+                    </div>
+                    <CardTitle className="text-sm font-bold">
+                      {isClientSelfServe ? "Business & main contact" : "Primary Relationships"}
+                    </CardTitle>
+                  </div>
+                </CardHeader>
+                <CardContent className="p-5 grid gap-6">
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
                       <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                        <UserCheck className="size-3" />{" "}
-                        {isClientSelfServe ? "Your contact details" : "Primary Contact"}
+                        <Building2 className="size-3" />{" "}
+                        {isClientSelfServe ? "Main legal entity" : "Primary Entity"}
                       </label>
-                      {!isClientSelfServe ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next = !form.getValues("createPrimaryContact");
-                            form.setValue("createPrimaryContact", next);
-                            if (next) {
-                              form.setValue("primaryContactId", "");
-                            } else {
-                              form.setValue("newPrimaryFirstName", "");
-                              form.setValue("newPrimaryLastName", "");
-                              form.setValue("newPrimaryEmail", "");
-                              form.setValue("newPrimaryPhone", "");
-                              form.setValue("newPrimaryHasPortal", false);
-                              form.setValue("newPrimaryPortalPassword", "");
-                            }
-                          }}
-                          className="text-[10px] font-bold text-indigo-600 hover:underline"
-                        >
-                          {form.watch("createPrimaryContact") ? "Select Existing" : "Create New"}
-                        </button>
-                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() => setCreateEntityOpen(true)}
+                        className="text-[10px] font-bold text-indigo-600 hover:underline"
+                      >
+                        Create New
+                      </button>
                     </div>
-
-                    {!isClientSelfServe && !form.watch("createPrimaryContact") ? (
-                      <SelectField {...form.register("primaryContactId")} className="h-10 rounded-xl">
-                        <option value="">Select primary contact...</option>
-                        {contactOptions.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </SelectField>
-                    ) : (
-                      <div className="space-y-3 rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-3">
-                        <div className="grid grid-cols-2 gap-2">
-                          <Input
-                            placeholder="First Name"
-                            {...form.register("newPrimaryFirstName")}
-                            className="h-9 text-xs"
-                          />
-                          <Input
-                            placeholder="Last Name"
-                            {...form.register("newPrimaryLastName")}
-                            className="h-9 text-xs"
-                          />
-                        </div>
-                        <Input
-                          placeholder="Email Address"
-                          {...form.register("newPrimaryEmail")}
-                          className="h-9 text-xs"
-                        />
-                        <Input
-                          placeholder="Phone Number"
-                          {...form.register("newPrimaryPhone")}
-                          className="h-9 text-xs"
-                        />
-
-                        <div className="flex items-center justify-between gap-3 border-t border-indigo-500/10 pt-2">
-                          <label className="flex items-center gap-2 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              {...form.register("newPrimaryHasPortal")}
-                              className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                            />
-                            <span className="text-[10px] font-bold uppercase text-muted-foreground">
-                              Grant Portal Access
-                            </span>
-                          </label>
-                          {form.watch("newPrimaryHasPortal") ? (
-                            <Input
-                              type="password"
-                              placeholder="Set Password"
-                              {...form.register("newPrimaryPortalPassword")}
-                              className="h-8 w-36 text-[10px]"
-                            />
-                          ) : null}
-                        </div>
-                      </div>
-                    )}
+                    <SelectField {...form.register("primaryEntityId")} className="h-11 rounded-xl">
+                      <option value="">Select primary entity...</option>
+                      {entities.map((e) => (
+                        <option key={e.id} value={e.id}>{e.entityName}</option>
+                      ))}
+                    </SelectField>
+                    <div className="flex items-start gap-2 rounded-lg bg-indigo-500/5 p-3 text-[11px] text-indigo-600 dark:text-indigo-400">
+                      <Info className="size-3.5 mt-0.5 shrink-0" />
+                      <p>
+                        {isClientSelfServe
+                          ? "Select the company or trust that belongs to this group, or use Create New. Your advisor can tidy this up later."
+                          : "This entity will be the root for the client’s visual hierarchy."}
+                      </p>
+                    </div>
                   </div>
 
-                  {!isClientSelfServe ? (
+                  <div className={cn("grid gap-4", !isClientSelfServe && "md:grid-cols-2")}>
                     <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                        <UserRound className="size-3" /> Secondary Contact
-                      </label>
-                      <SelectField {...form.register("secondaryContactId")} className="h-10 rounded-xl">
-                        <option value="">Select secondary contact...</option>
-                        {contactOptions.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </SelectField>
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                          <UserCheck className="size-3" />{" "}
+                          {isClientSelfServe ? "Your contact details" : "Primary Contact"}
+                        </label>
+                        {!isClientSelfServe ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = !form.getValues("createPrimaryContact");
+                              form.setValue("createPrimaryContact", next);
+                              if (next) {
+                                form.setValue("primaryContactId", "");
+                              } else {
+                                form.setValue("newPrimaryFirstName", "");
+                                form.setValue("newPrimaryLastName", "");
+                                form.setValue("newPrimaryEmail", "");
+                                form.setValue("newPrimaryPhone", "");
+                                form.setValue("newPrimaryHasPortal", false);
+                                form.setValue("newPrimaryPortalPassword", "");
+                              }
+                            }}
+                            className="text-[10px] font-bold text-indigo-600 hover:underline"
+                          >
+                            {form.watch("createPrimaryContact") ? "Select Existing" : "Create New"}
+                          </button>
+                        ) : null}
+                      </div>
+
+                      {!isClientSelfServe && !form.watch("createPrimaryContact") ? (
+                        <SelectField {...form.register("primaryContactId")} className="h-10 rounded-xl">
+                          <option value="">Select primary contact...</option>
+                          {contactOptions.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.label}
+                            </option>
+                          ))}
+                        </SelectField>
+                      ) : (
+                        <div className="space-y-3 rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-3">
+                          <div className="grid grid-cols-2 gap-2">
+                            <Input
+                              placeholder="First Name"
+                              {...form.register("newPrimaryFirstName")}
+                              className="h-9 text-xs"
+                            />
+                            <Input
+                              placeholder="Last Name"
+                              {...form.register("newPrimaryLastName")}
+                              className="h-9 text-xs"
+                            />
+                          </div>
+                          <Input
+                            placeholder="Email Address"
+                            {...form.register("newPrimaryEmail")}
+                            className="h-9 text-xs"
+                          />
+                          <Input
+                            placeholder="Phone Number"
+                            {...form.register("newPrimaryPhone")}
+                            className="h-9 text-xs"
+                          />
+
+                          <div className="flex items-center justify-between gap-3 border-t border-indigo-500/10 pt-2">
+                            <label className="flex items-center gap-2 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                {...form.register("newPrimaryHasPortal")}
+                                className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                              />
+                              <span className="text-[10px] font-bold uppercase text-muted-foreground">
+                                Grant Portal Access
+                              </span>
+                            </label>
+                            {form.watch("newPrimaryHasPortal") ? (
+                              <Input
+                                type="password"
+                                placeholder="Set Password"
+                                {...form.register("newPrimaryPortalPassword")}
+                                className="h-8 w-36 text-[10px]"
+                              />
+                            ) : null}
+                          </div>
+                        </div>
+                      )}
                     </div>
-                  ) : null}
-                </div>
-              </CardContent>
-            </Card>
-          </motion.div>
-        )}
 
-        {step === 2 && isClientSelfServe && (
-          <motion.div
-            key="step2-invite"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            className="space-y-6"
-          >
-            <Card className="overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
-              <CardHeader className="px-5 py-4 bg-muted/20 dark:bg-white/5 border-b border-border/40">
-                <CardTitle className="text-sm font-bold">Your details</CardTitle>
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  Legal entities and internal codes are managed by your advisor — we don’t ask you to pick from their client list.
-                </p>
-              </CardHeader>
-              <CardContent className="p-5 grid gap-4">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                      First name <span className="text-red-500">*</span>
-                    </label>
-                    <Input {...form.register("newPrimaryFirstName")} className="h-10 rounded-xl" placeholder="Given name" />
+                    {!isClientSelfServe ? (
+                      <div className="space-y-1.5">
+                        <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                          <UserRound className="size-3" /> Secondary Contact
+                        </label>
+                        <SelectField {...form.register("secondaryContactId")} className="h-10 rounded-xl">
+                          <option value="">Select secondary contact...</option>
+                          {contactOptions.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.label}
+                            </option>
+                          ))}
+                        </SelectField>
+                      </div>
+                    ) : null}
+                  </div>
+                </CardContent>
+              </Card>
+            </motion.div>
+          )}
+
+          {step === 2 && isClientSelfServe && (
+            <motion.div
+              key="step2-invite"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              className="space-y-6"
+            >
+              <Card className="overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
+                <CardHeader className="px-5 py-4 bg-muted/20 dark:bg-white/5 border-b border-border/40">
+                  <CardTitle className="text-sm font-bold">Your details</CardTitle>
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    Legal entities and internal codes are managed by your advisor — we don’t ask you to pick from their client list.
+                  </p>
+                </CardHeader>
+                <CardContent className="p-5 grid gap-4">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        First name <span className="text-red-500">*</span>
+                      </label>
+                      <Input {...form.register("newPrimaryFirstName")} className="h-10 rounded-xl" placeholder="Given name" />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        Last name <span className="text-red-500">*</span>
+                      </label>
+                      <Input {...form.register("newPrimaryLastName")} className="h-10 rounded-xl" placeholder="Family name" />
+                    </div>
                   </div>
                   <div className="space-y-1.5">
                     <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                      Last name <span className="text-red-500">*</span>
+                      Email <span className="text-red-500">*</span>
                     </label>
-                    <Input {...form.register("newPrimaryLastName")} className="h-10 rounded-xl" placeholder="Family name" />
+                    <Input type="email" {...form.register("newPrimaryEmail")} className="h-10 rounded-xl" placeholder="you@example.com" />
                   </div>
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Email <span className="text-red-500">*</span>
-                  </label>
-                  <Input type="email" {...form.register("newPrimaryEmail")} className="h-10 rounded-xl" placeholder="you@example.com" />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Mobile / phone</label>
-                  <Input {...form.register("newPrimaryPhone")} className="h-10 rounded-xl" placeholder="Optional" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
-              <CardHeader className="px-5 py-4 bg-muted/20 dark:bg-white/5 border-b border-border/40">
-                <div className="flex items-center gap-2">
-                  <Mail className="size-4 text-indigo-600" />
-                  <CardTitle className="text-sm font-bold">How should we reach you?</CardTitle>
-                </div>
-                <p className="mt-1 text-[11px] text-muted-foreground">All optional — helps your advisor send documents the way you prefer.</p>
-              </CardHeader>
-              <CardContent className="p-5 grid gap-3 md:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Preferred channel</label>
-                  <SelectField {...form.register("preferredChannel")} className="h-10 rounded-xl">
-                    <option value="">(optional)</option>
-                    {preferredChannelOptions.map((x) => (
-                      <option key={x} value={x}>
-                        {x}
-                      </option>
-                    ))}
-                  </SelectField>
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Correspondence name</label>
-                  <Input
-                    placeholder='e.g. "The Smith Family"'
-                    {...form.register("correspondenceName")}
-                    className="h-10 rounded-xl"
-                  />
-                </div>
-                <div className="md:col-span-2 space-y-1.5">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Postal address</label>
-                  <GooglePlacesAddressInput
-                    value={form.watch("correspondenceAddress") ?? ""}
-                    onChange={(next) => form.setValue("correspondenceAddress", next)}
-                    placeholder="Start typing an address…"
-                  />
-                </div>
-              </CardContent>
-            </Card>
-          </motion.div>
-        )}
-
-        <CrmModalShell
-          open={createEntityOpen && !isClientSelfServe}
-          onClose={() => setCreateEntityOpen(false)}
-          title="Add Entity"
-          subtitle="Create the legal/business entity for this client group"
-          maxWidth="max-w-6xl"
-          bodyClassName="max-h-[85vh] space-y-3"
-          panelClassName="shadow-[0_25px_80px_-20px_rgba(67,56,202,0.35)] ring-1 ring-indigo-500/10 dark:shadow-[0_25px_80px_-20px_rgba(0,0,0,0.65)]"
-        >
-          {createEntityOpen ? (
-            <AddEntityWizard
-              onCreated={(opts) => {
-                void qc.invalidateQueries({ queryKey: ["crm", "entities"] });
-                void qc.invalidateQueries({ queryKey: qk.crmHierarchy });
-                if (opts?.lastEntityId) {
-                  form.setValue("primaryEntityId", opts.lastEntityId);
-                }
-                if (!opts?.keepOpen) setCreateEntityOpen(false);
-              }}
-              linkToClientRecordId={createdClientId ?? props.editRecordId ?? undefined}
-            />
-          ) : null}
-        </CrmModalShell>
-
-        {step === 3 && !isClientSelfServe && (
-          <motion.div
-            key="step3"
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -20 }}
-            className="space-y-4"
-          >
-            <details className="group rounded-xl border border-border/60 bg-card shadow-sm open:ring-1 open:ring-indigo-500/15 dark:border-white/10 dark:bg-neutral-950/60">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
-                <span className="flex items-center gap-2">
-                  <Mail className="size-4 text-indigo-600" />
-                  Communication Preferences
-                  <span className="text-[10px] font-normal text-muted-foreground">(optional)</span>
-                </span>
-                <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
-              </summary>
-              <div className="border-t border-border/50 px-4 pb-4 pt-3 dark:border-white/10">
-                <div className="grid gap-3 md:grid-cols-2">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Preferred Channel</label>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Mobile / phone</label>
+                    <Input {...form.register("newPrimaryPhone")} className="h-10 rounded-xl" placeholder="Optional" />
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
+                <CardHeader className="px-5 py-4 bg-muted/20 dark:bg-white/5 border-b border-border/40">
+                  <div className="flex items-center gap-2">
+                    <Mail className="size-4 text-indigo-600" />
+                    <CardTitle className="text-sm font-bold">How should we reach you?</CardTitle>
+                  </div>
+                  <p className="mt-1 text-[11px] text-muted-foreground">All optional — helps your advisor send documents the way you prefer.</p>
+                </CardHeader>
+                <CardContent className="p-5 grid gap-3 md:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Preferred channel</label>
                     <SelectField {...form.register("preferredChannel")} className="h-10 rounded-xl">
                       <option value="">(optional)</option>
-                      {preferredChannelOptions.map((x) => <option key={x} value={x}>{x}</option>)}
+                      {preferredChannelOptions.map((x) => (
+                        <option key={x} value={x}>
+                          {x}
+                        </option>
+                      ))}
                     </SelectField>
                   </div>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Correspondence Name</label>
-                    <Input placeholder="e.g. The Smith Family" {...form.register("correspondenceName")} className="h-10 rounded-xl" />
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Correspondence name</label>
+                    <Input
+                      placeholder='e.g. "The Smith Family"'
+                      {...form.register("correspondenceName")}
+                      className="h-10 rounded-xl"
+                    />
                   </div>
                   <div className="md:col-span-2 space-y-1.5">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Address Override</label>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Postal address</label>
                     <GooglePlacesAddressInput
                       value={form.watch("correspondenceAddress") ?? ""}
                       onChange={(next) => form.setValue("correspondenceAddress", next)}
                       placeholder="Start typing an address…"
                     />
                   </div>
-                </div>
-              </div>
-            </details>
+                </CardContent>
+              </Card>
             </motion.div>
           )}
 
+          <CrmModalShell
+            open={createEntityOpen && !isClientSelfServe}
+            onClose={() => setCreateEntityOpen(false)}
+            title="Add Entity"
+            subtitle="Create the legal/business entity for this client group"
+            maxWidth="max-w-6xl"
+            bodyClassName="max-h-[85vh] space-y-3"
+            panelClassName="shadow-[0_25px_80px_-20px_rgba(67,56,202,0.35)] ring-1 ring-indigo-500/10 dark:shadow-[0_25px_80px_-20px_rgba(0,0,0,0.65)]"
+          >
+            {createEntityOpen ? (
+              <AddEntityWizard
+                onCreated={(opts) => {
+                  void qc.invalidateQueries({ queryKey: ["crm", "entities"] });
+                  void qc.invalidateQueries({ queryKey: qk.crmHierarchy });
+                  if (opts?.lastEntityId) {
+                    form.setValue("primaryEntityId", opts.lastEntityId);
+                  }
+                  if (!opts?.keepOpen) setCreateEntityOpen(false);
+                }}
+                linkToClientRecordId={createdClientId ?? props.editRecordId ?? undefined}
+              />
+            ) : null}
+          </CrmModalShell>
+
+
+          {step === 3 && !isClientSelfServe && (
+            <motion.div
+              key="step3"
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -20 }}
+              className="space-y-4"
+            >
+              <details className="group rounded-xl border border-border/60 bg-card shadow-sm open:ring-1 open:ring-indigo-500/15 dark:border-white/10 dark:bg-neutral-950/60">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+                  <span className="flex items-center gap-2">
+                    <Mail className="size-4 text-indigo-600" />
+                    Communication Preferences
+                    <span className="text-[10px] font-normal text-muted-foreground">(optional)</span>
+                  </span>
+                  <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-open:rotate-180" />
+                </summary>
+                <div className="border-t border-border/50 px-4 pb-4 pt-3 dark:border-white/10">
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Preferred Channel</label>
+                      <SelectField {...form.register("preferredChannel")} className="h-10 rounded-xl">
+                        <option value="">(optional)</option>
+                        {preferredChannelOptions.map((x) => <option key={x} value={x}>{x}</option>)}
+                      </SelectField>
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Correspondence Name</label>
+                      <Input placeholder="e.g. The Smith Family" {...form.register("correspondenceName")} className="h-10 rounded-xl" />
+                    </div>
+                    <div className="md:col-span-2 space-y-1.5">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Address Override</label>
+                      <GooglePlacesAddressInput
+                        value={form.watch("correspondenceAddress") ?? ""}
+                        onChange={(next) => form.setValue("correspondenceAddress", next)}
+                        placeholder="Start typing an address…"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </details>
+            </motion.div>
+          )}
+          {limitReached && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 mt-6 dark:border-amber-500/25 dark:bg-amber-950/30">
+              <div className="flex items-start gap-3">
+                <div className="shrink-0 rounded-full bg-amber-100 p-1.5 dark:bg-amber-900/50">
+                  <AlertTriangle className="size-5 text-amber-600 dark:text-amber-400" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-amber-900 dark:text-amber-100">Client limit reached</p>
+                  <p className="mt-0.5 text-[13px] text-amber-700 dark:text-amber-300">
+                    Your current plan has reached its maximum number of workspaces. Upgrade your plan to add more clients.
+                  </p>
+                </div>
+              </div>
+              <div className="mt-4">
+                <a
+                  href="/packages"
+                  className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:from-indigo-700 hover:to-violet-700 active:scale-[0.98]"
+                >
+                  Upgrade Plan
+                </a>
+              </div>
+            </div>
+          )}
+          {limitReached && (
+            <div className="rounded-xl border border-gray-200 bg-gray-50 px-6 py-5 mt-6 dark:border-slate-800 dark:bg-slate-900/60 shadow-inner">
+              <div className="flex flex-col items-center gap-4 text-center">
+                <div className="shrink-0 rounded-full bg-amber-100 p-2.5 dark:bg-amber-900/60 ring-4 ring-amber-50 dark:ring-amber-950/20">
+                  <AlertTriangle className="size-6 text-amber-600 dark:text-amber-400" />
+                </div>
+
+                <div className="min-w-0 flex-1 space-y-1">
+                  <h4 className="text-base font-semibold text-gray-950 dark:text-gray-100">
+                    Upgrade Needed to Add More Clients
+                  </h4>
+                  <p className="text-[13px] text-gray-600 dark:text-gray-400 max-w-md mx-auto">
+                    Your current plan has reached its workspace limit. Upgrade now to unlock more clients and ensure uninterrupted workflow.
+                  </p>
+                </div>
+
+                <a
+                  href="/packages"
+                  className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow hover:bg-indigo-700 transition duration-150 active:scale-95 focus:ring-2 focus:ring-indigo-500/50 focus:outline-none"
+                >
+                  View Upgrade Packages
+                </a>
+              </div>
+            </div>
+          )}
           {step === 4 && (
             <motion.div
               key="step4"
@@ -1324,34 +1384,34 @@ export function ClientRecordWizard(props: {
             {step > 0 &&
               mode === "manual" &&
               step < (props.inviteToken ? 2 : 3) && (
-              <Button
-                type="button"
-                onClick={goNext}
-                className="h-11 rounded-xl bg-indigo-600 px-8 font-bold text-white shadow-lg shadow-indigo-500/20 hover:bg-indigo-700 transition-all"
-              >
-                Next <ChevronRight className="ml-2 size-4" />
-              </Button>
-            )}
+                <Button
+                  type="button"
+                  onClick={goNext}
+                  className="h-11 rounded-xl bg-indigo-600 px-8 font-bold text-white shadow-lg shadow-indigo-500/20 hover:bg-indigo-700 transition-all"
+                >
+                  Next <ChevronRight className="ml-2 size-4" />
+                </Button>
+              )}
 
             {((step === 3 && mode === "manual" && !props.inviteToken) ||
               (!props.inviteToken && mode === "invite" && step === 1) ||
               (Boolean(props.inviteToken) && step === 2)) && (
-              <Button
-                type="submit"
-                disabled={busy}
-                className="h-11 rounded-xl bg-indigo-600 px-10 font-bold text-white shadow-lg shadow-indigo-500/20 hover:bg-indigo-700 transition-all"
-              >
-                {busy
-                  ? "Saving..."
-                  : isEditMode
-                    ? "Save changes"
-                    : props.inviteToken
-                      ? "Submit profile"
-                      : mode === "invite"
-                        ? "Send Invitation"
-                        : "Create Client"}
-              </Button>
-            )}
+                <Button
+                  type="submit"
+                  disabled={busy}
+                  className="h-11 rounded-xl bg-indigo-600 px-10 font-bold text-white shadow-lg shadow-indigo-500/20 hover:bg-indigo-700 transition-all"
+                >
+                  {busy
+                    ? "Saving..."
+                    : isEditMode
+                      ? "Save changes"
+                      : props.inviteToken
+                        ? "Submit profile"
+                        : mode === "invite"
+                          ? "Send Invitation"
+                          : "Create Client"}
+                </Button>
+              )}
           </div>
         </div>
       )}

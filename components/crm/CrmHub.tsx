@@ -1043,7 +1043,7 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
               contacts={contacts}
             />
           ) : null}
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {/* <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <Link
               href="/crm/clients"
               className="crm-soft-surface rounded-xl border border-border/60 bg-card/80 p-4 transition-colors hover:border-indigo-500/40 dark:border-white/10"
@@ -1072,7 +1072,7 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
               <p className="font-semibold text-foreground">Leads</p>
               <p className="mt-1 text-xs text-muted-foreground">Pipeline, qualification, and conversion.</p>
             </Link>
-          </div>
+          </div> */}
         </div>
       ) : null}
 

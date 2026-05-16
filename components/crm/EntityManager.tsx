@@ -291,8 +291,8 @@ export function EntityManager(props: {
   }
 
   return (
-    <div className="flex min-h-0 flex-col bg-gradient-to-b from-slate-50/90 via-background to-indigo-50/20 dark:from-slate-950 dark:via-slate-950 dark:to-indigo-950/20">
-      <div className="flex flex-col gap-5 border-b border-border/50 bg-card/90 px-5 pb-6 pt-5 shadow-sm backdrop-blur-sm dark:bg-slate-900/85 sm:px-6 sm:pt-6">
+    <div className="flex min-h-0 flex-col bg-gradient-to-b from-slate-50/90  via-background to-indigo-50/20 dark:from-slate-950 dark:via-slate-950 dark:to-indigo-950/20">
+      <div className="flex flex-col gap-5 border-b border-border/50 bg-card/90 px-5 pb-6 pt-5 shadow-sm rounded-2xl backdrop-blur-sm dark:bg-slate-900/85 sm:px-6 sm:pt-6">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
@@ -423,82 +423,7 @@ export function EntityManager(props: {
       </div>
 
       <div className="flex-1 overflow-auto p-4 sm:p-6">
-        {viewMode === "table" && showComparisonPanel ? (
-          <div className="mb-6 overflow-hidden rounded-2xl border border-border/60 bg-card shadow-md dark:border-white/10 dark:bg-slate-900/50">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 bg-gradient-to-r from-indigo-500/10 via-transparent to-violet-500/10 px-4 py-3.5 dark:from-indigo-500/15 dark:to-violet-500/10 sm:px-5">
-              <div>
-                <h2 className="text-sm font-bold text-foreground">Comparison snapshot</h2>
-                <p className="text-xs text-muted-foreground">
-                  {filteredEntities.length} entities in current filters — scroll horizontally on small screens.
-                </p>
-              </div>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] text-sm">
-                <thead>
-                  <tr className="border-b border-border/50 bg-muted/40 dark:bg-slate-900/80">
-                    <th className="sticky left-0 z-20 min-w-[140px] bg-muted/95 px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground backdrop-blur-sm dark:bg-slate-900/95">
-                      Metric
-                    </th>
-                    {filteredEntities.map((e) => (
-                      <th
-                        key={e.id}
-                        className="min-w-[160px] max-w-[220px] px-3 py-3 text-left align-bottom"
-                      >
-                        <span className="line-clamp-2 font-semibold text-foreground">{e.entityName}</span>
-                        <span className="mt-0.5 block text-[10px] font-medium uppercase text-muted-foreground">
-                          {entityLabel(e.entityType)}
-                        </span>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/40">
-                  {comparisonMetricRows.map((row, idx) => (
-                    <tr
-                      key={row.label}
-                      className={cn(
-                        "transition-colors hover:bg-muted/30 dark:hover:bg-white/[0.03]",
-                        idx % 2 === 1 && "bg-muted/15 dark:bg-white/[0.02]",
-                      )}
-                    >
-                      <td className="sticky left-0 z-10 border-r border-border/30 bg-card/95 px-4 py-2.5 text-xs font-semibold text-muted-foreground backdrop-blur-sm dark:bg-slate-950/95">
-                        {row.label}
-                      </td>
-                      {filteredEntities.map((e) => (
-                        <td key={e.id} className="max-w-[220px] px-3 py-2.5 text-xs font-medium text-foreground">
-                          <span className="line-clamp-3 break-words">{row.get(e)}</span>
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                  <tr className="bg-muted/20 dark:bg-white/[0.04]">
-                    <td className="sticky left-0 z-10 bg-muted/40 px-4 py-3 text-xs font-semibold backdrop-blur-sm dark:bg-slate-900/90">
-                      Open workspace
-                    </td>
-                    {filteredEntities.map((e) => (
-                      <td key={e.id} className="px-3 py-3">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          className="h-8 gap-1 rounded-lg border-indigo-500/30 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-500/10 dark:text-indigo-300"
-                          onClick={() => {
-                            setSelectedEntityId(e.id);
-                            props.onViewEntity?.(e.id);
-                          }}
-                        >
-                          Details
-                          <ArrowRight className="size-3.5" />
-                        </Button>
-                      </td>
-                    ))}
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        ) : null}
+    
 
         {viewMode === "table" ? (
           <div className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-md dark:border-white/10 dark:bg-slate-900/50">
@@ -718,6 +643,84 @@ export function EntityManager(props: {
             Select a view mode above.
           </div>
         )}
+
+
+            {viewMode === "table" && showComparisonPanel ? (
+          <div className="mb-6 overflow-hidden rounded-2xl border border-border/60 bg-card shadow-md mt-10 dark:border-white/10 dark:bg-slate-900/50">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 bg-gradient-to-r from-indigo-500/10 via-transparent to-violet-500/10 px-4 py-3.5 dark:from-indigo-500/15 dark:to-violet-500/10 sm:px-5">
+              <div>
+                <h2 className="text-sm font-bold text-foreground">Comparison snapshot</h2>
+                <p className="text-xs text-muted-foreground">
+                  {filteredEntities.length} entities in current filters — scroll horizontally on small screens.
+                </p>
+              </div>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[720px] text-sm">
+                <thead>
+                  <tr className="border-b border-border/50 bg-muted/40 dark:bg-slate-900/80">
+                    <th className="sticky left-0 z-20 min-w-[140px] bg-muted/95 px-4 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground backdrop-blur-sm dark:bg-slate-900/95">
+                      Metric
+                    </th>
+                    {filteredEntities.map((e) => (
+                      <th
+                        key={e.id}
+                        className="min-w-[160px] max-w-[220px] px-3 py-3 text-left align-bottom"
+                      >
+                        <span className="line-clamp-2 font-semibold text-foreground">{e.entityName}</span>
+                        <span className="mt-0.5 block text-[10px] font-medium uppercase text-muted-foreground">
+                          {entityLabel(e.entityType)}
+                        </span>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/40">
+                  {comparisonMetricRows.map((row, idx) => (
+                    <tr
+                      key={row.label}
+                      className={cn(
+                        "transition-colors hover:bg-muted/30 dark:hover:bg-white/[0.03]",
+                        idx % 2 === 1 && "bg-muted/15 dark:bg-white/[0.02]",
+                      )}
+                    >
+                      <td className="sticky left-0 z-10 border-r border-border/30 bg-card/95 px-4 py-2.5 text-xs font-semibold text-muted-foreground backdrop-blur-sm dark:bg-slate-950/95">
+                        {row.label}
+                      </td>
+                      {filteredEntities.map((e) => (
+                        <td key={e.id} className="max-w-[220px] px-3 py-2.5 text-xs font-medium text-foreground">
+                          <span className="line-clamp-3 break-words">{row.get(e)}</span>
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                  <tr className="bg-muted/20 dark:bg-white/[0.04]">
+                    <td className="sticky left-0 z-10 bg-muted/40 px-4 py-3 text-xs font-semibold backdrop-blur-sm dark:bg-slate-900/90">
+                      Open workspace
+                    </td>
+                    {filteredEntities.map((e) => (
+                      <td key={e.id} className="px-3 py-3">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-8 gap-1 rounded-lg border-indigo-500/30 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-500/10 dark:text-indigo-300"
+                          onClick={() => {
+                            setSelectedEntityId(e.id);
+                            props.onViewEntity?.(e.id);
+                          }}
+                        >
+                          Details
+                          <ArrowRight className="size-3.5" />
+                        </Button>
+                      </td>
+                    ))}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : null}
       </div>
 
       {/* 3. MODALS */}

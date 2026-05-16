@@ -40,7 +40,7 @@ export function PostLoginWelcomeOverlay({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="pointer-events-none fixed inset-0 z-[399] bg-slate-950/20 backdrop-blur-[2px]"
+            className="pointer-events-none fixed inset-0 z-[399] bg-slate-950/40 backdrop-blur-[10px]"
           />
           <motion.div
             key="welcome-v2"

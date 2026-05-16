@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { CalendarRange, Columns3, Filter, LayoutGrid, List, Search, SlidersHorizontal, X } from "lucide-react";
+import { BarChart2, CalendarRange, ChevronDown, Columns3, Filter, LayoutGrid, List, Loader2, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 
 export type TaskViewMode = "grid" | "list" | "kanban";
 
@@ -34,6 +34,11 @@ type Props = {
   scope: string;
   onScope: (v: string) => void;
   onClearFilters: () => void; // new filtter for clearing all filters at oncee
+  statsOpen: boolean;
+  onToggleStats: () => void;
+  viewDropdownOptions?: Array<{ id: string; label: string; added: boolean }>;
+  onAddView?: (id: string) => void;
+  isViewSwitching?: boolean;
   // startDate: Date | null;
   // onStartDateChange: (date: Date | null) => void;
   // dueDate: Date | null;
@@ -65,6 +70,11 @@ export function TaskFiltersToolbar(props: Props) {
     scope,
     onScope,
     onClearFilters,
+    statsOpen,
+    onToggleStats,
+    viewDropdownOptions,
+    onAddView,
+    isViewSwitching = false,
     // startDate,
     // onStartDateChange,
     // dueDate,
@@ -72,6 +82,17 @@ export function TaskFiltersToolbar(props: Props) {
   } = props;
   const activeView = activeStandardView ?? view;
 
+  const [viewMenuOpen, setViewMenuOpen] = React.useState(false);
+  const viewMenuRef = React.useRef<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    if (!viewMenuOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      if (!viewMenuRef.current?.contains(e.target as Node)) setViewMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [viewMenuOpen]);
 
   const hasActiveFilters =
     workspace !== "all" ||
@@ -80,9 +101,9 @@ export function TaskFiltersToolbar(props: Props) {
     assigned !== "all" ||
     scope !== "all" ||
     query !== "";
-    //  ||
-    // !!startDate ||
-    // !!dueDate;
+  //  ||
+  // !!startDate ||
+  // !!dueDate;
 
   return (
     <div className="space-y-3 rounded-2xl border border-border/60 bg-white/90 p-4 shadow-sm dark:border-white/10 dark:bg-neutral-900/90">
@@ -108,17 +129,9 @@ export function TaskFiltersToolbar(props: Props) {
             {filtersOpen ? "Hide filters" : "Filters"}
           </Button>
 
-          {/* Date filters disabled — startDate/dueDate props removed from interface
-          <div className="relative">
-            <CalendarRange className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-            <input type="date" />
-          </div>
-          <div className="relative">
-            <CalendarRange className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground pointer-events-none" />
-            <input type="date" />
-          </div>
-          */}
+       
           {showViewToggle ? (
+            <div className="inline-flex items-center gap-2">
             <div className="inline-flex rounded-xl border border-border/80 bg-muted/40 p-1 dark:border-white/10 dark:bg-white/5">
               <button
                 type="button"
@@ -175,7 +188,58 @@ export function TaskFiltersToolbar(props: Props) {
                 </button>
               ))}
             </div>
+            {isViewSwitching && (
+              <Loader2 className="size-4 animate-spin text-muted-foreground" />
+            )}
+            </div>
           ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-10 gap-1.5 rounded-xl"
+            onClick={onToggleStats}
+          >
+            <BarChart2 className="size-4" />
+            {statsOpen ? "Hide stats" : "Stats"}
+          </Button>
+          <div className="relative" ref={viewMenuRef}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-10 gap-1.5 rounded-xl"
+                onClick={() => setViewMenuOpen((v) => !v)}
+              >
+                <Plus className="size-4" />
+                View
+                <ChevronDown className={cn("size-3.5 transition", viewMenuOpen && "rotate-180")} />
+              </Button>
+              {viewMenuOpen && (
+                <div className="absolute right-0 top-[calc(100%+6px)] z-30 min-w-40 rounded-lg border border-border/70 bg-card p-1 shadow-lg dark:border-white/10">
+                  {viewDropdownOptions && viewDropdownOptions.length > 0 ? (
+                    viewDropdownOptions.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={cn(
+                          "flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs",
+                          opt.added
+                            ? "cursor-pointer text-[#6366F1] hover:bg-[#6366F1]/10"
+                            : "text-foreground hover:bg-muted",
+                        )}
+                        onClick={() => { onAddView?.(opt.id); setViewMenuOpen(false); }}
+                      >
+                        <span>{opt.label}</span>
+                        {opt.added && <span className="text-[10px]">Added</span>}
+                      </button>
+                    ))
+                  ) : (
+                    <p className="px-2 py-2 text-xs text-muted-foreground">No views available</p>
+                  )}
+                </div>
+              )}
+            </div>
         </div>
       </div>
 

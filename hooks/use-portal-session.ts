@@ -165,9 +165,7 @@ export function hasActivePlan(data: PortalSessionPayload | undefined): boolean {
   const validStatus =
     status === "ACTIVE" ||
     status === "TRIALING" ||
-    status === "PAST_DUE" ||
-    status === "CANCELED" ||
-    status === "EXPIRED";
+    status === "PAST_DUE";
 
   return hasPlan && validStatus;
 }

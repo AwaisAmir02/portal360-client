@@ -25,8 +25,12 @@ export type TenantUsageSnapshot = {
     limitLabel: string | null;
   };
   users: TenantUsageMeter;
+  /** Productivity Centre worksheets (`maxWorksheets`). */
   worksheets: TenantUsageMeter;
+  /** CRM client groups / households (`maxWorkspaces`). */
+  clientRecords: TenantUsageMeter;
   contacts: TenantUsageMeter;
+  /** Legal entities — companies, trusts (`maxClients`). */
   crmEntities: TenantUsageMeter;
   tasks: TenantUsageMeter;
 };

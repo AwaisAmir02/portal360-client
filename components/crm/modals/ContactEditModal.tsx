@@ -16,6 +16,13 @@ import {
   LockKeyhole, Heart, Globe, Settings, FileCheck,
 } from "lucide-react";
 import { type CrmContactV2 } from "@/lib/crm/types";
+import {
+  buildContactUpdatePayload,
+  portalPasswordRequired,
+} from "@/lib/crm/contact-update-payload";
+import { apiErrorMessage } from "@/lib/api-client";
+import { isPlanLimitError } from "@/lib/limit-errors";
+import { usePlanUpgradeModal } from "@/hooks/use-plan-upgrade-modal";
 import { VerifimeContactKycPanel } from "@/components/crm/verifime/VerifimeContactKycPanel";
 
 interface ContactEditModalProps {
@@ -39,6 +46,7 @@ export function ContactEditModal({ open, onClose, contactId, entityContextId }: 
   const { data: entitiesData } = useCrmEntities();
   const entities = entitiesData?.rows ?? [];
   const { updateEntityContact } = useCrmMutations();
+  const { handlePlanLimitError, PlanUpgradeModal: planUpgradeModal } = usePlanUpgradeModal();
   const needProfile =
     Boolean(open && contactId) &&
     !entities.some((e: any) => e.contacts?.some((x: any) => x.id === contactId));
@@ -79,11 +87,17 @@ export function ContactEditModal({ open, onClose, contactId, entityContextId }: 
   const [formData, setFormData] = React.useState<Partial<CrmContactV2>>({});
   /** Never loaded from API — only sent on save when portal access is enabled. */
   const [portalPasswordDraft, setPortalPasswordDraft] = React.useState("");
+  const [hadPortalAccess, setHadPortalAccess] = React.useState(false);
   const [saveError, setSaveError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
-    if (contact) setFormData(contact);
-    else setFormData({});
+    if (contact) {
+      setFormData(contact);
+      setHadPortalAccess(Boolean(contact.hasPortalAccess));
+    } else {
+      setFormData({});
+      setHadPortalAccess(false);
+    }
   }, [contact]);
 
   React.useEffect(() => {
@@ -137,20 +151,33 @@ export function ContactEditModal({ open, onClose, contactId, entityContextId }: 
       setActiveTab("practice");
       return;
     }
+    if (
+      portalPasswordRequired(
+        Boolean(formData.hasPortalAccess),
+        hadPortalAccess,
+        portalPasswordDraft,
+      )
+    ) {
+      setSaveError(
+        "Enter a portal password the first time you enable access (or turn off portal access and save).",
+      );
+      setActiveTab("practice");
+      return;
+    }
     try {
-      const payload: Record<string, unknown> = { ...formData };
-      if (formData.hasPortalAccess && portalPasswordDraft.trim()) {
-        payload.portalPassword = portalPasswordDraft.trim();
-      }
-      await updateEntityContact.mutateAsync({ contactId, payload: payload as any });
+      const payload = buildContactUpdatePayload(formData, {
+        portalPasswordDraft,
+        hadPortalAccess,
+      });
+      await updateEntityContact.mutateAsync({ contactId, payload });
       setPortalPasswordDraft("");
       if (entityContextId) {
         await qc.invalidateQueries({ queryKey: qk.crmEntityDetail(entityContextId) });
       }
       onClose();
     } catch (err) {
-      console.error("Failed to update contact", err);
-      setSaveError(err instanceof Error ? err.message : "Could not save contact.");
+      if (handlePlanLimitError(err)) return;
+      setSaveError(apiErrorMessage(err) || "Could not save contact.");
     }
   };
 
@@ -1106,6 +1133,7 @@ export function ContactEditModal({ open, onClose, contactId, entityContextId }: 
           </div>
         </div>
       </DialogContent>
+      {planUpgradeModal}
     </Dialog>
   );
 }

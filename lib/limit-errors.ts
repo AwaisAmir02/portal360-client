@@ -13,8 +13,16 @@ export function isPlanLimitError(error: unknown): boolean {
 export function isWorksheetLimitError(error: unknown): boolean {
   const message = apiErrorMessage(error).toLowerCase();
   return (
-    message.includes("plan limit exceeded") &&
-    (message.includes("max workspaces") || message.includes("workspaces"))
+    isPlanLimitError(error) &&
+    (message.includes("max worksheets") || message.includes("worksheets"))
+  );
+}
+
+export function isClientRecordLimitError(error: unknown): boolean {
+  const message = apiErrorMessage(error).toLowerCase();
+  return (
+    isPlanLimitError(error) &&
+    (message.includes("client workspaces") || message.includes("max workspaces"))
   );
 }
 

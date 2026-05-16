@@ -82,7 +82,7 @@ export function usePostChatMessageMutation(roomKey = "general") {
               body: input.body.trim(),
               roomKey,
               messageType: input.messageType ?? "text",
-              attachments: input.attachments,
+              ...(input.attachments?.length ? { attachments: input.attachments } : {}),
               ...(input.replyToId ? { replyToId: input.replyToId } : {}),
             };
       const raw = await apiPost<ApiSuccessEnvelope<ChatMessageRow>, typeof payload>(

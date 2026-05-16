@@ -9,6 +9,11 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { ChatMessageRow, PostChatMessageInput } from "@/hooks/use-chat-messages";
 import { exportChatCsv } from "@/hooks/use-chat-messages";
+import {
+  getChatPlainBody,
+  parseChatMessageBody,
+  resolveChatAssetHref,
+} from "@/lib/chat-message-body";
 import { useChatFeedUplink, useChatTypingState } from "@/hooks/use-chat-socket";
 import type { PickedFile } from "@/components/communication/FileCenterPickerModal";
 import { VoiceNoteClip } from "@/components/communication/VoiceNoteClip";
@@ -117,49 +122,7 @@ function getBubbleColor(key: string) {
 const CHAT_COLOR_STORAGE_KEY = "portal360.chat.bubbleColor";
 
 // ── Types ────────────────────────────────────────────────────────────────────
-const CHAT_RICH_PREFIX = "chat_rich:v1:";
 const CHAT_UPLOAD_FOLDER = "Chat Uploads";
-
-type ParsedRichMessage = {
-  body: string;
-  messageType: "text" | "file" | "voice";
-  attachments: Array<{
-    fileName: string;
-    fileUrl: string;
-    mimeType?: string | null;
-    sizeBytes?: number | null;
-  }>;
-};
-
-function parseRichMessage(body: string): ParsedRichMessage | null {
-  if (!body.startsWith(CHAT_RICH_PREFIX)) return null;
-  const raw = body.slice(CHAT_RICH_PREFIX.length);
-  try {
-    const parsed = JSON.parse(raw) as ParsedRichMessage;
-    if (!parsed || typeof parsed !== "object") return null;
-    const messageType =
-      parsed.messageType === "file" || parsed.messageType === "voice"
-        ? parsed.messageType
-        : "text";
-    return {
-      body: typeof parsed.body === "string" ? parsed.body : "",
-      messageType,
-      attachments: Array.isArray(parsed.attachments)
-        ? parsed.attachments
-            .filter((a) => Boolean(a?.fileName && a?.fileUrl))
-            .slice(0, 5)
-        : [],
-    };
-  } catch {
-    return null;
-  }
-}
-
-function getPlainBody(body: string): string {
-  const rich = parseRichMessage(body);
-  if (rich) return rich.body || "[attachment]";
-  return body;
-}
 
 function formatBytes(value?: number | null): string {
   if (!value || value <= 0) return "";
@@ -206,6 +169,8 @@ export type TeamChatPanelProps = {
   onStartVideoCall?: () => void;
   /** Callback when user sets a reminder on a message */
   onCreateReminder?: (messageId: string, messagePreview: string) => void;
+  /** Extra bottom padding so the global AI assistant FAB does not cover Send. */
+  reserveAssistantSpace?: boolean;
 };
 
 // ── Component ────────────────────────────────────────────────────────────────
@@ -227,6 +192,7 @@ export function TeamChatPanel({
   onStartAudioCall,
   onStartVideoCall,
   onCreateReminder,
+  reserveAssistantSpace = false,
 }: TeamChatPanelProps) {
   const { resolvedTheme } = useTheme();
 
@@ -477,7 +443,7 @@ export function TeamChatPanel({
     if (composerBusy) return;
     try {
       await onSend({
-        body: text || " ",
+        body: text,
         messageType: hasAttachments ? "file" : "text",
         attachments: hasAttachments
           ? fileCenterAttachments.map((f) => ({
@@ -878,7 +844,7 @@ export function TeamChatPanel({
                     undefined,
                     { hour: "2-digit", minute: "2-digit" },
                   );
-                  const rich = parseRichMessage(m.body);
+                  const rich = parseChatMessageBody(m.body);
                   const isHovered = hoveredMessageId === m.id;
                   const menuOpen = messageMenuId === m.id;
 
@@ -952,7 +918,7 @@ export function TeamChatPanel({
                               <button
                                 type="button"
                                 onClick={() => {
-                                  const preview = getPlainBody(m.body).slice(
+                                  const preview = getChatPlainBody(m.body).slice(
                                     0,
                                     60,
                                   );
@@ -992,7 +958,7 @@ export function TeamChatPanel({
                                     className="flex w-full items-center gap-2.5 px-3 py-2.5 text-sm text-foreground transition hover:bg-muted"
                                     onClick={() => {
                                       void navigator.clipboard.writeText(
-                                        getPlainBody(m.body),
+                                        getChatPlainBody(m.body),
                                       );
                                       setMessageMenuId(null);
                                     }}
@@ -1071,7 +1037,7 @@ export function TeamChatPanel({
                                   "Member"}
                               </p>
                               <p className="line-clamp-2 break-words">
-                                {getPlainBody(m.replyTo.body)}
+                                {getChatPlainBody(m.replyTo.body)}
                               </p>
                             </div>
                           )}
@@ -1148,7 +1114,12 @@ export function TeamChatPanel({
         </div>
 
         {/* ── Composer ────────────────────────────────────────────────── */}
-        <div className="shrink-0 border-t border-border/60 bg-card/80 px-3 py-3 sm:px-4">
+        <div
+          className={cn(
+            "shrink-0 border-t border-border/60 bg-card/80 px-3 py-3 sm:px-4",
+            reserveAssistantSpace && "pb-24 pr-4 sm:pb-28 sm:pr-6",
+          )}
+        >
           {/* Typing indicator */}
           {typingText && (
             <p className="mb-2 flex items-center gap-2 text-[11px] text-muted-foreground">
@@ -1268,7 +1239,7 @@ export function TeamChatPanel({
                         "Member"}
                     </p>
                     <p className="truncate text-[11px] text-muted-foreground">
-                      {getPlainBody(replyToMessage.body)}
+                      {getChatPlainBody(replyToMessage.body)}
                     </p>
                   </div>
                   <button
@@ -1560,10 +1531,11 @@ function MessageContent({
   mine,
   messageId,
 }: {
-  rich: ParsedRichMessage;
+  rich: ReturnType<typeof parseChatMessageBody>;
   mine: boolean;
   messageId: string;
 }) {
+  if (!rich) return null;
   return (
     <div className="space-y-2">
       {rich.body && (
@@ -1571,25 +1543,26 @@ function MessageContent({
           {rich.body}
         </p>
       )}
-      {rich.attachments.map((a) =>
-        rich.messageType === "voice" ? (
+      {rich.attachments.map((a) => {
+        const assetHref = resolveChatAssetHref(a.fileUrl);
+        return rich.messageType === "voice" ? (
           <div
             key={`${messageId}:${a.fileUrl}`}
             className={cn("rounded-xl", mine && "[&_*]:text-white")}
           >
-            <VoiceNoteClip url={a.fileUrl} title="Voice note" compact />
+            <VoiceNoteClip url={assetHref} title="Voice note" compact />
           </div>
         ) : a.mimeType?.startsWith("image/") ? (
           <a
             key={`${messageId}:${a.fileUrl}`}
-            href={a.fileUrl}
+            href={assetHref}
             target="_blank"
             rel="noreferrer"
             className="block"
             title={a.fileName}
           >
             <img
-              src={a.fileUrl}
+              src={assetHref}
               alt={a.fileName}
               className="max-w-[200px] rounded-xl border border-white/20 object-cover"
               style={{ maxHeight: 160 }}
@@ -1608,7 +1581,7 @@ function MessageContent({
         ) : (
           <a
             key={`${messageId}:${a.fileUrl}`}
-            href={a.fileUrl}
+            href={assetHref}
             target="_blank"
             rel="noreferrer"
             className={cn(
@@ -1645,8 +1618,8 @@ function MessageContent({
               )}
             />
           </a>
-        ),
-      )}
+        );
+      })}
     </div>
   );
 }

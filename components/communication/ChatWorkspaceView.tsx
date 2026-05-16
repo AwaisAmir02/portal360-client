@@ -146,16 +146,44 @@ export function ChatWorkspaceView({
     return teamMembers.find((m) => m.id === otherId) ?? null;
   }, [activeRoomKey, teamMembers, userId]);
 
+  const memberDisplayName = React.useCallback((member: TeamMember) => {
+    return (
+      member.fullName?.trim() ||
+      [member.firstName, member.lastName].filter(Boolean).join(" ") ||
+      member.email.split("@")[0] ||
+      "Member"
+    );
+  }, []);
+
   const chatCallPeer = React.useMemo(() => {
-    if (!activeDmMember) return null;
-    const name =
-      activeDmMember.fullName?.trim() ||
-      [activeDmMember.firstName, activeDmMember.lastName]
-        .filter(Boolean)
-        .join(" ") ||
-      activeDmMember.email;
-    return { userId: activeDmMember.id, displayName: name };
-  }, [activeDmMember]);
+    if (activeDmMember) {
+      return {
+        userId: activeDmMember.id,
+        displayName: memberDisplayName(activeDmMember),
+      };
+    }
+
+    if (activeRoomKey.startsWith("crm-entity:")) {
+      const peer = teamMembers
+        .filter((m) => m.isActive !== false && m.id !== userId)
+        .sort((a, b) => {
+          const aOnline = a.presenceStatus === "online" ? 1 : 0;
+          const bOnline = b.presenceStatus === "online" ? 1 : 0;
+          return bOnline - aOnline;
+        })[0];
+      if (peer) {
+        return { userId: peer.id, displayName: memberDisplayName(peer) };
+      }
+    }
+
+    return null;
+  }, [
+    activeDmMember,
+    activeRoomKey,
+    memberDisplayName,
+    teamMembers,
+    userId,
+  ]);
 
   // ── Build channel list ──────────────────────────────────────────────────
   const channels: Channel[] = React.useMemo(() => {
@@ -482,7 +510,7 @@ export function ChatWorkspaceView({
           scheduleFromChatBusy={createTimelineItem?.isPending ?? false}
           onScheduleFromChat={handleScheduleFromChat}
           onStartAudioCall={
-            callUi && chatCallPeer
+            callUi && chatCallPeer && !isClientPortalUser
               ? () =>
                   callUi.startCall("audio", chatCallPeer, {
                     entityId: selectedEntityId ?? undefined,
@@ -490,13 +518,14 @@ export function ChatWorkspaceView({
               : undefined
           }
           onStartVideoCall={
-            callUi && chatCallPeer
+            callUi && chatCallPeer && !isClientPortalUser
               ? () =>
                   callUi.startCall("video", chatCallPeer, {
                     entityId: selectedEntityId ?? undefined,
                   })
               : undefined
           }
+          reserveAssistantSpace
           onCreateReminder={
             selectedEntityId && createTimelineItem
               ? handleCreateReminder

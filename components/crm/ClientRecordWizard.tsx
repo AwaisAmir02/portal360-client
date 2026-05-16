@@ -23,6 +23,7 @@ import {
 } from "@/lib/crm/api";
 import { Badge } from "@/components/ui/badge";
 import { useCrmDirectoryContacts, useCrmEntities, useCrmHubPreferences, useCrmMutations } from "@/hooks/crm/use-crm";
+import { usePlanUpgradeModal } from "@/hooks/use-plan-upgrade-modal";
 import type { CrmClientRecordV2Row, CrmEntityV2ListRow } from "@/lib/crm/types";
 import type { CreateCrmClientRecordPayload } from "@/lib/crm/types";
 import {
@@ -296,6 +297,7 @@ export function ClientRecordWizard(props: {
 }) {
   const isEditMode = Boolean(props.editRecordId?.trim());
   const isClientSelfServe = Boolean(props.inviteToken?.trim());
+  const { handlePlanLimitError, PlanUpgradeModal: planUpgradeModal } = usePlanUpgradeModal();
   const { data: hubPrefs } = useCrmHubPreferences(!isClientSelfServe);
   const tierOptions = useMemo(
     () =>
@@ -535,6 +537,7 @@ export function ClientRecordWizard(props: {
       setCreatedClientId(res.record.id);
       setStep(4); // Success step
     } catch (e) {
+      if (handlePlanLimitError(e)) return;
       showToast({ type: "error", text: apiErrorMessage(e) || "Save failed." }, 9000);
     } finally {
       setBusy(false);
@@ -1369,6 +1372,7 @@ export function ClientRecordWizard(props: {
           {toast.text}
         </div>
       )}
+      {planUpgradeModal}
     </form>
   );
 }

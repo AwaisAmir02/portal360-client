@@ -1263,7 +1263,14 @@ export function PortalAppShell({
             </main>
             {/* Assistant z-40: below CRM/dialog overlays (z-50) so modal footers stay clickable. */}
             {!hideAssistantButton ? (
-              <div className="pointer-events-none fixed bottom-4 right-4 z-40 flex flex-col-reverse items-end gap-2 sm:bottom-6 sm:right-6">
+              <div
+                className={cn(
+                  "pointer-events-none fixed z-40 flex flex-col-reverse items-end gap-2",
+                  pathname?.startsWith("/communicationcenter")
+                    ? "bottom-28 right-4 sm:bottom-32 sm:right-6"
+                    : "bottom-4 right-4 sm:bottom-6 sm:right-6",
+                )}
+              >
                 <div className="pointer-events-auto">
                   <AiAssistantToggle
                     open={assistantOpen}

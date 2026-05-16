@@ -26,6 +26,7 @@ import {
 import { cn } from "@/lib/utils";
 import { crmContactLabel } from "@/lib/crm/display-labels";
 import { useCrmMutations } from "@/hooks/crm/use-crm";
+import { usePlanUpgradeModal } from "@/hooks/use-plan-upgrade-modal";
 import { useCrmEntities } from "@/hooks/crm/use-crm";
 import { apiGet, apiErrorMessage } from "@/lib/api-client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -159,6 +160,7 @@ export function AddClientWizard(props: {
   /** Pre-fill parent entity (e.g. when adding from clients table). Optional — user can change. */
   seedParentEntityId?: string | null;
 }) {
+  const { handlePlanLimitError, PlanUpgradeModal: planUpgradeModal } = usePlanUpgradeModal();
   const [step, setStep] = useState(1);
   const [stepError, setStepError] = useState<string | null>(null);
   const submitModeRef = useRef<"close" | "next">("close");
@@ -593,6 +595,7 @@ export function AddClientWizard(props: {
       setStep(1);
       props.onCreated?.({ keepOpen, lastEntityId });
     } catch (error) {
+      if (handlePlanLimitError(error)) return;
       showToast(
         { type: "error", text: apiErrorMessage(error) || "Create failed. Fix fields or try again." },
         10000,
@@ -1620,6 +1623,7 @@ export function AddClientWizard(props: {
           {toast.text}
         </div>
       ) : null}
+      {planUpgradeModal}
     </form>
   );
 }

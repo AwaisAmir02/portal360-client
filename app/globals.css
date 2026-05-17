@@ -589,6 +589,40 @@
   will-change: transform;
 }
 
+/* Enterprise controls — horizontal scrolling feature cards */
+@keyframes enterprise-cards-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.enterprise-marquee-shell {
+  overflow: hidden;
+}
+
+.enterprise-cards-marquee-track {
+  display: flex;
+  width: max-content;
+  gap: 1rem;
+  animation: enterprise-cards-marquee 85s linear infinite;
+}
+
+.enterprise-cards-marquee-track:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enterprise-cards-marquee-track {
+    animation: none;
+    flex-wrap: wrap;
+    width: 100%;
+    justify-content: center;
+  }
+}
+
 /* ── react-phone-input-2 theme override ─────────────────── */
 .phone-input-wrapper .react-tel-input .form-control {
   width: 100% !important;

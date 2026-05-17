@@ -23,7 +23,7 @@ export async function performPortalLogout(
   const {
     callApi = true,
     queryClient,
-    redirectTo = "/sign-in",
+    redirectTo = "/",
     useHardRedirect = true,
   } = options;
 
@@ -59,4 +59,18 @@ export function hasPortalAccessToken(): boolean {
   } catch {
     return false;
   }
+}
+
+export function hasPortalRefreshToken(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return Boolean(window.localStorage.getItem("portal360-refresh-token"));
+  } catch {
+    return false;
+  }
+}
+
+/** True when any stored session credential exists (access or refresh). */
+export function hasPortalSessionToken(): boolean {
+  return hasPortalAccessToken() || hasPortalRefreshToken();
 }

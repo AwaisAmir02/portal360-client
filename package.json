@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev -p 3000",
+    "dev": "next dev -p 3000 --webpack",
+    "dev:turbo": "next dev -p 3000",
     "build": "next build",
     "start": "node ./node_modules/next/dist/bin/next start -p ${PORT:-3000} -H 0.0.0.0",
     "lint": "eslint"
@@ -13,11 +14,12 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
+    "@gsap/react": "^2.1.2",
     "@heroui/react": "^2.8.10",
     "@heroui/theme": "^2.4.26",
     "@hookform/resolvers": "^5.2.2",
     "@simplewebauthn/browser": "^13.3.0",
-    "@tabler/icons-react": "^3.40.0",
+    "@tabler/icons-react": "^3.44.0",
     "@tanstack/react-query": "^5.95.2",
     "@types/dagre": "^0.7.54",
     "@types/papaparse": "^5.5.2",

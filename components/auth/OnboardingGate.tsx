@@ -9,6 +9,7 @@ import { performPortalLogout } from "@/lib/portal-logout";
 import {
   canUsePortalWorkspace,
   hasActivePlan,
+  useHasPortalSessionToken,
   usePortalSession,
 } from "@/hooks/use-portal-session";
 
@@ -23,8 +24,15 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
     clientSnapshot,
     serverSnapshot,
   );
+  const hasToken = useHasPortalSessionToken();
   const { data, isPending, isError, refetch, isFetching } = usePortalSession();
   const billingRefetchDoneRef = useRef(false);
+
+  useEffect(() => {
+    if (mounted && !hasToken) {
+      router.replace("/sign-in");
+    }
+  }, [mounted, hasToken, router]);
 
   useEffect(() => {
     if (isPending || !data) return;
@@ -50,6 +58,10 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
   }, [isError, router]);
 
   if (!mounted) {
+    return null;
+  }
+
+  if (!hasToken) {
     return null;
   }
 
@@ -132,7 +144,7 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
                 variant="outline"
                 className="rounded-xl"
                 onClick={() => {
-                  void performPortalLogout({ redirectTo: "/sign-in" });
+                  void performPortalLogout({ redirectTo: "/" });
                 }}
               >
                 Sign out

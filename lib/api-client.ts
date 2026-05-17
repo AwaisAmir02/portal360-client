@@ -1,4 +1,5 @@
 import { DEFAULT_BACKEND_ORIGIN } from "@/lib/backend-default-origin";
+import { isPublicAppPath } from "@/lib/public-app-paths";
 
 export type ApiError = {
   message: string;
@@ -249,10 +250,11 @@ async function requestJson<T>(
         return requestJson<T>(path, init, true);
       }
       if (typeof window !== "undefined") {
+        removeStoredTokens();
         window.dispatchEvent(new Event("portal360-auth-changed"));
         const p = window.location?.pathname || "";
         const s = window.location?.search || "";
-        if (!p.startsWith("/sign-in")) {
+        if (!p.startsWith("/sign-in") && !isPublicAppPath(p)) {
           window.location.assign(
             `/sign-in?next=${encodeURIComponent(`${p}${s}`)}`,
           );

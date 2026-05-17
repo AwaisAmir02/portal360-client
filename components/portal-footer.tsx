@@ -3,46 +3,50 @@
 import Image from "next/image";
 import Link from "next/link";
 
+import { marketingRoutes } from "@/lib/marketing-routes";
+
 const FOOTER_LINKS = [
   {
     heading: "Solutions",
     links: [
-      { label: "Software for Accountants", href: "#solutions-accountants" },
-      { label: "Platform for Bookkeepers", href: "#solutions-bookkeepers" },
-      { label: "Tools for Fractional CFOs", href: "#solutions-cfos" },
-      { label: "Advisory Firm Management", href: "#solutions-advisory" },
+      { label: "Software for Accountants", href: marketingRoutes.solutions.accountants },
+      { label: "Platform for Bookkeepers", href: marketingRoutes.solutions.bookkeepers },
+      { label: "Tools for Fractional CFOs", href: marketingRoutes.solutions.fractionalCfos },
+      { label: "Advisory Firm Management", href: marketingRoutes.solutions.advisoryFirms },
     ],
   },
   {
     heading: "Features",
     links: [
-      { label: "CRM & Client Onboarding", href: "#crm-onboarding" },
-      { label: "Communication Centre", href: "#communication" },
-      { label: "Productivity Centre", href: "#productivity" },
-      { label: "Entity & File Management", href: "#entity-management" },
-      { label: "Client Approvals & eSignatures", href: "#esignatures" },
+      { label: "CRM & Client Onboarding", href: marketingRoutes.features.crm },
+      { label: "Communication Centre", href: marketingRoutes.features.communication },
+      { label: "Productivity Centre", href: marketingRoutes.features.productivity },
+      { label: "Entity & File Management", href: marketingRoutes.features.entity },
+      { label: "Client Approvals & eSignatures", href: marketingRoutes.features.esignatures },
     ],
   },
   {
     heading: "Integrations",
     links: [
-      { label: "Xero", href: "#integration" },
-      { label: "QuickBooks", href: "#integration" },
-      { label: "MYOB", href: "#integration" },
-      { label: "Microsoft 365", href: "#integration" },
-      { label: "Google Workspace", href: "#integration" },
-      { label: "ATO / AML / ASIC", href: "#integration" },
+      { label: "Xero", href: "/#marketplace" },
+      { label: "QuickBooks", href: "/#marketplace" },
+      { label: "MYOB", href: "/#marketplace" },
+      { label: "Microsoft 365", href: marketingRoutes.features.communication },
+      { label: "Google Workspace", href: marketingRoutes.features.communication },
+      { label: "ATO / AML / ASIC", href: marketingRoutes.solutions.accountants },
     ],
   },
   {
     heading: "Company",
     links: [
       { label: "About Us", href: "#" },
-      { label: "Information Security", href: "#security" },
-      { label: "Blog", href: "#blog" },
-      { label: "Help Centre", href: "#help" },
-      { label: "Contact", href: "/contact" },
-      { label: "Packages", href: "/packages" },
+      { label: "Information Security", href: marketingRoutes.security },
+      { label: "Blog", href: "/blog" },
+      { label: "Pricing", href: marketingRoutes.pricing },
+      { label: "FAQ", href: marketingRoutes.faq },
+      { label: "Help & Support", href: marketingRoutes.help },
+      { label: "Contact", href: marketingRoutes.contact },
+      { label: "Get started", href: marketingRoutes.getStarted },
     ],
   },
 ];
@@ -90,16 +94,10 @@ export function PortalFooter() {
             {/* CTA buttons */}
             <div className="flex flex-col gap-2 pt-1">
               <Link
-                href="/get-started"
+                href={marketingRoutes.getStarted}
                 className="inline-flex h-9 w-fit items-center justify-center rounded-full bg-primary px-5 text-xs font-semibold text-primary-foreground shadow-sm transition hover:opacity-90"
               >
                 Start Free Trial
-              </Link>
-              <Link
-                href="/contact"
-                className="inline-flex h-9 w-fit items-center justify-center rounded-full border border-border bg-muted/50 px-5 text-xs font-semibold text-foreground transition hover:bg-muted"
-              >
-                Book a Demo
               </Link>
             </div>
           </div>
@@ -133,13 +131,13 @@ export function PortalFooter() {
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-6 py-5 text-xs text-muted-foreground md:flex-row md:px-10">
           <p>© {new Date().getFullYear()} Portal 360 — All rights reserved.</p>
           <div className="flex items-center gap-5">
-            <Link href="#" className="transition-colors hover:text-primary">
-              Terms &amp; Conditions
+            <Link href={marketingRoutes.help} className="transition-colors hover:text-primary">
+              Help &amp; Support
             </Link>
-            <Link href="#" className="transition-colors hover:text-primary">
+            <Link href={marketingRoutes.privacyPolicy} className="transition-colors hover:text-primary">
               Privacy Policy
             </Link>
-            <Link href="#" className="transition-colors hover:text-primary">
+            <Link href={marketingRoutes.security} className="transition-colors hover:text-primary">
               Security
             </Link>
           </div>

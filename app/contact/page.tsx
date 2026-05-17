@@ -1,6 +1,7 @@
 import { PortalHeader } from "@/components/portal-header";
 import { PortalFooter } from "@/components/portal-footer";
 import { ContactForm } from "@/components/contact-form";
+import { marketingRoutes } from "@/lib/marketing-routes";
 import {
   Mail,
   MessageSquare,
@@ -144,7 +145,7 @@ export default function ContactPage() {
                 platform tailored to your practice.
               </p>
               <a
-                href="/get-started"
+                href={marketingRoutes.getStarted}
                 className="mt-4 inline-flex h-9 items-center justify-center rounded-full bg-primary px-5 text-xs font-semibold text-primary-foreground shadow-sm transition hover:opacity-90"
               >
                 Start Your Free Trial

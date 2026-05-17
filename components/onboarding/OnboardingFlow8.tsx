@@ -596,7 +596,7 @@ export function OnboardingFlow8() {
       return;
     }
     if (!selectedPlanId) {
-      setXeroErr("Pehle plan select karein, phir Continue with Xero use karein.");
+      setXeroErr("Pehle plan select karein, phir Sign up with Xero use karein.");
       return;
     }
     setXeroLoading(true);
@@ -1486,7 +1486,7 @@ export function OnboardingFlow8() {
                   ) : null}
                   {XERO_AUTH_ENABLED && (
                     <SocialOAuthButton
-                      label="Continue with Xero"
+                      label="Sign up with Xero"
                       loadingLabel="Redirecting to Xero…"
                       iconSrc="/branding/icons8-xero-24.png"
                       loading={xeroLoading}

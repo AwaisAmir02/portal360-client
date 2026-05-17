@@ -1,36 +1,39 @@
-import { PortalHeroSection } from "@/components/portal-hero";
-import { PortalHeader } from "@/components/portal-header";
-import { PortalSolutionsSection } from "@/components/portal-solutions-section";
-import { PortalPlatformBento } from "@/components/portal-platform-bento";
-import { PortalFeaturesCarousel } from "@/components/portal-features-carousel";
-import FeaturesSectionDemo from "@/components/features-section-demo-3";
-import { PortalFooter } from "@/components/portal-footer";
-import { PortalFaq } from "@/components/portal-faq";
 import { HomeRedirectGate } from "@/components/auth/HomeRedirectGate";
-import { Suspense } from "react";
+import { ContactUsSection } from "@/components/marketing/contact-us-section";
+import { CoreSolutionsSection } from "@/components/marketing/core-solutions-section";
+import { EnterpriseControlsSection } from "@/components/marketing/enterprise-controls-section";
+import { HeroSection } from "@/components/marketing/hero-section";
+import { MobileAccessSection } from "@/components/marketing/mobile-access-section";
+import { ProblemSection } from "@/components/marketing/problem-section";
+import { SecuritySection } from "@/components/marketing/security-section";
+import { PortalFaq } from "@/components/portal-faq";
+import { PortalFooter } from "@/components/portal-footer";
+import { PricingSection } from "@/components/pricing/PricingSection";
+import { Integrations3dMarquee } from "@/components/marketing/integrations-3d-marquee";
+import { MegaHeader } from "@/components/marketing/mega-header";
+import { PlatformExpandableCards } from "@/components/marketing/platform-expandable-cards";
+import { PracticeSyncSection } from "@/components/marketing/practice-sync-section";
 
 export default function Home() {
   return (
-    <main className="relative min-h-screen bg-background">
+    <>
       <HomeRedirectGate />
-      <PortalHeader />
-      <PortalHeroSection />
-      <PortalSolutionsSection />
-      <section
-        id="features"
-        aria-labelledby="features-heading"
-        className="relative z-10 scroll-mt-28 border-t border-border/60 bg-background py-16 md:scroll-mt-32 md:py-24"
-      >
-        <Suspense fallback={null}>
-          <PortalPlatformBento />
-        </Suspense>
-        <div className="mt-16">
-          <FeaturesSectionDemo />
-        </div>
-      </section>
-      <PortalFeaturesCarousel />
-      <PortalFaq />
-      <PortalFooter />
-    </main>
+      <MegaHeader />
+      <main className="relative z-0 flex-1">
+        <HeroSection />
+        <ProblemSection />
+        <CoreSolutionsSection />
+        <PlatformExpandableCards />
+        <PracticeSyncSection />
+        <Integrations3dMarquee />
+        <SecuritySection />
+        <MobileAccessSection />
+        <EnterpriseControlsSection />
+        <PricingSection />
+        <PortalFaq />
+        <ContactUsSection />
+        <PortalFooter />
+      </main>
+    </>
   );
 }

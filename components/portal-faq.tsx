@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Plus, Minus, MessageCircle } from "lucide-react";
+import { marketingRoutes } from "@/lib/marketing-routes";
 import { cn } from "@/lib/utils";
 import { DotGrid, PlusMark, FloatDot, DashedLine, CircleRing, CurvedArrow } from "@/components/ui/decorative-elements";
 
@@ -231,7 +232,7 @@ export function PortalFaq() {
             Our team is happy to help — reach out and we'll get back to you quickly.
           </p>
           <a
-            href="/contact"
+            href={marketingRoutes.contact}
             className="mt-1 inline-flex items-center rounded-full px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:opacity-90"
             style={{ background: "linear-gradient(135deg, #8B5CF6 0%, #3A67EC 100%)" }}
           >

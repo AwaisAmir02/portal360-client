@@ -10,7 +10,7 @@ export function linkedAccountAuthMessage(
     return "This email is already registered. Sign in with your email and password.";
   }
   if (p === "XERO") {
-    return "This email is already linked to Xero. Use Continue with Xero to sign in.";
+    return "This email is already linked to Xero. Use Sign in with Xero to sign in.";
   }
   return "This email is already registered. Sign in with your existing method.";
 }

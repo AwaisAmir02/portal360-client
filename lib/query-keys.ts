@@ -74,6 +74,8 @@ export const qk = {
   xpmOnboarding: ["integrations", "xpm", "onboarding"] as const,
   xpmGroups: (type?: string) => ["integrations", "xpm", "groups", type ?? "all"] as const,
   xeroStatus: ["integrations", "xero", "status"] as const,
+  xeroAccountingSettings: ["integrations", "xero", "accounting-settings"] as const,
+  xeroOAuthScopes: ["integrations", "xero", "oauth-scopes"] as const,
   xeroContacts: (page: number, q?: string) => ["integrations", "xero", "contacts", page, q ?? ""] as const,
   xeroInvoices: (page: number, q?: string) => ["integrations", "xero", "invoices", page, q ?? ""] as const,
   integrationEntityMappings: (portalId: string, entityType: string) =>

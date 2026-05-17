@@ -700,7 +700,7 @@ export function SignInClient() {
               </p>
               {XERO_AUTH_ENABLED ? (
                 <SocialOAuthButton
-                  label="Continue with Xero"
+                  label="Sign in with Xero"
                   loadingLabel="Redirecting to Xero…"
                   iconSrc={BRAND.xero}
                   loading={xeroLoading}

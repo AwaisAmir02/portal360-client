@@ -260,8 +260,11 @@ export function IntegrationsMarketplace() {
   }, [searchParams, refetch, router, qc]);
 
   const connect = async (id: CatalogItem["id"]) => {
+    if (id === "XERO") {
+      router.push("/marketplace/xero/connect");
+      return;
+    }
     const path =
-      id === "XERO" ? "xero" :
       id === "MYOB" ? "myob" :
       id === "QUICKBOOKS" ? "quickbooks" :
       id === "XPM" ? "xero" :
@@ -282,8 +285,7 @@ export function IntegrationsMarketplace() {
     if (connectProvider !== "XERO") return;
     const xeroConn = connectionFor(connections, "XERO");
     if (xeroConn) return;
-    if (busy) return;
-    void connect("XERO");
+    router.push("/marketplace/xero/connect");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connectProvider, connections, isLoading]);
 

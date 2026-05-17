@@ -87,7 +87,7 @@ export function XeroFinancialDashboard() {
     tenantIds: selectedTenantIds.length > 0 ? selectedTenantIds : undefined,
   };
 
-  const { data, isLoading, isError, refetch, isFetching } = useXeroDashboardQuery(filters, {
+  const { data, isLoading, isError, isFetching } = useXeroDashboardQuery(filters, {
     enabled: connected,
   });
   const refresh = useXeroDashboardRefreshMutation();
@@ -124,7 +124,7 @@ export function XeroFinancialDashboard() {
           variant="outline"
           size="sm"
           disabled={isRefreshing}
-          onClick={() => void refetch()}
+          onClick={() => refresh.mutate(filters)}
           className="gap-2"
         >
           <RefreshCw className={cn("size-3.5", isRefreshing && "animate-spin")} />

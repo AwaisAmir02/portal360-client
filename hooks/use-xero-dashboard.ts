@@ -16,13 +16,17 @@ import type {
   XeroPLReport,
 } from "@/lib/xero-dashboard-types";
 
-function buildDashboardParams(filters: XeroDashboardFilters): URLSearchParams {
+function buildDashboardParams(
+  filters: XeroDashboardFilters,
+  extra?: { force?: boolean },
+): URLSearchParams {
   const sp = new URLSearchParams();
   if (filters.tenantIds?.length) {
     filters.tenantIds.forEach((id) => sp.append("tenantIds", id));
   }
   if (filters.fromDate) sp.set("fromDate", filters.fromDate);
   if (filters.toDate) sp.set("toDate", filters.toDate);
+  if (extra?.force) sp.set("force", "true");
   return sp;
 }
 
@@ -54,10 +58,62 @@ export function useXeroDashboardQuery(
     queryFn: async () => {
       const sp = buildDashboardParams(filters);
       const qs = sp.toString();
-      const raw = await apiGet<ApiSuccessEnvelope<XeroFinancialDashboard>>(
-        `/api/integrations/xero/dashboard${qs ? `?${qs}` : ""}`,
-      );
-      return unwrapApiData(raw);
+      const path = `/api/integrations/xero/dashboard${qs ? `?${qs}` : ""}`;
+      try {
+        const raw = await apiGet<ApiSuccessEnvelope<XeroFinancialDashboard>>(path);
+        const data = unwrapApiData(raw);
+        // #region debug-point A:xero-dashboard-ok
+        fetch("http://127.0.0.1:7777/event", {
+          method: "POST",
+          body: JSON.stringify({
+            sessionId: "xero-dashboard-no-data",
+            runId: "pre",
+            hypothesisId: "A",
+            location: "use-xero-dashboard.ts:useXeroDashboardQuery",
+            msg: "[DEBUG] xero_dashboard_query_ok",
+            data: {
+              path,
+              tenantsIncluded: Array.isArray(data?.tenantsIncluded) ? data.tenantsIncluded.length : null,
+              lastUpdatedAt: (data as any)?.lastUpdatedAt ?? null,
+            },
+            ts: Date.now(),
+          }),
+        }).catch(() => {});
+        // #endregion
+        return data;
+      } catch (e) {
+        // #region debug-point A:xero-dashboard-error
+        fetch("http://127.0.0.1:7777/event", {
+          method: "POST",
+          body: JSON.stringify({
+            sessionId: "xero-dashboard-no-data",
+            runId: "pre",
+            hypothesisId: "A",
+            location: "use-xero-dashboard.ts:useXeroDashboardQuery",
+            msg: "[DEBUG] xero_dashboard_query_error",
+            data: {
+              path,
+              error:
+                e instanceof Error
+                  ? e.message
+                  : typeof e === "object" && e !== null && "message" in e
+                    ? String((e as { message?: unknown }).message)
+                    : String(e),
+              status:
+                typeof e === "object" && e !== null && "status" in e
+                  ? (e as { status?: unknown }).status
+                  : undefined,
+              details:
+                typeof e === "object" && e !== null && "details" in e
+                  ? (e as { details?: unknown }).details
+                  : undefined,
+            },
+            ts: Date.now(),
+          }),
+        }).catch(() => {});
+        // #endregion
+        throw e;
+      }
     },
     enabled: options?.enabled !== false,
     staleTime: 30_000,
@@ -68,7 +124,69 @@ export function useXeroDashboardQuery(
 export function useXeroDashboardRefreshMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: async (filters: XeroDashboardFilters) => {
+      const sp = buildDashboardParams(filters, { force: true });
+      const qs = sp.toString();
+      const path = `/api/integrations/xero/dashboard${qs ? `?${qs}` : ""}`;
+      try {
+        const raw = await apiGet<ApiSuccessEnvelope<XeroFinancialDashboard>>(path);
+        const data = unwrapApiData(raw);
+        // #region debug-point D:xero-dashboard-refresh-ok
+        fetch("http://127.0.0.1:7777/event", {
+          method: "POST",
+          body: JSON.stringify({
+            sessionId: "xero-dashboard-no-data",
+            runId: "pre",
+            hypothesisId: "D",
+            location: "use-xero-dashboard.ts:useXeroDashboardRefreshMutation",
+            msg: "[DEBUG] xero_dashboard_refresh_ok",
+            data: { path },
+            ts: Date.now(),
+          }),
+        }).catch(() => {});
+        // #endregion
+        return data;
+      } catch (e) {
+        // #region debug-point D:xero-dashboard-refresh-error
+        fetch("http://127.0.0.1:7777/event", {
+          method: "POST",
+          body: JSON.stringify({
+            sessionId: "xero-dashboard-no-data",
+            runId: "pre",
+            hypothesisId: "D",
+            location: "use-xero-dashboard.ts:useXeroDashboardRefreshMutation",
+            msg: "[DEBUG] xero_dashboard_refresh_error",
+            data: {
+              path,
+              error:
+                e instanceof Error
+                  ? e.message
+                  : typeof e === "object" && e !== null && "message" in e
+                    ? String((e as { message?: unknown }).message)
+                    : String(e),
+              status:
+                typeof e === "object" && e !== null && "status" in e
+                  ? (e as { status?: unknown }).status
+                  : undefined,
+              details:
+                typeof e === "object" && e !== null && "details" in e
+                  ? (e as { details?: unknown }).details
+                  : undefined,
+            },
+            ts: Date.now(),
+          }),
+        }).catch(() => {});
+        // #endregion
+        throw e;
+      }
+    },
+    onSuccess: async (data, filters) => {
+      const filterKey = {
+        tenantIds: filters.tenantIds ?? [],
+        fromDate: filters.fromDate ?? "",
+        toDate: filters.toDate ?? "",
+      };
+      qc.setQueryData(qk.xeroDashboard(filterKey), data);
       await qc.invalidateQueries({ queryKey: ["integrations", "xero", "dashboard"] });
     },
   });

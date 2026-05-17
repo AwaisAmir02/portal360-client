@@ -7,7 +7,9 @@ import { useCrmEntities } from "@/hooks/crm/use-crm";
 import {
   useCreateXeroInvoiceMutation,
   useIntegrationsQuery,
-  useXeroSyncedRecordsQuery,
+  useXeroCachedRecordsQuery,
+  useXeroConnectionStatusQuery,
+  useXeroRefreshCachedRecordsMutation,
 } from "@/hooks/use-integrations-catalog";
 import type { SyncedDataItemRow } from "@/hooks/use-integrations-catalog";
 import { SelectField } from "@/components/ui/select-field";
@@ -16,11 +18,13 @@ import { Button } from "@/components/ui/button";
 import { apiErrorMessage } from "@/lib/api-client";
 import { useXeroPushEntityMutation, useXeroStatusQuery } from "@/hooks/use-xero";
 import { SyncPushButton } from "@/components/marketplace/SyncPushButton";
-import { X } from "lucide-react";
+import { RefreshCw, X } from "lucide-react";
 
 export default function MarketplaceXeroBillingPage() {
   const { data: connections = [] } = useIntegrationsQuery();
   const xeroConn = connections.find((c) => c.provider === "XERO");
+  const status = useXeroConnectionStatusQuery(Boolean(xeroConn), { refetchIntervalMs: 10_000 });
+  const primaryTenantId = status.data?.tenant?.id ?? xeroConn?.externalOrgId ?? null;
   const [page, setPage] = React.useState(1);
   const pageSize = 50;
   const [filterXeroContactId, setFilterXeroContactId] = React.useState<string>("");
@@ -36,25 +40,28 @@ export default function MarketplaceXeroBillingPage() {
   const createInvoice = useCreateXeroInvoiceMutation();
   const pushInvoices = useXeroPushEntityMutation("invoice");
   const { data: xeroStatus } = useXeroStatusQuery(Boolean(xeroConn));
+  const refreshCache = useXeroRefreshCachedRecordsMutation();
   React.useEffect(() => {
     setPage(1);
   }, [filterXeroContactId, search, sort]);
 
-  const q = useXeroSyncedRecordsQuery({
+  const q = useXeroCachedRecordsQuery({
     resourceType: "Invoices",
     page,
     pageSize,
-    enabled: Boolean(xeroConn),
+    tenantId: primaryTenantId,
+    enabled: Boolean(xeroConn) && Boolean(primaryTenantId),
     refetchIntervalMs: xeroConn ? 12_000 : undefined,
     q: search,
     sortBy: sort === "AMOUNT_DESC" || sort === "AMOUNT_ASC" ? "amount" : "label",
     sortDir: sort === "A_Z" || sort === "AMOUNT_ASC" ? "asc" : "desc",
   });
-  const contactsQ = useXeroSyncedRecordsQuery({
+  const contactsQ = useXeroCachedRecordsQuery({
     resourceType: "Contacts",
     page: 1,
     pageSize: 100,
-    enabled: Boolean(xeroConn),
+    tenantId: primaryTenantId,
+    enabled: Boolean(xeroConn) && Boolean(primaryTenantId),
     sortBy: "label",
     sortDir: "asc",
   });
@@ -192,6 +199,28 @@ export default function MarketplaceXeroBillingPage() {
               first, then filter invoices that reference the same Xero contact. Filter applies to the current result page.
             </p>
           </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!primaryTenantId || refreshCache.isPending}
+            onClick={() => {
+              if (!primaryTenantId) return;
+              refreshCache.mutate(
+                { tenantId: primaryTenantId, resourceType: "Invoices" },
+                {
+                  onSuccess: () => {
+                    void q.refetch();
+                    void contactsQ.refetch();
+                  },
+                },
+              );
+            }}
+            className="gap-2"
+          >
+            <RefreshCw className={refreshCache.isPending ? "size-3.5 animate-spin" : "size-3.5"} />
+            Refresh from Xero
+          </Button>
         </div>
       ) : null}
       <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">

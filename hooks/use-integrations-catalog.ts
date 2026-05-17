@@ -117,6 +117,32 @@ export async function fetchSyncedDataPage(params: {
   return unwrapApiData(raw);
 }
 
+export async function fetchXeroCachedRecordsPage(params: {
+  tenantId?: string;
+  resourceType: string;
+  page?: number;
+  pageSize?: number;
+  force?: boolean;
+  q?: string;
+  sortBy?: "updatedAt" | "label" | "status" | "amount";
+  sortDir?: "asc" | "desc";
+}) {
+  const sp = new URLSearchParams({
+    resourceType: params.resourceType,
+    page: String(params.page ?? 1),
+    pageSize: String(params.pageSize ?? 50),
+  });
+  if (params.tenantId) sp.set("tenantId", params.tenantId);
+  if (params.q?.trim()) sp.set("q", params.q.trim());
+  if (params.sortBy) sp.set("sortBy", params.sortBy);
+  if (params.sortDir) sp.set("sortDir", params.sortDir);
+  if (params.force) sp.set("force", "true");
+  const raw = await apiGet<ApiSuccessEnvelope<SyncedDataPage>>(
+    `/api/integrations/xero/cached-records?${sp.toString()}`,
+  );
+  return unwrapApiData(raw);
+}
+
 export function useIntegrationsQuery(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: qk.integrations,
@@ -219,6 +245,80 @@ export function useXeroSyncedRecordsQuery(options: {
     enabled,
     refetchInterval: enabled ? (refetchIntervalMs ?? false) : false,
     refetchOnWindowFocus: true,
+  });
+}
+
+export function useXeroCachedRecordsQuery(options: {
+  tenantId?: string | null;
+  resourceType: "Contacts" | "Invoices" | "Accounts";
+  page: number;
+  pageSize?: number;
+  enabled?: boolean;
+  refetchIntervalMs?: number;
+  q?: string;
+  sortBy?: "updatedAt" | "label" | "status" | "amount";
+  sortDir?: "asc" | "desc";
+}) {
+  const {
+    tenantId,
+    resourceType,
+    page,
+    pageSize = 50,
+    enabled = true,
+    refetchIntervalMs,
+    q,
+    sortBy,
+    sortDir,
+  } = options;
+  return useQuery({
+    queryKey: [
+      "integrations",
+      "xero",
+      "cached",
+      resourceType,
+      tenantId ?? "",
+      page,
+      q ?? "",
+      sortBy ?? "",
+      sortDir ?? "",
+    ],
+    queryFn: () =>
+      fetchXeroCachedRecordsPage({
+        tenantId: tenantId ?? undefined,
+        resourceType,
+        page,
+        pageSize,
+        q,
+        sortBy,
+        sortDir,
+      }),
+    enabled: enabled && Boolean(tenantId),
+    refetchInterval: enabled ? (refetchIntervalMs ?? false) : false,
+    refetchOnWindowFocus: true,
+  });
+}
+
+export function useXeroRefreshCachedRecordsMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (params: {
+      tenantId: string;
+      resourceType: "Contacts" | "Invoices" | "Accounts";
+    }) => {
+      return fetchXeroCachedRecordsPage({
+        tenantId: params.tenantId,
+        resourceType: params.resourceType,
+        page: 1,
+        pageSize: 1,
+        force: true,
+      });
+    },
+    onSuccess: async (_data, vars) => {
+      await qc.invalidateQueries({
+        queryKey: ["integrations", "xero", "cached", vars.resourceType, vars.tenantId],
+      });
+      await qc.invalidateQueries({ queryKey: ["integrations", "xero", "dashboard"] });
+    },
   });
 }
 
@@ -413,11 +513,33 @@ export function useXeroSetTenantIgnoredMutation() {
   });
 }
 
+export function useXeroSetPrimaryTenantMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ tenantId }: { tenantId: string }) => {
+      const raw = await apiPatch<ApiSuccessEnvelope<{ updated: boolean }>, Record<string, never>>(
+        `/api/integrations/xero/tenants/${encodeURIComponent(tenantId)}/primary`,
+        {},
+      );
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["integrations", "xero", "tenants"] });
+      void qc.invalidateQueries({ queryKey: ["integrations", "xero", "status"] });
+      void qc.invalidateQueries({ queryKey: qk.integrations });
+      void qc.invalidateQueries({ queryKey: qk.xeroDashboardTenants });
+      void qc.invalidateQueries({ queryKey: ["integrations", "xero", "dashboard", "health"] });
+      void qc.invalidateQueries({ queryKey: ["integrations", "xero", "dashboard"] });
+    },
+  });
+}
+
 export type XeroTenant = {
   tenantId: string;
   tenantName: string;
   tenantType: string;
   isIgnored?: boolean;
+  isPrimary?: boolean;
 };
 
 export function useXeroTenantsQuery(enabled = true) {

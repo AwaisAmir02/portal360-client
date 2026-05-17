@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { RefreshCw } from "lucide-react";
+import { AlertTriangle, ExternalLink, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -14,7 +14,7 @@ import {
 } from "@/hooks/use-xero-dashboard";
 import { XeroTenantMultiSelect } from "./XeroTenantMultiSelect";
 import { XeroIncomeExpensesChart } from "./XeroIncomeExpensesChart";
-import type { XeroDashboardFilters } from "@/lib/xero-dashboard-types";
+import type { XeroDashboardFilters, XeroPrimaryStatus } from "@/lib/xero-dashboard-types";
 
 function fmt(n: number | undefined | null, currency?: string | null): string {
   const v = n ?? 0;
@@ -75,6 +75,81 @@ function Skeleton({ className }: { className?: string }) {
   return <div className={cn("animate-pulse rounded-lg bg-muted/40", className)} />;
 }
 
+function formatRelativeTime(iso: string): string {
+  const then = new Date(iso).getTime();
+  if (!Number.isFinite(then)) return "earlier";
+  const diffMs = Date.now() - then;
+  const minutes = Math.floor(diffMs / 60_000);
+  if (minutes < 1) return "moments ago";
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} day${days === 1 ? "" : "s"} ago`;
+  return new Date(iso).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function XeroReconnectBanner(props: {
+  primaryStatus: XeroPrimaryStatus;
+  cacheOnly: boolean;
+  primaryTenantName?: string | null;
+  lastSyncAt?: string | null;
+}) {
+  const { primaryStatus, cacheOnly, primaryTenantName, lastSyncAt } = props;
+  if (primaryStatus !== "needs_reauth" && primaryStatus !== "disconnected") return null;
+
+  const title =
+    primaryStatus === "disconnected"
+      ? "Primary Xero file disconnected"
+      : "Primary Xero file needs reconnection";
+  const detail =
+    primaryStatus === "disconnected"
+      ? `${primaryTenantName ?? "Your primary Xero file"} is no longer connected to Portal 360. Reconnect to refresh data.`
+      : `The connection to ${primaryTenantName ?? "your primary Xero file"} has expired and needs to be re-authorised.`;
+
+  return (
+    <div
+      role="alert"
+      className={cn(
+        "flex flex-wrap items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3",
+        "dark:border-amber-500/30 dark:bg-amber-500/15",
+      )}
+    >
+      <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400" />
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="text-sm font-semibold text-amber-900 dark:text-amber-200">{title}</p>
+        <p className="text-xs text-amber-800/90 dark:text-amber-200/80">
+          {detail}
+          {cacheOnly ? (
+            <>
+              {" "}
+              <span className="inline-flex items-center gap-1 font-medium">
+                <RefreshCw className="size-3" />
+                Showing cached data
+              </span>
+              {lastSyncAt ? ` from ${formatRelativeTime(lastSyncAt)}.` : "."}
+            </>
+          ) : null}
+        </p>
+      </div>
+      <Link
+        href="/marketplace/xero"
+        className={cn(
+          "inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition",
+          "hover:bg-amber-700",
+        )}
+      >
+        Reconnect Xero
+        <ExternalLink className="size-3" />
+      </Link>
+    </div>
+  );
+}
+
 export function XeroFinancialDashboard() {
   const { data: connections = [] } = useIntegrationsQuery();
   const xeroConn = connections.find((c) => c.provider === "XERO");
@@ -82,6 +157,13 @@ export function XeroFinancialDashboard() {
 
   const { data: tenants = [] } = useXeroDashboardTenantsQuery(connected);
   const [selectedTenantIds, setSelectedTenantIds] = React.useState<string[]>([]);
+  const userTouchedSelectionRef = React.useRef(false);
+  const lastPrimaryTenantIdRef = React.useRef<string | null>(null);
+
+  const handleTenantChange = React.useCallback((ids: string[]) => {
+    userTouchedSelectionRef.current = true;
+    setSelectedTenantIds(ids);
+  }, []);
 
   const filters: XeroDashboardFilters = {
     tenantIds: selectedTenantIds.length > 0 ? selectedTenantIds : undefined,
@@ -109,14 +191,48 @@ export function XeroFinancialDashboard() {
 
   const isRefreshing = isFetching || refresh.isPending;
 
+  const primaryTenant = tenants.find((t) => t.isPrimary);
+  const primaryTenantName =
+    primaryTenant?.tenantName ?? data?.tenantsIncluded[0]?.tenantName ?? null;
+  const primaryTenantId = primaryTenant?.tenantId ?? null;
+
+  React.useEffect(() => {
+    if (!connected) return;
+    if (!primaryTenantId) return;
+
+    const lastPrimary = lastPrimaryTenantIdRef.current;
+
+    if (!userTouchedSelectionRef.current && selectedTenantIds.length === 0) {
+      setSelectedTenantIds([primaryTenantId]);
+    } else if (
+      lastPrimary &&
+      lastPrimary !== primaryTenantId &&
+      selectedTenantIds.length === 1 &&
+      selectedTenantIds[0] === lastPrimary
+    ) {
+      setSelectedTenantIds([primaryTenantId]);
+    }
+
+    lastPrimaryTenantIdRef.current = primaryTenantId;
+  }, [connected, primaryTenantId, selectedTenantIds]);
+
   return (
     <div className="space-y-5">
+      {data ? (
+        <XeroReconnectBanner
+          primaryStatus={data.primaryStatus}
+          cacheOnly={data.cacheOnly}
+          primaryTenantName={primaryTenantName}
+          lastSyncAt={primaryTenant?.lastSyncAt ?? null}
+        />
+      ) : null}
+
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <XeroTenantMultiSelect
           tenants={tenants}
           selected={selectedTenantIds}
-          onChange={setSelectedTenantIds}
+          onChange={handleTenantChange}
           disabled={tenants.length === 0}
         />
         <Button

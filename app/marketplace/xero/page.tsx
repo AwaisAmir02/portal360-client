@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import {
   useEnqueueSyncMutation,
   useIntegrationsQuery,
+  useXeroCachedRecordsQuery,
   useXeroConnectionStatusQuery,
   useXeroRetrySyncMutation,
   useXeroSyncedRecordsQuery,
@@ -31,39 +32,46 @@ export default function MarketplaceXeroOverviewPage() {
   const retrySync = useXeroRetrySyncMutation();
   const [syncHint, setSyncHint] = React.useState<string | null>(null);
 
-  const contactsCount = useXeroSyncedRecordsQuery({
+  const primaryTenantId = status.data?.tenant?.id ?? xeroConn?.externalOrgId ?? null;
+
+  const contactsCount = useXeroCachedRecordsQuery({
     resourceType: "Contacts",
     page: 1,
     pageSize: 1,
-    enabled: Boolean(xeroConn),
+    tenantId: primaryTenantId,
+    enabled: Boolean(xeroConn) && Boolean(primaryTenantId),
   });
-  const invoicesCount = useXeroSyncedRecordsQuery({
+  const invoicesCount = useXeroCachedRecordsQuery({
     resourceType: "Invoices",
     page: 1,
     pageSize: 1,
-    enabled: Boolean(xeroConn),
+    tenantId: primaryTenantId,
+    enabled: Boolean(xeroConn) && Boolean(primaryTenantId),
   });
-  const invoicesList = useXeroSyncedRecordsQuery({
+  const invoicesList = useXeroCachedRecordsQuery({
     resourceType: "Invoices",
     page: 1,
     pageSize: 100,
-    enabled: Boolean(xeroConn),
+    tenantId: primaryTenantId,
+    enabled: Boolean(xeroConn) && Boolean(primaryTenantId),
     sortBy: "label",
     sortDir: "asc",
   });
-  const accountsList = useXeroSyncedRecordsQuery({
+  const accountsList = useXeroCachedRecordsQuery({
     resourceType: "Accounts",
     page: 1,
     pageSize: 100,
-    enabled: Boolean(xeroConn),
+    tenantId: primaryTenantId,
+    enabled: Boolean(xeroConn) && Boolean(primaryTenantId),
     sortBy: "label",
     sortDir: "asc",
   });
-  const contactsList = useXeroSyncedRecordsQuery({
+  const contactsList = useXeroCachedRecordsQuery({
     resourceType: "Contacts",
     page: 1,
     pageSize: 100,
-    enabled: Boolean(xeroConn),
+    tenantId: primaryTenantId,
+    enabled: Boolean(xeroConn) && Boolean(primaryTenantId),
     sortBy: "label",
     sortDir: "asc",
   });

@@ -95,7 +95,7 @@ export function CommunicationWorkspaceShell({
         }}
       />
 
-      <div className="min-w-0 flex-1">{children}</div>
+      <div className="h-full min-w-0 flex-1">{children}</div>
 
       {showAccountSetup ? (
         <AccountSetupModal onClose={() => setShowAccountSetup(false)} />

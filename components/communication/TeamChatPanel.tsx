@@ -6,6 +6,7 @@ import { useTheme } from "next-themes";
 import { Theme as EmojiTheme } from "emoji-picker-react";
 import { addToast } from "@heroui/react";
 import { Button } from "@/components/ui/button";
+import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { cn } from "@/lib/utils";
 import type { ChatMessageRow, PostChatMessageInput } from "@/hooks/use-chat-messages";
 import { exportChatCsv } from "@/hooks/use-chat-messages";
@@ -46,7 +47,6 @@ import {
   FileDown,
   MoreHorizontal,
   Bell,
-  ChevronDown,
 } from "lucide-react";
 
 const FileCenterPickerModal = dynamic(
@@ -169,7 +169,7 @@ export type TeamChatPanelProps = {
   onStartVideoCall?: () => void;
   /** Callback when user sets a reminder on a message */
   onCreateReminder?: (messageId: string, messagePreview: string) => void;
-  /** Extra bottom padding so the global AI assistant FAB does not cover Send. */
+  /** Kept for backward-compatible callers; the shell now positions the assistant outside the composer. */
   reserveAssistantSpace?: boolean;
 };
 
@@ -192,7 +192,6 @@ export function TeamChatPanel({
   onStartAudioCall,
   onStartVideoCall,
   onCreateReminder,
-  reserveAssistantSpace = false,
 }: TeamChatPanelProps) {
   const { resolvedTheme } = useTheme();
 
@@ -644,14 +643,14 @@ export function TeamChatPanel({
   // ── Render ───────────────────────────────────────────────────────────────
   return (
     <>
-      <div className="flex h-full min-h-0 w-full max-w-none flex-1 flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
+      <div className="flex h-full min-h-0 w-full max-w-none flex-1 flex-col overflow-hidden bg-card">
 
         {/* ── Header ──────────────────────────────────────────────────── */}
-        <div className="flex shrink-0 flex-col gap-3 border-b border-border/60 bg-muted/20 px-4 py-3 sm:px-5">
-          <div className="flex items-center justify-between gap-3">
+        <div className="flex shrink-0 flex-col gap-3 border-b border-border/60 bg-card px-4 py-3 sm:px-5">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             {/* Title */}
             <div className="flex min-w-0 items-center gap-3">
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-background text-primary">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-muted/40 text-primary">
                 <MessageSquare className="size-4" />
               </div>
               <div className="min-w-0">
@@ -660,7 +659,7 @@ export function TeamChatPanel({
                     {ws ?? "Chat"}
                   </h2>
                   {scheduleTargetLabel && ws !== scheduleTargetLabel && (
-                    <span className="rounded-full border border-border/60 bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                    <span className="rounded-md border border-border/60 bg-muted/40 px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                       {scheduleTargetLabel}
                     </span>
                   )}
@@ -669,13 +668,13 @@ export function TeamChatPanel({
             </div>
 
             {/* Header actions */}
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
               {/* Calls */}
               {onStartAudioCall && (
                 <button
                   type="button"
                   onClick={onStartAudioCall}
-                  className="flex size-8 items-center justify-center rounded-lg border border-border/60 bg-background text-muted-foreground transition hover:border-emerald-400/60 hover:bg-emerald-50 hover:text-emerald-600 dark:hover:bg-emerald-900/20 dark:hover:text-emerald-400"
+                  className="flex size-8 items-center justify-center rounded-md border border-border/60 bg-background text-muted-foreground transition hover:border-emerald-400/60 hover:bg-emerald-50 hover:text-emerald-600 dark:hover:bg-emerald-900/20 dark:hover:text-emerald-400"
                   title="Audio call"
                 >
                   <Phone className="size-3.5" />
@@ -685,7 +684,7 @@ export function TeamChatPanel({
                 <button
                   type="button"
                   onClick={onStartVideoCall}
-                  className="flex size-8 items-center justify-center rounded-lg border border-border/60 bg-background text-muted-foreground transition hover:border-blue-400/60 hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-900/20 dark:hover:text-blue-400"
+                  className="flex size-8 items-center justify-center rounded-md border border-border/60 bg-background text-muted-foreground transition hover:border-blue-400/60 hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-900/20 dark:hover:text-blue-400"
                   title="Video call"
                 >
                   <Video className="size-3.5" />
@@ -698,7 +697,7 @@ export function TeamChatPanel({
                   type="button"
                   onClick={() => setColorPickerOpen((v) => !v)}
                   className={cn(
-                    "flex size-8 items-center justify-center rounded-lg border border-border/60 bg-background text-muted-foreground transition hover:bg-muted hover:text-foreground",
+                    "flex size-8 items-center justify-center rounded-md border border-border/60 bg-background text-muted-foreground transition hover:bg-muted hover:text-foreground",
                     colorPickerOpen && "bg-muted text-foreground",
                   )}
                   title="Bubble colour"
@@ -735,7 +734,7 @@ export function TeamChatPanel({
                 type="button"
                 onClick={() => void handleExport()}
                 disabled={exportBusy}
-                className="flex size-8 items-center justify-center rounded-lg border border-border/60 bg-background text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:opacity-50"
+                className="flex size-8 items-center justify-center rounded-md border border-border/60 bg-background text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:opacity-50"
                 title="Export chat as CSV"
               >
                 {exportBusy ? (
@@ -746,7 +745,7 @@ export function TeamChatPanel({
               </button>
 
               {/* Density toggle */}
-              <div className="inline-flex items-center rounded-lg border border-border/60 bg-background p-0.5">
+              <div className="inline-flex items-center rounded-md border border-border/60 bg-background p-0.5">
                 <button
                   type="button"
                   className={cn(
@@ -774,7 +773,7 @@ export function TeamChatPanel({
               </div>
 
               {/* Connection status */}
-              <div className="flex items-center gap-2 rounded-full border border-border/60 bg-background px-2.5 py-1.5">
+              <div className="flex h-8 items-center gap-2 rounded-md border border-border/60 bg-background px-2.5">
                 {connectionDot}
                 <span className="text-[10px] font-medium text-muted-foreground">
                   {chatFeed === "disconnected"
@@ -789,17 +788,17 @@ export function TeamChatPanel({
         </div>
 
         {/* ── Messages area ───────────────────────────────────────────── */}
-        <div className="relative min-h-0 flex-1 overflow-hidden bg-background">
+        <div className="relative min-h-0 flex-1 overflow-hidden bg-muted/10">
           <div
             ref={scrollRef}
             onScroll={handleScroll}
-            className="h-full overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-5"
+            className="h-full overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-6"
           >
             {isInitialLoading ? (
               <ChatSkeleton />
             ) : ordered.length === 0 ? (
               <div className="flex h-full min-h-[320px] flex-col items-center justify-center gap-3 py-20 text-center">
-                <div className="rounded-3xl border border-border/60 bg-muted/30 p-4">
+                <div className="rounded-xl border border-border/60 bg-background p-4">
                   <MessageSquare className="size-8 text-muted-foreground" />
                 </div>
                 <p className="text-sm font-medium text-foreground">
@@ -813,7 +812,7 @@ export function TeamChatPanel({
             ) : (
               <div
                 className={cn(
-                  "mx-auto flex w-full max-w-4xl flex-col",
+                  "mx-auto flex w-full max-w-5xl flex-col",
                   density === "compact" ? "gap-1" : "gap-2.5",
                 )}
               >
@@ -985,11 +984,11 @@ export function TeamChatPanel({
                         {/* Bubble */}
                         <div
                           className={cn(
-                            "w-auto max-w-[72%] rounded-2xl text-sm shadow-sm",
+                            "w-auto max-w-[74%] rounded-xl text-sm shadow-sm",
                             density === "compact" ? "px-3 py-2" : "px-4 py-3",
                             mine
-                              ? cn("rounded-br-sm", currentColor.mine)
-                              : "rounded-bl-sm border border-border/60 bg-muted/30 text-foreground",
+                              ? cn("rounded-br-md", currentColor.mine)
+                              : "rounded-bl-md border border-border/60 bg-background text-foreground",
                           )}
                         >
                           {/* Sender label */}
@@ -1086,12 +1085,12 @@ export function TeamChatPanel({
 
           {/* Jump to latest */}
           {showJumpToLatest && (
-            <div className="pointer-events-none absolute bottom-4 right-4 z-20">
+            <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2">
               <Button
                 type="button"
                 size="sm"
                 className={cn(
-                  "pointer-events-auto h-9 rounded-full px-3 shadow-lg",
+                  "pointer-events-auto h-8 rounded-md px-3 text-xs shadow-lg",
                   currentColor.mine,
                 )}
                 onClick={() => {
@@ -1114,12 +1113,7 @@ export function TeamChatPanel({
         </div>
 
         {/* ── Composer ────────────────────────────────────────────────── */}
-        <div
-          className={cn(
-            "shrink-0 border-t border-border/60 bg-card/80 px-3 py-3 sm:px-4",
-            reserveAssistantSpace && "pb-24 pr-4 sm:pb-28 sm:pr-6",
-          )}
-        >
+        <div className="shrink-0 border-t border-border/60 bg-card px-3 py-3 sm:px-4">
           {/* Typing indicator */}
           {typingText && (
             <p className="mb-2 flex items-center gap-2 text-[11px] text-muted-foreground">
@@ -1145,7 +1139,7 @@ export function TeamChatPanel({
 
           {/* Recording indicator */}
           {recording && (
-            <div className="mb-3 flex items-center justify-between gap-3 rounded-2xl border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+            <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-300">
               <div className="flex items-center gap-3">
                 <span className="relative flex size-3 items-center justify-center">
                   <span className="absolute size-3 animate-ping rounded-full bg-red-500/45" />
@@ -1188,7 +1182,7 @@ export function TeamChatPanel({
 
             {/* Schedule popup */}
             {scheduleOpen && scheduleFromChatEnabled && (
-              <div className="absolute bottom-full left-0 right-0 z-40 mb-3 rounded-3xl border border-border/60 bg-popover p-4 shadow-xl">
+              <div className="absolute bottom-full left-0 right-0 z-40 mb-3 rounded-xl border border-border/60 bg-popover p-4 shadow-xl">
                 <div className="mb-3 flex items-center justify-between gap-3">
                   <div>
                     <p className="text-sm font-semibold text-foreground">
@@ -1207,7 +1201,7 @@ export function TeamChatPanel({
                   </button>
                 </div>
                 <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_200px]">
-                  <div className="rounded-2xl border border-border/60 bg-muted/30 px-3 py-2.5">
+                  <div className="rounded-lg border border-border/60 bg-muted/30 px-3 py-2.5">
                     <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
                       Client
                     </p>
@@ -1215,21 +1209,19 @@ export function TeamChatPanel({
                       {scheduleTargetLabel}
                     </p>
                   </div>
-                  <input
-                    type="datetime-local"
-                    className="h-10 rounded-xl border border-border/60 bg-background px-3 text-sm text-foreground"
+                  <DateTimePicker
                     value={chatScheduleAt}
-                    onChange={(e) => setChatScheduleAt(e.target.value)}
+                    onChange={setChatScheduleAt}
                   />
                 </div>
               </div>
             )}
 
             {/* Composer box */}
-            <div className="rounded-[22px] border border-border/60 bg-muted/20 p-2">
+            <div className="rounded-xl border border-border/60 bg-muted/20 p-2">
               {/* Reply-to strip */}
               {replyToMessage && (
-                <div className="mb-2 flex items-start gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2">
+                <div className="mb-2 flex items-start gap-2 rounded-lg border border-primary/20 bg-primary/5 px-3 py-2">
                   <Reply className="mt-0.5 size-3.5 shrink-0 text-primary" />
                   <div className="min-w-0 flex-1">
                     <p className="text-[11px] font-semibold text-primary">
@@ -1280,7 +1272,7 @@ export function TeamChatPanel({
               )}
 
               {/* Input row */}
-              <div className="flex items-end gap-2">
+                <div className="flex items-end gap-2">
                 {/* Tool buttons */}
                 <div className="flex shrink-0 items-center gap-0.5">
                   {/* Hidden file inputs */}
@@ -1317,7 +1309,7 @@ export function TeamChatPanel({
                         uploadPersonalFile.isPending || createFolder.isPending
                       }
                       className={cn(
-                        "flex size-8 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-muted hover:text-foreground",
+                        "flex size-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground",
                         attachMenuOpen && "bg-muted text-foreground",
                       )}
                       title="Attach"
@@ -1384,7 +1376,7 @@ export function TeamChatPanel({
                     type="button"
                     onClick={() => void startStopVoice()}
                     className={cn(
-                      "flex size-8 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-muted hover:text-foreground",
+                        "flex size-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground",
                       recording && "bg-red-500/15 text-red-400",
                     )}
                     title={recording ? "Stop recording" : "Record voice note"}
@@ -1402,7 +1394,7 @@ export function TeamChatPanel({
                     onClick={() => setScheduleOpen((v) => !v)}
                     disabled={!scheduleFromChatEnabled}
                     className={cn(
-                      "flex size-8 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:opacity-40",
+                      "flex size-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:opacity-40",
                       scheduleOpen && "bg-primary/10 text-primary",
                     )}
                     title="Schedule message"
@@ -1415,7 +1407,7 @@ export function TeamChatPanel({
                     type="button"
                     onClick={() => setEmojiOpen((v) => !v)}
                     className={cn(
-                      "flex size-8 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-muted hover:text-foreground",
+                      "flex size-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground",
                       emojiOpen && "bg-primary/10 text-primary",
                     )}
                     title="Emoji"
@@ -1438,7 +1430,7 @@ export function TeamChatPanel({
                     }
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
-                    className="max-h-32 min-h-[52px] w-full resize-none rounded-xl border border-border/60 bg-background px-3 py-3 text-sm text-foreground shadow-sm outline-none placeholder:text-muted-foreground focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20"
+                    className="max-h-32 min-h-[46px] w-full resize-none rounded-lg border border-border/60 bg-background px-3 py-2.5 text-sm text-foreground shadow-sm outline-none placeholder:text-muted-foreground focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20"
                     onKeyDown={(e) => {
                       if (e.key === "Enter" && !e.shiftKey) {
                         e.preventDefault();
@@ -1452,7 +1444,7 @@ export function TeamChatPanel({
                 <Button
                   type="button"
                   className={cn(
-                    "h-11 shrink-0 rounded-2xl px-4 shadow-lg",
+                    "h-10 shrink-0 rounded-lg px-4 shadow-lg",
                     currentColor.mine,
                     "hover:opacity-90",
                   )}

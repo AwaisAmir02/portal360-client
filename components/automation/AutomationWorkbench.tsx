@@ -39,7 +39,7 @@ export function AutomationWorkbench({ preferredWorksheetName }: AutomationWorkbe
   }
 
   return (
-    <div className="automation-shell automation-shell-premium flex h-full min-h-0 w-full flex-col overflow-hidden rounded-xl border border-border/70 bg-card shadow-[0_20px_60px_-24px_rgba(0,0,0,0.2)] dark:border-white/[0.08] dark:bg-gradient-to-br dark:from-[#121923] dark:via-[#0d1117] dark:to-[#0b0f14] dark:shadow-[0_0_0_1px_rgba(99,102,241,0.12),0_32px_80px_-32px_rgba(0,0,0,0.75)]">
+    <div className="automation-shell flex h-full min-h-0 w-full flex-col overflow-hidden border border-border/70 bg-[#f6f7fb] shadow-sm dark:border-white/[0.08] dark:bg-[#0b0f14]">
       {nav.view === "dashboard" && (
         <AutomationDashboard onNavigate={navigate} />
       )}

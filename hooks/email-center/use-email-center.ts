@@ -79,6 +79,8 @@ export type EmailMessageRow = {
   sentAt: string | null;
   assignedToId: string | null;
   crmEntityId: string | null;
+  markedEntityId: string | null;
+  markLabel: string | null;
   tags: EmailTag[];
   account: {
     emailAddress: string;
@@ -221,6 +223,7 @@ export type EmailTemplateRow = {
   id: string;
   name: string;
   subject: string;
+  bodyHtml?: string | null;
   isShared: boolean;
   createdById: string;
   createdAt: string;
@@ -869,3 +872,63 @@ export function useDeleteEmailRuleMutation() {
     onSuccess: () => qc.invalidateQueries({ queryKey: emailCenterQK.rules() }),
   });
 }
+
+// ─── Out of Office ────────────────────────────────────────────────────────────
+
+export function useSetOutOfOfficeMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      accountId,
+      ...data
+    }: {
+      accountId: string;
+      enabled: boolean;
+      message?: string;
+      startDate?: string;
+      endDate?: string;
+    }) => apiPatch(`/api/email-center/accounts/${accountId}/out-of-office`, data),
+    onSuccess: () =>
+      qc.invalidateQueries({ queryKey: emailCenterQK.accounts() }),
+  });
+}
+
+// ─── Email MARK ────────────────────────────────────────────────────────────────
+
+export function useMarkEmailMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      messageId,
+      markedEntityId,
+      markLabel,
+    }: {
+      messageId: string;
+      markedEntityId?: string | null;
+      markLabel?: string | null;
+    }) =>
+      apiPatch(`/api/email-center/messages/${messageId}/mark`, {
+        markedEntityId,
+        markLabel,
+      }),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: emailCenterQK.messageDetail(vars.messageId) });
+      qc.invalidateQueries({ queryKey: emailCenterQK.messages({}) });
+    },
+  });
+}
+
+// ─── Write with AI ────────────────────────────────────────────────────────────
+
+export function useAiDraftEmailMutation() {
+  return useMutation({
+    mutationFn: (body: {
+      prompt: string;
+      entityId?: string;
+      existingBody?: string;
+      tone?: "professional" | "friendly" | "formal";
+    }) =>
+      apiPost<{ draft: string }>("/api/email-center/ai/draft", body),
+  });
+}
+

@@ -40,7 +40,12 @@ import {
   PanelLeft,
   Search,
   Clock,
+  Download,
+  Link2,
+  Tag,
+  Globe,
 } from "lucide-react";
+import { BroadcastView } from "@/components/communication/BroadcastView";
 import { useSearchParams } from "next/navigation";
 import { CallHistoryPanel } from "@/components/calls/CallHistoryPanel";
 import { ChatWorkspaceView } from "@/components/communication/ChatWorkspaceView";
@@ -85,6 +90,7 @@ import { ConfirmDialog } from "@/components/common/AppDialog";
 import { useCallUi } from "@/contexts/call-ui-context";
 import EmailRulesManager from "../ui/RulesListing";
 import type { ClientSidebarSortMode } from "@/components/communication/ClientSidebar";
+import { DateTimePicker } from "@/components/ui/date-time-picker";
 
 type CommunicationClientSidebarPrefs = {
   favoriteClientIds: string[];
@@ -149,7 +155,8 @@ type CommTab =
   | "filecenter"
   | "notes"
   | "rules"
-  | "schedule";
+  | "schedule"
+  | "broadcast";
 
 const tabs: { id: CommTab; label: string; icon: React.ElementType }[] = [
   { id: "inbox", label: "Client Inbox", icon: Mail },
@@ -312,6 +319,11 @@ export function CommunicationCenterProView() {
   const uploadVoiceFile = useUploadPersonalFileMutation();
   const [meetingTitle, setMeetingTitle] = React.useState("");
   const [meetingAt, setMeetingAt] = React.useState("");
+  const [meetingPlatform, setMeetingPlatform] = React.useState<"PORTAL360" | "TEAMS" | "GOOGLE_MEET" | "ZOOM" | "EXTERNAL">("PORTAL360");
+  const [meetingExternalLink, setMeetingExternalLink] = React.useState("");
+  const [meetingTags, setMeetingTags] = React.useState("");
+  const [noteType, setNoteType] = React.useState<"NOTE" | "CALL_LOG" | "ACTION_ITEM">("NOTE");
+  const [notePriority, setNotePriority] = React.useState<"LOW" | "MEDIUM" | "HIGH">("MEDIUM");
   const [selectedDate, setSelectedDate] = React.useState<Date | undefined>(new Date());
   const [meetingsCalendarMonth, setMeetingsCalendarMonth] = React.useState(() => new Date());
   const [scheduleCalendarMonth, setScheduleCalendarMonth] = React.useState(() => new Date());
@@ -359,12 +371,19 @@ export function CommunicationCenterProView() {
   const meetings = React.useMemo(() => {
     return timeline
       .filter((t): t is CrmTimelineItem => t.type === "MEETING")
-      .map((t) => ({
-        id: t.id,
-        title: t.title,
-        at: t.meetingDate ?? t.happenedAt,
-        prefs: parseMeetingPrefs(t.metadata),
-      }));
+      .map((t) => {
+        const meta = t.metadata != null && typeof t.metadata === "object" && !Array.isArray(t.metadata)
+          ? (t.metadata as Record<string, unknown>) : {};
+        return {
+          id: t.id,
+          title: t.title,
+          at: t.meetingDate ?? t.happenedAt,
+          prefs: parseMeetingPrefs(t.metadata),
+          platform: typeof meta.platform === "string" ? meta.platform : "PORTAL360",
+          externalLink: typeof meta.externalLink === "string" ? meta.externalLink : null,
+          tags: Array.isArray(meta.tags) ? (meta.tags as string[]) : [],
+        };
+      });
   }, [timeline]);
 
   const notes = React.useMemo(() => {
@@ -375,11 +394,14 @@ export function CommunicationCenterProView() {
           t.metadata != null && typeof t.metadata === "object" && !Array.isArray(t.metadata)
             ? (t.metadata as Record<string, unknown>)
             : {};
+        const noteTypeMeta = typeof meta.noteType === "string" ? meta.noteType : "NOTE";
+        const priority = typeof meta.priority === "string" ? meta.priority : "MEDIUM";
         return {
           id: t.id,
           title: t.title,
           body: (t.notes ?? t.content ?? "").trim() || "—",
-          tag: meta.isVoiceNote ? "Voice" : "Note",
+          tag: meta.isVoiceNote ? "Voice" : noteTypeMeta === "CALL_LOG" ? "Call Log" : noteTypeMeta === "ACTION_ITEM" ? "Action" : "Note",
+          priority: priority as "LOW" | "MEDIUM" | "HIGH",
           date: new Date(t.happenedAt).toLocaleDateString(),
           voiceUrl: typeof meta.voiceUrl === "string" ? meta.voiceUrl : null,
           voiceDuration: typeof meta.voiceDuration === "number" ? meta.voiceDuration : undefined,
@@ -440,6 +462,7 @@ export function CommunicationCenterProView() {
       "filecenter",
       "notes",
       "schedule",
+      "broadcast",
     ];
     const applyFromUrl = () => {
       const sp = new URLSearchParams(window.location.search);
@@ -546,6 +569,7 @@ export function CommunicationCenterProView() {
       notes: bodyText,
       content: bodyText,
       happenedAt: new Date().toISOString(),
+      metadata: { noteType, priority: notePriority },
     });
     setNoteTitle("");
     setNoteBody("");
@@ -555,13 +579,19 @@ export function CommunicationCenterProView() {
     if (!selectedEntityId || !meetingTitle.trim() || !meetingAt) return;
     const iso = parseDatetimeLocalToIso(meetingAt);
     if (!iso) return;
+    const tags = meetingTags.split(",").map((t) => t.trim()).filter(Boolean);
     void createTimelineItem.mutateAsync({
       entityId: selectedEntityId,
       type: "MEETING",
       title: meetingTitle.trim(),
       meetingDate: iso,
       happenedAt: iso,
-      metadata: buildMeetingMetadata(meetingPrefs),
+      metadata: {
+        ...buildMeetingMetadata(meetingPrefs),
+        platform: meetingPlatform,
+        ...(meetingPlatform === "EXTERNAL" && meetingExternalLink.trim() ? { externalLink: meetingExternalLink.trim() } : {}),
+        ...(tags.length ? { tags } : {}),
+      },
     });
     if (meetingReminderOffset !== "none" && clientLabel) {
       const offsetMs = meetingReminderOffset === "15min" ? 15 * 60_000 : meetingReminderOffset === "30min" ? 30 * 60_000 : meetingReminderOffset === "1h" ? 60 * 60_000 : 24 * 60 * 60_000;
@@ -576,6 +606,9 @@ export function CommunicationCenterProView() {
     }
     setMeetingTitle("");
     setMeetingAt("");
+    setMeetingPlatform("PORTAL360");
+    setMeetingExternalLink("");
+    setMeetingTags("");
     setMeetingPrefs({ ...DEFAULT_MEETING_PREFS });
     setMeetingReminderOffset("none");
   };
@@ -829,6 +862,34 @@ export function CommunicationCenterProView() {
     });
   }, []);
 
+  const downloadMeetingIcs = React.useCallback((meeting: { title: string; at: string; prefs: { durationMinutes?: number } }) => {
+    const start = new Date(meeting.at);
+    const end = new Date(start.getTime() + (meeting.prefs.durationMinutes ?? 60) * 60_000);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const fmt = (d: Date) =>
+      `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}00Z`;
+    const ics = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Portal360//Meeting//EN",
+      "BEGIN:VEVENT",
+      `UID:${crypto.randomUUID()}@portal360`,
+      `DTSTART:${fmt(start)}`,
+      `DTEND:${fmt(end)}`,
+      `SUMMARY:${meeting.title.replace(/\n/g, "\\n")}`,
+      `DESCRIPTION:${selectedEntity?.entityName?.trim() ?? ""}`,
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+    const blob = new Blob([ics], { type: "text/calendar" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${meeting.title.replace(/\s+/g, "-")}.ics`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [selectedEntity]);
+
   const activeTabMeta = tabs.find((item) => item.id === tab) ?? tabs[0]!;
   const clientSelectRows = React.useMemo(() => {
     if (!selectedEntity) return sortedEntities;
@@ -858,6 +919,7 @@ export function CommunicationCenterProView() {
     notes: "CRM notes anchored to the selected client.",
     rules: "Automation rules for this client's communication.",
     schedule: "Meetings, messages, emails, and alarms in one timeline.",
+    broadcast: "Send bulk messages or emails to multiple recipients at once.",
   };
   const pageBootLoading = crmLoading && crmRows.length === 0;
   const activeSimpleTab: CommunicationTab =
@@ -866,6 +928,13 @@ export function CommunicationCenterProView() {
       : tab === "filecenter"
         ? "files"
         : (tab as CommunicationTab);
+
+  const PLATFORM_LABELS: Record<string, string> = {
+    PORTAL360: "Portal360", TEAMS: "Teams", GOOGLE_MEET: "Meet", ZOOM: "Zoom", EXTERNAL: "External",
+  };
+  const PLATFORM_COLORS: Record<string, string> = {
+    PORTAL360: "#6366F1", TEAMS: "#6264A7", GOOGLE_MEET: "#1DA462", ZOOM: "#2D8CFF", EXTERNAL: "#64748B",
+  };
   const selectedClientEmails = React.useMemo(
     () => (selectedEntity ? collectEntityEmails(selectedEntity).map((item) => item.email) : []),
     [selectedEntity],
@@ -890,7 +959,7 @@ export function CommunicationCenterProView() {
       clientEmails={selectedClientEmails}
     />
   ) : activeSimpleTab === "chat" ? (
-    <div className="flex h-full min-h-0">
+    <div className="flex h-full min-h-0 bg-muted/20 p-3">
       <ChatWorkspaceView
         selectedEntity={selectedEntity}
         selectedEntityId={selectedEntityId}
@@ -949,6 +1018,48 @@ export function CommunicationCenterProView() {
               </div>
             </div>
             <div className="space-y-3">
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-muted-foreground">Type</p>
+                <div className="flex gap-1.5">
+                  {(["NOTE", "CALL_LOG", "ACTION_ITEM"] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setNoteType(t)}
+                      className={cn(
+                        "rounded-full border px-2.5 py-1 text-xs font-medium transition",
+                        noteType === t
+                          ? "border-[#6366F1] bg-[#6366F1] text-white"
+                          : "border-border/60 text-muted-foreground hover:border-[#6366F1]/40",
+                      )}
+                    >
+                      {t === "NOTE" ? "Note" : t === "CALL_LOG" ? "Call Log" : "Action Item"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <p className="text-xs font-medium text-muted-foreground">Priority</p>
+                <div className="flex gap-1.5">
+                  {(["LOW", "MEDIUM", "HIGH"] as const).map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setNotePriority(p)}
+                      className={cn(
+                        "rounded-full border px-2.5 py-1 text-xs font-medium transition",
+                        notePriority === p
+                          ? p === "HIGH" ? "border-red-500 bg-red-500 text-white"
+                            : p === "LOW" ? "border-emerald-500 bg-emerald-500 text-white"
+                            : "border-[#6366F1] bg-[#6366F1] text-white"
+                          : "border-border/60 text-muted-foreground hover:border-[#6366F1]/40",
+                      )}
+                    >
+                      {p === "LOW" ? "Low" : p === "MEDIUM" ? "Medium" : "High"}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <Input
                 placeholder="Note title"
                 value={noteTitle}
@@ -1034,7 +1145,15 @@ export function CommunicationCenterProView() {
                           "rounded-full px-2.5 py-1 text-[10px] font-semibold",
                           n.voiceUrl ? "bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300" : "bg-muted text-muted-foreground",
                         )}>
-                          {n.voiceUrl ? "Voice note" : "Note"}
+                          {n.tag}
+                        </span>
+                        <span className={cn(
+                          "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                          n.priority === "HIGH" ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"
+                            : n.priority === "LOW" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
+                            : "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
+                        )}>
+                          {n.priority === "HIGH" ? "High" : n.priority === "LOW" ? "Low" : "Medium"}
                         </span>
                       </div>
                       <p className="mt-0.5 text-[11px] text-muted-foreground">{n.date}</p>
@@ -1168,11 +1287,7 @@ export function CommunicationCenterProView() {
                   </label>
                   <label className="space-y-1.5 text-xs">
                     <span className="font-medium text-muted-foreground">Date & time</span>
-                    <Input
-                      type="datetime-local"
-                      value={meetingAt}
-                      onChange={(e) => setMeetingAt(e.target.value)}
-                    />
+                    <DateTimePicker value={meetingAt} onChange={setMeetingAt} />
                   </label>
                   <label className="space-y-1.5 text-xs">
                     <span className="font-medium text-muted-foreground">Search meetings</span>
@@ -1181,6 +1296,50 @@ export function CommunicationCenterProView() {
                       value={meetingSearch}
                       onChange={(e) => setMeetingSearch(e.target.value)}
                     />
+                  </label>
+                  <div className="col-span-full space-y-1.5 text-xs">
+                    <span className="font-medium text-muted-foreground">Platform</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(["PORTAL360", "TEAMS", "GOOGLE_MEET", "ZOOM", "EXTERNAL"] as const).map((p) => (
+                        <button
+                          key={p}
+                          type="button"
+                          onClick={() => setMeetingPlatform(p)}
+                          className={cn(
+                            "rounded-full border px-2.5 py-1 text-xs font-medium transition",
+                            meetingPlatform === p
+                              ? "border-transparent text-white"
+                              : "border-border/60 text-muted-foreground hover:border-[#6366F1]/40",
+                          )}
+                          style={meetingPlatform === p ? { backgroundColor: PLATFORM_COLORS[p] } : undefined}
+                        >
+                          {PLATFORM_LABELS[p]}
+                        </button>
+                      ))}
+                    </div>
+                    {meetingPlatform === "EXTERNAL" && (
+                      <div className="mt-2 flex items-center gap-2 rounded-xl border border-border/60 bg-background px-3 py-2">
+                        <Link2 className="size-3.5 shrink-0 text-muted-foreground" />
+                        <input
+                          className="flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
+                          placeholder="https://meet.example.com/..."
+                          value={meetingExternalLink}
+                          onChange={(e) => setMeetingExternalLink(e.target.value)}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  <label className="col-span-full space-y-1.5 text-xs">
+                    <span className="font-medium text-muted-foreground">Tags (comma-separated)</span>
+                    <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-background px-3 py-2">
+                      <Tag className="size-3.5 shrink-0 text-muted-foreground" />
+                      <input
+                        className="flex-1 bg-transparent text-xs outline-none placeholder:text-muted-foreground"
+                        placeholder="e.g. quarterly, urgent"
+                        value={meetingTags}
+                        onChange={(e) => setMeetingTags(e.target.value)}
+                      />
+                    </div>
                   </label>
                 </div>
                 <div className="mt-3">
@@ -1219,10 +1378,16 @@ export function CommunicationCenterProView() {
                   ) : (
                     visibleMeetings.map((meeting) => (
                       <div key={meeting.id} className="flex items-start justify-between gap-3 px-4 py-3 hover:bg-muted/30 transition">
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <p className="text-sm font-medium text-foreground">{meeting.title}</p>
                           <p className="mt-0.5 text-[11px] text-muted-foreground">{formatCommListDateTime(meeting.at)}</p>
                           <div className="mt-2 flex flex-wrap gap-1">
+                            <span
+                              className="rounded-full px-2 py-0.5 text-[10px] font-semibold text-white"
+                              style={{ backgroundColor: PLATFORM_COLORS[meeting.platform] ?? "#6366F1" }}
+                            >
+                              {PLATFORM_LABELS[meeting.platform] ?? meeting.platform}
+                            </span>
                             <span className="rounded-full bg-[#6366F1]/10 px-2 py-0.5 text-[10px] font-semibold text-[#6366F1]">
                               {MEETING_TIME_CHIP[meeting.prefs.timePreference]}
                             </span>
@@ -1232,9 +1397,29 @@ export function CommunicationCenterProView() {
                             <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
                               {MEETING_FORMAT_CHIP[meeting.prefs.format]}
                             </span>
+                            {meeting.tags.map((tag) => (
+                              <span key={tag} className="rounded-full bg-muted/60 px-2 py-0.5 text-[10px] text-muted-foreground">
+                                #{tag}
+                              </span>
+                            ))}
                           </div>
+                          {meeting.externalLink && (
+                            <a
+                              href={meeting.externalLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mt-1 flex items-center gap-1 text-[10px] text-primary hover:underline"
+                            >
+                              <Globe className="size-3" /> {meeting.externalLink}
+                            </a>
+                          )}
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
+                          <Button type="button" variant="ghost" size="icon-sm" className="text-muted-foreground hover:bg-muted"
+                            title="Download .ics"
+                            onClick={() => downloadMeetingIcs(meeting)}>
+                            <Download className="size-3.5" />
+                          </Button>
                           <Button type="button" variant="ghost" size="icon-sm" className="text-muted-foreground hover:bg-muted"
                             onClick={() => setEditingMeeting({ id: meeting.id, title: meeting.title, at: isoToDatetimeLocalValue(meeting.at), prefs: { ...meeting.prefs } })}>
                             <Pencil className="size-3.5" />
@@ -1299,7 +1484,7 @@ export function CommunicationCenterProView() {
                   </label>
                   <label className="space-y-1.5 text-xs">
                     <span className="font-medium text-muted-foreground">Send at</span>
-                    <Input type="datetime-local" value={scheduleAt} onChange={(e) => setScheduleAt(e.target.value)} />
+                    <DateTimePicker value={scheduleAt} onChange={setScheduleAt} />
                   </label>
                   {queueChannel === "email" && (
                     <label className="space-y-1.5 text-xs">
@@ -1429,7 +1614,7 @@ export function CommunicationCenterProView() {
                   </label>
                   <label className="space-y-1.5 text-xs">
                     <span className="font-medium text-muted-foreground">When</span>
-                    <Input type="datetime-local" value={remAt} onChange={(e) => setRemAt(e.target.value)} />
+                    <DateTimePicker value={remAt} onChange={setRemAt} />
                   </label>
                   <Button
                     className="h-10 rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
@@ -1488,6 +1673,10 @@ export function CommunicationCenterProView() {
         )}
       </div>
     </div>
+  ) : activeSimpleTab === "broadcast" ? (
+    <div className="h-full overflow-auto p-4">
+      <BroadcastView clients={sortedEntities} />
+    </div>
   ) : (activeSimpleTab === "rules" ? (
     <EmailRulesManager />
   ) :
@@ -1524,7 +1713,7 @@ export function CommunicationCenterProView() {
         >
           <section className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
             <CommunicationTabs value={activeSimpleTab} onChange={handleSimpleTabChange} />
-            <div className="min-h-0 flex-1">
+            <div className="h-full min-h-0 flex-1 overflow-hidden">
               {pageBootLoading ? (
                 <div className="space-y-2 p-3">
                   <div className="h-9 animate-pulse rounded-lg bg-muted" />
@@ -1611,10 +1800,9 @@ export function CommunicationCenterProView() {
               </label>
               <label className="block space-y-1.5 text-xs">
                 <span className="font-medium text-muted-foreground">Starts</span>
-                <Input
-                  type="datetime-local"
+                <DateTimePicker
                   value={editingMeeting!.at}
-                  onChange={(e) => setEditingMeeting((p) => (p ? { ...p, at: e.target.value } : p))}
+                  onChange={(v) => setEditingMeeting((p) => (p ? { ...p, at: v } : p))}
                 />
               </label>
               <MeetingClientPrefsFields
@@ -1665,10 +1853,9 @@ export function CommunicationCenterProView() {
               </label>
               <label className="block space-y-1.5 text-xs">
                 <span className="font-medium text-muted-foreground">Send at</span>
-                <Input
-                  type="datetime-local"
+                <DateTimePicker
                   value={editingSchedule!.at}
-                  onChange={(e) => setEditingSchedule((p) => (p ? { ...p, at: e.target.value } : p))}
+                  onChange={(v) => setEditingSchedule((p) => (p ? { ...p, at: v } : p))}
                 />
               </label>
               {editingSchedule!.channel === "email" ? (

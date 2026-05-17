@@ -143,7 +143,7 @@ const POPULAR_TRIGGER_IDS: WorkflowTriggerType[] = [
   "MANUAL",
 ];
 
-const POPULAR_ACTION_IDS = ["create_task", "create_crm_note", "send_email", "schedule_meeting"];
+const POPULAR_ACTION_IDS = ["create_task", "create_contact", "create_client_record", "send_email"];
 
 export function ManualAutomationBuilder({
   onBack,
@@ -321,8 +321,8 @@ export function ManualAutomationBuilder({
               placeholder="Body"
               rows={4}
               className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-              value={action.config.body ?? ""}
-              onChange={(e) => update("body", e.target.value)}
+              value={action.config.bodyText ?? ""}
+              onChange={(e) => update("bodyText", e.target.value)}
             />
           </div>
         );
@@ -351,14 +351,53 @@ export function ManualAutomationBuilder({
       case "send_chat_message":
         return (
           <div className="space-y-2">
-            <Input placeholder="Room (e.g. general)" value={action.config.room ?? ""} onChange={(e) => update("room", e.target.value)} />
+            <Input placeholder="Room (e.g. general)" value={action.config.roomKey ?? ""} onChange={(e) => update("roomKey", e.target.value)} />
             <textarea
               placeholder="Message"
               rows={3}
               className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
-              value={action.config.message ?? ""}
-              onChange={(e) => update("message", e.target.value)}
+              value={action.config.body ?? ""}
+              onChange={(e) => update("body", e.target.value)}
             />
+          </div>
+        );
+      case "create_contact":
+        return (
+          <div className="space-y-2">
+            <Input placeholder="Full name" value={action.config.fullName ?? ""} onChange={(e) => update("fullName", e.target.value)} />
+            <Input placeholder="Email (optional)" value={action.config.email ?? ""} onChange={(e) => update("email", e.target.value)} />
+            <Input placeholder="Phone (optional)" value={action.config.phone ?? ""} onChange={(e) => update("phone", e.target.value)} />
+            <Input placeholder="Role / title (optional)" value={action.config.role ?? ""} onChange={(e) => update("role", e.target.value)} />
+            <Input placeholder="Entity / client name to link (optional)" value={action.config.entityName ?? ""} onChange={(e) => update("entityName", e.target.value)} />
+          </div>
+        );
+      case "create_client_record":
+        return (
+          <div className="space-y-2">
+            <Input placeholder="Client record name" value={action.config.clientName ?? ""} onChange={(e) => update("clientName", e.target.value)} />
+            <Input placeholder="Client type (optional)" value={action.config.clientType ?? ""} onChange={(e) => update("clientType", e.target.value)} />
+            <Input placeholder="Industry (optional)" value={action.config.industry ?? ""} onChange={(e) => update("industry", e.target.value)} />
+            <Input placeholder="Tier (optional)" value={action.config.clientTier ?? ""} onChange={(e) => update("clientTier", e.target.value)} />
+            <Input placeholder="Primary entity name (optional)" value={action.config.primaryEntityName ?? ""} onChange={(e) => update("primaryEntityName", e.target.value)} />
+          </div>
+        );
+      case "create_entity":
+        return (
+          <div className="space-y-2">
+            <Input placeholder="Entity name" value={action.config.entityName ?? ""} onChange={(e) => update("entityName", e.target.value)} />
+            <select
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+              value={action.config.entityType ?? ""}
+              onChange={(e) => update("entityType", e.target.value)}
+            >
+              <option value="">Company</option>
+              <option value="COMPANY">Company</option>
+              <option value="INDIVIDUAL">Individual</option>
+              <option value="TRUST">Trust</option>
+              <option value="PARTNERSHIP">Partnership</option>
+            </select>
+            <Input placeholder="Email (optional)" value={action.config.email ?? ""} onChange={(e) => update("email", e.target.value)} />
+            <Input placeholder="Phone (optional)" value={action.config.phone ?? ""} onChange={(e) => update("phone", e.target.value)} />
           </div>
         );
       default:

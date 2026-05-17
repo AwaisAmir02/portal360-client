@@ -12,19 +12,21 @@ import type { CrmEntityV2ListRow } from "@/lib/crm/types";
 import { useCallUi } from "@/contexts/call-ui-context";
 import {
   Hash,
+  Lock,
   Users,
   MessageSquare,
-  Plus,
   Search,
   X,
   ChevronDown,
   ChevronRight,
+  Settings2,
 } from "lucide-react";
+import { useChatChannelsQuery } from "@/hooks/use-chat-channels";
+import { ChatChannelsManager } from "@/components/communication/ChatChannelsManager";
 import type { PostChatMessageInput } from "@/hooks/use-chat-messages";
 import { useCrmMutations } from "@/hooks/crm/use-crm";
 import {
   parseDatetimeLocalToIso,
-  isoToDatetimeLocalValue,
 } from "@/lib/comm-datetime";
 import { COMM_META } from "@/lib/comm-activity-meta";
 
@@ -45,33 +47,9 @@ type Channel = {
   kind: "general" | "entity" | "dm" | "channel";
   memberId?: string;
   unread?: number;
+  isPrivate?: boolean;
 };
 
-const CUSTOM_CHANNELS_KEY = "portal360.chat.customChannels";
-
-function loadCustomChannels(): string[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const raw = window.localStorage.getItem(CUSTOM_CHANNELS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((v): v is string => typeof v === "string").slice(0, 50);
-  } catch {
-    return [];
-  }
-}
-
-function saveCustomChannels(channels: string[]) {
-  try {
-    window.localStorage.setItem(
-      CUSTOM_CHANNELS_KEY,
-      JSON.stringify(channels.slice(0, 50)),
-    );
-  } catch {
-    // ignore
-  }
-}
 
 // ── Props ────────────────────────────────────────────────────────────────────
 type ChatWorkspaceViewProps = {
@@ -92,18 +70,13 @@ export function ChatWorkspaceView({
   selectedEntityId,
   userId,
   displayName = "You",
-  companyName,
   isClientPortalUser = false,
   teamMembers = [],
   createTimelineItem,
   clientLabel = "",
 }: ChatWorkspaceViewProps) {
   // ── Channel state ───────────────────────────────────────────────────────
-  const [customChannelNames, setCustomChannelNames] = React.useState<string[]>(
-    () => loadCustomChannels(),
-  );
-  const [newChannelInput, setNewChannelInput] = React.useState("");
-  const [showNewChannel, setShowNewChannel] = React.useState(false);
+  const [showChannelsMgr, setShowChannelsMgr] = React.useState(false);
   const [sectionOpen, setSectionOpen] = React.useState({
     channels: true,
     dms: true,
@@ -124,6 +97,9 @@ export function ChatWorkspaceView({
       selectedEntityId ? `crm-entity:${selectedEntityId}` : "general",
     );
   }, [selectedEntityId]);
+
+  // ── DB channels ─────────────────────────────────────────────────────────
+  const { data: dbChannels = [] } = useChatChannelsQuery();
 
   // ── Chat data ───────────────────────────────────────────────────────────
   const {
@@ -205,17 +181,18 @@ export function ChatWorkspaceView({
       });
     }
 
-    // Custom channels
-    customChannelNames.forEach((name) => {
+    // DB-backed channels
+    dbChannels.forEach((ch) => {
       list.push({
-        key: `ch:${name.toLowerCase().replace(/\s+/g, "-")}`,
-        label: name,
+        key: `channel:${ch.id}`,
+        label: ch.name,
         kind: "channel",
+        isPrivate: ch.isPrivate,
       });
     });
 
     return list;
-  }, [selectedEntityId, selectedEntity, customChannelNames]);
+  }, [selectedEntityId, selectedEntity, dbChannels]);
 
   const dmChannels: Channel[] = React.useMemo(() => {
     const activeMembers = teamMembers.filter(
@@ -298,19 +275,6 @@ export function ChatWorkspaceView({
     [selectedEntityId, createTimelineItem, selectedEntity, clientLabel],
   );
 
-  // ── Create custom channel ───────────────────────────────────────────────
-  const addCustomChannel = () => {
-    const name = newChannelInput.trim();
-    if (!name || customChannelNames.includes(name)) return;
-    if (customChannelNames.length >= 50) return;
-    const next = [...customChannelNames, name];
-    setCustomChannelNames(next);
-    saveCustomChannels(next);
-    setNewChannelInput("");
-    setShowNewChannel(false);
-    setActiveRoomKey(`ch:${name.toLowerCase().replace(/\s+/g, "-")}`);
-  };
-
   // ── Presence dot ────────────────────────────────────────────────────────
   const presenceDot = (memberId: string) => {
     const member = teamMembers.find((m) => m.id === memberId);
@@ -318,30 +282,26 @@ export function ChatWorkspaceView({
     const online =
       member.presenceStatus === "online" ||
       member.presenceStatus === "on_call";
+    if (!online) return null;
     return (
-      <span
-        className={cn(
-          "ml-auto inline-flex size-1.5 shrink-0 rounded-full",
-          online ? "bg-emerald-500" : "bg-muted-foreground/30",
-        )}
-      />
+      <span className="ml-auto inline-flex size-1.5 shrink-0 rounded-full bg-emerald-500" />
     );
   };
 
   // ── Render ───────────────────────────────────────────────────────────────
   return (
-    <div className="flex h-full min-h-0 w-full overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
+    <div className="flex h-full min-h-0 w-full overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm">
       {/* ── Channel sidebar ──────────────────────────────────────────── */}
       {!isClientPortalUser && (
-        <div className="flex w-52 shrink-0 flex-col border-r border-border/60 bg-muted/10">
+        <div className="hidden w-60 shrink-0 flex-col border-r border-border/60 bg-muted/20 md:flex">
           {/* Sidebar header */}
           <div className="border-b border-border/60 px-3 py-3">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                Chat
+              <span className="text-xs font-semibold uppercase text-muted-foreground">
+                Team chat
               </span>
             </div>
-            <div className="mt-2 flex items-center gap-2 rounded-lg border border-border/60 bg-background px-2.5 py-1.5">
+            <div className="mt-2 flex h-9 items-center gap-2 rounded-lg border border-border/60 bg-background px-2.5">
               <Search className="size-3 shrink-0 text-muted-foreground" />
               <input
                 type="text"
@@ -357,72 +317,33 @@ export function ChatWorkspaceView({
           <div className="min-h-0 flex-1 overflow-y-auto py-2">
             {/* Channels section */}
             <div className="mb-1">
-              <button
-                type="button"
-                onClick={() =>
-                  setSectionOpen((s) => ({
-                    ...s,
-                    channels: !s.channels,
-                  }))
-                }
-                className="flex w-full items-center gap-1.5 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground"
-              >
-                {sectionOpen.channels ? (
-                  <ChevronDown className="size-3" />
-                ) : (
-                  <ChevronRight className="size-3" />
-                )}
-                Channels
+              <div className="flex items-center px-3 py-1.5">
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setShowNewChannel((v) => !v);
-                  }}
-                  className="ml-auto rounded p-0.5 hover:bg-muted hover:text-foreground"
-                  title="Create channel"
+                  onClick={() =>
+                    setSectionOpen((s) => ({
+                      ...s,
+                      channels: !s.channels,
+                    }))
+                  }
+              className="flex flex-1 items-center gap-1.5 text-[11px] font-semibold uppercase text-muted-foreground hover:text-foreground"
                 >
-                  <Plus className="size-3" />
+                  {sectionOpen.channels ? (
+                    <ChevronDown className="size-3" />
+                  ) : (
+                    <ChevronRight className="size-3" />
+                  )}
+                  Channels
                 </button>
-              </button>
-
-              {/* New channel input */}
-              {showNewChannel && (
-                <div className="mx-2 mb-1 flex items-center gap-1 rounded-lg border border-border/60 bg-background px-2 py-1.5">
-                  <input
-                    autoFocus
-                    type="text"
-                    placeholder="channel-name"
-                    value={newChannelInput}
-                    onChange={(e) => setNewChannelInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") addCustomChannel();
-                      if (e.key === "Escape") {
-                        setShowNewChannel(false);
-                        setNewChannelInput("");
-                      }
-                    }}
-                    className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground"
-                  />
-                  <button
-                    type="button"
-                    onClick={addCustomChannel}
-                    className="shrink-0 text-primary hover:text-primary/80"
-                  >
-                    <Plus className="size-3" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowNewChannel(false);
-                      setNewChannelInput("");
-                    }}
-                    className="shrink-0 text-muted-foreground hover:text-foreground"
-                  >
-                    <X className="size-3" />
-                  </button>
-                </div>
-              )}
+                <button
+                  type="button"
+                  onClick={() => setShowChannelsMgr(true)}
+                  className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  title="Manage channels"
+                >
+                  <Settings2 className="size-3" />
+                </button>
+              </div>
 
               {sectionOpen.channels &&
                 filteredChannels.map((ch) => (
@@ -443,7 +364,7 @@ export function ChatWorkspaceView({
                   onClick={() =>
                     setSectionOpen((s) => ({ ...s, dms: !s.dms }))
                   }
-                  className="flex w-full items-center gap-1.5 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground hover:text-foreground"
+                  className="flex w-full items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold uppercase text-muted-foreground hover:text-foreground"
                 >
                   {sectionOpen.dms ? (
                     <ChevronDown className="size-3" />
@@ -487,7 +408,7 @@ export function ChatWorkspaceView({
       )}
 
       {/* ── Chat panel ───────────────────────────────────────────────── */}
-      <div className="min-w-0 flex-1 overflow-hidden">
+      <div className="h-full min-w-0 flex-1 overflow-hidden">
         <TeamChatPanel
           messages={messages}
           currentUserId={userId}
@@ -525,7 +446,6 @@ export function ChatWorkspaceView({
                   })
               : undefined
           }
-          reserveAssistantSpace
           onCreateReminder={
             selectedEntityId && createTimelineItem
               ? handleCreateReminder
@@ -533,6 +453,41 @@ export function ChatWorkspaceView({
           }
         />
       </div>
+
+      {/* ── Channels manager slide-over ──────────────────────────── */}
+      {showChannelsMgr && (
+        <div className="fixed inset-0 z-300 flex">
+          <button
+            type="button"
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => setShowChannelsMgr(false)}
+          />
+          <div className="relative ml-auto flex h-full w-80 flex-col rounded-l-2xl border-l border-border/60 bg-card shadow-2xl">
+            <div className="flex items-center justify-between border-b border-border/50 px-4 py-3">
+              <span className="text-sm font-semibold text-foreground">
+                Manage Channels
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowChannelsMgr(false)}
+                className="rounded-lg p-1 hover:bg-muted"
+              >
+                <X className="size-4 text-muted-foreground" />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-hidden">
+              <ChatChannelsManager
+                teamMembers={teamMembers}
+                selectedChannelKey={activeRoomKey}
+                onSelectChannel={(key) => {
+                  setActiveRoomKey(key);
+                  setShowChannelsMgr(false);
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -558,6 +513,8 @@ function SidebarRoomButton({
       <Users className="size-3.5 shrink-0 text-muted-foreground" />
     ) : channel.kind === "entity" ? (
       <MessageSquare className="size-3.5 shrink-0 text-muted-foreground" />
+    ) : channel.isPrivate ? (
+      <Lock className="size-3.5 shrink-0 text-muted-foreground" />
     ) : (
       <Hash className="size-3.5 shrink-0 text-muted-foreground" />
     );
@@ -567,7 +524,7 @@ function SidebarRoomButton({
       type="button"
       onClick={onClick}
       className={cn(
-        "flex w-full items-center gap-2 rounded-lg px-3 py-2 text-xs transition",
+        "mx-2 flex w-[calc(100%-1rem)] items-center gap-2 rounded-lg px-2.5 py-2 text-xs transition",
         isActive
           ? "bg-primary/10 font-semibold text-primary"
           : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",

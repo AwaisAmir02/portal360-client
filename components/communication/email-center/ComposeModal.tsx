@@ -34,9 +34,11 @@ import {
   useEmailTemplateDetailQuery,
   useCreateEmailTemplateMutation,
   useEmailMessageDetailQuery,
+  useAiDraftEmailMutation,
   type EmailAccountRow,
 } from "@/hooks/email-center/use-email-center";
 import { useCrmEntities } from "@/hooks/crm/use-crm";
+import { Loader2 as _Loader2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import type { PickedFile } from "@/components/communication/FileCenterPickerModal";
 import { formatBytes } from "@/lib/format-bytes";
@@ -150,6 +152,10 @@ export function ComposeModal({
   const [showSchedule, setShowSchedule] = React.useState(false);
   const [selectedCrmEntityId, setSelectedCrmEntityId] = React.useState("");
   const [attachments, setAttachments] = React.useState<Attachment[]>([]);
+  const [showAiDraft, setShowAiDraft] = React.useState(false);
+  const [aiPrompt, setAiPrompt] = React.useState("");
+  const [aiTone, setAiTone] = React.useState<"professional" | "friendly" | "formal">("professional");
+  const aiDraft = useAiDraftEmailMutation();
   const composerRef = React.useRef<HTMLDivElement>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const prefilledSourceRef = React.useRef<string | null>(null);
@@ -668,12 +674,13 @@ export function ComposeModal({
 
               <div className="ml-auto">
                 <button
-                  disabled
-                  className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-purple-400/60 opacity-60"
-                  title="AI Compose — coming soon"
+                  type="button"
+                  onClick={() => setShowAiDraft(true)}
+                  className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-purple-600 hover:bg-purple-100/60 dark:text-purple-400 dark:hover:bg-purple-900/30"
+                  title="Write with AI"
                 >
                   <Sparkles className="size-3" />
-                  AI
+                  Write with AI
                 </button>
               </div>
             </div>
@@ -961,6 +968,89 @@ export function ComposeModal({
         onSelect={handleFileCenterSelect}
         multiSelect
       />
+
+      {/* Write with AI modal */}
+      {showAiDraft && (
+        <div className="fixed inset-0 z-500 flex items-center justify-center p-4">
+          <button
+            type="button"
+            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            onClick={() => setShowAiDraft(false)}
+          />
+          <div className="relative z-10 w-full max-w-md rounded-2xl border border-border/60 bg-card p-6 shadow-2xl dark:bg-neutral-900">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Sparkles className="size-5 text-purple-500" />
+                <h3 className="font-semibold text-foreground">Write with AI</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAiDraft(false)}
+                className="rounded-lg p-1 hover:bg-muted"
+              >
+                <X className="size-4 text-muted-foreground" />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Tone</label>
+                <div className="flex gap-2">
+                  {(["professional", "friendly", "formal"] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setAiTone(t)}
+                      className={cn(
+                        "rounded-full border px-3 py-1 text-xs font-medium capitalize transition",
+                        aiTone === t
+                          ? "border-purple-500 bg-purple-500 text-white"
+                          : "border-border/60 text-muted-foreground hover:border-purple-400/50",
+                      )}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
+                  What should the email say?
+                </label>
+                <textarea
+                  rows={4}
+                  className="w-full resize-none rounded-xl border border-border/60 bg-background px-3 py-2.5 text-sm outline-none focus:border-purple-500/50 focus:ring-2 focus:ring-purple-500/10"
+                  placeholder="e.g. Follow up on the tax return lodgement, mention it's due next week…"
+                  value={aiPrompt}
+                  onChange={(e) => setAiPrompt(e.target.value)}
+                />
+              </div>
+              <Button
+                className="w-full bg-purple-600 text-white hover:bg-purple-700"
+                disabled={!aiPrompt.trim() || aiDraft.isPending}
+                onClick={async () => {
+                  const result = await aiDraft.mutateAsync({
+                    prompt: aiPrompt,
+                    entityId: selectedCrmEntityId || undefined,
+                    existingBody: composerRef.current?.innerHTML || undefined,
+                    tone: aiTone,
+                  });
+                  if (result?.draft && composerRef.current) {
+                    composerRef.current.innerHTML = result.draft.replace(/\n/g, "<br/>");
+                  }
+                  setShowAiDraft(false);
+                  setAiPrompt("");
+                }}
+              >
+                {aiDraft.isPending ? (
+                  <_Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <><Sparkles className="size-4 mr-2" />Generate draft</>
+                )}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

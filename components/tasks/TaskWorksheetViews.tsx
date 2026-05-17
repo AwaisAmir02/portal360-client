@@ -95,95 +95,84 @@ export function TaskCalendarView({
   );
 
   return (
-    <div className="space-y-4 rounded-2xl border border-border/60 bg-card/70 p-4 dark:border-white/10 dark:bg-neutral-900/60">
-      <div className="flex items-center justify-between">
-        <div className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
-          <CalendarDays className="size-4 text-[#6366F1]" />
-          Calendar view
-        </div>
-        <div className="inline-flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}
-            className="inline-flex size-8 items-center justify-center rounded-lg border border-border/60 hover:bg-muted"
-            aria-label="Previous month"
-          >
-            <ChevronLeft className="size-4" />
-          </button>
-          <p className="min-w-32 text-center text-sm font-medium">{fmtMonthLabel(month)}</p>
-          <button
-            type="button"
-            onClick={() => setMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))}
-            className="inline-flex size-8 items-center justify-center rounded-lg border border-border/60 hover:bg-muted"
-            aria-label="Next month"
-          >
-            <ChevronRight className="size-4" />
-          </button>
-        </div>
-      </div>
 
-      <div className="grid grid-cols-7 gap-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-        {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
-          <div key={d} className="px-2">
-            {d}
+    <div className="overflow-hidden rounded-[24px] border border-neutral-200/60 bg-white shadow-[0_20px_50px_rgba(0,0,0,0.05)] dark:border-neutral-800 dark:bg-neutral-950">
+      {/* Header Section */}
+      <div className="flex items-center justify-between border-b border-neutral-100 p-5 dark:border-neutral-800">
+        <div className="flex items-center gap-4">
+          <div className="flex size-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400">
+            <CalendarDays className="size-6" />
           </div>
-        ))}
+          <div>
+            <h2 className="text-lg font-bold tracking-tight text-neutral-900 dark:text-neutral-50">Calendar</h2>
+            <p className="text-xs font-medium text-neutral-400">Manage your daily workflow</p>
+          </div>
+        </div>
+
+        {/* Controls */}
+        <div className="flex items-center gap-1 rounded-xl border border-neutral-200/60 bg-neutral-50/50 p-1 dark:border-neutral-800 dark:bg-neutral-900">
+          <button onClick={() => setMonth(prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))} className="p-2 hover:bg-white hover:shadow-sm rounded-lg transition-all dark:hover:bg-neutral-800"><ChevronLeft className="size-4" /></button>
+          <span className="px-4 text-sm font-bold min-w-[120px] text-center">{fmtMonthLabel(month)}</span>
+          <button onClick={() => setMonth(prev => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))} className="p-2 hover:bg-white hover:shadow-sm rounded-lg transition-all dark:hover:bg-neutral-800"><ChevronRight className="size-4" /></button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-7">
-        {cells.map((d) => {
-          const inMonth = d >= monthStart && d <= monthEnd;
-          const list = byDay.get(dayKey(d)) ?? [];
-          return (
-            <div
-              key={dayKey(d)}
-              className={cn(
-                "min-h-[132px] rounded-xl border border-border/60 bg-background/80 p-2 dark:border-white/10 dark:bg-neutral-950/30",
-                !inMonth && "opacity-45",
-              )}
-            >
-              <p className="text-xs font-semibold text-muted-foreground">{fmtDayNum(d)}</p>
-              <div className="mt-2 space-y-1.5">
-                {list.slice(0, 3).map((item) => (
-                  <button
-                    type="button"
-                    key={item.task.id}
-                    onClick={() => onOpenTask(item.task)}
-                    className={cn(
-                      "block w-full truncate rounded-md px-2 py-1 text-left text-[11px] font-medium",
-                      statusTone(item.task.status),
-                    )}
-                    title={item.task.title}
-                  >
-                    {item.task.title}
-                  </button>
-                ))}
-                {list.length > 3 ? (
-                  <p className="px-1 text-[10px] text-muted-foreground">+{list.length - 3} more</p>
-                ) : null}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+      {/* Calendar Grid */}
+      <div className="p-4">
+        {/* Weekdays Header */}
+        <div className="mb-2 grid grid-cols-7 border-b border-neutral-50 pb-2 dark:border-neutral-900">
+          {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+            <div key={d} className="text-center text-[10px] font-bold uppercase tracking-widest text-neutral-400">{d}</div>
+          ))}
+        </div>
 
-      {unscheduled.length > 0 ? (
-        <div className="rounded-xl border border-dashed border-border/60 p-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">No due date</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {unscheduled.slice(0, 8).map((item) => (
-              <button
-                type="button"
-                key={item.task.id}
-                onClick={() => onOpenTask(item.task)}
-                className="rounded-full border border-border/70 px-2.5 py-1 text-xs hover:bg-muted"
+        {/* The Cells */}
+        <div className="grid grid-cols-7 gap-px overflow-hidden rounded-xl border border-neutral-100 bg-neutral-100 dark:border-neutral-800 dark:bg-neutral-800">
+          {cells.map((d) => {
+            const inMonth = d >= monthStart && d <= monthEnd;
+            const list = byDay.get(dayKey(d)) ?? [];
+            const isToday = dayKey(d) === dayKey(new Date());
+
+            return (
+              <div
+                key={dayKey(d)}
+                className={cn(
+                  "group relative min-h-[120px] bg-white p-2 transition-all duration-300 hover:z-10 hover:shadow-[0_0_20px_rgba(0,0,0,0.05)] dark:bg-neutral-900",
+                  !inMonth && "bg-neutral-50/50 text-neutral-300 dark:bg-neutral-950/50 dark:text-neutral-600",
+                  isToday && "bg-indigo-50/30 dark:bg-indigo-500/5"
+                )}
               >
-                {item.task.code}
-              </button>
-            ))}
-          </div>
+                {/* Date Number */}
+                <div className="flex items-center justify-between mb-2">
+                  <span className={cn(
+                    "flex size-7 items-center justify-center text-xs font-bold transition-all",
+                    isToday ? "rounded-full bg-indigo-600 text-white shadow-lg shadow-indigo-200" : "text-neutral-700 dark:text-neutral-300"
+                  )}>
+                    {fmtDayNum(d)}
+                  </span>
+                  {list.length > 0 && <div className="size-1.5 rounded-full bg-indigo-400 animate-pulse" />}
+                </div>
+
+                {/* Tasks Space */}
+                <div className="space-y-1">
+                  {list.slice(0, 2).map((item) => (
+                    <div
+                      key={item.task.id}
+                      className="flex items-center gap-1.5 rounded-md border border-neutral-100 bg-white px-2 py-1 text-[10px] font-semibold shadow-sm transition hover:border-indigo-200 dark:border-neutral-800 dark:bg-neutral-800"
+                    >
+                      <div className="h-2.5 w-0.5 rounded-full bg-indigo-500" />
+                      <span className="truncate text-neutral-600 dark:text-neutral-300">{item.task.title}</span>
+                    </div>
+                  ))}
+                  {list.length > 2 && (
+                    <div className="pl-1 text-[9px] font-bold text-neutral-400">+{list.length - 2} more tasks</div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
-      ) : null}
+      </div>
     </div>
   );
 }

@@ -12,6 +12,7 @@ import type {
 } from "@/components/tasks/task-types";
 import type { TaskModalTabId } from "@/components/tasks/task-modal-types";
 import {
+  BookmarkPlus,
   CheckSquare,
   Cloud,
   Copy,
@@ -36,12 +37,18 @@ import {
   Clock,
   Filter,
   Sparkles,
+  Search,
+  FolderOpen,
+  CheckCircle2,
+  Circle,
+  Check,
 } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   apiDelete,
   apiErrorMessage,
   apiPatch,
+  apiPost,
   apiPostForm,
   type ApiError,
 } from "@/lib/api-client";
@@ -75,6 +82,10 @@ import {
   useDeleteChecklistItemMutation,
 } from "@/hooks/use-checklist";
 import { useDuplicateTaskMutation } from "@/hooks/use-duplicate-task";
+import {
+  usePersonalFilesQuery,
+  type UserPersonalFileWithFolder,
+} from "@/hooks/use-user-personal-workspace";
 import { useUpdateTaskRecurrenceMutation } from "@/hooks/use-update-task-recurrence";
 import { useFinalizeBillingMutation } from "@/hooks/use-finalize-billing";
 import type { TeamMemberRow } from "@/hooks/use-team-members";
@@ -84,6 +95,7 @@ import { PORTAL_ACTIVE_TASK_TIMER_KEY } from "@/lib/active-task-timer";
 import { SubtasksSection } from "./SubtasksSection";
 import { BillingItemSelector } from "./BillingItemSelector";
 import { LodgementSelector } from "./LodgementSelector";
+import { TaskTemplatePopover } from "./TaskTemplatePopover";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Tabs (icon rail removed — top tabs only)
@@ -444,6 +456,11 @@ export function TaskDetailModal({
   const [closeDialog, setCloseDialog] = React.useState<null | "background" | "stop-local">(null);
   const [timerAlert, setTimerAlert] = React.useState<string | null>(null);
   const [duplicateSuccess, setDuplicateSuccess] = React.useState(false);
+  const [saveTemplateOpen, setSaveTemplateOpen] = React.useState(false);
+  const [saveTemplateName, setSaveTemplateName] = React.useState("");
+  const [saveTemplateLoading, setSaveTemplateLoading] = React.useState(false);
+  const [saveTemplateError, setSaveTemplateError] = React.useState<string | null>(null);
+  const [saveTemplateSuccess, setSaveTemplateSuccess] = React.useState(false);
 
   const mergedTaskTitle = task ? (detail?.title ?? task.title) : "";
   const startTimerMut = useStartTaskTimerMutation();
@@ -513,7 +530,15 @@ export function TaskDetailModal({
         setPausedElapsedSeconds(0);
       }
       trackingStartedAt.current = null;
-      try { window.localStorage.removeItem(PORTAL_ACTIVE_TASK_TIMER_KEY); } catch { /* ignore */ }
+      try {
+        const _raw = window.localStorage.getItem(PORTAL_ACTIVE_TASK_TIMER_KEY);
+        if (_raw) {
+          const _parsed = JSON.parse(_raw) as { taskId?: string };
+          if (_parsed.taskId === task.id) {
+            window.localStorage.removeItem(PORTAL_ACTIVE_TASK_TIMER_KEY);
+          }
+        }
+      } catch { /* ignore */ }
     }
   }, [detail, task, mergedTaskTitle, pausedElapsedSeconds]);
 
@@ -540,6 +565,44 @@ export function TaskDetailModal({
     localTimerOnly.current = false;
     try { window.localStorage.removeItem(PORTAL_ACTIVE_TASK_TIMER_KEY); } catch { /* ignore */ }
   }, []);
+
+  async function handleSaveAsTemplate() {
+    if (!saveTemplateName.trim() || !task) return;
+
+    const payload = {
+      name: saveTemplateName.trim(),
+      title: (detail?.title ?? task.title).trim(),
+      description: (detail?.description ?? task.description ?? "").trim() || undefined,
+      priority: detail?.priority ?? undefined,
+      billingMode: detail?.billingMode ?? undefined,
+      assigneeIds: (detail?.assignees ?? [])
+        .map((a) => a.userId)
+        .filter((id): id is string => Boolean(id)),
+      subtasks: (detail?.subtasks ?? []).map((s, i) => ({
+        title: s.title.trim(),
+        priority: s.priority,
+        orderIndex: s.orderIndex ?? i,
+      })),
+    };
+
+    setSaveTemplateLoading(true);
+    setSaveTemplateError(null);
+    try {
+      const raw = await apiPost<ApiSuccessEnvelope<unknown>, typeof payload>(
+        "/api/task-templates",
+        payload,
+      );
+      unwrapApiData(raw);
+      // Refresh the Task Template list so the new entry appears immediately
+      void qcTop.invalidateQueries({ queryKey: qk.taskTemplates });
+      setSaveTemplateSuccess(true);
+      setTimeout(() => setSaveTemplateOpen(false), 1500);
+    } catch (err) {
+      setSaveTemplateError(apiErrorMessage(err) || "Failed to save template.");
+    } finally {
+      setSaveTemplateLoading(false);
+    }
+  }
 
   const requestClose = React.useCallback(() => {
     if (!trackingActive) {
@@ -992,49 +1055,68 @@ export function TaskDetailModal({
                       )}
                     </Button>
 
-                    {/* ─── NEW: Task Template Button ─── */}
+                    {/* ── Save as Template ── */}
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
                       className="gap-1.5 border-violet-500/40 text-violet-600 hover:bg-violet-500/10 dark:text-violet-400"
                       onClick={() => {
-                        // TODO: apna template handler yahan lagao
-                        console.log("Save as template:", task?.id);
+                        setSaveTemplateName(mergedTaskTitle);
+                        setSaveTemplateSuccess(false);
+                        setSaveTemplateError(null);
+                        setSaveTemplateOpen(true);
                       }}
                     >
-                      <Layers className="size-3.5" />
-                      Task Template
+                      <BookmarkPlus className="size-3.5" />
+                      Save as Template
                     </Button>
 
-                    {canEdit && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="gap-1.5 border-red-500/40 text-red-600 hover:bg-red-500/10 dark:text-red-400"
-                        disabled={deleteTaskMutTop.isPending}
-                        onClick={() => setDeleteOpen(true)}
-                      >
-                        {deleteTaskMutTop.isPending ? (
-                          <>
-                            <Loader2 className="size-3.5 animate-spin" />
-                            Deleting...
-                          </>
-                        ) : (
-                          <>
-                            <Trash2 className="size-3.5" />
-                            Task Delete
-                          </>
-                        )}
-                      </Button>
+                    {/* ── Apply Template ── */}
+                    {task && (
+                      <TaskTemplatePopover
+                        taskId={task.id}
+                        taskSubtasks={(detail?.subtasks ?? []).map((s) => ({
+                          id: s.id,
+                          title: s.title,
+                          priority: s.priority,
+                          orderIndex: s.orderIndex,
+                        }))}
+                      />
                     )}
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <Button type="button" variant="ghost" size="sm" onClick={requestClose}>
-                      Close
-                    </Button>
+
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteOpen(true)}
+                        disabled={deleteTaskMutTop.isPending}
+                        className="
+      group flex items-center gap-2 rounded-xl border border-red-200
+      bg-red-50 px-4 py-2 text-sm font-medium text-red-600
+      transition-all duration-200
+      hover:bg-red-600 hover:text-white hover:shadow-lg
+      disabled:cursor-not-allowed disabled:opacity-60
+      dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-400
+      dark:hover:bg-red-500 dark:hover:text-white
+    "
+                        aria-label="Delete task"
+                        title="Delete task"
+                      >
+                        <Trash2 className="size-4 transition-transform duration-200 group-hover:scale-110" />
+
+                        <span>
+                          {deleteTaskMutTop.isPending ? "Deleting..." : "Delete Task"}
+                        </span>
+                      </button>
+                    )}
+                    {/* <div className="flex items-center gap-2">
+                      <Button type="button" variant="ghost" size="sm" onClick={requestClose}>
+                        Close
+                      </Button>
+                    </div> */}
                   </div>
                 </div>
               </footer>
@@ -1042,6 +1124,104 @@ export function TaskDetailModal({
           </motion.div>
         ) : null}
       </AnimatePresence>
+
+      {/* ── Save as Template dialog ── */}
+      {saveTemplateOpen && (
+        <div
+          className="fixed inset-0 z-[300] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="save-template-title"
+        >
+          {/* backdrop */}
+          <button
+            type="button"
+            className="absolute inset-0 bg-black/55 backdrop-blur-sm"
+            aria-label="Close"
+            disabled={saveTemplateLoading}
+            onClick={() => { if (!saveTemplateLoading) setSaveTemplateOpen(false); }}
+          />
+          {/* panel */}
+          <div className="relative z-10 w-full max-w-sm rounded-2xl border border-border/60 bg-card p-6 shadow-2xl dark:border-white/10 dark:bg-neutral-900">
+            <div className="flex items-start justify-between gap-3">
+              <h2 id="save-template-title" className="text-lg font-semibold text-foreground dark:text-white">
+                Save as Template
+              </h2>
+              <button
+                type="button"
+                className="rounded-lg p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                aria-label="Close"
+                disabled={saveTemplateLoading}
+                onClick={() => setSaveTemplateOpen(false)}
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+
+            <p className="mt-1 text-sm text-muted-foreground">
+              Captures current title, assignees, subtasks &amp; billing.
+            </p>
+
+            {saveTemplateSuccess ? (
+              <div className="mt-4 flex items-center gap-2 rounded-lg bg-emerald-500/10 px-3 py-2.5 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+                <Check className="size-4 shrink-0" />
+                Template created successfully!
+              </div>
+            ) : (
+              <>
+                {saveTemplateError && (
+                  <div className="mt-3 flex items-start gap-2 rounded-lg bg-red-500/10 px-3 py-2.5 text-sm text-red-600 dark:text-red-400">
+                    <X className="mt-0.5 size-4 shrink-0" />
+                    {saveTemplateError}
+                  </div>
+                )}
+
+                <div className="mt-4 flex flex-col gap-1.5">
+                  <label className="text-sm font-medium text-foreground">
+                    Template name <span className="text-destructive">*</span>
+                  </label>
+                  <Input
+                    autoFocus
+                    placeholder="e.g. Client Onboarding"
+                    value={saveTemplateName}
+                    onChange={(e) => setSaveTemplateName(e.target.value)}
+                    disabled={saveTemplateLoading}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && saveTemplateName.trim()) {
+                        void handleSaveAsTemplate();
+                      }
+                    }}
+                  />
+                </div>
+
+                <div className="mt-6 flex flex-wrap justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="rounded-xl"
+                    disabled={saveTemplateLoading}
+                    onClick={() => setSaveTemplateOpen(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    className="rounded-xl bg-violet-600 text-white hover:bg-violet-700"
+                    disabled={saveTemplateLoading || !saveTemplateName.trim()}
+                    onClick={() => void handleSaveAsTemplate()}
+                  >
+                    {saveTemplateLoading ? (
+                      <><Loader2 className="size-4 animate-spin" />Saving…</>
+                    ) : (
+                      <><Check className="size-4" />Save Template</>
+                    )}
+                  </Button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       <AlertDialog
         open={timerAlert !== null}
@@ -2470,6 +2650,225 @@ function BillingTypeDropdown({
 // ATTACHMENTS TAB (preserved, lightly restyled)
 // ─────────────────────────────────────────────────────────────────────────────
 
+// ─────────────────────────────────────────────────────────────────────────────
+// File Center Picker Modal
+// ─────────────────────────────────────────────────────────────────────────────
+
+function FileCenterPickerModal({
+  taskId,
+  onClose,
+  onAdded,
+}: {
+  taskId: string;
+  onClose: () => void;
+  onAdded: () => void;
+}) {
+  const qc = useQueryClient();
+  const [search, setSearch] = React.useState("");
+  const [debouncedSearch, setDebouncedSearch] = React.useState("");
+  const [selected, setSelected] = React.useState<Set<string>>(new Set());
+  const [adding, setAdding] = React.useState(false);
+  const [addError, setAddError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const filesQuery = usePersonalFilesQuery(debouncedSearch);
+  const files: UserPersonalFileWithFolder[] = filesQuery.data ?? [];
+
+  const toggleFile = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleAdd = async () => {
+    if (selected.size === 0) return;
+    setAdding(true);
+    setAddError(null);
+    try {
+      const picks = files.filter((f) => selected.has(f.id));
+      await Promise.all(
+        picks.map((f) =>
+          apiPost<ApiSuccessEnvelope<TaskDetailAttachment>, {
+            fileUrl: string;
+            fileName: string;
+            mimeType?: string;
+            sizeBytes?: number;
+          }>(`/api/tasks/${taskId}/attachments`, {
+            fileUrl: f.fileUrl,
+            fileName: f.fileName,
+            mimeType: f.mimeType ?? undefined,
+            sizeBytes: f.sizeBytes ?? undefined,
+          }),
+        ),
+      );
+      void qc.invalidateQueries({ queryKey: ["tasks", "detail", taskId] });
+      void qc.invalidateQueries({ queryKey: qk.tasks() });
+      onAdded();
+      onClose();
+    } catch (err) {
+      setAddError(apiErrorMessage(err));
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[400] flex items-center justify-center p-4">
+      <motion.div
+        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        onClick={onClose}
+      />
+      <motion.div
+        className="relative z-10 flex w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-border/60 bg-white shadow-2xl shadow-black/20 dark:border-white/10 dark:bg-neutral-950"
+        initial={{ opacity: 0, scale: 0.96, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.98, y: 8 }}
+        transition={{ type: "spring", damping: 26, stiffness: 320 }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-border/60 bg-gradient-to-b from-[#F7F6FE] to-white px-5 py-4 dark:border-white/10 dark:from-[#1C1A2E] dark:to-neutral-950/95">
+          <div className="flex items-center gap-2.5">
+            <div className="flex size-8 items-center justify-center rounded-lg bg-[#6366F1]/10">
+              <Cloud className="size-4 text-[#6366F1]" />
+            </div>
+            <div>
+              <h3 className="text-sm font-semibold text-foreground dark:text-white">File Center</h3>
+              <p className="text-[11px] text-muted-foreground">Select files to attach to this task</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex size-8 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+
+        {/* Search */}
+        <div className="border-b border-border/60 px-5 py-3 dark:border-white/10">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="text"
+              placeholder="Search files…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-8 w-full rounded-lg border border-border/60 bg-background pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-[#6366F1]/30 dark:border-white/10 dark:bg-neutral-900"
+            />
+          </div>
+        </div>
+
+        {/* File list */}
+        <div className="min-h-[240px] max-h-[380px] overflow-y-auto px-3 py-2">
+          {filesQuery.isLoading ? (
+            <div className="flex h-40 items-center justify-center">
+              <Loader2 className="size-5 animate-spin text-muted-foreground" />
+            </div>
+          ) : filesQuery.isError ? (
+            <div className="flex h-40 flex-col items-center justify-center gap-2 text-sm text-muted-foreground">
+              <p>Failed to load files.</p>
+            </div>
+          ) : files.length === 0 ? (
+            <div className="flex h-40 flex-col items-center justify-center gap-2">
+              <FolderOpen className="size-10 text-muted-foreground/40" />
+              <p className="text-sm text-muted-foreground">
+                {debouncedSearch ? "No files match your search" : "Your File Center is empty"}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-1">
+              {files.map((file) => {
+                const isSelected = selected.has(file.id);
+                return (
+                  <button
+                    key={file.id}
+                    type="button"
+                    onClick={() => toggleFile(file.id)}
+                    className={cn(
+                      "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors",
+                      isSelected
+                        ? "bg-[#6366F1]/10 dark:bg-[#6366F1]/15"
+                        : "hover:bg-muted/60 dark:hover:bg-white/5",
+                    )}
+                  >
+                    <div className="shrink-0">
+                      {isSelected ? (
+                        <CheckCircle2 className="size-4 text-[#6366F1]" />
+                      ) : (
+                        <Circle className="size-4 text-muted-foreground/50" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-foreground dark:text-white">
+                        {file.fileName}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        {file.folder.name}
+                        {file.sizeBytes ? ` · ${formatBytes(file.sizeBytes)}` : ""}
+                        {file.mimeType ? ` · ${file.mimeType}` : ""}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Error */}
+        {addError && (
+          <div className="mx-5 mb-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            {addError}
+          </div>
+        )}
+
+        {/* Footer */}
+        <div className="flex items-center justify-between border-t border-border/60 px-5 py-3 dark:border-white/10">
+          <p className="text-xs text-muted-foreground">
+            {selected.size > 0 ? `${selected.size} file${selected.size > 1 ? "s" : ""} selected` : "No files selected"}
+          </p>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" size="sm" className="rounded-lg" onClick={onClose} disabled={adding}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="gap-1.5 rounded-lg bg-[#6366F1] text-white hover:bg-[#5558E3]"
+              disabled={selected.size === 0 || adding}
+              onClick={() => void handleAdd()}
+            >
+              {adding ? (
+                <>
+                  <Loader2 className="size-3.5 animate-spin" />
+                  Adding…
+                </>
+              ) : (
+                <>
+                  <Paperclip className="size-3.5" />
+                  Add Selected Files
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
 function AttachmentsTab({
   taskId,
   taskTitle,
@@ -2482,6 +2881,7 @@ function AttachmentsTab({
   const qc = useQueryClient();
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const [showUploadModal, setShowUploadModal] = React.useState(false);
+  const [showFileCenterModal, setShowFileCenterModal] = React.useState(false);
   const [dragOver, setDragOver] = React.useState(false);
 
   const uploadMut = useMutation({
@@ -2519,6 +2919,16 @@ function AttachmentsTab({
   return (
     <div className="space-y-4">
       <input ref={fileInputRef} type="file" className="hidden" onChange={(event) => void onPick(event)} />
+
+      <AnimatePresence>
+        {showFileCenterModal && (
+          <FileCenterPickerModal
+            taskId={taskId}
+            onClose={() => setShowFileCenterModal(false)}
+            onAdded={() => setShowFileCenterModal(false)}
+          />
+        )}
+      </AnimatePresence>
 
       {showUploadModal && (
         <div className="fixed inset-0 z-[300] flex items-center justify-center p-4">
@@ -2575,7 +2985,7 @@ function AttachmentsTab({
             type="button"
             size="sm"
             className="gap-1.5 rounded-lg bg-[#6366F1] text-white"
-            onClick={() => window.open("/file-center", "_blank", "noopener,noreferrer")}
+            onClick={() => setShowFileCenterModal(true)}
           >
             <Cloud className="size-4" />
             File center

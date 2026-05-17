@@ -3,11 +3,20 @@
 import { motion } from "framer-motion";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { cn } from "@/lib/utils";
+import type { DashboardPeriod } from "@/lib/dashboard-chart-data";
 
 type Row = { name: string; value: number; fill: string };
 
+const PERIOD_LABEL: Record<DashboardPeriod, string> = {
+  Daily: "Last 7 days",
+  Weekly: "Last 8 weeks",
+  Monthly: "Last 6 months",
+  All: "All time",
+};
+
 export function TaskStatusDistribution({
   counts,
+  period,
   className,
 }: {
   counts: {
@@ -17,6 +26,7 @@ export function TaskStatusDistribution({
     pending: number;
     overdue: number;
   };
+  period?: DashboardPeriod;
   className?: string;
 }) {
   const data: Row[] = [
@@ -38,7 +48,9 @@ export function TaskStatusDistribution({
       )}
     >
       <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Status mix</p>
-      <p className="mt-1 text-sm font-semibold text-foreground dark:text-white">This week</p>
+      <p className="mt-1 text-sm font-semibold text-foreground dark:text-white">
+        {period ? PERIOD_LABEL[period] : "All time"}
+      </p>
       <div className="mt-3 h-[160px] w-full">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} layout="vertical" margin={{ top: 4, right: 12, left: 4, bottom: 0 }} barSize={18}>

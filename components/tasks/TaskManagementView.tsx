@@ -3,7 +3,7 @@
 import Link from "next/link";
 import * as React from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, Loader2, Plus, Upload } from "lucide-react";
+import { Loader2, Upload } from "lucide-react";
 import { CsvImportModal } from "@/components/import/CsvImportModal";
 import { taskKpis } from "@/lib/task-kpis";
 import type { PortalTask } from "@/components/tasks/task-types";
@@ -211,8 +211,6 @@ export function TaskManagementView({
   const [sheetActiveViewByWorksheet, setSheetActiveViewByWorksheet] = React.useState<
     Record<string, WorksheetView>
   >({});
-  const [sheetViewMenuOpen, setSheetViewMenuOpen] = React.useState(false);
-  const sheetViewMenuRef = React.useRef<HTMLDivElement | null>(null);
   const [duplicatingTaskId, setDuplicatingTaskId] = React.useState<string | null>(null);
   const [duplicateSuccess, setDuplicateSuccess] = React.useState(false);
   const [deletingTaskId, setDeletingTaskId] = React.useState<string | null>(null);
@@ -403,6 +401,30 @@ export function TaskManagementView({
     () => apiTasksForView.filter((row) => filteredTaskIds.has(row.id)),
     [apiTasksForView, filteredTaskIds],
   );
+
+  const periodFilteredRows = React.useMemo(() => {
+    if (period === "All") return analyticsRows;
+    const now = Date.now();
+    const ms =
+      period === "Daily" ? 7 * 86_400_000 :
+        period === "Weekly" ? 8 * 7 * 86_400_000 :
+          6 * 30 * 86_400_000;
+    const cutoff = now - ms;
+    return analyticsRows.filter((row) => new Date(row.createdAt).getTime() >= cutoff);
+  }, [analyticsRows, period]);
+
+  const kpisApiPeriod = React.useMemo(() => {
+    const now = Date.now();
+    return {
+      completed: periodFilteredRows.filter((r) => r.status === "COMPLETED").length,
+      inProgress: periodFilteredRows.filter((r) => r.status === "IN_PROGRESS").length,
+      review: periodFilteredRows.filter((r) => r.status === "REVIEW").length,
+      pending: periodFilteredRows.filter((r) => r.status === "TODO").length,
+      overdue: periodFilteredRows.filter(
+        (r) => r.status !== "COMPLETED" && !!r.dueDate && new Date(r.dueDate).getTime() < now,
+      ).length,
+    };
+  }, [periodFilteredRows]);
   const filteredWorksheetItems = React.useMemo<TaskWorksheetViewItem[]>(
     () =>
       filtered.map((task) => {
@@ -472,21 +494,12 @@ export function TaskManagementView({
       activeWorksheetView === "gantt");
 
   React.useEffect(() => {
-    if (!isWorksheetScoped) { setSheetViewMenuOpen(false); return; }
+    if (!isWorksheetScoped) return;
     setSheetActiveViewByWorksheet((prev) => {
       if (prev[selectedWorksheetForLinks]) return prev;
       return { ...prev, [selectedWorksheetForLinks]: "overview" };
     });
   }, [isWorksheetScoped, selectedWorksheetForLinks]);
-
-  React.useEffect(() => {
-    if (!sheetViewMenuOpen) return;
-    const onDoc = (e: MouseEvent) => {
-      if (!sheetViewMenuRef.current?.contains(e.target as Node)) setSheetViewMenuOpen(false);
-    };
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, [sheetViewMenuOpen]);
 
   const tasksTabHref = selectedWorksheetForLinks
     ? `/tasks?worksheet=${encodeURIComponent(selectedWorksheetForLinks)}`
@@ -603,6 +616,26 @@ export function TaskManagementView({
             {panel === "analytics" ? "Task analytics" : "Task management"}
           </h1>
 
+          {panel === "analytics" && (
+            <div className="inline-flex flex-wrap rounded-xl border border-border/80 bg-muted/40 p-1 dark:border-white/10 dark:bg-white/5">
+              {(["Daily", "Weekly", "Monthly", "All"] as const).map((opt) => (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => setPeriod(opt)}
+                  className={cn(
+                    "rounded-lg px-3 py-1.5 text-xs font-semibold uppercase tracking-wide transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6366F1]/35",
+                    period === opt
+                      ? "bg-background text-foreground shadow-sm ring-1 ring-black/[0.04] dark:bg-neutral-800 dark:text-white dark:ring-white/10"
+                      : "text-muted-foreground hover:bg-background/60 hover:text-foreground",
+                  )}
+                >
+                  {opt}
+                </button>
+              ))}
+            </div>
+          )}
+
           {panel === "tasks" && showCreateForms && (
             <div className="flex flex-wrap items-center gap-2">
               {selectedWorksheetRow && (
@@ -668,41 +701,6 @@ export function TaskManagementView({
               <button type="button" className={worksheetViewTabClass(activeWorksheetView === "overview")} onClick={() => setWorksheetView("overview")}>Overview</button>
               <button type="button" className={worksheetViewTabClass(activeWorksheetView === "kanban")} onClick={() => setWorksheetView("kanban")}>Kanban</button>
               <button type="button" className={worksheetViewTabClass(activeWorksheetView === "gantt")} onClick={() => setWorksheetView("gantt")}>Gantt</button>
-
-              <div className="relative ml-auto" ref={sheetViewMenuRef}>
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1 rounded-lg border border-border/60 bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-muted"
-                  onClick={() => setSheetViewMenuOpen((v) => !v)}
-                >
-                  <Plus className="size-3.5" />
-                  View
-                  <ChevronDown className={cn("size-3.5 transition", sheetViewMenuOpen && "rotate-180")} />
-                </button>
-                {sheetViewMenuOpen && (
-                  <div className="absolute right-0 top-[calc(100%+6px)] z-30 min-w-40 rounded-lg border border-border/70 bg-card p-1 shadow-lg dark:border-white/10">
-                    {EXTRA_VIEW_OPTIONS.map((opt) => {
-                      const already = worksheetExtraViews.includes(opt.id);
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          className={cn(
-                            "flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs",
-                            already
-                              ? "cursor-pointer text-[#6366F1] hover:bg-[#6366F1]/10"
-                              : "text-foreground hover:bg-muted",
-                          )}
-                          onClick={() => addWorksheetExtraView(opt.id)}
-                        >
-                          <span>{opt.label}</span>
-                          {already && <span className="text-[10px]">Added</span>}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
             </div>
           </div>
         )}
@@ -962,47 +960,39 @@ export function TaskManagementView({
         </CrmModalShell>
 
         {/* ── Stats strip ── */}
-        {panel === "tasks" && (
-          <div className="space-y-2">
-            <div className="flex items-center justify-end">
-              <Button type="button" variant="outline" size="sm" className="rounded-xl" onClick={() => setStatsOpen((v) => !v)}>
-                {statsOpen ? "Hide stats" : "Show stats"}
-              </Button>
-            </div>
-            {statsOpen && (
-              <TaskKpiStrip
-                total={kpisAll.total}
-                inProgress={kpisAll.inProgress}
-                completed={kpisAll.completed}
-                pending={kpisAll.pending}
-                overdue={kpisAll.overdue}
-              />
-            )}
-          </div>
+        {panel === "tasks" && statsOpen && (
+          <TaskKpiStrip
+            total={kpisAll.total}
+            inProgress={kpisAll.inProgress}
+            completed={kpisAll.completed}
+            pending={kpisAll.pending}
+            overdue={kpisAll.overdue}
+          />
         )}
 
         {/* ── Analytics panel ── */}
         {panel === "analytics" && (
           <div className="space-y-4">
-            <TaskAnalyticsHighlights tasks={analyticsRows} />
+            <TaskAnalyticsHighlights tasks={periodFilteredRows} />
             <div className="grid gap-4 xl:grid-cols-[1fr_280px]">
-              <SegmentedTaskPeriodChart period={period} onPeriodChange={setPeriod} tasks={analyticsRows} />
+              <SegmentedTaskPeriodChart period={period} tasks={periodFilteredRows} />
               <TaskStatusDistribution
+                period={period}
                 counts={{
-                  completed: kpisFiltered.completed,
-                  inProgress: kpisFiltered.inProgress,
-                  review: kpisFiltered.review,
-                  pending: kpisFiltered.pending,
-                  overdue: kpisFiltered.overdue,
+                  completed: kpisApiPeriod.completed,
+                  inProgress: kpisApiPeriod.inProgress,
+                  review: kpisApiPeriod.review,
+                  pending: kpisApiPeriod.pending,
+                  overdue: kpisApiPeriod.overdue,
                 }}
               />
             </div>
             <div className="grid gap-4 xl:grid-cols-2">
-              <TaskWorksheetBreakdown tasks={analyticsRows} />
-              <TaskPriorityDistribution tasks={analyticsRows} />
+              <TaskWorksheetBreakdown tasks={periodFilteredRows} />
+              <TaskPriorityDistribution tasks={periodFilteredRows} />
             </div>
             <div className="grid gap-4">
-              <TaskTeamBreakdown tasks={analyticsRows} />
+              <TaskTeamBreakdown tasks={periodFilteredRows} />
             </div>
           </div>
         )}
@@ -1041,9 +1031,25 @@ export function TaskManagementView({
               scope={scope}
               onScope={setScope}
               onClearFilters={handleClearFilters}
+              statsOpen={statsOpen}
+              onToggleStats={() => setStatsOpen((v) => !v)}
+              viewDropdownOptions={
+                isWorksheetScoped
+                  ? EXTRA_VIEW_OPTIONS.map((opt) => ({
+                    ...opt,
+                    added: worksheetExtraViews.includes(opt.id),
+                  }))
+                  : undefined
+              }
+              // onAddView={isWorksheetScoped ? addWorksheetExtraView : undefined}
+              onAddView={
+                isWorksheetScoped
+                  ? (id) => addWorksheetExtraView(id as WorksheetExtraView)
+                  : undefined
+              }
             />
 
-            <AnimatePresence mode="wait">
+            {/* <AnimatePresence mode="wait">
               {isWorksheetScoped && activeWorksheetView === "calendar" ? (
                 <motion.div key="calendar" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
                   <TaskCalendarView items={filteredWorksheetItems} onOpenTask={setModalTask} />
@@ -1098,6 +1104,83 @@ export function TaskManagementView({
                     updateTask={updateTask}
                   />
                 </motion.div>
+              )}
+            </AnimatePresence> */}
+            {/* Step 1: Check if data is loading */}
+            <AnimatePresence mode="wait">
+              {/* Step 1: Check if data is loading */}
+              {isLoading ? (
+                <motion.div
+                  key="loader"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="flex h-[400px] w-full items-center justify-center"
+                >
+                  {/* Aap apna koi bhi Loader component yahan de sakte hain */}
+                  <div className="flex flex-col items-center gap-2">
+                    <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent"></div>
+                    <p className="text-xs font-medium text-muted-foreground">Loading view...</p>
+                  </div>
+                </motion.div>
+              ) : (
+                /* Step 2: Render Views based on active view state */
+                <>
+                  {isWorksheetScoped && activeWorksheetView === "calendar" ? (
+                    <motion.div key="calendar" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
+                      <TaskCalendarView items={filteredWorksheetItems} onOpenTask={setModalTask} />
+                    </motion.div>
+                  ) : isWorksheetScoped && activeWorksheetView === "team" ? (
+                    <motion.div key="team" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
+                      <TaskTeamView items={filteredWorksheetItems} onOpenTask={setModalTask} />
+                    </motion.div>
+                  ) : isWorksheetScoped && activeWorksheetView === "gantt" ? (
+                    <motion.div key="gantt" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
+                      <TaskTeamView items={filteredWorksheetItems} onOpenTask={setModalTask} />
+                    </motion.div>
+                  ) : resolvedTaskView === "grid" ? (
+                    <motion.div key="grid" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                      {filtered.map((task, i) => (
+                        <TaskCard
+                          key={task.id}
+                          task={task}
+                          index={i}
+                          onView={setModalTask}
+                          isDuplicating={duplicatingTaskId === task.id}
+                          isDeleting={deletingTaskId === task.id}
+                          onDuplicate={showCreateForms ? async (t) => {
+                            setDuplicatingTaskId(t.id);
+                            try { await duplicateTask.mutateAsync(t.id); setDuplicateSuccess(true); setTimeout(() => setDuplicateSuccess(false), 3000); }
+                            catch { } finally { setDuplicatingTaskId(null); }
+                          } : undefined}
+                          onDelete={showCreateForms ? (t) => setDeleteConfirmTask(t) : undefined}
+                        />
+                      ))}
+                    </motion.div>
+                  ) : resolvedTaskView === "list" ? (
+                    <motion.div key="list" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
+                      <TaskListView tasks={filtered} onOpenTask={setModalTask} />
+                    </motion.div>
+                  ) : (
+                    <motion.div key="kanban" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="space-y-2">
+                      <TaskKanbanView
+                        tasks={filtered}
+                        canMove
+                        adjustDueDateOnStatusMove={role === "USER"}
+                        onOpenTask={setModalTask}
+                        duplicatingTaskId={duplicatingTaskId}
+                        deletingTaskId={deletingTaskId}
+                        onDuplicateTask={showCreateForms ? async (t) => {
+                          setDuplicatingTaskId(t.id);
+                          try { await duplicateTask.mutateAsync(t.id); setDuplicateSuccess(true); setTimeout(() => setDuplicateSuccess(false), 3000); }
+                          catch { } finally { setDuplicatingTaskId(null); }
+                        } : undefined}
+                        onDeleteTask={showCreateForms ? (t) => setDeleteConfirmTask(t) : undefined}
+                        updateTask={updateTask}
+                      />
+                    </motion.div>
+                  )}
+                </>
               )}
             </AnimatePresence>
 

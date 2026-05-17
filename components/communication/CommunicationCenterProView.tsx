@@ -145,6 +145,7 @@ function writeCommunicationClientSidebarPrefs(
     // ignore storage failures
   }
 }
+import { addToast } from "@heroui/react";
 
 type CommTab =
   | "email"
@@ -593,6 +594,7 @@ export function CommunicationCenterProView() {
         ...(tags.length ? { tags } : {}),
       },
     });
+    addToast({ title: "Meeting Created", color: "success" });
     if (meetingReminderOffset !== "none" && clientLabel) {
       const offsetMs = meetingReminderOffset === "15min" ? 15 * 60_000 : meetingReminderOffset === "30min" ? 30 * 60_000 : meetingReminderOffset === "1h" ? 60 * 60_000 : 24 * 60 * 60_000;
       const reminderTime = new Date(new Date(iso).getTime() - offsetMs);

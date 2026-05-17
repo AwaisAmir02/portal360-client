@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { motion } from "framer-motion";
 import {
   Bar,
   BarChart,
@@ -12,7 +13,11 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { Card } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
+import { CheckCircle2, CircleDot, ListChecks, TrendingUp, Users } from "lucide-react";
 import type { ApiTaskRow } from "@/hooks/use-tasks-list";
+import { TaskSparkline } from "@/components/tasks/TaskSparkline";
 
 function assigneeName(task: ApiTaskRow) {
   const names =
@@ -46,6 +51,25 @@ function chartTooltipStyle() {
   };
 }
 
+const highlightSpark = {
+  total:      [8, 10, 12, 11, 15, 18, 20],
+  active:     [5, 6,  5,  7,  6,  8,  7],
+  completion: [40, 45, 50, 55, 60, 68, 72],
+  onTrack:    [70, 72, 68, 75, 80, 82, 85],
+  members:    [3, 4, 4, 5, 5, 6, 6],
+};
+
+type HighlightItem = {
+  key: string;
+  label: string;
+  value: number | string;
+  sub: string;
+  icon: React.ElementType;
+  accent: string;
+  spark: number[];
+  sparkColor: string;
+};
+
 export function TaskAnalyticsHighlights({ tasks }: { tasks: ApiTaskRow[] }) {
   const stats = React.useMemo(() => {
     const total = tasks.length;
@@ -72,21 +96,98 @@ export function TaskAnalyticsHighlights({ tasks }: { tasks: ApiTaskRow[] }) {
     };
   }, [tasks]);
 
-  const items = [
-    { label: "Total tasks", value: stats.total, tone: "text-foreground dark:text-white" },
-    { label: "Active tasks", value: stats.active, tone: "text-foreground dark:text-white" },
-    { label: "Completion rate", value: `${stats.completionRate}%`, tone: "text-emerald-600 dark:text-emerald-400" },
-    { label: "On-track rate", value: `${stats.onTrackRate}%`, tone: "text-sky-600 dark:text-sky-400" },
-    { label: "Assigned members", value: stats.assigneeCount, tone: "text-violet-600 dark:text-violet-400" },
+  const items: HighlightItem[] = [
+    {
+      key: "total",
+      label: "Total tasks",
+      value: stats.total,
+      sub: "All workspaces",
+      icon: ListChecks,
+      accent: "from-blue-500/15 to-transparent text-blue-600 dark:text-blue-400",
+      spark: highlightSpark.total,
+      sparkColor: "#3b82f6",
+    },
+    {
+      key: "active",
+      label: "Active tasks",
+      value: stats.active,
+      sub: "In pipeline",
+      icon: CircleDot,
+      accent: "from-amber-500/15 to-transparent text-amber-600 dark:text-amber-400",
+      spark: highlightSpark.active,
+      sparkColor: "#f59e0b",
+    },
+    {
+      key: "completion",
+      label: "Completion rate",
+      value: `${stats.completionRate}%`,
+      sub: "Tasks shipped",
+      icon: CheckCircle2,
+      accent: "from-emerald-500/15 to-transparent text-emerald-600 dark:text-emerald-400",
+      spark: highlightSpark.completion,
+      sparkColor: "#22c55e",
+    },
+    {
+      key: "ontrack",
+      label: "On-track rate",
+      value: `${stats.onTrackRate}%`,
+      sub: "Healthy tasks",
+      icon: TrendingUp,
+      accent: "from-red-500/15 to-transparent text-red-600 dark:text-red-400",
+      spark: highlightSpark.onTrack,
+      sparkColor: "#ef4444",
+    },
+    {
+      key: "members",
+      label: "Assigned members",
+      value: stats.assigneeCount,
+      sub: "Active owners",
+      icon: Users,
+      accent: "from-violet-500/15 to-transparent text-violet-600 dark:text-violet-400",
+      spark: highlightSpark.members,
+      sparkColor: "#8b5cf6",
+    },
   ];
 
   return (
     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-      {items.map((item) => (
-        <div key={item.label} className={cardClassName()}>
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">{item.label}</p>
-          <p className={`mt-2 text-3xl font-bold ${item.tone}`}>{item.value}</p>
-        </div>
+      {items.map((m, i) => (
+        <motion.div
+          key={m.key}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: i * 0.05, duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+          className="h-full"
+        >
+          <Card
+            className={cn(
+              "group relative h-[164px] overflow-hidden border-border/60 bg-gradient-to-br p-4 shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md dark:border-white/10 dark:bg-neutral-900/90",
+              m.accent,
+            )}
+          >
+            {/* Soft ambient glow */}
+            <div className="pointer-events-none absolute -right-6 -top-6 size-24 rounded-full bg-white/40 blur-2xl dark:bg-white/5" />
+
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  {m.label}
+                </p>
+                <p className="mt-1 text-3xl font-bold tabular-nums tracking-tight text-foreground dark:text-white">
+                  {m.value}
+                </p>
+                <p className="mt-0.5 text-[11px] text-muted-foreground">{m.sub}</p>
+              </div>
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/80 shadow-sm ring-1 ring-black/[0.04] dark:bg-white/10 dark:ring-white/10">
+                <m.icon className="size-5" />
+              </div>
+            </div>
+
+            <div className="mt-3 opacity-90 transition-opacity group-hover:opacity-100">
+              <TaskSparkline data={m.spark} color={m.sparkColor} id={m.key} />
+            </div>
+          </Card>
+        </motion.div>
       ))}
     </div>
   );

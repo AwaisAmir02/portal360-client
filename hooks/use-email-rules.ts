@@ -39,6 +39,7 @@ export function useEmailRuleMutations() {
 
   const update = useMutation({
     mutationFn: ({ id, dto }: { id: string; dto: UpdateEmailRuleDto }) =>
+      
       apiPatch(`/api/email-center/email-rules/rules/${id}`, dto),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["email-rules"] }),
   });

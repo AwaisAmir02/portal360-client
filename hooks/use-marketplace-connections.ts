@@ -102,6 +102,10 @@ export function useMarketplaceConnections() {
         if (xeroStatus.connectionHealth === "degraded") {
           return { ...base, label: "Connection degraded", tone: "warning" };
         }
+        if (xeroStatus.connectionHealth === "warning") {
+          return { ...base, label: "Needs attention", tone: "warning" };
+        }
+        return { ...base, label: "Connected", tone: "ok" };
       }
 
       return healthFor(conn);

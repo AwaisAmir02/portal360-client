@@ -4,28 +4,38 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { XeroSyncedRecordsTable } from "@/components/marketplace/XeroSyncedRecordsTable";
 import { useCrmEntities, useCrmMutations } from "@/hooks/crm/use-crm";
-import { useIntegrationsQuery, useXeroSyncedRecordsQuery } from "@/hooks/use-integrations-catalog";
+import {
+  useIntegrationsQuery,
+  useXeroCachedRecordsQuery,
+  useXeroConnectionStatusQuery,
+  useXeroRefreshCachedRecordsMutation,
+} from "@/hooks/use-integrations-catalog";
 import type { SyncedDataItemRow } from "@/hooks/use-integrations-catalog";
 import { apiErrorMessage } from "@/lib/api-client";
 import { useXeroPushEntityMutation, useXeroStatusQuery } from "@/hooks/use-xero";
 import { SyncPushButton } from "@/components/marketplace/SyncPushButton";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
+import { Button } from "@/components/ui/button";
+import { RefreshCw } from "lucide-react";
 
 export default function MarketplaceXeroContactsPage() {
   const router = useRouter();
   const { data: connections = [] } = useIntegrationsQuery();
   const xeroConn = connections.find((c) => c.provider === "XERO");
+  const status = useXeroConnectionStatusQuery(Boolean(xeroConn), { refetchIntervalMs: 10_000 });
+  const primaryTenantId = status.data?.tenant?.id ?? xeroConn?.externalOrgId ?? null;
   const [page, setPage] = React.useState(1);
   const [search, setSearch] = React.useState("");
   const [sort, setSort] = React.useState<"A_Z" | "Z_A">("A_Z");
   const pageSize = 50;
 
-  const q = useXeroSyncedRecordsQuery({
+  const q = useXeroCachedRecordsQuery({
     resourceType: "Contacts",
     page,
     pageSize,
-    enabled: Boolean(xeroConn),
+    tenantId: primaryTenantId,
+    enabled: Boolean(xeroConn) && Boolean(primaryTenantId),
     refetchIntervalMs: xeroConn ? 12_000 : undefined,
     q: search,
     sortBy: "label",
@@ -62,6 +72,7 @@ export default function MarketplaceXeroContactsPage() {
 
   const pushContacts = useXeroPushEntityMutation("contact");
   const { data: xeroStatus } = useXeroStatusQuery(Boolean(xeroConn));
+  const refreshCache = useXeroRefreshCachedRecordsMutation();
 
   const entityErr =
     createEntityFromXeroSyncedContact.isError && createEntityFromXeroSyncedContact.error
@@ -97,17 +108,36 @@ export default function MarketplaceXeroContactsPage() {
           <p className="text-xs text-muted-foreground">
             Auto-refresh every 12s. Search/sort works on the current page.
           </p>
-          <SyncPushButton
-            label="Push contacts to Xero"
-            entityLabel="Contacts"
-            onSync={() => pushContacts.mutateAsync()}
-            isPending={pushContacts.isPending}
-            isError={pushContacts.isError}
-            error={pushContacts.error}
-            disabled={!xeroConn}
-            buttonClassName="bg-[#13B5EA] text-white hover:bg-[#0E96C4]"
-            lastSyncAt={xeroStatus?.lastSyncAt}
-          />
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!primaryTenantId || refreshCache.isPending}
+              onClick={() => {
+                if (!primaryTenantId) return;
+                refreshCache.mutate(
+                  { tenantId: primaryTenantId, resourceType: "Contacts" },
+                  { onSuccess: () => void q.refetch() },
+                );
+              }}
+              className="gap-2"
+            >
+              <RefreshCw className={refreshCache.isPending ? "size-3.5 animate-spin" : "size-3.5"} />
+              Refresh from Xero
+            </Button>
+            <SyncPushButton
+              label="Push contacts to Xero"
+              entityLabel="Contacts"
+              onSync={() => pushContacts.mutateAsync()}
+              isPending={pushContacts.isPending}
+              isError={pushContacts.isError}
+              error={pushContacts.error}
+              disabled={!xeroConn}
+              buttonClassName="bg-[#13B5EA] text-white hover:bg-[#0E96C4]"
+              lastSyncAt={xeroStatus?.lastSyncAt}
+            />
+          </div>
         </div>
       </div>
     <XeroSyncedRecordsTable

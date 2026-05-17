@@ -25,7 +25,9 @@ import {
   useDisconnectEmailAccountMutation,
   type EmailSyncTimeframe,
 } from "@/hooks/email-center/use-email-center";
-import { apiGet } from "@/lib/api-client";
+import { apiErrorMessage, apiGet } from "@/lib/api-client";
+import { GOOGLE_WEB_CLIENT_ID } from "@/lib/google-auth";
+import { unwrapApiData, type ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { useCrmEntities } from "@/hooks/crm/use-crm";
 import { useTeamMembersQuery, type TeamMemberRow } from "@/hooks/use-team-members";
 import type { CrmEntityV2ListRow } from "@/lib/crm/types";
@@ -170,11 +172,49 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
         String(settingsPayload.orgVisibleClientMapped),
       );
       params.set("allowOrgSend", String(settingsPayload.allowOrgSend));
-      const res = await apiGet<{ url: string }>(`${endpoint}?${params}`);
-      if (res.url) window.location.assign(res.url);
-    } catch {
+      const res = await apiGet<
+        ApiSuccessEnvelope<{
+          url: string;
+          oauthRedirectUri?: string;
+          oauthClientId?: string;
+        }>
+      >(`${endpoint}?${params}`);
+      const { url, oauthRedirectUri, oauthClientId } = unwrapApiData<{
+        url: string;
+        oauthRedirectUri?: string;
+        oauthClientId?: string;
+      }>(res);
+      if (!url) {
+        throw new Error("Missing OAuth redirect URL");
+      }
+      const parsed = new URL(url);
+      const redirectFromUrl = parsed.searchParams.get("redirect_uri");
+      const expectedRedirect = oauthRedirectUri?.trim() || redirectFromUrl;
+      const expectedClient =
+        oauthClientId?.trim() || GOOGLE_WEB_CLIENT_ID || parsed.searchParams.get("client_id");
+      if (
+        provider === "GMAIL" &&
+        redirectFromUrl &&
+        expectedRedirect &&
+        redirectFromUrl !== expectedRedirect
+      ) {
+        throw new Error(
+          `OAuth redirect mismatch (server config). Register in Google Console: ${expectedRedirect}`,
+        );
+      }
+      if (provider === "GMAIL" && expectedRedirect && expectedClient) {
+        addToast({
+          title: "Gmail OAuth — verify Google Console",
+          description: `Client ID: ${expectedClient}\nRedirect URI: ${expectedRedirect}`,
+          color: "primary",
+        });
+      }
+      window.location.assign(url);
+    } catch (err) {
+      const msg = apiErrorMessage(err);
       addToast({
         title: `Failed to start ${provider} OAuth`,
+        description: msg,
         color: "danger",
       });
       setConnecting(null);
@@ -864,6 +904,12 @@ function MailboxSettings({
   allowOrgSend: boolean;
   onAllowOrgSendChange: (value: boolean) => void;
 }) {
+  const visibilityPreset = orgVisible
+    ? "PUBLIC"
+    : orgVisibleClientMapped
+      ? "CLIENT_VISIBLE"
+      : "PRIVATE";
+
   return (
     <div className="space-y-4 rounded-2xl border border-border/70 bg-muted/15 p-4">
       <div>
@@ -902,22 +948,56 @@ function MailboxSettings({
         onChange={onSaveAttachmentsChange}
       />
 
-      <BooleanChoice
-        label="Make this mailbox visible to the entire organization"
-        value={orgVisible}
-        onChange={(value) => {
-          onOrgVisibleChange(value);
-          if (value) onOrgVisibleClientMappedChange(false);
-        }}
-      />
-
-      {!orgVisible && (
-        <BooleanChoice
-          label="Show emails mapped to clients to the organization"
-          value={orgVisibleClientMapped}
-          onChange={onOrgVisibleClientMappedChange}
-        />
-      )}
+      <div className="space-y-2">
+        <p className="text-xs font-medium">Mailbox visibility</p>
+        <div className="grid gap-2">
+          {[
+            {
+              id: "PRIVATE",
+              label: "Private mailbox",
+              description: "Only the owner sees messages by default.",
+            },
+            {
+              id: "CLIENT_VISIBLE",
+              label: "Private + client emails visible",
+              description: "Only emails linked to clients are shared. Individual emails can still be marked private.",
+            },
+            {
+              id: "PUBLIC",
+              label: "Public mailbox",
+              description: "All synced emails are visible to the organization.",
+            },
+          ].map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => {
+                if (preset.id === "PRIVATE") {
+                  onOrgVisibleChange(false);
+                  onOrgVisibleClientMappedChange(false);
+                } else if (preset.id === "CLIENT_VISIBLE") {
+                  onOrgVisibleChange(false);
+                  onOrgVisibleClientMappedChange(true);
+                } else {
+                  onOrgVisibleChange(true);
+                  onOrgVisibleClientMappedChange(false);
+                }
+              }}
+              className={cn(
+                "rounded-xl border px-3 py-3 text-left transition",
+                visibilityPreset === preset.id
+                  ? "border-primary/40 bg-primary/10"
+                  : "border-border bg-background hover:bg-muted",
+              )}
+            >
+              <p className="text-sm font-semibold">{preset.label}</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {preset.description}
+              </p>
+            </button>
+          ))}
+        </div>
+      </div>
 
       <BooleanChoice
         label="Allow others to send emails on behalf of this mailbox"

@@ -1,13 +1,10 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import dynamic from "next/dynamic";
 import { HeroUIProvider } from "@heroui/react";
 import { ThemeProvider } from "next-themes";
-import {
-  QueryClient,
-  QueryClientProvider,
-} from "@tanstack/react-query";
-import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { FontPreferenceSync } from "@/components/font-preference-sync";
 
 type ProvidersProps = {
@@ -26,6 +23,18 @@ function makeQueryClient() {
     },
   });
 }
+
+// ssr:false ensures no server-rendered HTML is produced for this element,
+// eliminating hydration mismatches caused by browser extensions (e.g.
+// Bitdefender Bank Protection, Browsec VPN) that inject `bis_skin_checked`
+// attributes into <div>s between SSR output and React hydration.
+const ReactQueryDevtools = dynamic(
+  () =>
+    import("@tanstack/react-query-devtools").then((m) => ({
+      default: m.ReactQueryDevtools,
+    })),
+  { ssr: false },
+);
 
 export function Providers({ children }: ProvidersProps) {
   const [queryClient] = useState(makeQueryClient);

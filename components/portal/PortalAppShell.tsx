@@ -12,7 +12,8 @@ import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 import { PlanUpgradeModal } from "@/components/billing/PlanUpgradeModal";
 import { AiAssistantDrawer } from "@/components/ai/AiAssistantDrawer";
 import { AiAssistantToggle } from "@/components/ai/AiAssistantToggle";
-import { apiErrorMessage, apiPatch, apiPost, apiPostForm, clearPortalTokens } from "@/lib/api-client";
+import { apiErrorMessage, apiPatch, apiPost, apiPostForm } from "@/lib/api-client";
+import { performPortalLogout } from "@/lib/portal-logout";
 import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
 import { useQueryClient } from "@tanstack/react-query";
@@ -346,19 +347,14 @@ export function PortalAppShell({
     setProfileMenuOpen(false);
     setQuickOpen(false);
     try {
-      await apiPost("/api/auth/logout", {});
-    } catch {
-      /* still clear local session */
+      await performPortalLogout({
+        queryClient,
+        redirectTo: "/sign-in",
+      });
     } finally {
-      try {
-        clearPortalTokens();
-      } catch {
-        /* ignore */
-      }
       setLogoutLoading(false);
-      router.push("/sign-in");
     }
-  }, [router]);
+  }, [queryClient]);
 
   React.useEffect(() => {
     if (!createWsSidebarOpen) return;
@@ -1267,7 +1263,14 @@ export function PortalAppShell({
             </main>
             {/* Assistant z-40: below CRM/dialog overlays (z-50) so modal footers stay clickable. */}
             {!hideAssistantButton ? (
-              <div className="pointer-events-none fixed bottom-4 right-4 z-40 flex flex-col-reverse items-end gap-2 sm:bottom-6 sm:right-6">
+              <div
+                className={cn(
+                  "pointer-events-none fixed z-40 flex flex-col-reverse items-end gap-2",
+                  pathname?.startsWith("/communicationcenter")
+                    ? "bottom-28 right-4 sm:bottom-32 sm:right-6"
+                    : "bottom-4 right-4 sm:bottom-6 sm:right-6",
+                )}
+              >
                 <div className="pointer-events-auto">
                   <AiAssistantToggle
                     open={assistantOpen}

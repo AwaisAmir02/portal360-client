@@ -2,9 +2,9 @@
 
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { Mail, MessageSquare, Phone, FileText, FolderOpen, CalendarDays, Workflow } from "lucide-react";
+import { Mail, MessageSquare, Phone, FileText, FolderOpen, CalendarDays, Workflow, Megaphone } from "lucide-react";
 
-export type CommunicationTab = "email" | "chat" | "calls" | "notes" | "files" | "schedule" | "rules";
+export type CommunicationTab = "email" | "chat" | "calls" | "notes" | "files" | "schedule" | "rules" | "broadcast";
 
 const TABS: { id: CommunicationTab; label: string; icon: React.ElementType }[] = [
   { id: "email", label: "Email", icon: Mail },
@@ -13,8 +13,8 @@ const TABS: { id: CommunicationTab; label: string; icon: React.ElementType }[] =
   { id: "files", label: "Files", icon: FolderOpen },
   { id: "notes", label: "Notes", icon: FileText },
   { id: "schedule", label: "Schedule", icon: CalendarDays },
+  { id: "broadcast", label: "Broadcast", icon: Megaphone },
   { id: "rules", label: "Rules", icon: Workflow },
-
 ];
 
 type CommunicationTabsProps = {
@@ -24,7 +24,7 @@ type CommunicationTabsProps = {
 
 export function CommunicationTabs({ value, onChange }: CommunicationTabsProps) {
   return (
-    <div className="flex h-12 shrink-0 items-center gap-0.5 border-b border-border/70 bg-background px-2">
+    <div className="flex h-12 shrink-0 items-center gap-1 overflow-x-auto border-b border-border/70 bg-card px-2">
       {TABS.map((tab) => (
         <button
           key={tab.id}

@@ -13,8 +13,15 @@ import { type MarketplaceApp, MARKETPLACE_APPS } from "@/lib/marketplace-data";
 
 export type AppConnectionStatus = {
   isConnected: boolean;
-  label: "Connected" | "Needs attention" | "Reconnect soon" | "Not connected" | "Needs PM scopes";
-  tone: "ok" | "warning" | "neutral";
+  label:
+    | "Connected"
+    | "Needs attention"
+    | "Reconnect soon"
+    | "Reconnect required"
+    | "Connection degraded"
+    | "Not connected"
+    | "Needs PM scopes";
+  tone: "ok" | "warning" | "critical" | "neutral";
   conn?: IntegrationConnectionRow;
   externalOrgName?: string;
   lastSyncAt?: string;
@@ -59,10 +66,17 @@ export function useMarketplaceConnections() {
 
       // XPM has its own independent backend — use its own status endpoint
       if (app.id === "xpm") {
-        if (xpmStatus?.connected) {
-          return { isConnected: true, label: "Connected", tone: "ok" };
+        if (!xpmStatus?.connected) {
+          return { isConnected: false, label: "Not connected", tone: "neutral" };
         }
-        return { isConnected: false, label: "Not connected", tone: "neutral" };
+        // Mirror Xero's health-check order: reconnect > degraded > ok
+        if (xpmStatus.reconnectRequired) {
+          return { isConnected: true, label: "Reconnect required", tone: "critical" };
+        }
+        if (xpmStatus.connectionHealth === "degraded") {
+          return { isConnected: true, label: "Connection degraded", tone: "warning" };
+        }
+        return { isConnected: true, label: "Connected", tone: "ok" };
       }
 
       // Demo / discovery-only apps have no real provider
@@ -72,6 +86,24 @@ export function useMarketplaceConnections() {
 
       const conn = connections.find((c) => c.provider === app.provider);
       if (!conn) return { isConnected: false, label: "Not connected", tone: "neutral" };
+
+      // For Xero, layer in richer status signals from the dedicated status endpoint
+      if (app.provider === "XERO" && xeroStatus) {
+        const base = {
+          isConnected: true as const,
+          conn,
+          externalOrgName: conn.externalOrgName ?? xeroStatus.tenant?.name ?? undefined,
+          lastSyncAt: conn.lastSyncAt ?? undefined,
+          lastSyncError: conn.lastSyncError ?? undefined,
+        };
+        if (xeroStatus.reconnectRequired) {
+          return { ...base, label: "Reconnect required", tone: "critical" };
+        }
+        if (xeroStatus.connectionHealth === "degraded") {
+          return { ...base, label: "Connection degraded", tone: "warning" };
+        }
+      }
+
       return healthFor(conn);
     },
     [connections, xeroStatus, verifimeConn, xpmStatus],

@@ -4,11 +4,13 @@
  * Default `8080`: Next.js usually runs on `3000`, so the API is typically on `8080` locally.
  */
 export function resolveBackendOrigin(): string {
+  // Prefer NEXT_PUBLIC_API_BASE_URL — tenant portal API. Some Azure configs mistakenly set
+  // NEXT_PUBLIC_BACKEND_URL to the admin API; API_BASE_URL is the reliable tenant target.
   const raw =
     (typeof process !== "undefined" &&
-      (process.env.BACKEND_URL ||
+      (process.env.NEXT_PUBLIC_API_BASE_URL ||
         process.env.NEXT_PUBLIC_BACKEND_URL ||
-        process.env.NEXT_PUBLIC_API_BASE_URL)) ||
+        process.env.BACKEND_URL)) ||
     "";
   const trimmed = raw.replace(/\/$/, "");
   if (trimmed) return trimmed;

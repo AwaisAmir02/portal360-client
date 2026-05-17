@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { AccountSetupModal } from "@/components/communication/email-center/AccountSetupModal";
-import { ClientSidebar } from "@/components/communication/ClientSidebar";
+import { ClientSidebar, type ClientSidebarSortMode } from "@/components/communication/ClientSidebar";
 import { useCommunicationState } from "@/components/communication/CommunicationStateContext";
 import type { CrmEntityV2ListRow } from "@/lib/crm/types";
 import {
@@ -15,8 +15,14 @@ type CommunicationWorkspaceShellProps = {
   selectedClientId: string | null;
   clientSearch: string;
   clientsLoading?: boolean;
+  favoriteClientIds?: string[];
+  canManageFavorites?: boolean;
+  sortMode?: ClientSidebarSortMode;
   onClientSearchChange: (value: string) => void;
   onSelectClient: (id: string | null) => void;
+  onToggleFavoriteClient?: (id: string) => void;
+  onFavoriteReorder?: (orderedIds: string[]) => void;
+  onSortModeChange?: (mode: ClientSidebarSortMode) => void;
   children: React.ReactNode;
 };
 
@@ -25,14 +31,22 @@ export function CommunicationWorkspaceShell({
   selectedClientId,
   clientSearch,
   clientsLoading,
+  favoriteClientIds,
+  canManageFavorites,
+  sortMode,
   onClientSearchChange,
   onSelectClient,
+  onToggleFavoriteClient,
+  onFavoriteReorder,
+  onSortModeChange,
   children,
 }: CommunicationWorkspaceShellProps) {
   const [showAccountSetup, setShowAccountSetup] = React.useState(false);
   const {
     selectedAccountId,
+    selectedSharedMailboxId,
     setSelectedAccountId,
+    setSelectedSharedMailboxId,
     setSelectedClientId,
     setSelectedEmailId,
   } = useCommunicationState();
@@ -47,12 +61,27 @@ export function CommunicationWorkspaceShell({
         sharedMailboxes={sharedMailboxesQuery.data ?? []}
         selectedClientId={selectedClientId}
         selectedAccountId={selectedAccountId}
+        selectedSharedMailboxId={selectedSharedMailboxId}
         search={clientSearch}
         isLoading={clientsLoading}
+        favoriteClientIds={favoriteClientIds}
+        canManageFavorites={canManageFavorites}
+        sortMode={sortMode}
         onSearchChange={onClientSearchChange}
         onAddAccount={() => setShowAccountSetup(true)}
+        onToggleFavoriteClient={onToggleFavoriteClient}
+        onFavoriteReorder={onFavoriteReorder}
+        onSortModeChange={onSortModeChange}
         onSelectAccount={(id) => {
           setSelectedAccountId(id);
+          setSelectedSharedMailboxId(null);
+          setSelectedClientId(null);
+          setSelectedEmailId(null);
+          onSelectClient(null);
+        }}
+        onSelectSharedMailbox={(id) => {
+          setSelectedSharedMailboxId(id);
+          setSelectedAccountId(null);
           setSelectedClientId(null);
           setSelectedEmailId(null);
           onSelectClient(null);
@@ -60,12 +89,13 @@ export function CommunicationWorkspaceShell({
         onSelectClient={(id) => {
           setSelectedClientId(id);
           setSelectedAccountId(null);
+          setSelectedSharedMailboxId(null);
           setSelectedEmailId(null);
           onSelectClient(id);
         }}
       />
 
-      <div className="min-w-0 flex-1">{children}</div>
+      <div className="h-full min-w-0 flex-1">{children}</div>
 
       {showAccountSetup ? (
         <AccountSetupModal onClose={() => setShowAccountSetup(false)} />

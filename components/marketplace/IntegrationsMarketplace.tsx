@@ -337,12 +337,16 @@ export function IntegrationsMarketplace() {
             <p className="text-[11px] text-amber-600 dark:text-amber-400">
               {connected
                 ? "PM scopes active — data syncs with Xero."
-                : "Set XERO_INCLUDE_PM_SCOPES=true and reconnect Xero."}
+                : "XPM requires additional Xero permissions. Reconnect your Xero account to enable XPM access."}
             </p>
           </div>
         )}
 
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+        <p className="mt-3 text-[11px] text-muted-foreground">
+          XPM authenticates through your existing Xero account.
+        </p>
+
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           {!xeroConnected ? (
             <Button
               size="sm"

@@ -11,6 +11,8 @@ import {
   MessageSquare,
   MousePointerClick,
   RefreshCw,
+  UserPlus,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 
@@ -266,6 +268,22 @@ export const ACTION_DEFS: ActionDef[] = [
     description: "Log a note on the client timeline",
     icon: FileText,
     category: "CRM",
+    color: AUTOMATION_CHIP_CLASS,
+  },
+  {
+    key: "create_contact",
+    label: "Create contact",
+    description: "Add a person to CRM and link them to an entity",
+    icon: UserPlus,
+    category: "CRM",
+    color: AUTOMATION_CHIP_CLASS,
+  },
+  {
+    key: "create_client_record",
+    label: "Create client record",
+    description: "Create a client group/household record",
+    icon: Users,
+    category: "Clients",
     color: AUTOMATION_CHIP_CLASS,
   },
   {

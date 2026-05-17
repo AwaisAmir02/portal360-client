@@ -12,6 +12,12 @@ export type XpmStatus = {
   connected: boolean;
   lastSync: string | null;
   provider: "XPM";
+  /** Practice name returned by the backend (coordinate with backend to add this field). */
+  practiceName?: string;
+  /** True when the OAuth token is expired or revoked and a reconnect is required. */
+  reconnectRequired?: boolean;
+  /** Overall connection health; mirrors the Xero pattern. */
+  connectionHealth?: "healthy" | "degraded" | "not_connected";
 };
 
 export type XpmPageResult<T> = {
@@ -24,17 +30,26 @@ export type XpmPageResult<T> = {
 
 export type XpmClient = {
   id: string;
-  name: string;
-  email: string | null;
-  phone: string | null;
+  externalId: string;
+  payload: {
+    Name?: string;
+    Email?: string;
+    Phone?: string;
+    [key: string]: unknown;
+  };
+  syncedAt?: string;
   [key: string]: unknown;
 };
 
 export type XpmStaff = {
   id: string;
-  name: string;
-  email: string | null;
-  role: string | null;
+  externalId: string;
+  payload: {
+    Name?: string;
+    Email?: string;
+    Role?: string;
+    [key: string]: unknown;
+  };
   [key: string]: unknown;
 };
 
@@ -49,19 +64,30 @@ export type XpmJob = {
 
 export type XpmTask = {
   id: string;
-  name: string;
-  jobName: string | null;
-  estimatedHours: number | null;
+  externalId: string;
+  payload: {
+    Name?: string;
+    Description?: string | null;
+    EstimatedHours?: number | null;
+    [key: string]: unknown;
+  }
   [key: string]: unknown;
 };
 
 export type XpmTimeEntry = {
   id: string;
-  date: string | null;
-  staffName: string | null;
-  jobName: string | null;
-  hours: number | null;
-  notes: string | null;
+  externalId: string;
+  payload: {
+    Date?: string;
+    Note?: string;
+    Minutes?: number;
+    Billable?: boolean;
+    Staff?: Array<{ Name: string; UUID: string }>;
+    Job?: Array<{ ID: string; Name: string }>;
+    Task?: Array<{ Name: string; UUID: string }>;
+    [key: string]: unknown;
+  };
+  syncedAt?: string;
   [key: string]: unknown;
 };
 
@@ -299,8 +325,11 @@ export function useXpmGroupsQuery(type?: XpmGroupType) {
       const sp = new URLSearchParams();
       if (type) sp.set("type", type);
       const url = `/api/integrations/xpm/groups${type ? `?${sp.toString()}` : ""}`;
-      const raw = await apiGet<ApiSuccessEnvelope<XpmGroup[]>>(url);
-      return unwrapApiData(raw) ?? [];
+      const raw = await apiGet<ApiSuccessEnvelope<{ data: XpmGroup[]; total: number } | XpmGroup[]>>(url);
+      const result = unwrapApiData(raw);
+      if (Array.isArray(result)) return result;
+      if (result && 'data' in result && Array.isArray(result.data)) return result.data;
+      return [] as XpmGroup[];
     },
   });
 }

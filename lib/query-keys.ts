@@ -80,4 +80,13 @@ export const qk = {
     ["integrations", "entity-mappings", portalId, entityType] as const,
   integrationSyncLogs: (provider: string, entityId: string, entityType: string) =>
     ["integrations", "sync-logs", provider, entityId, entityType] as const,
+  xeroDashboardTenants: ["integrations", "xero", "dashboard", "tenants"] as const,
+  xeroDashboard: (filters: Record<string, unknown>) =>
+    ["integrations", "xero", "dashboard", "full", filters] as const,
+  xeroPLReport: (filters: Record<string, unknown>) =>
+    ["integrations", "xero", "dashboard", "pl-report", filters] as const,
+  xeroBSReport: (filters: Record<string, unknown>) =>
+    ["integrations", "xero", "dashboard", "bs-report", filters] as const,
+  xeroDashboardBankTx: (tenantIds: string[], limit: number) =>
+    ["integrations", "xero", "dashboard", "bank-transactions", tenantIds, limit] as const,
 };

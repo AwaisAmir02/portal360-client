@@ -7,7 +7,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
-import { apiDelete, apiGet, apiPost } from "@/lib/api-client";
+import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api-client";
 import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
 import { qk } from "@/lib/query-keys";
@@ -313,9 +313,13 @@ export async function getOAuthAuthorizeUrl(
       "/api/integrations/xero/auth-url",
     );
     const result = unwrapApiData(raw);
-    if (result.codeVerifier && typeof sessionStorage !== "undefined") {
-      sessionStorage.setItem("xero_code_verifier", result.codeVerifier);
+    if (typeof sessionStorage !== "undefined") {
+      // Always store state for CSRF validation in the client-side callback page
       sessionStorage.setItem("xero_state", result.state);
+      // Store code_verifier if returned; if absent the backend manages PKCE server-side
+      if (result.codeVerifier) {
+        sessionStorage.setItem("xero_code_verifier", result.codeVerifier);
+      }
     }
     return result;
   }
@@ -386,6 +390,25 @@ export function useXeroOnboardingMutation() {
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["integrations", "xero", "onboarding"] });
+    },
+  });
+}
+
+/** Activate or ignore a specific Xero tenant. Ignored tenants are excluded from sync. */
+export function useXeroSetTenantIgnoredMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ tenantId, ignored }: { tenantId: string; ignored: boolean }) => {
+      const raw = await apiPatch<
+        ApiSuccessEnvelope<{ updated: boolean }>,
+        { ignored: boolean }
+      >(`/api/integrations/xero/tenants/${encodeURIComponent(tenantId)}`, { ignored });
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["integrations", "xero", "tenants"] });
+      void qc.invalidateQueries({ queryKey: ["integrations", "xero", "status"] });
+      void qc.invalidateQueries({ queryKey: qk.integrations });
     },
   });
 }

@@ -4,13 +4,18 @@ import * as React from "react";
 import { Paperclip, Send, Trash2, X } from "lucide-react";
 import { addToast } from "@heroui/react";
 import { cn } from "@/lib/utils";
-import { collectEntityEmails } from "@/lib/crm/entity-email";
+import {
+  collectEntityEmails,
+  resolveEntityPrimaryEmail,
+} from "@/lib/crm/entity-email";
 import type { CrmEntityV2ListRow } from "@/lib/crm/types";
 import {
   useEmailMessageDetailQuery,
   useSendEmailMutation,
+  useSyncAllMutation,
   type EmailAccountRow,
 } from "@/hooks/email-center/use-email-center";
+import { useCommunicationState } from "@/components/communication/CommunicationStateContext";
 
 type ComposeDrawerProps = {
   open: boolean;
@@ -20,6 +25,8 @@ type ComposeDrawerProps = {
   replyToMessageId?: string;
   /** Comma/semicolon-separated addresses from URL (?to=) or CRM bulk actions. */
   prefillTo?: string;
+  /** Emails for the client selected in the sidebar (when list rows lack contact detail). */
+  sidebarClientEmails?: string[];
   onClose: () => void;
 };
 
@@ -30,9 +37,12 @@ export function ComposeDrawer({
   selectedClientId,
   replyToMessageId,
   prefillTo,
+  sidebarClientEmails = [],
   onClose,
 }: ComposeDrawerProps) {
   const sendEmail = useSendEmailMutation();
+  const syncAll = useSyncAllMutation();
+  const { setEmailFolder } = useCommunicationState();
   const { data: replyMsg } = useEmailMessageDetailQuery(replyToMessageId ?? null);
   const sendableAccounts = React.useMemo(
     () => accounts.filter((account) => account.canSend),
@@ -74,12 +84,40 @@ export function ComposeDrawer({
     setSubject(replyMsg.subject.startsWith("Re:") ? replyMsg.subject : `Re: ${replyMsg.subject}`);
   }, [replyMsg]);
 
+  /** Auto-fill To when a client is chosen (sidebar or compose dropdown). */
   React.useEffect(() => {
     if (!open || replyToMessageId) return;
-    const raw = prefillTo?.trim();
-    if (!raw) return;
-    setManualTo(raw);
-  }, [open, prefillTo, replyToMessageId]);
+    const urlTo = prefillTo?.trim();
+    if (urlTo) {
+      setManualTo(urlTo);
+      return;
+    }
+    const activeClientId = clientRecipientId || selectedClientId || "";
+    if (!activeClientId) {
+      setManualTo("");
+      return;
+    }
+    const entity = clients.find((client) => client.id === activeClientId);
+    let emails: string[] = [];
+    if (entity) {
+      emails = collectEntityEmails(entity).map((item) => item.email);
+      if (emails.length === 0) {
+        const primary = resolveEntityPrimaryEmail(entity);
+        if (primary) emails = [primary];
+      }
+    } else if (activeClientId === selectedClientId && sidebarClientEmails.length > 0) {
+      emails = sidebarClientEmails;
+    }
+    setManualTo(emails.join(", "));
+  }, [
+    open,
+    replyToMessageId,
+    prefillTo,
+    clientRecipientId,
+    selectedClientId,
+    clients,
+    sidebarClientEmails,
+  ]);
 
   const clientRecipient = clients.find((client) => client.id === clientRecipientId);
   const clientEmails = clientRecipient ? collectEntityEmails(clientRecipient) : [];
@@ -111,6 +149,8 @@ export function ComposeDrawer({
         subject,
         bodyHtml: html ? `<div>${html}</div>` : "<div></div>",
         replyToMessageId,
+        crmEntityId:
+          clientRecipientId.trim() || selectedClientId?.trim() || undefined,
         attachmentFiles: attachments.map(({ name, contentType, contentBase64 }) => ({
           name,
           contentType,
@@ -120,6 +160,8 @@ export function ComposeDrawer({
       {
         onSuccess: () => {
           addToast({ title: "Email sent", color: "success" });
+          setEmailFolder("SENT");
+          void syncAll.mutateAsync().catch(() => undefined);
           onClose();
           setSubject("");
           setBody("");
@@ -233,7 +275,7 @@ export function ComposeDrawer({
               <input
                 value={manualTo}
                 onChange={(event) => setManualTo(event.target.value)}
-                placeholder="Manual email, comma separated"
+                placeholder="Auto-fills when you select a client"
                 className="h-9 rounded-md border border-border bg-background px-3 outline-none focus:border-primary"
               />
             </label>

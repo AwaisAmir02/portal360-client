@@ -33,7 +33,13 @@ async function fetchPortalSession(): Promise<PortalSessionPayload> {
       ? clientSettled.value
       : ({
           success: false,
-          message: apiErrorMessage(clientSettled.reason),
+          message: (() => {
+            const msg = apiErrorMessage(clientSettled.reason);
+            if (/socket hang up|ECONNREFUSED|network error/i.test(msg)) {
+              return `${msg} — ensure the API is running on port 8080 (npm run start:dev in portal360-backend) and try again.`;
+            }
+            return msg;
+          })(),
           data: undefined,
         } satisfies ApiEnvelope<Record<string, unknown>>);
 
@@ -48,7 +54,9 @@ export function usePortalSession() {
     enabled: typeof window !== "undefined",
     staleTime: 60_000,
     gcTime: 300_000,
-    retry: 1,
+    retry: 2,
+    retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000),
+    refetchOnWindowFocus: true,
   });
 }
 
@@ -157,9 +165,7 @@ export function hasActivePlan(data: PortalSessionPayload | undefined): boolean {
   const validStatus =
     status === "ACTIVE" ||
     status === "TRIALING" ||
-    status === "PAST_DUE" ||
-    status === "CANCELED" ||
-    status === "EXPIRED";
+    status === "PAST_DUE";
 
   return hasPlan && validStatus;
 }

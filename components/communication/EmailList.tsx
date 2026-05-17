@@ -8,8 +8,10 @@ import {
   type EmailFolder,
   type EmailMessageRow,
 } from "@/hooks/email-center/use-email-center";
+import { parseEmailAddressList } from "@/lib/email-addresses";
 
 const PAGE_SIZE = 100;
+const CLIENT_FILTER_PAGE_SIZE = 500;
 
 function normalizeEmail(value: string) {
   return value.trim().toLowerCase();
@@ -25,53 +27,65 @@ function matchesClient(
   const emailSet = new Set(clientEmails.map(normalizeEmail).filter(Boolean));
   if (emailSet.size === 0) return false;
 
-  const messageEmails = [
+  const messageEmails = parseEmailAddressList([
     message.fromAddress,
     ...message.toAddresses,
     ...message.ccAddresses,
-  ].map(normalizeEmail);
+  ]);
 
-  return messageEmails.some((email) => emailSet.has(email));
+  return messageEmails.some((email) => emailSet.has(normalizeEmail(email)));
 }
 
 type EmailListProps = {
   folder: EmailFolder;
   search: string;
   selectedAccountId?: string | null;
+  selectedSharedMailboxId?: string | null;
   selectedClientId?: string | null;
+  selectedClientLabel?: string | null;
+  selectedSharedMailboxLabel?: string | null;
+  selectedAccountLabel?: string | null;
   clientEmails: string[];
   selectedMessageId: string | null;
   onSelectMessage: (id: string) => void;
   onSearchChange: (value: string) => void;
+  onClearClientFilter?: () => void;
 };
 
 export function EmailList({
   folder,
   search,
   selectedAccountId,
+  selectedSharedMailboxId,
   selectedClientId,
+  selectedClientLabel,
+  selectedSharedMailboxLabel,
+  selectedAccountLabel,
   clientEmails,
   selectedMessageId,
   onSelectMessage,
   onSearchChange,
+  onClearClientFilter,
 }: EmailListProps) {
   const [page, setPage] = React.useState(1);
+  const pageSize = selectedClientId ? CLIENT_FILTER_PAGE_SIZE : PAGE_SIZE;
 
   const params = React.useMemo(() => {
     return {
       folder,
       accountId: selectedAccountId || undefined,
+      sharedMailboxId: selectedSharedMailboxId || undefined,
       q: search.trim() || undefined,
       page,
-      pageSize: PAGE_SIZE,
+      pageSize,
     };
-  }, [folder, selectedAccountId, search, page]);
+  }, [folder, selectedAccountId, selectedSharedMailboxId, search, page, pageSize]);
 
   const { data, isLoading, isFetching } = useEmailMessagesQuery(params);
 
   React.useEffect(() => {
     setPage(1);
-  }, [folder, selectedClientId, selectedAccountId, search]);
+  }, [folder, selectedClientId, selectedAccountId, selectedSharedMailboxId, search]);
 
   const messages = React.useMemo(() => {
     const rows = Array.isArray(data?.data) ? data.data : [];
@@ -123,8 +137,32 @@ export function EmailList({
               <div>
                 <Inbox className="mx-auto size-8 text-muted-foreground/40" />
                 <p className="mt-2 text-sm text-muted-foreground">
-                  No emails for this client
+                  {selectedClientId
+                    ? "No emails matched this client filter"
+                    : selectedSharedMailboxId
+                      ? "No emails in this shared inbox yet"
+                    : selectedAccountId
+                      ? "No emails in this mailbox yet"
+                      : "No emails found"}
                 </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {selectedClientId
+                    ? `${selectedClientLabel ?? "Selected client"} is filtering the inbox across connected accounts.`
+                    : selectedSharedMailboxId
+                      ? `${selectedSharedMailboxLabel ?? "Selected shared inbox"} is connected but empty in this folder right now.`
+                    : selectedAccountLabel
+                      ? `${selectedAccountLabel} is connected but this folder is empty right now.`
+                      : "Try another folder or clear the search."}
+                </p>
+                {selectedClientId && onClearClientFilter ? (
+                  <button
+                    type="button"
+                    onClick={onClearClientFilter}
+                    className="mt-3 inline-flex h-8 items-center rounded-lg border border-border px-3 text-sm transition hover:bg-muted"
+                  >
+                    View full inbox
+                  </button>
+                ) : null}
               </div>
             </div>
           ) : (
@@ -139,7 +177,7 @@ export function EmailList({
           )}
         </div>
 
-        {totalPages > 1 ? (
+        {totalPages > 1 && !selectedClientId ? (
           <div className="flex h-9 shrink-0 items-center justify-between border-t border-border/70 px-3 text-xs text-muted-foreground">
             <span>
               Page {page} of {totalPages}

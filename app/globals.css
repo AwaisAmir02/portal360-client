@@ -110,6 +110,8 @@
   --brand-emerald:      #22C55E;
   --brand-dark:         #1F2937;
 
+  --font-roboto: "Segoe UI", "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
+  --font-sora: "Segoe UI", "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-roboto), "Segoe UI", "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-sora), "Segoe UI", "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
   --font-mono:
@@ -327,9 +329,6 @@
     --automation-node-if: oklch(0.62 0.18 292);
     --automation-node-then: oklch(0.62 0.14 165);
     background-color: #0b0f14;
-    background-image:
-      radial-gradient(1200px 600px at 50% -20%, color-mix(in oklch, var(--primary) 14%, transparent), transparent 55%),
-      radial-gradient(800px 400px at 100% 0%, color-mix(in oklch, var(--primary) 8%, transparent), transparent 50%);
   }
 
   /** Full-width automation shell (edge-to-edge within page padding) */
@@ -362,18 +361,6 @@
   .dark .automation-page .automation-shell {
     background: var(--card);
     box-shadow: 0 1px 0 color-mix(in oklch, var(--foreground) 6%, transparent);
-  }
-
-  .dark .automation-page .automation-shell-premium {
-    background: linear-gradient(
-      145deg,
-      color-mix(in oklch, #121923 92%, var(--card)),
-      #0b0f14 45%,
-      color-mix(in oklch, #070a0e 88%, var(--card))
-    );
-    box-shadow:
-      0 0 0 1px color-mix(in oklch, var(--primary) 18%, transparent),
-      0 28px 80px -32px rgba(0, 0, 0, 0.75);
   }
 
   .automation-page .automation-hero,

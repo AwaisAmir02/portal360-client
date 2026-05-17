@@ -19,6 +19,7 @@ import {
   Mail,
   Clock,
   X,
+  ArrowUpDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Skeleton, Dropdown, DropdownTrigger, DropdownMenu, DropdownItem, addToast } from "@heroui/react";
@@ -318,25 +319,29 @@ interface EmailListProps {
 export function EmailList({ view, selectedMessageId, onSelectMessage }: EmailListProps) {
   const [page, setPage] = React.useState(1);
   const [checkedIds, setCheckedIds] = React.useState<Set<string>>(new Set());
+  const [sortBy, setSortBy] = React.useState<"receivedAt" | "fromAddress" | "subject">(
+    "receivedAt",
+  );
+  const [sortDir, setSortDir] = React.useState<"asc" | "desc">("desc");
   const PAGE_SIZE = 30;
 
   const params = React.useMemo(() => {
     if (view.type === "folder")
-      return { folder: view.folder, page, pageSize: PAGE_SIZE };
+      return { folder: view.folder, page, pageSize: PAGE_SIZE, sortBy, sortDir };
     if (view.type === "tag")
-      return { tagId: view.tagId, page, pageSize: PAGE_SIZE };
+      return { tagId: view.tagId, page, pageSize: PAGE_SIZE, sortBy, sortDir };
     if (view.type === "shared")
-      return { sharedMailboxId: view.mailboxId, page, pageSize: PAGE_SIZE };
+      return { sharedMailboxId: view.mailboxId, page, pageSize: PAGE_SIZE, sortBy, sortDir };
     if (view.type === "starred")
-      return { starredOnly: true as const, page, pageSize: PAGE_SIZE };
+      return { starredOnly: true as const, page, pageSize: PAGE_SIZE, sortBy, sortDir };
     if (view.type === "search")
-      return { q: view.q, page, pageSize: PAGE_SIZE };
+      return { q: view.q, page, pageSize: PAGE_SIZE, sortBy, sortDir };
     if (view.type === "scheduled")
       return { folder: "DRAFT" as const, page, pageSize: PAGE_SIZE };
     if (view.type === "tasks")
-      return { folder: "INBOX" as const, page, pageSize: PAGE_SIZE };
-    return { page, pageSize: PAGE_SIZE };
-  }, [view, page]);
+      return { folder: "INBOX" as const, page, pageSize: PAGE_SIZE, sortBy, sortDir };
+    return { page, pageSize: PAGE_SIZE, sortBy, sortDir };
+  }, [view, page, sortBy, sortDir]);
 
   const { data, isLoading, isFetching } = useEmailMessagesQuery(params);
   const bulkUpdate = useBulkUpdateMessagesMutation();
@@ -406,6 +411,35 @@ export function EmailList({ view, selectedMessageId, onSelectMessage }: EmailLis
           )}
           {isFetching && !isLoading && (
             <Loader2 className="size-3 animate-spin text-muted-foreground" />
+          )}
+          {view.type !== "scheduled" && (
+            <Dropdown>
+              <DropdownTrigger>
+                <button className="ml-auto flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground">
+                  <ArrowUpDown className="size-3.5" />
+                  Sort
+                </button>
+              </DropdownTrigger>
+              <DropdownMenu
+                aria-label="Sort emails"
+                onAction={(key) => {
+                  const [nextBy, nextDir] = String(key).split(":") as [
+                    "receivedAt" | "fromAddress" | "subject",
+                    "asc" | "desc",
+                  ];
+                  setSortBy(nextBy);
+                  setSortDir(nextDir);
+                  setPage(1);
+                }}
+              >
+                <DropdownItem key="receivedAt:desc">Newest first</DropdownItem>
+                <DropdownItem key="receivedAt:asc">Oldest first</DropdownItem>
+                <DropdownItem key="fromAddress:asc">Sender A-Z</DropdownItem>
+                <DropdownItem key="fromAddress:desc">Sender Z-A</DropdownItem>
+                <DropdownItem key="subject:asc">Subject A-Z</DropdownItem>
+                <DropdownItem key="subject:desc">Subject Z-A</DropdownItem>
+              </DropdownMenu>
+            </Dropdown>
           )}
         </div>
 

@@ -650,15 +650,6 @@ export function TaskManagementView({
               )}
               <Button
                 type="button"
-                variant="outline"
-                className="rounded-xl"
-                onClick={() => setShowTaskImport(true)}
-              >
-                <Upload className="mr-1 size-3.5" />
-                Import CSV
-              </Button>
-              <Button
-                type="button"
                 className="rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
                 disabled={wsLoading || worksheets.length === 0 || createTask.isPending}
                 onClick={() => {
@@ -677,6 +668,15 @@ export function TaskManagementView({
                 onClick={() => setCreateWsOpen(true)}
               >
                 Create worksheet
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-xl"
+                onClick={() => setShowTaskImport(true)}
+              >
+                <Upload className="mr-1 size-3.5" />
+                Import CSV
               </Button>
             </div>
           )}
@@ -1075,7 +1075,7 @@ export function TaskManagementView({
                       onDuplicate={showCreateForms ? async (t) => {
                         setDuplicatingTaskId(t.id);
                         try { await duplicateTask.mutateAsync(t.id); setDuplicateSuccess(true); setTimeout(() => setDuplicateSuccess(false), 3000); }
-                        catch {} finally { setDuplicatingTaskId(null); }
+                        catch { } finally { setDuplicatingTaskId(null); }
                       } : undefined}
                       onDelete={showCreateForms ? (t) => setDeleteConfirmTask(t) : undefined}
                     />
@@ -1098,7 +1098,7 @@ export function TaskManagementView({
                     onDuplicateTask={showCreateForms ? async (t) => {
                       setDuplicatingTaskId(t.id);
                       try { await duplicateTask.mutateAsync(t.id); setDuplicateSuccess(true); setTimeout(() => setDuplicateSuccess(false), 3000); }
-                      catch {} finally { setDuplicatingTaskId(null); }
+                      catch { } finally { setDuplicatingTaskId(null); }
                     } : undefined}
                     onDeleteTask={showCreateForms ? (t) => setDeleteConfirmTask(t) : undefined}
                     updateTask={updateTask}

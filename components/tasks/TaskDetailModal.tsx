@@ -1496,16 +1496,6 @@ function DetailsTab(props: {
           />
         </PropertyRow>
 
-        {/* Priority */}
-        <PropertyRow icon={Flag} label="Priority">
-          <InlineStatusPill
-            value={draftPriority}
-            onChange={(v) => setDraftPriority(v as typeof draftPriority)}
-            options={PRIORITY_OPTIONS}
-            size="md"
-          />
-        </PropertyRow>
-
         {/* Start date */}
         <PropertyRow icon={Calendar} label="Start date">
           {canEdit ? (
@@ -1522,6 +1512,16 @@ function DetailsTab(props: {
           )}
         </PropertyRow>
 
+        {/* Priority */}
+        <PropertyRow icon={Flag} label="Priority">
+          <InlineStatusPill
+            value={draftPriority}
+            onChange={(v) => setDraftPriority(v as typeof draftPriority)}
+            options={PRIORITY_OPTIONS}
+            size="md"
+          />
+        </PropertyRow>
+
         {/* Due date */}
         <PropertyRow icon={Calendar} label="Due date">
           {canEdit ? (
@@ -1536,6 +1536,15 @@ function DetailsTab(props: {
               {formatDisplayDate(draftDueDate) ?? <span className="text-muted-foreground">Not set</span>}
             </span>
           )}
+        </PropertyRow>
+
+        {/* Billing type */}
+        <PropertyRow icon={Clock} label="Billing">
+          <BillingTypeDropdown
+            value={billingType}
+            onChange={onBillingTypeChange}
+            taskId={task.id}
+          />
         </PropertyRow>
 
         {/* Assignees */}
@@ -1557,15 +1566,6 @@ function DetailsTab(props: {
           ) : (
             <span className="text-sm text-muted-foreground">None assigned</span>
           )}
-        </PropertyRow>
-
-        {/* Billing type */}
-        <PropertyRow icon={Clock} label="Billing">
-          <BillingTypeDropdown
-            value={billingType}
-            onChange={onBillingTypeChange}
-            taskId={task.id}
-          />
         </PropertyRow>
 
         {/* Track time */}

@@ -72,6 +72,9 @@ export function WorkspaceUsageChip({
     storage,
     users,
     worksheets,
+    clientRecords,
+    contacts,
+    crmEntities,
     planName,
     planCode,
     subscriptionStatus,
@@ -87,6 +90,9 @@ export function WorkspaceUsageChip({
     storagePct ?? 0,
     users.percentUsed ?? 0,
     worksheets.percentUsed ?? 0,
+    clientRecords.percentUsed ?? 0,
+    contacts.percentUsed ?? 0,
+    crmEntities.percentUsed ?? 0,
   );
   const warn = worstPct >= 80;
 
@@ -94,7 +100,7 @@ export function WorkspaceUsageChip({
     <div className="relative" ref={ref}>
       <button
         type="button"
-        title="Plan usage — storage, seats, worksheets"
+        title="Plan usage — storage, seats, worksheets, CRM"
         onClick={() => setOpen(!open)}
         className={cn(
           "hidden max-w-[12rem] items-center gap-2 rounded-xl border border-border/60 bg-white/90 px-2.5 py-1.5 text-left shadow-sm transition-colors hover:bg-muted/80 dark:border-white/10 dark:bg-neutral-900/90 sm:inline-flex",
@@ -181,7 +187,7 @@ export function WorkspaceUsageChip({
             <li>
               <div className="flex items-center gap-2 font-medium text-foreground">
                 <LayoutGrid className="size-3.5 text-emerald-500" />
-                Workspaces
+                Worksheets
               </div>
               <p className="mt-1 tabular-nums text-muted-foreground">
                 {worksheets.used}
@@ -189,6 +195,42 @@ export function WorkspaceUsageChip({
                 {worksheets.percentUsed != null ? ` (${worksheets.percentUsed}%)` : null}
               </p>
               <MeterBar pct={worksheets.percentUsed} danger={(worksheets.percentUsed ?? 0) >= 95} />
+            </li>
+            <li>
+              <div className="flex items-center gap-2 font-medium text-foreground">
+                <LayoutGrid className="size-3.5 text-teal-500" />
+                Client groups
+              </div>
+              <p className="mt-1 tabular-nums text-muted-foreground">
+                {clientRecords.used}
+                {clientRecords.limit != null ? ` / ${clientRecords.limit}` : " · unlimited"}
+                {clientRecords.percentUsed != null ? ` (${clientRecords.percentUsed}%)` : null}
+              </p>
+              <MeterBar pct={clientRecords.percentUsed} danger={(clientRecords.percentUsed ?? 0) >= 95} />
+            </li>
+            <li>
+              <div className="flex items-center gap-2 font-medium text-foreground">
+                <Users className="size-3.5 text-sky-500" />
+                CRM entities
+              </div>
+              <p className="mt-1 tabular-nums text-muted-foreground">
+                {crmEntities.used}
+                {crmEntities.limit != null ? ` / ${crmEntities.limit}` : " · unlimited"}
+                {crmEntities.percentUsed != null ? ` (${crmEntities.percentUsed}%)` : null}
+              </p>
+              <MeterBar pct={crmEntities.percentUsed} danger={(crmEntities.percentUsed ?? 0) >= 95} />
+            </li>
+            <li>
+              <div className="flex items-center gap-2 font-medium text-foreground">
+                <Users className="size-3.5 text-rose-500" />
+                Contacts
+              </div>
+              <p className="mt-1 tabular-nums text-muted-foreground">
+                {contacts.used}
+                {contacts.limit != null ? ` / ${contacts.limit}` : " · unlimited"}
+                {contacts.percentUsed != null ? ` (${contacts.percentUsed}%)` : null}
+              </p>
+              <MeterBar pct={contacts.percentUsed} danger={(contacts.percentUsed ?? 0) >= 95} />
             </li>
           </ul>
 

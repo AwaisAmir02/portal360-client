@@ -4,11 +4,11 @@ import * as React from "react";
 import {
   Activity,
   AlertCircle,
+  Bot,
   CheckCircle2,
   ChevronRight,
   Clock,
   FileText,
-  LayoutGrid,
   Loader2,
   Pause,
   Play,
@@ -58,14 +58,16 @@ function StatCard({
   icon: React.ElementType;
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-border bg-muted/20 p-4 shadow-sm dark:bg-muted/10">
-      <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-muted/50 text-primary">
-        <Icon className="size-5" />
+    <div className="rounded-md border border-border bg-background p-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          {label}
+        </p>
+        <Icon className="size-4 text-blue-600 dark:text-blue-300" />
       </div>
-      <div>
-        <p className="text-2xl font-bold tracking-tight text-foreground">{value}</p>
-        <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      </div>
+      <p className="mt-2 text-2xl font-semibold tracking-tight text-foreground">
+        {value}
+      </p>
     </div>
   );
 }
@@ -87,84 +89,83 @@ function WorkflowCard({
   const isActive = workflow.status === "ACTIVE";
 
   return (
-    <div className="group relative flex items-start gap-4 rounded-xl border border-border bg-card p-4 shadow-sm transition-colors hover:border-primary/25">
-      <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-muted/40">
-        <Workflow className="size-5 text-muted-foreground" />
-      </div>
-
-      <div className="min-w-0 flex-1">
-        <div className="flex items-start justify-between gap-2">
-          <button type="button" className="min-w-0 text-left" onClick={onOpen}>
-            <p className="truncate font-semibold text-foreground hover:text-primary">
+    <div className="group grid grid-cols-[minmax(0,1fr)_auto] gap-3 rounded-md border border-border bg-background p-3 transition-colors hover:border-blue-400/60">
+      <button type="button" className="min-w-0 text-left" onClick={onOpen}>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300">
+            <Workflow className="size-4" />
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-semibold text-foreground group-hover:text-blue-700 dark:group-hover:text-blue-300">
               {workflow.name}
-            </p>
+            </span>
             {workflow.description ? (
-              <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{workflow.description}</p>
+              <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                {workflow.description}
+              </span>
             ) : null}
-          </button>
-
-          <span
-            className={cn(
-              "shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
-              cfg.color,
-            )}
-          >
-            <span className={cn("mr-1 inline-block size-1.5 rounded-full align-middle", cfg.dot)} />
-            {cfg.label}
           </span>
         </div>
-
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 pl-12 text-xs text-muted-foreground">
           <span className="flex items-center gap-1">
-            <Zap className="size-3 text-primary" />
+            <Zap className="size-3 text-blue-600" />
             {triggerLabel}
           </span>
-          {workflow.runs && (
-            <span className="flex items-center gap-1">
-              <Activity className="size-3" />
-              {workflow.runs.length} run{workflow.runs.length !== 1 ? "s" : ""}
-            </span>
-          )}
-          {lastRun && (
+          <span className="flex items-center gap-1">
+            <Activity className="size-3" />
+            {workflow.runs?.length ?? 0} runs
+          </span>
+          {lastRun ? (
             <span className="flex items-center gap-1">
               <Clock className="size-3" />
-              Last: {new Date(lastRun.startedAt).toLocaleDateString()}
+              {new Date(lastRun.startedAt).toLocaleDateString()}
             </span>
-          )}
+          ) : null}
           {workflow.sourcePrompt ? (
             <span className="flex items-center gap-1">
-              <Sparkles className="size-3 text-primary" />
-              From assistant
+              <Sparkles className="size-3 text-blue-600" />
+              AI
             </span>
           ) : null}
         </div>
-      </div>
+      </button>
 
-      <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-        <button
-          type="button"
-          title={isActive ? "Pause" : "Turn on"}
-          onClick={onToggle}
-          className="flex size-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+      <div className="flex items-start gap-2">
+        <span
+          className={cn(
+            "mt-1 shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+            cfg.color,
+          )}
         >
-          {isActive ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
-        </button>
-        <button
-          type="button"
-          title="Open"
-          onClick={onOpen}
-          className="flex size-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
-        >
-          <ChevronRight className="size-3.5" />
-        </button>
-        <button
-          type="button"
-          title="Archive"
-          onClick={onArchive}
-          className="flex size-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground transition-colors hover:border-destructive/40 hover:text-destructive"
-        >
-          <Trash2 className="size-3.5" />
-        </button>
+          <span className={cn("mr-1 inline-block size-1.5 rounded-full align-middle", cfg.dot)} />
+          {cfg.label}
+        </span>
+        <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+          <button
+            type="button"
+            title={isActive ? "Pause" : "Turn on"}
+            onClick={onToggle}
+            className="flex size-8 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:border-blue-400 hover:text-blue-700"
+          >
+            {isActive ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
+          </button>
+          <button
+            type="button"
+            title="Open"
+            onClick={onOpen}
+            className="flex size-8 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:border-blue-400 hover:text-blue-700"
+          >
+            <ChevronRight className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            title="Archive"
+            onClick={onArchive}
+            className="flex size-8 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:border-destructive/40 hover:text-destructive"
+          >
+            <Trash2 className="size-3.5" />
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -175,7 +176,7 @@ const STATUS_FILTERS: { label: string; value: WorkflowAutomationStatus | "ALL" }
   { label: "On", value: "ACTIVE" },
   { label: "Paused", value: "PAUSED" },
   { label: "Draft", value: "DRAFT" },
-  { label: "Needs attention", value: "FAILED" },
+  { label: "Attention", value: "FAILED" },
 ];
 
 const TEMPLATE_CATS: Array<AutomationTemplate["category"] | "All"> = [
@@ -202,10 +203,11 @@ export function AutomationDashboard({ onNavigate }: AutomationDashboardProps) {
 
   const filtered = React.useMemo(() => {
     return workflows.filter((w) => {
+      const q = search.trim().toLowerCase();
       const matchesSearch =
-        !search ||
-        w.name.toLowerCase().includes(search.toLowerCase()) ||
-        w.description?.toLowerCase().includes(search.toLowerCase());
+        !q ||
+        w.name.toLowerCase().includes(q) ||
+        w.description?.toLowerCase().includes(q);
       const matchesStatus = statusFilter === "ALL" || w.status === statusFilter;
       return matchesSearch && matchesStatus;
     });
@@ -238,211 +240,241 @@ export function AutomationDashboard({ onNavigate }: AutomationDashboardProps) {
       : null;
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-y-auto">
-      <div className="automation-container flex flex-col gap-8 py-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Automation</h1>
-          <p className="max-w-xl text-sm text-muted-foreground">
-            Connect clients, tasks, email, and worksheets — set it once, and Portal360 keeps the follow‑ups on track.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {/* AI connection status — friendly label only, no technical details */}
-          {aiStatus !== undefined && (
-            <span
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium",
-                aiStatus.configured
-                  ? "border-emerald-200/80 bg-emerald-500/10 text-emerald-800 dark:border-emerald-500/25 dark:bg-emerald-500/15 dark:text-emerald-200"
-                  : "border-border bg-muted/50 text-muted-foreground",
-              )}
-            >
-              {aiStatus.configured ? (
-                <CheckCircle2 className="size-3 shrink-0" />
-              ) : (
-                <AlertCircle className="size-3 shrink-0" />
-              )}
-              {aiStatus.configured ? "AI Assistant connected" : "AI Assistant unavailable"}
-            </span>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5 rounded-xl"
-            onClick={() => onNavigate("connection-test")}
-          >
-            <Wifi className="size-3.5" />
-            Service status
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5 rounded-lg"
-            onClick={() => onNavigate("prompt")}
-          >
-            <Sparkles className="size-3.5 text-primary" />
-            Assistant
-          </Button>
-          <Button size="sm" className="gap-1.5 rounded-lg" onClick={() => onNavigate("manual")}>
-            <Plus className="size-3.5" />
-            Build step by step
-          </Button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 lg:gap-4">
-        <StatCard label="Total flows" value={stats?.total ?? workflows.length} icon={Workflow} />
-        <StatCard label="Running" value={stats?.active ?? workflows.filter((w) => w.status === "ACTIVE").length} icon={CheckCircle2} />
-        <StatCard label="Paused" value={stats?.paused ?? workflows.filter((w) => w.status === "PAUSED").length} icon={Pause} />
-        <StatCard label="Drafts" value={stats?.draft ?? workflows.filter((w) => w.status === "DRAFT").length} icon={FileText} />
-        <StatCard label="Needs attention" value={stats?.failed ?? workflows.filter((w) => w.status === "FAILED").length} icon={AlertCircle} />
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-muted/20 p-4 shadow-sm dark:bg-muted/10">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border bg-muted/50 text-primary">
-            <Activity className="size-5" />
-          </div>
+    <div className="flex h-full min-h-0 flex-col overflow-y-auto bg-[#f6f7fb] dark:bg-[#0b0f14]">
+      <div className="automation-container flex flex-col gap-4 py-5">
+        <header className="flex flex-col gap-3 border-b border-border pb-4 xl:flex-row xl:items-end xl:justify-between">
           <div>
-            <p className="text-2xl font-bold tracking-tight text-foreground">{runs7d}</p>
-            <p className="text-xs font-medium text-muted-foreground">Runs (7 days)</p>
-            {successRate != null ? (
-              <p className="text-[10px] text-muted-foreground">~{successRate}% successful</p>
-            ) : null}
+            <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-blue-700 dark:text-blue-300">
+              AI Automation
+            </p>
+            <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">
+              Flows
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Build and monitor client, CRM, task, email, chat, worksheet, and meeting automation.
+            </p>
           </div>
-        </div>
-      </div>
-
-      <section className="space-y-3">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <LayoutGrid className="size-4 text-muted-foreground" />
-              Popular starting points
-            </h2>
-            <p className="text-xs text-muted-foreground">Tap one to open the assistant with a ready‑to‑edit brief</p>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {TEMPLATE_CATS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setTemplateCat(c)}
+          <div className="flex flex-wrap items-center gap-2">
+            {aiStatus !== undefined ? (
+              <span
                 className={cn(
-                  "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
-                  templateCat === c
-                    ? "border-primary bg-primary/10 text-primary"
-                    : "border-border bg-muted/30 text-muted-foreground hover:bg-muted",
+                  "inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-xs font-medium",
+                  aiStatus.configured
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/25 dark:bg-emerald-500/10 dark:text-emerald-200"
+                    : "border-border bg-card text-muted-foreground",
                 )}
               >
-                {c}
-              </button>
-            ))}
+                {aiStatus.configured ? <CheckCircle2 className="size-3.5" /> : <AlertCircle className="size-3.5" />}
+                {aiStatus.configured ? "AI connected" : "AI unavailable"}
+              </span>
+            ) : null}
+            <Button variant="outline" size="sm" className="h-9 gap-1.5 rounded-md" onClick={() => onNavigate("connection-test")}>
+              <Wifi className="size-3.5" />
+              Service
+            </Button>
+            <Button variant="outline" size="sm" className="h-9 gap-1.5 rounded-md" onClick={() => onNavigate("prompt")}>
+              <Sparkles className="size-3.5 text-blue-600" />
+              Ask AI
+            </Button>
+            <Button size="sm" className="h-9 gap-1.5 rounded-md bg-blue-600 text-white hover:bg-blue-700" onClick={() => onNavigate("manual")}>
+              <Plus className="size-3.5" />
+              New flow
+            </Button>
           </div>
-        </div>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-          {filteredTemplates.map((t) => {
-            const Icon = t.icon;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => applyTemplate(t)}
-                className="group flex flex-col gap-2 rounded-xl border border-border bg-card p-4 text-left shadow-sm transition-colors hover:border-primary/30"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex size-9 items-center justify-center rounded-xl border border-border bg-muted/40 text-primary">
-                    <Icon className="size-4" />
-                  </div>
-                  <span className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                    {t.category}
+        </header>
+
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[280px_minmax(0,1fr)_340px]">
+          <aside className="space-y-4">
+            <section className="rounded-lg border border-border bg-card p-3 shadow-sm">
+              <p className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Create
+              </p>
+              <div className="mt-3 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => onNavigate("prompt")}
+                  className="group flex w-full items-center gap-3 rounded-md border border-border bg-background p-3 text-left transition-colors hover:border-blue-400/60"
+                >
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300">
+                    <Bot className="size-4" />
                   </span>
-                </div>
-                <div>
-                  <p className="font-medium text-foreground group-hover:text-primary">{t.title}</p>
-                  <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{t.description}</p>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative max-w-md flex-1">
-          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Search by name or description…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="rounded-xl border-border bg-background pl-9"
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-border bg-muted/30 p-1">
-          {STATUS_FILTERS.map((f) => (
-            <button
-              key={f.value}
-              type="button"
-              onClick={() => setStatusFilter(f.value)}
-              className={cn(
-                "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
-                statusFilter === f.value
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:bg-muted",
-              )}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        {isLoading && (
-          <div className="flex items-center justify-center rounded-xl border border-dashed border-border py-16 text-muted-foreground">
-            <Loader2 className="mr-2 size-5 animate-spin" />
-            Loading automations…
-          </div>
-        )}
-
-        {!isLoading && filtered.length === 0 && (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 py-16 text-center">
-            <Workflow className="mb-3 size-10 text-muted-foreground/50" />
-            <p className="font-medium text-foreground">Nothing here yet</p>
-            <p className="mt-1 max-w-md text-sm text-muted-foreground">
-              {search || statusFilter !== "ALL"
-                ? "Try different words or filters"
-                : "Start from a template above, describe what you want in plain language, or build a flow step by step."}
-            </p>
-            {!search && statusFilter === "ALL" && (
-              <div className="mt-5 flex flex-wrap justify-center gap-2">
-                <Button variant="outline" size="sm" className="rounded-xl gap-1.5" onClick={() => onNavigate("prompt")}>
-                  <Sparkles className="size-3.5 text-primary" />
-                  Use assistant
-                </Button>
-                <Button size="sm" className="rounded-xl gap-1.5" onClick={() => onNavigate("manual")}>
-                  <Plus className="size-3.5" />
-                  Build step by step
-                </Button>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-foreground">Describe with AI</span>
+                    <span className="block text-xs text-muted-foreground">Prompt to action or flow</span>
+                  </span>
+                  <ChevronRight className="ml-auto size-4 text-muted-foreground" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate("manual")}
+                  className="group flex w-full items-center gap-3 rounded-md border border-border bg-background p-3 text-left transition-colors hover:border-blue-400/60"
+                >
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
+                    <Workflow className="size-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-foreground">Build from nodes</span>
+                    <span className="block text-xs text-muted-foreground">Trigger, filters, actions</span>
+                  </span>
+                  <ChevronRight className="ml-auto size-4 text-muted-foreground" />
+                </button>
               </div>
-            )}
-          </div>
-        )}
+            </section>
 
-        {filtered.map((workflow) => (
-          <WorkflowCard
-            key={workflow.id}
-            workflow={workflow}
-            onOpen={() => onNavigate("detail", workflow.id)}
-            onToggle={() => toggleMutation.mutate(workflow.id)}
-            onArchive={() => {
-              if (confirm(`Archive “${workflow.name}”? You can restore from support if needed.`)) {
-                archiveMutation.mutate(workflow.id);
-              }
-            }}
-          />
-        ))}
-      </div>
+            <section className="rounded-lg border border-border bg-card p-3 shadow-sm">
+              <p className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Health
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <StatCard label="Total" value={stats?.total ?? workflows.length} icon={Workflow} />
+                <StatCard label="Running" value={stats?.active ?? workflows.filter((w) => w.status === "ACTIVE").length} icon={CheckCircle2} />
+                <StatCard label="Paused" value={stats?.paused ?? workflows.filter((w) => w.status === "PAUSED").length} icon={Pause} />
+                <StatCard label="Drafts" value={stats?.draft ?? workflows.filter((w) => w.status === "DRAFT").length} icon={FileText} />
+              </div>
+              <div className="mt-2 rounded-md border border-border bg-background p-3">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">Runs 7 days</span>
+                  <span className="font-semibold text-foreground">{runs7d}</span>
+                </div>
+                {successRate != null ? (
+                  <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
+                    <span>Success rate</span>
+                    <span>{successRate}%</span>
+                  </div>
+                ) : null}
+              </div>
+            </section>
+          </aside>
+
+          <main className="min-w-0 rounded-lg border border-border bg-card shadow-sm">
+            <div className="border-b border-border p-3">
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div>
+                  <h2 className="text-base font-semibold text-foreground">My flows</h2>
+                  <p className="text-xs text-muted-foreground">
+                    Click a flow to open details, runs, and controls.
+                  </p>
+                </div>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <div className="relative sm:w-[320px]">
+                    <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      placeholder="Search flows..."
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      className="h-9 rounded-md border-border bg-background pl-9"
+                    />
+                  </div>
+                  <div className="flex items-center gap-1 rounded-md border border-border bg-muted/30 p-1">
+                    {STATUS_FILTERS.map((f) => (
+                      <button
+                        key={f.value}
+                        type="button"
+                        onClick={() => setStatusFilter(f.value)}
+                        className={cn(
+                          "rounded px-2.5 py-1.5 text-xs font-medium transition-colors",
+                          statusFilter === f.value
+                            ? "bg-blue-600 text-white shadow-sm"
+                            : "text-muted-foreground hover:bg-background",
+                        )}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-2 p-3">
+              {isLoading ? (
+                <div className="flex items-center justify-center rounded-md border border-dashed border-border py-14 text-muted-foreground">
+                  <Loader2 className="mr-2 size-5 animate-spin" />
+                  Loading automations...
+                </div>
+              ) : null}
+
+              {!isLoading && filtered.length === 0 ? (
+                <div className="flex flex-col items-center justify-center rounded-md border border-dashed border-border bg-muted/20 py-14 text-center">
+                  <Workflow className="mb-3 size-10 text-muted-foreground/50" />
+                  <p className="font-medium text-foreground">No flows found</p>
+                  <p className="mt-1 max-w-md text-sm text-muted-foreground">
+                    Create a new flow with AI or the node builder.
+                  </p>
+                </div>
+              ) : null}
+
+              {filtered.map((workflow) => (
+                <WorkflowCard
+                  key={workflow.id}
+                  workflow={workflow}
+                  onOpen={() => onNavigate("detail", workflow.id)}
+                  onToggle={() => toggleMutation.mutate(workflow.id)}
+                  onArchive={() => {
+                    if (confirm(`Archive "${workflow.name}"?`)) {
+                      archiveMutation.mutate(workflow.id);
+                    }
+                  }}
+                />
+              ))}
+            </div>
+          </main>
+
+          <aside className="rounded-lg border border-border bg-card shadow-sm">
+            <div className="border-b border-border p-3">
+              <h2 className="text-base font-semibold text-foreground">Templates</h2>
+              <p className="text-xs text-muted-foreground">Start from common accountant workflows.</p>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {TEMPLATE_CATS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setTemplateCat(c)}
+                    className={cn(
+                      "rounded-md border px-2 py-1 text-[11px] font-medium transition-colors",
+                      templateCat === c
+                        ? "border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300"
+                        : "border-border bg-background text-muted-foreground hover:bg-muted",
+                    )}
+                  >
+                    {c}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="max-h-[calc(100vh-285px)] space-y-2 overflow-y-auto p-3">
+              {filteredTemplates.map((t) => {
+                const Icon = t.icon;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => applyTemplate(t)}
+                    className="group flex w-full items-start gap-3 rounded-md border border-border bg-background p-3 text-left transition-colors hover:border-blue-400/60"
+                  >
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-300">
+                      <Icon className="size-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="truncate text-sm font-semibold text-foreground group-hover:text-blue-700 dark:group-hover:text-blue-300">
+                          {t.title}
+                        </span>
+                        <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                          {t.category}
+                        </span>
+                      </span>
+                      <span className="mt-1 line-clamp-2 block text-xs text-muted-foreground">
+                        {t.description}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+        </div>
       </div>
     </div>
   );
 }
-

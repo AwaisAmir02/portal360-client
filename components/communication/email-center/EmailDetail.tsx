@@ -23,6 +23,9 @@ import {
   CheckSquare,
   ExternalLink,
   StickyNote,
+  FileText,
+  Lock,
+  LockOpen,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -45,13 +48,19 @@ import {
   useEmailTagsQuery,
   useAddTagToMessageMutation,
   useRemoveTagFromMessageMutation,
+  useMarkEmailMutation,
 } from "@/hooks/email-center/use-email-center";
+import { useCrmEntities } from "@/hooks/crm/use-crm";
+import { Bookmark } from "lucide-react";
 import { TaskCreateFromEmailModal } from "./TaskCreateFromEmailModal";
 
 interface EmailDetailProps {
   messageId: string | null;
   onClose: () => void;
   onReply: (messageId: string) => void;
+  onReplyAll: (messageId: string) => void;
+  onForward: (messageId: string) => void;
+  onEditDraft: (messageId: string) => void;
 }
 
 function formatEmailDateTime(value: unknown): string {
@@ -60,7 +69,14 @@ function formatEmailDateTime(value: unknown): string {
   return isValid(date) ? format(date, "MMM d, yyyy h:mm a") : "Date unavailable";
 }
 
-export function EmailDetail({ messageId, onClose, onReply }: EmailDetailProps) {
+export function EmailDetail({
+  messageId,
+  onClose,
+  onReply,
+  onReplyAll,
+  onForward,
+  onEditDraft,
+}: EmailDetailProps) {
   const {
     data: message,
     isLoading,
@@ -75,8 +91,14 @@ export function EmailDetail({ messageId, onClose, onReply }: EmailDetailProps) {
   const trashMsg = useTrashMessageMutation();
   const addTag = useAddTagToMessageMutation();
   const removeTag = useRemoveTagFromMessageMutation();
+  const markEmail = useMarkEmailMutation();
+  const { data: crmData } = useCrmEntities(undefined, { pageSize: 100 });
+  const crmEntities = crmData?.rows ?? [];
 
   const [showTagPicker, setShowTagPicker] = React.useState(false);
+  const [showMarkPicker, setShowMarkPicker] = React.useState(false);
+  const [markSearch, setMarkSearch] = React.useState("");
+  const markPickerRef = React.useRef<HTMLDivElement>(null);
   const [showAllHeaders, setShowAllHeaders] = React.useState(false);
   const [showTaskModal, setShowTaskModal] = React.useState(false);
   const [internalNoteInput, setInternalNoteInput] = React.useState("");
@@ -92,6 +114,9 @@ export function EmailDetail({ messageId, onClose, onReply }: EmailDetailProps) {
     function handleClick(e: MouseEvent) {
       if (tagPickerRef.current && !tagPickerRef.current.contains(e.target as Node)) {
         setShowTagPicker(false);
+      }
+      if (markPickerRef.current && !markPickerRef.current.contains(e.target as Node)) {
+        setShowMarkPicker(false);
       }
     }
     document.addEventListener("mousedown", handleClick);
@@ -150,6 +175,7 @@ export function EmailDetail({ messageId, onClose, onReply }: EmailDetailProps) {
   const availableTags = allTags.filter(
     (t) => !messageTags.some((mt) => mt.id === t.id),
   );
+  const isDraft = message.folder === "DRAFT";
 
   function toggleStar() {
     updateMsg.mutate({ messageId: message!.id, data: { isStarred: !message!.isStarred } });
@@ -182,6 +208,22 @@ export function EmailDetail({ messageId, onClose, onReply }: EmailDetailProps) {
 
   function handleSetStatus(status: "OPEN" | "IN_PROGRESS" | "CLOSED") {
     updateMsg.mutate({ messageId: message!.id, data: { status } });
+  }
+
+  function togglePrivate() {
+    const isCurrentlyPrivate = message!.isPrivate;
+    updateMsg.mutate(
+      { messageId: message!.id, data: { isPrivate: !isCurrentlyPrivate } },
+      {
+        onSuccess: () =>
+          addToast({
+            title: isCurrentlyPrivate
+              ? "Email made visible"
+              : "Email marked private",
+            color: "success",
+          }),
+      },
+    );
   }
 
   function handleAddTag(tagId: string) {
@@ -241,18 +283,44 @@ export function EmailDetail({ messageId, onClose, onReply }: EmailDetailProps) {
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
       {/* Toolbar */}
       <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border/40 bg-background px-3 py-2">
-        <Button
-          size="sm"
-          className="h-8 gap-1.5 bg-[#6366F1] text-xs text-white hover:bg-[#4F52D9]"
-          onClick={() => onReply(message.id)}
-        >
-          <Reply className="size-3.5" />
-          Reply
-        </Button>
-        <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs">
-          <Forward className="size-3.5" />
-          Forward
-        </Button>
+        {isDraft ? (
+          <Button
+            size="sm"
+            className="h-8 gap-1.5 bg-[#6366F1] text-xs text-white hover:bg-[#4F52D9]"
+            onClick={() => onEditDraft(message.id)}
+          >
+            <FileText className="size-3.5" />
+            Edit draft
+          </Button>
+        ) : (
+          <>
+            <Button
+              size="sm"
+              className="h-8 gap-1.5 bg-[#6366F1] text-xs text-white hover:bg-[#4F52D9]"
+              onClick={() => onReply(message.id)}
+            >
+              <Reply className="size-3.5" />
+              Reply
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 gap-1.5 text-xs"
+              onClick={() => onReplyAll(message.id)}
+            >
+              Reply all
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 gap-1.5 text-xs"
+              onClick={() => onForward(message.id)}
+            >
+              <Forward className="size-3.5" />
+              Forward
+            </Button>
+          </>
+        )}
 
         <div className="mx-0.5 h-4 w-px bg-border/60" />
 
@@ -334,6 +402,90 @@ export function EmailDetail({ messageId, onClose, onReply }: EmailDetailProps) {
           </Button>
         </Tooltip>
 
+        <Tooltip content={message.isPrivate ? "Make visible" : "Mark private"}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-8 gap-1 px-2 text-xs text-muted-foreground"
+            onClick={togglePrivate}
+          >
+            {message.isPrivate ? (
+              <Lock className="size-3.5 text-amber-500" />
+            ) : (
+              <LockOpen className="size-3.5" />
+            )}
+            {message.isPrivate ? "Private" : "Public"}
+          </Button>
+        </Tooltip>
+
+        {/* MARK button */}
+        <div className="relative" ref={markPickerRef}>
+          <Tooltip content="Mark email (link to entity)">
+            <Button
+              size="sm"
+              variant="ghost"
+              className={cn(
+                "h-8 gap-1 px-2 text-xs",
+                message.markedEntityId
+                  ? "text-indigo-600 dark:text-indigo-400"
+                  : "text-muted-foreground",
+              )}
+              onClick={() => setShowMarkPicker((p) => !p)}
+            >
+              <Bookmark className={cn("size-3.5", message.markedEntityId && "fill-current")} />
+              {message.markLabel ?? (message.markedEntityId ? "Marked" : "Mark")}
+            </Button>
+          </Tooltip>
+          {showMarkPicker && (
+            <div className="absolute left-0 top-10 z-50 w-64 rounded-xl border border-border/60 bg-popover p-2 shadow-lg">
+              <p className="mb-1.5 px-2 text-[10px] font-semibold uppercase text-muted-foreground">
+                Mark as
+              </p>
+              <input
+                className="mb-2 w-full rounded-lg border border-border/50 bg-background px-2 py-1.5 text-xs outline-none focus:border-indigo-400/60"
+                placeholder="Search clients…"
+                value={markSearch}
+                onChange={(e) => setMarkSearch(e.target.value)}
+              />
+              <div className="max-h-48 overflow-y-auto">
+                {message.markedEntityId && (
+                  <button
+                    className="mb-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-destructive hover:bg-destructive/10"
+                    onClick={() => {
+                      markEmail.mutate({ messageId: message.id, markedEntityId: null, markLabel: null });
+                      setShowMarkPicker(false);
+                    }}
+                  >
+                    <X className="size-3" /> Remove mark
+                  </button>
+                )}
+                {crmEntities
+                  .filter((e) =>
+                    !markSearch.trim() ||
+                    e.entityName.toLowerCase().includes(markSearch.toLowerCase()),
+                  )
+                  .slice(0, 15)
+                  .map((e) => (
+                    <button
+                      key={e.id}
+                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-muted"
+                      onClick={() => {
+                        markEmail.mutate({ messageId: message.id, markedEntityId: e.id, markLabel: e.entityName });
+                        setShowMarkPicker(false);
+                        setMarkSearch("");
+                      }}
+                    >
+                      <div className="flex size-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-bold text-indigo-700">
+                        {e.entityName[0]?.toUpperCase()}
+                      </div>
+                      <span className="truncate">{e.entityName}</span>
+                    </button>
+                  ))}
+              </div>
+            </div>
+          )}
+        </div>
+
         <Tooltip content="AI Reply — coming soon">
           <Button
             size="sm"
@@ -408,8 +560,14 @@ export function EmailDetail({ messageId, onClose, onReply }: EmailDetailProps) {
           {message.subject}
         </h2>
 
-        {messageTags.length > 0 && (
+        {(messageTags.length > 0 || message.isPrivate) && (
           <div className="mt-2 flex flex-wrap gap-1.5">
+            {message.isPrivate ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                <Lock className="size-3" />
+                Private
+              </span>
+            ) : null}
             {messageTags.map((t) => (
               <span
                 key={t.id}
@@ -503,19 +661,43 @@ export function EmailDetail({ messageId, onClose, onReply }: EmailDetailProps) {
         {message.hasAttachments && message.attachments.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-2">
             {message.attachments.map(
-              (att: { name: string; url: string }, i: number) => (
-                <a
-                  key={i}
-                  href={att.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center gap-2 rounded-xl border border-border/60 bg-muted/30 px-3 py-2 text-xs hover:bg-muted/60"
-                >
-                  <Paperclip className="size-3.5 text-muted-foreground" />
-                  <span className="max-w-32 truncate font-medium">{att.name}</span>
-                  <ExternalLink className="size-3 text-muted-foreground/50" />
-                </a>
-              ),
+              (att: { name?: string; url?: string; fileUrl?: string }, i: number) => {
+                const href = att.url ?? att.fileUrl;
+                const content = (
+                  <>
+                    <Paperclip className="size-3.5 text-muted-foreground" />
+                    <span className="max-w-32 truncate font-medium">
+                      {att.name ?? "Attachment"}
+                    </span>
+                    {href ? (
+                      <ExternalLink className="size-3 text-muted-foreground/50" />
+                    ) : null}
+                  </>
+                );
+
+                if (!href) {
+                  return (
+                    <div
+                      key={i}
+                      className="flex items-center gap-2 rounded-xl border border-border/60 bg-muted/30 px-3 py-2 text-xs"
+                    >
+                      {content}
+                    </div>
+                  );
+                }
+
+                return (
+                  <a
+                    key={i}
+                    href={href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-2 rounded-xl border border-border/60 bg-muted/30 px-3 py-2 text-xs hover:bg-muted/60"
+                  >
+                    {content}
+                  </a>
+                );
+              },
             )}
           </div>
         )}
@@ -604,13 +786,40 @@ export function EmailDetail({ messageId, onClose, onReply }: EmailDetailProps) {
         </div>
 
         <div className="mt-6 pb-6">
-          <Button
-            className="gap-2 bg-[#6366F1] text-white hover:bg-[#4F52D9]"
-            onClick={() => onReply(message.id)}
-          >
-            <Reply className="size-4" />
-            Reply
-          </Button>
+          {isDraft ? (
+            <Button
+              className="gap-2 bg-[#6366F1] text-white hover:bg-[#4F52D9]"
+              onClick={() => onEditDraft(message.id)}
+            >
+              <FileText className="size-4" />
+              Edit draft
+            </Button>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                className="gap-2 bg-[#6366F1] text-white hover:bg-[#4F52D9]"
+                onClick={() => onReply(message.id)}
+              >
+                <Reply className="size-4" />
+                Reply
+              </Button>
+              <Button
+                variant="outline"
+                className="gap-2"
+                onClick={() => onReplyAll(message.id)}
+              >
+                Reply all
+              </Button>
+              <Button
+                variant="outline"
+                className="gap-2"
+                onClick={() => onForward(message.id)}
+              >
+                <Forward className="size-4" />
+                Forward
+              </Button>
+            </div>
+          )}
         </div>
       </div>
 

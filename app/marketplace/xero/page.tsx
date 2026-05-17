@@ -7,11 +7,13 @@ import {
   useEnqueueSyncMutation,
   useIntegrationsQuery,
   useXeroConnectionStatusQuery,
+  useXeroRetrySyncMutation,
   useXeroSyncedRecordsQuery,
 } from "@/hooks/use-integrations-catalog";
 import { apiErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import { RefreshCw } from "lucide-react";
+import { relativeTime } from "@/lib/relative-time";
+import { Building2, RefreshCw, RotateCcw } from "lucide-react";
 import { Input } from "@/components/ui/input";
 
 const outlineLinkClass = cn(
@@ -26,6 +28,7 @@ export default function MarketplaceXeroOverviewPage() {
     refetchIntervalMs: 10_000,
   });
   const enqueue = useEnqueueSyncMutation();
+  const retrySync = useXeroRetrySyncMutation();
   const [syncHint, setSyncHint] = React.useState<string | null>(null);
 
   const contactsCount = useXeroSyncedRecordsQuery({
@@ -141,20 +144,29 @@ export default function MarketplaceXeroOverviewPage() {
           <p className="mt-2 text-lg font-semibold text-foreground">
             {connLoading ? "…" : xeroConn ? "Connected" : "Not connected"}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {xeroConn?.externalOrgName ?? "Connect Xero from Marketplace to sync data."}
-          </p>
+          {(status.data?.tenant?.name ?? xeroConn?.externalOrgName) ? (
+            <div className="mt-1 flex items-center gap-1.5">
+              <Building2 className="size-3 shrink-0 text-muted-foreground" />
+              <p className="text-xs text-muted-foreground truncate" title={status.data?.tenant?.name ?? xeroConn?.externalOrgName ?? undefined}>
+                {status.data?.tenant?.name ?? xeroConn?.externalOrgName}
+              </p>
+            </div>
+          ) : (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {xeroConn ? "Organisation loading…" : "Connect Xero from Marketplace to sync data."}
+            </p>
+          )}
         </div>
         <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Connection health</p>
-          <p className="mt-2 text-lg font-semibold text-foreground">
+          <p className="mt-2 text-lg font-semibold text-foreground capitalize">
             {status.isLoading ? "…" : status.data?.connectionHealth?.replace(/_/g, " ") ?? "—"}
           </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Last sync: {xeroConn?.lastSyncAt ? new Date(xeroConn.lastSyncAt).toLocaleString() : "—"}
-          </p>
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            Auto-refresh: every 10s
+          <p className="mt-1 text-xs text-muted-foreground" title={xeroConn?.lastSyncAt ?? undefined}>
+            Last sync:{" "}
+            <span className="font-medium text-foreground">
+              {relativeTime(xeroConn?.lastSyncAt)}
+            </span>
           </p>
         </div>
         <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
@@ -198,9 +210,9 @@ export default function MarketplaceXeroOverviewPage() {
       <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold text-foreground">Jobs / Work items (A-Z)</p>
+            <p className="text-sm font-semibold text-foreground">Invoices (A-Z)</p>
             <p className="text-xs text-muted-foreground">
-              A-Z from synced invoices (practice-manager style quick board)
+              Accounting invoices synced from Xero, sorted A-Z
             </p>
           </div>
           <Input
@@ -242,12 +254,32 @@ export default function MarketplaceXeroOverviewPage() {
         <Button
           type="button"
           className="gap-2 bg-[#6366F1] text-white hover:bg-[#5558E3]"
-          disabled={!xeroConn || enqueue.isPending}
+          disabled={!xeroConn || enqueue.isPending || retrySync.isPending}
           onClick={() => void runSync()}
         >
           <RefreshCw className={cn("size-4", enqueue.isPending && "animate-spin")} />
           {enqueue.isPending ? "Syncing…" : "Run full sync"}
         </Button>
+        {(enqueue.isError || xeroConn?.lastSyncError) && (
+          <Button
+            type="button"
+            variant="outline"
+            className="gap-2"
+            disabled={!xeroConn || retrySync.isPending || enqueue.isPending}
+            onClick={async () => {
+              setSyncHint(null);
+              try {
+                await retrySync.mutateAsync();
+                setSyncHint("Retry queued. Data should appear within a minute.");
+              } catch {
+                /* surfaced via retrySync.isError */
+              }
+            }}
+          >
+            <RotateCcw className={cn("size-4", retrySync.isPending && "animate-spin")} />
+            {retrySync.isPending ? "Retrying…" : "Retry failed sync"}
+          </Button>
+        )}
         <Link href="/marketplace/xero/contacts" className={outlineLinkClass}>
           View contacts
         </Link>
@@ -261,6 +293,9 @@ export default function MarketplaceXeroOverviewPage() {
 
       {enqueue.isError ? (
         <p className="text-sm text-destructive">{apiErrorMessage(enqueue.error)}</p>
+      ) : null}
+      {retrySync.isError ? (
+        <p className="text-sm text-destructive">{apiErrorMessage(retrySync.error)}</p>
       ) : null}
 
       <div className="rounded-2xl border border-border/60 bg-muted/15 p-4 text-sm text-muted-foreground">

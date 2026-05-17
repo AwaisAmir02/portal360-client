@@ -21,7 +21,11 @@ import {
   Clock,
   CheckSquare,
   Briefcase,
+  Palmtree,
+  X,
 } from "lucide-react";
+import { useSetOutOfOfficeMutation, type EmailAccountRow as _EmailAccountRow } from "@/hooks/email-center/use-email-center";
+import { addToast } from "@heroui/react";
 import type {
   EmailAccountRow,
   EmailFolder,
@@ -276,30 +280,97 @@ export function EmailSidebar({
           </button>
         ) : (
           accounts.map((acc) => (
-            <div
-              key={acc.id}
-              className="flex items-center gap-2 rounded-lg px-3 py-2 hover:bg-muted/40"
-            >
-              <ProviderDot provider={acc.provider} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[11px] font-medium text-foreground">
-                  {acc.displayName ?? acc.emailAddress}
-                </p>
-                <p className="truncate text-[10px] text-muted-foreground">
-                  {acc.emailAddress}
-                </p>
-              </div>
-              {acc.isDefault && (
-                <span className="text-[9px] text-[#6366F1] font-semibold">Default</span>
-              )}
-              {acc.status === "ERROR" && (
-                <AlertCircle className="size-3.5 shrink-0 text-red-500" />
-              )}
-            </div>
+            <AccountItem key={acc.id} account={acc} />
           ))
         )}
       </SidebarSection>
     </aside>
+  );
+}
+
+function AccountItem({ account }: { account: import("@/hooks/email-center/use-email-center").EmailAccountRow }) {
+  const [showOoo, setShowOoo] = React.useState(false);
+  const [oooMessage, setOooMessage] = React.useState("");
+  const [oooEnd, setOooEnd] = React.useState("");
+  const setOoo = useSetOutOfOfficeMutation();
+  const isOoo = (account as any).outOfOfficeEnabled as boolean | undefined;
+
+  return (
+    <div className="rounded-xl border border-border/40 bg-muted/20 px-3 py-2.5">
+      <div className="flex items-center gap-2">
+        <ProviderDot provider={account.provider} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[11px] font-medium text-foreground">
+            {account.displayName ?? account.emailAddress}
+          </p>
+          <p className="truncate text-[10px] text-muted-foreground">
+            {account.emailAddress}
+          </p>
+        </div>
+        <div className="flex items-center gap-1">
+          {account.isDefault && (
+            <span className="text-[9px] text-[#6366F1] font-semibold">Default</span>
+          )}
+          {account.status === "ERROR" && (
+            <AlertCircle className="size-3.5 shrink-0 text-red-500" />
+          )}
+          <button
+            type="button"
+            title="Out of Office"
+            onClick={() => setShowOoo((p) => !p)}
+            className={cn(
+              "rounded p-0.5 text-[10px] transition",
+              isOoo
+                ? "text-amber-500 hover:text-amber-600"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <Palmtree className="size-3.5" />
+          </button>
+        </div>
+      </div>
+      {showOoo && (
+        <div className="mt-2 space-y-2 rounded-xl border border-border/50 bg-background p-2.5">
+          <div className="flex items-center justify-between">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Out of Office</p>
+            <button type="button" onClick={() => setShowOoo(false)}><X className="size-3" /></button>
+          </div>
+          <label className="flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              className="accent-amber-500"
+              checked={!!isOoo}
+              onChange={async (e) => {
+                await setOoo.mutateAsync({
+                  accountId: account.id,
+                  enabled: e.target.checked,
+                  message: oooMessage || undefined,
+                  endDate: oooEnd || undefined,
+                });
+                addToast({ title: e.target.checked ? "Out of Office enabled" : "Out of Office disabled", color: "success" });
+              }}
+            />
+            Enable auto-reply
+          </label>
+          <textarea
+            rows={2}
+            className="w-full resize-none rounded-lg border border-border/50 bg-muted/30 px-2 py-1.5 text-xs outline-none"
+            placeholder="Auto-reply message…"
+            value={oooMessage}
+            onChange={(e) => setOooMessage(e.target.value)}
+          />
+          <div>
+            <p className="mb-1 text-[10px] text-muted-foreground">Make emails public until:</p>
+            <input
+              type="date"
+              className="w-full rounded-lg border border-border/50 bg-background px-2 py-1 text-xs outline-none"
+              value={oooEnd}
+              onChange={(e) => setOooEnd(e.target.value)}
+            />
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

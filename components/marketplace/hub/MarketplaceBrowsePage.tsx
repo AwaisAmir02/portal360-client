@@ -20,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { MARKETPLACE_APPS } from "@/lib/marketplace-data";
 import { useMarketplaceConnections } from "@/hooks/use-marketplace-connections";
+import { friendlyXeroError } from "@/lib/xero-oauth-errors";
 import { SectionRow } from "./SectionRow";
 import { AppCard } from "./AppCard";
 
@@ -120,7 +121,12 @@ export function MarketplaceBrowsePage() {
   const qc = useQueryClient();
   const searchParams = useSearchParams();
   const oauthReturnHandled = useRef(false);
-  const [oauthBanner, setOauthBanner] = useState<{ kind: "ok" | "err"; message: string } | null>(null);
+  const [oauthBanner, setOauthBanner] = useState<{
+    kind: "ok" | "err";
+    message: string;
+    retryPath?: string;
+    hubPath?: string;
+  } | null>(null);
 
   useEffect(() => {
     if (oauthReturnHandled.current) return;
@@ -128,13 +134,25 @@ export function MarketplaceBrowsePage() {
     if (!cr) return;
     oauthReturnHandled.current = true;
     void refetch();
+
+    // Clean up PKCE/state values left in sessionStorage after any OAuth return
+    if (typeof sessionStorage !== "undefined") {
+      sessionStorage.removeItem("xero_code_verifier");
+      sessionStorage.removeItem("xero_state");
+      sessionStorage.removeItem("xpm_code_verifier");
+      sessionStorage.removeItem("xpm_state");
+    }
+
     if (["XERO", "XPM", "GMAIL", "OUTLOOK", "QUICKBOOKS", "MYOB"].includes(cr)) {
       const rs = searchParams.get("result");
+
       if (rs === "success") {
         void qc.invalidateQueries({ queryKey: ["integrations"] });
         void qc.invalidateQueries({ queryKey: ["integrations", "quickbooks", "status"] });
         void qc.invalidateQueries({ queryKey: ["integrations", "myob", "status"] });
         void qc.invalidateQueries({ queryKey: ["integrations", "xpm", "status"] });
+        void qc.invalidateQueries({ queryKey: ["integrations", "xero", "status"] });
+
         const needsCompany = searchParams.get("needs_company") === "true";
         const label =
           cr === "XERO" ? "Xero"
@@ -143,21 +161,31 @@ export function MarketplaceBrowsePage() {
           : cr === "MYOB" ? "MYOB"
           : cr === "GMAIL" ? "Gmail"
           : "Outlook";
+        const hubPath =
+          cr === "XERO" ? "/marketplace/xero"
+          : cr === "XPM" ? "/marketplace/xpm"
+          : cr === "QUICKBOOKS" ? "/marketplace/quickbooks"
+          : cr === "MYOB" ? "/marketplace/myob"
+          : undefined;
         const msg =
           cr === "MYOB" && needsCompany
             ? "MYOB connected. Open the MYOB hub to select your company file, then run a full sync."
             : cr === "XPM"
               ? "Xero Practice Manager connected successfully. Open the XPM hub and run a full sync to import your data."
               : `${label} connected successfully. Open the ${label} hub and run a full sync to import your data.`;
-        setOauthBanner({ kind: "ok", message: msg });
+        setOauthBanner({ kind: "ok", message: msg, hubPath });
       } else if (rs === "error") {
         const er = searchParams.get("error");
-        const ec = searchParams.get("error_code");
+        const retryPath =
+          cr === "XERO" ? "/marketplace/app/xero"
+          : cr === "XPM" ? "/marketplace/app/xpm"
+          : cr === "QUICKBOOKS" ? "/marketplace/app/quickbooks"
+          : cr === "MYOB" ? "/marketplace/app/myob"
+          : undefined;
         setOauthBanner({
           kind: "err",
-          message: er
-            ? `${ec ? `[${ec}] ` : ""}${decodeURIComponent(er)}`
-            : `${cr} connection failed. Please try again.`,
+          message: friendlyXeroError(er),
+          retryPath,
         });
       }
     }
@@ -227,7 +255,27 @@ export function MarketplaceBrowsePage() {
           ) : (
             <AlertCircle className="mt-0.5 size-4 shrink-0" />
           )}
-          <p className="flex-1">{oauthBanner.message}</p>
+          <div className="flex-1 min-w-0">
+            <p>{oauthBanner.message}</p>
+            {/* Open hub CTA for success */}
+            {oauthBanner.kind === "ok" && oauthBanner.hubPath && (
+              <Link
+                href={oauthBanner.hubPath}
+                className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold underline underline-offset-2 hover:no-underline"
+              >
+                Open hub &amp; run sync →
+              </Link>
+            )}
+            {/* Retry CTA for error */}
+            {oauthBanner.kind === "err" && oauthBanner.retryPath && (
+              <Link
+                href={oauthBanner.retryPath}
+                className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold underline underline-offset-2 hover:no-underline"
+              >
+                Try connecting again →
+              </Link>
+            )}
+          </div>
           <button
             onClick={() => setOauthBanner(null)}
             className="ml-auto shrink-0 rounded-md p-0.5 opacity-70 hover:opacity-100"

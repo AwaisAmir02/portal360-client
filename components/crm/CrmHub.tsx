@@ -18,6 +18,7 @@ import { useCrmContactProfile, useCrmDirectoryContacts, useCrmEntities } from "@
 import { useCrmLeadsQuery } from "@/hooks/use-crm-leads";
 import { useCrmMutations } from "@/hooks/crm/use-crm";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
+import { usePlanUpgradeModal } from "@/hooks/use-plan-upgrade-modal";
 import { apiErrorMessage } from "@/lib/api-client";
 import { useCrmStore } from "@/lib/crm/store";
 import {
@@ -112,6 +113,7 @@ export type CrmHubProps = {
 export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
   const { data } = usePortalSession();
   const { role } = derivePortalLabels(data);
+  const { handlePlanLimitError, PlanUpgradeModal: planUpgradeModal } = usePlanUpgradeModal();
   /** Firm CRM tools (Services tab, imports, etc.): workspace USER or ADMIN — not CLIENT portal. */
   const isStaff = role === "USER" || role === "ADMIN";
   const [openAddClientRecordModal, setOpenAddClientRecordModal] = useState(false);
@@ -2138,8 +2140,9 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                   setTimeout(() => setToast(null), 1800);
                   closeAddContact();
                   void refetchEntities();
-                } catch {
-                  setToast({ type: "error", text: "Add contact failed." });
+                } catch (err) {
+                  if (handlePlanLimitError(err)) return;
+                  setToast({ type: "error", text: apiErrorMessage(err) || "Add contact failed." });
                   setTimeout(() => setToast(null), 1800);
                 }
               }}
@@ -2183,6 +2186,7 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
       />
         </div>
       </div>
+      {planUpgradeModal}
     </div>
   );
 }

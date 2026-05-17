@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   useXpmClientsQuery,
   useXpmStatusQuery,
@@ -12,23 +13,42 @@ import { SyncPushButton } from "@/components/marketplace/SyncPushButton";
 import { Input } from "@/components/ui/input";
 
 const COLUMNS: XpmColumn<XpmClient>[] = [
-  { key: "name", header: "Name", render: (r) => r.name },
+  {
+    key: "name",
+    header: "Name",
+    render: (r) => {
+      const name = (r.payload?.Name as string) ?? "—";
+      return name !== "—" ? (
+        <Link
+          href={`/marketplace/xpm/jobs?q=${encodeURIComponent(name)}`}
+          className="text-primary hover:underline text-sm font-medium"
+          title={`View jobs for ${name}`}
+        >
+          {name}
+        </Link>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      );
+    },
+  },
   {
     key: "email",
     header: "Email",
-    render: (r) =>
-      r.email ? (
-        <a href={`mailto:${r.email}`} className="text-primary hover:underline text-sm">
-          {r.email}
+    render: (r) => {
+      const email = r.payload?.Email as string;
+      return email ? (
+        <a href={`mailto:${email}`} className="text-primary hover:underline text-sm">
+          {email}
         </a>
       ) : (
         <span className="text-muted-foreground">—</span>
-      ),
+      );
+    },
   },
   {
     key: "phone",
     header: "Phone",
-    render: (r) => r.phone ?? <span className="text-muted-foreground">—</span>,
+    render: (r) => (r.payload?.Phone as string) || <span className="text-muted-foreground">—</span>,
   },
 ];
 
@@ -69,7 +89,7 @@ export default function MarketplaceXpmClientsPage() {
       </div>
       <XpmDataTable
         title="Clients"
-        description="Practice Manager clients synced from XPM."
+        description="Practice Manager clients synced from XPM. Click a client name to view their jobs."
         columns={COLUMNS}
         rows={q.data?.data ?? []}
         total={q.data?.total ?? 0}

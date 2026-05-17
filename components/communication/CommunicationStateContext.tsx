@@ -9,6 +9,7 @@ type CommunicationState = {
   selectedClientId: string | null;
   selectedEmailId: string | null;
   selectedAccountId: string | null;
+  selectedSharedMailboxId: string | null;
   emailFolder: EmailFolder;
   emailSearch: string;
   composeOpen: boolean;
@@ -19,6 +20,7 @@ type CommunicationStateContextValue = CommunicationState & {
   setSelectedClientId: (id: string | null) => void;
   setSelectedEmailId: (id: string | null) => void;
   setSelectedAccountId: (id: string | null) => void;
+  setSelectedSharedMailboxId: (id: string | null) => void;
   setEmailFolder: (folder: EmailFolder) => void;
   setEmailSearch: (value: string) => void;
   setComposeOpen: (open: boolean) => void;
@@ -44,13 +46,16 @@ export function CommunicationStateProvider({
   const [selectedAccountId, setSelectedAccountId] = React.useState<string | null>(
     null,
   );
+  const [selectedSharedMailboxId, setSelectedSharedMailboxId] = React.useState<string | null>(
+    null,
+  );
   const [emailFolder, setEmailFolder] = React.useState<EmailFolder>("INBOX");
   const [emailSearch, setEmailSearch] = React.useState("");
   const [composeOpen, setComposeOpen] = React.useState(false);
 
   React.useEffect(() => {
     setSelectedEmailId(null);
-  }, [selectedClientId, selectedAccountId, emailFolder, emailSearch]);
+  }, [selectedClientId, selectedAccountId, selectedSharedMailboxId, emailFolder, emailSearch]);
 
   const value = React.useMemo(
     () => ({
@@ -58,6 +63,7 @@ export function CommunicationStateProvider({
       selectedClientId,
       selectedEmailId,
       selectedAccountId,
+      selectedSharedMailboxId,
       emailFolder,
       emailSearch,
       composeOpen,
@@ -65,6 +71,7 @@ export function CommunicationStateProvider({
       setSelectedClientId,
       setSelectedEmailId,
       setSelectedAccountId,
+      setSelectedSharedMailboxId,
       setEmailFolder,
       setEmailSearch,
       setComposeOpen,
@@ -74,6 +81,7 @@ export function CommunicationStateProvider({
       selectedClientId,
       selectedEmailId,
       selectedAccountId,
+      selectedSharedMailboxId,
       emailFolder,
       emailSearch,
       composeOpen,

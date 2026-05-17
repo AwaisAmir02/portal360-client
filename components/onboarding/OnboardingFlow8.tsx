@@ -26,8 +26,21 @@ import {
 } from "lucide-react";
 
 import { apiErrorMessage, apiGet, apiPatch, apiPost, storePortalTokens } from "@/lib/api-client";
-import { portalSessionQueryKey } from "@/hooks/use-portal-session";
-import { normalizePlans, type Plan } from "@/lib/plans";
+import {
+  canUsePortalWorkspace,
+  hasActivePlan,
+  portalSessionQueryKey,
+  type PortalSessionPayload,
+  usePortalSession,
+} from "@/hooks/use-portal-session";
+import { PortalPageLoader } from "@/components/common/PortalPageLoader";
+import {
+  normalizePlans,
+  pickRecommendedPlan,
+  planSupportsUserCount,
+  resolvePlanIdForBillingCycle,
+  type Plan,
+} from "@/lib/plans";
 import { GOOGLE_WEB_CLIENT_ID } from "@/lib/google-auth";
 import { linkedAccountAuthMessage } from "@/lib/linked-account-message";
 import { startXeroAuth, XERO_AUTH_ENABLED, xeroAuthErrorMessage } from "@/lib/xero-auth";
@@ -244,15 +257,10 @@ function worksheetsLabel(plan: Plan | null) {
   return "Flexible";
 }
 
-function planSupportsUsers(plan: Plan, requestedUsers: number) {
-  if (plan.userLimitMax === null) return true;
-  if (typeof plan.userLimitMax !== "number") return false;
-  return requestedUsers <= plan.userLimitMax;
-}
-
 /* ─── Main component ─────────────────────────────────────────── */
 export function OnboardingFlow8() {
   const queryClient = useQueryClient();
+  const portalSession = usePortalSession();
   const router = useRouter();
   const searchParams = useSearchParams();
   const planFromQuery = searchParams.get("plan");
@@ -321,13 +329,27 @@ export function OnboardingFlow8() {
       .filter(Boolean) as Plan[];
   }, [billingCycle, plans]);
 
-  const recommendedPlan = useMemo(() => {
-    return (
-      displayPlans.find((plan) => planSupportsUsers(plan, requestedUsers)) ??
-      displayPlans[displayPlans.length - 1] ??
-      null
-    );
-  }, [displayPlans, requestedUsers]);
+  const recommendedPlan = useMemo(
+    () => pickRecommendedPlan(displayPlans, requestedUsers),
+    [displayPlans, requestedUsers],
+  );
+
+  const existingWorkspace = useMemo(() => {
+    const data = portalSession.data;
+    if (!data?.userRes.success || !data.clientRes.success || !data.clientRes.data) {
+      return null;
+    }
+    const user = data.userRes.data as Record<string, unknown>;
+    const org = data.clientRes.data as Record<string, unknown>;
+    const clientId = typeof user.clientId === "string" ? user.clientId : "";
+    if (!clientId) return null;
+    return {
+      clientId,
+      companyName: typeof org.name === "string" ? org.name : "your workspace",
+      needsStripe: org.requiresStripeCheckout === true,
+      onboardingDone: Boolean(org.onboardingCompletedAt),
+    };
+  }, [portalSession.data]);
 
   const selectedPlan =
     displayPlans.find((p) => p.id === selectedPlanId) ??
@@ -351,9 +373,53 @@ export function OnboardingFlow8() {
     }
   }, [displayPlans, plans, recommendedPlan, selectedPlan, selectedPlanId]);
 
+  /** Slider drives recommended plan — keep selection in sync unless user picked another tier. */
+  const sliderSyncSkipRef = useRef(false);
+  useEffect(() => {
+    if (!recommendedPlan?.id || sliderSyncSkipRef.current) return;
+    setSelectedPlanId(recommendedPlan.id);
+  }, [recommendedPlan?.id, requestedUsers]);
+
+  useEffect(() => {
+    if (portalSession.isPending || inviteToken) return;
+    const data = portalSession.data;
+    if (!data?.userRes.success) return;
+
+    if (hasActivePlan(data) && canUsePortalWorkspace(data)) {
+      router.replace("/dashboard");
+      return;
+    }
+    if (hasActivePlan(data) && !canUsePortalWorkspace(data)) {
+      router.replace("/billing/activate");
+      return;
+    }
+
+    if (existingWorkspace && hasActivePlan(data)) {
+      setRegistrationComplete(true);
+      if (existingWorkspace.needsStripe) {
+        goTo("payment");
+      } else if (!existingWorkspace.onboardingDone) {
+        goTo("workspace");
+      }
+    }
+  }, [
+    portalSession.isPending,
+    portalSession.data,
+    inviteToken,
+    existingWorkspace,
+    router,
+  ]);
+
   const handleSelectPlan = (planId: string) => {
-    setSelectedPlanId(planId);
+    sliderSyncSkipRef.current = true;
+    const resolved = resolvePlanIdForBillingCycle(plans, planId, billingCycle);
+    setSelectedPlanId(resolved);
     setTimeout(() => goTo("account"), 280);
+  };
+
+  const handleContinueRecommended = () => {
+    if (!recommendedPlan?.id) return;
+    handleSelectPlan(recommendedPlan.id);
   };
 
   const displayPrice = useMemo(() => {
@@ -488,13 +554,22 @@ export function OnboardingFlow8() {
       const tokens = extractTokens(raw);
 
       if (tokens) {
-        // Backend confirmed — no password needed
         storePortalTokens(tokens.accessToken, tokens.refreshToken);
-        void queryClient.invalidateQueries({ queryKey: portalSessionQueryKey });
-        setRegistrationComplete(true);
+        await queryClient.invalidateQueries({ queryKey: portalSessionQueryKey });
+        await queryClient.refetchQueries({ queryKey: portalSessionQueryKey });
+        const session = queryClient.getQueryData<PortalSessionPayload>(portalSessionQueryKey);
+        const userRec = session?.userRes.data as Record<string, unknown> | undefined;
+        const hasClient =
+          Boolean(session?.clientRes.success) &&
+          typeof userRec?.clientId === "string" &&
+          userRec.clientId.length > 0;
+        setRegistrationComplete(hasClient);
         setGoogleAuthDone(true);
         setTermsAccepted(true);
         setPrivacyAccepted(true);
+        if (hasClient && session && hasActivePlan(session) && !canUsePortalWorkspace(session)) {
+          goTo("payment");
+        }
       } else {
         setGoogleErr("Google sign-in succeeded but no session was returned. Please try again.");
       }
@@ -658,7 +733,11 @@ export function OnboardingFlow8() {
       data?: { url?: string };
       url?: string;
     }>("/api/billing/stripe/checkout-session", {
-      planId: selectedPlanId,
+      planId: resolvePlanIdForBillingCycle(
+        plans,
+        selectedPlanId ?? recommendedPlan?.id ?? "",
+        billingCycle,
+      ),
       billingCycle: billingCycle === "annual" ? "YEARLY" : "MONTHLY",
       successUrl: `${origin}/get-started?paid=1&session_id={CHECKOUT_SESSION_ID}`,
       cancelUrl: `${origin}/get-started?cancel=1`,
@@ -674,52 +753,64 @@ export function OnboardingFlow8() {
   const ensureRegistered = async () => {
     if (registrationComplete || inviteToken) return;
 
-    let accessToken: string | undefined;
-    let refreshToken: string | undefined;
-
-    try {
-      const reg = await apiPost<{
-        data?: { accessToken?: string; refreshToken?: string };
-        accessToken?: string;
-        refreshToken?: string;
-      }>("/api/auth/register", {
-        email: email.trim(),
-        password,
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        clientName: companyName.trim() || `${firstName.trim()} ${lastName.trim()}`.trim() || "Portal360 Workspace",
-        planId: selectedPlanId!,
-      });
-      accessToken = reg?.data?.accessToken ?? (reg as { accessToken?: string })?.accessToken;
-      refreshToken = reg?.data?.refreshToken ?? (reg as { refreshToken?: string })?.refreshToken;
-    } catch (regErr: unknown) {
-      const regMsg =
-        regErr && typeof regErr === "object" && "message" in regErr
-          ? String((regErr as { message?: string }).message)
-          : "";
-
-      if (/already registered|already exists|conflict/i.test(regMsg)) {
-        try {
-          const loginRes = await apiPost<{
-            data?: { accessToken?: string; refreshToken?: string };
-            accessToken?: string;
-            refreshToken?: string;
-          }>("/api/auth/login", { email: email.trim(), password });
-          accessToken = loginRes?.data?.accessToken ?? (loginRes as { accessToken?: string })?.accessToken;
-          refreshToken = loginRes?.data?.refreshToken ?? (loginRes as { refreshToken?: string })?.refreshToken;
-        } catch {
-          throw new Error(
-            "This email is already registered. Your password may not match, so sign in first.",
-          );
-        }
-      } else {
-        throw regErr;
-      }
+    const session = queryClient.getQueryData<PortalSessionPayload>(portalSessionQueryKey);
+    const linkedClientId = (session?.userRes.data as Record<string, unknown> | undefined)
+      ?.clientId;
+    if (
+      typeof linkedClientId === "string" &&
+      linkedClientId.length > 0 &&
+      session?.clientRes.success
+    ) {
+      setRegistrationComplete(true);
+      return;
     }
 
+    if (hasPortalAccessToken() && session?.userRes.success) {
+      throw new Error(
+        "You are already signed in with a workspace. Sign out before creating another account.",
+      );
+    }
+
+    const planId = resolvePlanIdForBillingCycle(
+      plans,
+      selectedPlanId ?? recommendedPlan?.id ?? "",
+      billingCycle,
+    );
+    if (!planId) {
+      throw new Error("Choose a plan to continue.");
+    }
+
+    const reg = await apiPost<{
+      data?: { accessToken?: string; refreshToken?: string };
+      accessToken?: string;
+      refreshToken?: string;
+    }>("/api/auth/register", {
+      email: email.trim(),
+      password,
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      clientName:
+        companyName.trim() ||
+        `${firstName.trim()} ${lastName.trim()}`.trim() ||
+        "Portal360 Workspace",
+      planId,
+    }).catch((regErr: unknown) => {
+      const regMsg = apiErrorMessage(regErr);
+      if (/already registered|already exists|conflict/i.test(regMsg)) {
+        throw new Error(
+          "This email is already registered. Sign in with your existing account instead.",
+        );
+      }
+      throw regErr;
+    });
+
+    const accessToken =
+      reg?.data?.accessToken ?? (reg as { accessToken?: string })?.accessToken;
+    const refreshToken =
+      reg?.data?.refreshToken ?? (reg as { refreshToken?: string })?.refreshToken;
     if (accessToken) {
       storePortalTokens(accessToken, refreshToken);
-      void queryClient.invalidateQueries({ queryKey: portalSessionQueryKey });
+      await queryClient.invalidateQueries({ queryKey: portalSessionQueryKey });
       setRegistrationComplete(true);
     }
   };
@@ -850,6 +941,13 @@ export function OnboardingFlow8() {
 
   const stepFrameWidth =
     step === "success" ? "max-w-4xl" : step === "plan" ? "max-w-7xl" : "max-w-4xl";
+
+  /** Block only when a workspace is already linked — not bare “signed in”. */
+  const signupBlocked = Boolean(existingWorkspace) && !inviteToken;
+
+  if (portalSession.isPending && !inviteToken && !checkoutReturned) {
+    return <PortalPageLoader label="Checking your account…" />;
+  }
 
   /* ─────────────────────────────────────────────────────── */
   /*  RENDER                                                 */
@@ -991,9 +1089,23 @@ export function OnboardingFlow8() {
                         max={30}
                         step={1}
                         value={requestedUsers}
-                        onChange={(e) => setRequestedUsers(Number(e.target.value))}
+                        onChange={(e) => {
+                          sliderSyncSkipRef.current = false;
+                          setRequestedUsers(Number(e.target.value));
+                        }}
                         className="h-2.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+                        aria-label="Team size"
                       />
+                      <p className="mt-2 text-center text-sm text-muted-foreground">
+                        Recommended for{" "}
+                        <span className="font-semibold text-foreground">
+                          {requestedUsers} user{requestedUsers === 1 ? "" : "s"}
+                        </span>
+                        :{" "}
+                        <span className="font-semibold text-primary">
+                          {recommendedPlan?.name ?? "—"}
+                        </span>
+                      </p>
                       <div className="mt-3 flex justify-between text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
                         <span>1</span>
                         <span>5</span>
@@ -1041,19 +1153,23 @@ export function OnboardingFlow8() {
                           : plan.price ?? "—";
                     const isSelected = plan.id === selectedPlanId;
                     const isRecommended = recommendedPlan?.id === plan.id;
-                    const supportsUsers = planSupportsUsers(plan, requestedUsers);
+                    const supportsUsers = planSupportsUserCount(plan, requestedUsers);
                     const integrations = plan.includedIntegrations ?? ["Xero"];
 
                     return (
                       <motion.button
                         key={plan.id}
                         type="button"
-                        onClick={() => handleSelectPlan(plan.id)}
-                        whileHover={{ y: -4 }}
-                        whileTap={{ scale: 0.985 }}
+                        onClick={() => {
+                          if (!supportsUsers) return;
+                          handleSelectPlan(plan.id);
+                        }}
+                        whileHover={supportsUsers ? { y: -4 } : undefined}
+                        whileTap={supportsUsers ? { scale: 0.985 } : undefined}
                         transition={{ duration: 0.18 }}
                         className={cn(
                           "group relative flex h-full flex-col overflow-hidden rounded-[1.9rem] border p-6 text-left transition-all duration-200",
+                          !supportsUsers && "cursor-not-allowed opacity-55",
                           isSelected
                             ? "border-primary bg-primary text-primary-foreground shadow-[0_28px_80px_-38px_rgba(15,23,42,0.55)]"
                             : isRecommended
@@ -1169,7 +1285,7 @@ export function OnboardingFlow8() {
                             Included features
                           </p>
                           <div className="mt-3 space-y-2">
-                            {(plan.features ?? []).slice(0, 5).map((feature) => (
+                            {(plan.features ?? []).slice(0, 4).map((feature) => (
                               <div key={feature} className="flex items-start gap-2.5">
                                 <div
                                   className={cn(
@@ -1198,45 +1314,20 @@ export function OnboardingFlow8() {
                           </div>
                         </div>
 
-                        <div className="mt-6">
-                          <p
-                            className={cn(
-                              "text-[11px] font-semibold uppercase tracking-[0.2em]",
-                              isSelected ? "text-primary-foreground/70" : "text-muted-foreground",
-                            )}
-                          >
-                            Added details
-                          </p>
-                          <div className="mt-3 space-y-2">
-                            {[
-                              `${plan.xeroFiles ?? "Flexible"} Xero files`,
-                              `${plan.myobFiles ?? "Flexible"} MYOB files`,
-                              `${plan.quickbooksFiles ?? "Flexible"} QuickBooks files`,
-                              `${plan.signatureAllowance ?? "Standard"} signatures`,
-                              plan.xpmAddonPriceMonthly
-                                ? `XPM add-on available ($${plan.xpmAddonPriceMonthly}/mo)`
-                                : "XPM add-on available",
-                              `${integrations.join(", ")} integrations`,
-                            ].map((item) => (
-                              <div key={item} className="flex items-start gap-2.5">
-                                <div
-                                  className={cn(
-                                    "mt-0.5 flex h-5 w-5 items-center justify-center rounded-full",
-                                    isSelected ? "bg-primary-foreground/10" : "bg-muted",
-                                  )}
-                                >
-                                  <Check
-                                    className={cn("size-3", isSelected ? "text-primary-foreground" : "text-foreground")}
-                                    strokeWidth={3}
-                                  />
-                                </div>
-                                <span className={cn("text-sm", isSelected ? "text-primary-foreground/82" : "text-muted-foreground")}>
-                                  {item}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
+                        <p
+                          className={cn(
+                            "mt-5 rounded-xl px-3 py-2.5 text-xs leading-relaxed",
+                            isSelected
+                              ? "bg-primary-foreground/10 text-primary-foreground/85"
+                              : "bg-muted/50 text-muted-foreground",
+                          )}
+                        >
+                          {worksheetsLabel(plan)} worksheets · {userCapacityLabel(plan)} ·{" "}
+                          {integrations.join(", ")}
+                          {plan.xpmAddonPriceMonthly
+                            ? ` · XPM from $${plan.xpmAddonPriceMonthly}/mo`
+                            : ""}
+                        </p>
 
                         <div className="mt-4 flex flex-wrap gap-2">
                           {integrations.map((item) => (
@@ -1269,13 +1360,26 @@ export function OnboardingFlow8() {
                             ? "Selected, continue"
                             : supportsUsers
                               ? "Select plan"
-                              : "Still available"}
+                              : `Use ${recommendedPlan?.name ?? "a larger plan"}`}
                         </div>
                       </motion.button>
                     );
                   })}
                 </div>
               )}
+
+              {recommendedPlan ? (
+                <div className="sticky bottom-2 z-10 flex justify-center pt-4">
+                  <button
+                    type="button"
+                    onClick={handleContinueRecommended}
+                    className="inline-flex items-center gap-2 rounded-2xl bg-primary px-8 py-3.5 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/25 transition hover:bg-primary/90"
+                  >
+                    Continue with {recommendedPlan.name} ({requestedUsers} users)
+                    <ArrowRight className="size-4" />
+                  </button>
+                </div>
+              ) : null}
 
             </motion.div>
           )}
@@ -1294,6 +1398,43 @@ export function OnboardingFlow8() {
               transition={pageTransition}
               className="mx-auto max-w-3xl space-y-4"
             >
+              {signupBlocked ? (
+                <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 px-5 py-4 text-sm text-amber-950 dark:text-amber-100">
+                  <p className="font-semibold">You already have a Portal360 workspace.</p>
+                  <p className="mt-1 text-xs opacity-90">
+                    {existingWorkspace
+                      ? `Signed in as ${existingWorkspace.companyName}. Finish company details or open the dashboard — you cannot create a second account while logged in.`
+                      : "Sign out before creating another account, or open your dashboard."}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => router.push("/dashboard")}
+                      className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground"
+                    >
+                      Go to dashboard
+                    </button>
+                    {existingWorkspace && !existingWorkspace.onboardingDone ? (
+                      <button
+                        type="button"
+                        onClick={() => goTo("workspace")}
+                        className="rounded-lg border border-amber-600/30 px-3 py-1.5 text-xs font-semibold"
+                      >
+                        Complete company setup
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      disabled={logoutLoading}
+                      onClick={() => void onSignOutBeforeSignup()}
+                      className="rounded-lg border border-amber-600/30 px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
+                    >
+                      {logoutLoading ? "Signing out…" : "Sign out"}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
               {selectedPlan && (
                 <SurfaceCard
                   title={selectedPlan.name}
@@ -1382,7 +1523,7 @@ export function OnboardingFlow8() {
               )}
 
               {/* Email + Send OTP — hidden when invite token present */}
-              {!inviteToken && !googleAuthDone && !xeroAuthDone && (
+              {!inviteToken && !googleAuthDone && !xeroAuthDone && !signupBlocked && (
                 <SurfaceCard
                   eyebrow="Email verification"
                   title="Create your account"

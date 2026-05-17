@@ -5,7 +5,6 @@ import {
   Activity,
   ArrowLeft,
   Calendar,
-  CheckCircle2,
   Clock,
   Loader2,
   Pause,
@@ -24,7 +23,32 @@ import {
 } from "@/hooks/use-workflow-automation";
 import { cn } from "@/lib/utils";
 import { AutomationLogsPanel } from "./AutomationLogsPanel";
-import { ACTION_DEFS, STATUS_CONFIG, TRIGGER_DEFS, TRIGGER_LABEL } from "./automation-constants";
+import { STATUS_CONFIG, TRIGGER_DEFS, TRIGGER_LABEL } from "./automation-constants";
+import { WorkflowFlowPreview } from "./workflow-visual";
+
+function conditionLabelsFromTriggerConfig(
+  triggerConfig: Record<string, unknown> | null | undefined,
+): string[] {
+  const raw = triggerConfig?.conditions;
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      const row = item as Record<string, unknown>;
+      const label = typeof row.label === "string" ? row.label.trim() : "";
+      if (label) return label;
+      const type = typeof row.type === "string" ? row.type : "";
+      const cfg = row.config as Record<string, unknown> | undefined;
+      if (type === "email_contains_keywords" && Array.isArray(cfg?.keywords)) {
+        return `Email contains: ${(cfg.keywords as string[]).join(", ")}`;
+      }
+      if (type && cfg && Object.keys(cfg).length) {
+        return `${type.replace(/_/g, " ")} · ${JSON.stringify(cfg)}`;
+      }
+      return type ? type.replace(/_/g, " ") : null;
+    })
+    .filter(Boolean) as string[];
+}
 
 type Tab = "overview" | "logs";
 
@@ -186,11 +210,26 @@ export function AutomationDetail({ workflowId, onBack, onArchived }: AutomationD
       {/* Content */}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {tab === "overview" && (
-          <div className="automation-container space-y-4 py-8">
-            {/* Trigger */}
+          <div className="automation-container space-y-6 py-8">
+            <div className="rounded-2xl border border-border/80 bg-card/80 p-5 shadow-sm dark:border-white/[0.08]">
+              <p className="mb-4 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                Flow
+              </p>
+              <WorkflowFlowPreview
+                title={workflow.name}
+                description={workflow.description ?? undefined}
+                triggerLabel={TRIGGER_LABEL[workflow.triggerType] ?? workflow.triggerType}
+                conditionLabels={conditionLabelsFromTriggerConfig(
+                  workflow.triggerConfig as Record<string, unknown> | null | undefined,
+                )}
+                actionLabels={actionNodes.map((n) => n.label)}
+              />
+            </div>
+
+            {/* Trigger details — compact */}
             <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
               <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                Trigger
+                Trigger details
               </p>
               <div className="flex items-center gap-3">
                 <div
@@ -212,74 +251,6 @@ export function AutomationDetail({ workflowId, onBack, onArchived }: AutomationD
               </div>
             </div>
 
-            {/* Conditions */}
-            {workflow.triggerConfig &&
-              typeof workflow.triggerConfig === "object" &&
-              "conditions" in workflow.triggerConfig &&
-              Array.isArray((workflow.triggerConfig as Record<string, unknown>).conditions) && (
-                <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
-                  <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                    Conditions
-                  </p>
-                  <div className="space-y-1.5">
-                    {(
-                      (workflow.triggerConfig as Record<string, unknown>).conditions as Array<{
-                        field: string;
-                        operator: string;
-                        value: string;
-                      }>
-                    ).map((c, i) => (
-                      <div
-                        key={i}
-                        className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/40 px-3 py-2 text-sm"
-                      >
-                        {i > 0 && (
-                          <span className="text-xs font-bold text-muted-foreground">AND</span>
-                        )}
-                        <span className="font-medium text-foreground">{c.field}</span>
-                        <span className="text-muted-foreground">{c.operator}</span>
-                        <span className="text-foreground">{c.value}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-            {/* Actions */}
-            <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
-                Actions ({actionNodes.length})
-              </p>
-              {actionNodes.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No actions configured</p>
-              ) : (
-                <div className="space-y-1.5">
-                  {actionNodes.map((node, i) => {
-                    const actionDef = ACTION_DEFS.find((a) => a.key === node.actionKey);
-                    const ActionIcon = actionDef?.icon ?? CheckCircle2;
-                    return (
-                      <div
-                        key={node.id}
-                        className="flex items-center gap-3 rounded-xl border border-border bg-muted/30 px-3 py-2"
-                      >
-                        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted font-mono text-[10px] font-bold text-muted-foreground">
-                          {i + 1}
-                        </span>
-                        <div
-                          className={cn(
-                            "flex size-7 shrink-0 items-center justify-center rounded-lg border",
-                            actionDef?.color ?? "border-border bg-muted/50 text-muted-foreground",
-                          )}
-                        >
-                          <ActionIcon className="size-3.5" />
-                        </div>
-                        <span className="text-sm text-foreground">{node.label}</span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
 
             {/* Source prompt */}
             {workflow.sourcePrompt && (

@@ -248,6 +248,16 @@ async function requestJson<T>(
       if (refreshed) {
         return requestJson<T>(path, init, true);
       }
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("portal360-auth-changed"));
+        const p = window.location?.pathname || "";
+        const s = window.location?.search || "";
+        if (!p.startsWith("/sign-in")) {
+          window.location.assign(
+            `/sign-in?next=${encodeURIComponent(`${p}${s}`)}`,
+          );
+        }
+      }
     }
     const data = await parseJsonSafe(res);
     const raw =

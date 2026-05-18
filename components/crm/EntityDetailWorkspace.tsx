@@ -26,6 +26,7 @@ import { EntityEditForm } from "@/components/crm/EntityEditForm";
 import { CrmVisualHierarchy } from "@/components/crm/CrmVisualHierarchy";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 import { VerifimeEntityKycCard } from "@/components/crm/verifime/VerifimeEntityKycCard";
+import { CrmEntityFinancialsTab } from "@/components/crm/entity-detail/CrmEntityFinancialsTab";
 import { CrmProtectedFieldInline } from "@/components/crm/CrmProtectedFieldInline";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -246,7 +247,7 @@ function EntityActivityComposerBar({
 const entityTabTriggerCls =
   "gap-2 rounded-none border-b-2 border-transparent px-4 py-3 text-sm font-semibold text-muted-foreground shadow-none data-[state=active]:border-indigo-600 data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none";
 
-type EntityMainTab = "overview" | "structure" | "tasks" | "meetings" | "notes";
+type EntityMainTab = "overview" | "structure" | "tasks" | "meetings" | "notes" | "financials";
 type TaskSortMode = "due" | "priority" | "updated" | "title";
 
 function timelineSortKey(item: CrmTimelineItem): number {
@@ -826,6 +827,10 @@ export function EntityDetailWorkspace({
               <span className="ml-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold tabular-nums text-muted-foreground">
                 {timelineNotes.length}
               </span>
+            </TabsTrigger>
+            <TabsTrigger value="financials" className={entityTabTriggerCls}>
+              <BadgeDollarSign className="size-4 shrink-0" />
+              Financials
             </TabsTrigger>
           </TabsList>
         </div>
@@ -1611,6 +1616,14 @@ export function EntityDetailWorkspace({
                   ))}
                 </CardContent>
               </Card>
+            )}
+          </TabsContent>
+
+          <TabsContent value="financials" className="m-0 mt-0 p-4 pb-12 md:p-8">
+            {selectedEntityId ? (
+              <CrmEntityFinancialsTab entityId={selectedEntityId} />
+            ) : (
+              <p className="text-sm text-muted-foreground">Select an entity to view financial data.</p>
             )}
           </TabsContent>
         </div>

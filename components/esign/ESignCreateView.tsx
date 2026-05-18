@@ -127,7 +127,7 @@ export function ESignCreateView() {
 
             <div className="bg-background border-b border-default-200 sticky top-0 z-40 flex-shrink-0">
                 <div className="max-w-screen-2xl mx-auto px-6 h-16 flex items-center gap-4">
-                    <button onClick={() => router.push("/approvals")}
+                    <button onClick={() => router.push("/esign")}
                         className="h-9 w-9 flex items-center justify-center rounded-xl text-default-500 hover:bg-default-100 transition-colors flex-shrink-0">
                         <ArrowLeft className="h-4 w-4" />
                     </button>

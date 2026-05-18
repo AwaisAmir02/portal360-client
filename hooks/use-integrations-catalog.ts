@@ -601,6 +601,9 @@ export type XeroTenant = {
   tenantType: string;
   isIgnored?: boolean;
   isPrimary?: boolean;
+  isActive?: boolean;
+  lastSyncAt?: string | null;
+  recordCounts?: Record<string, number>;
 };
 
 export function useXeroTenantsQuery(enabled = true) {
@@ -613,6 +616,36 @@ export function useXeroTenantsQuery(enabled = true) {
       return unwrapApiData(raw);
     },
     enabled,
+  });
+}
+
+export function useXeroAddOrgMutation() {
+  return useMutation({
+    mutationFn: async () => {
+      const raw = await apiPost<ApiSuccessEnvelope<{ url: string; state: string; codeVerifier: string }>, Record<string, never>>(
+        "/api/integrations/xero/tenants/add",
+        {},
+      );
+      return unwrapApiData(raw);
+    },
+  });
+}
+
+export function useXeroDisconnectTenantMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (tenantId: string) => {
+      const raw = await apiDelete<ApiSuccessEnvelope<{ disconnected: boolean; remainingTenants: number }>>(
+        `/api/integrations/xero/tenants/${encodeURIComponent(tenantId)}/disconnect`,
+      );
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["integrations", "xero", "tenants"] });
+      void qc.invalidateQueries({ queryKey: ["integrations", "xero", "status"] });
+      void qc.invalidateQueries({ queryKey: qk.integrations });
+      void qc.invalidateQueries({ queryKey: qk.xeroDashboardTenants });
+    },
   });
 }
 

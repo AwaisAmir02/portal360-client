@@ -91,4 +91,17 @@ export const qk = {
     ["integrations", "xero", "dashboard", "bs-report", filters] as const,
   xeroDashboardBankTx: (tenantIds: string[], limit: number) =>
     ["integrations", "xero", "dashboard", "bank-transactions", tenantIds, limit] as const,
+
+  // Multi-provider finance
+  financeFiles: ["finance", "files"] as const,
+  financeDashboard: (filters: Record<string, unknown>) =>
+    ["finance", "dashboard", filters] as const,
+  financeEntityFinancials: (entityId: string, filters: Record<string, unknown>) =>
+    ["finance", "entity", entityId, filters] as const,
+  financePLReport: (filters: Record<string, unknown>) =>
+    ["finance", "report", "pl", filters] as const,
+  financeBSReport: (filters: Record<string, unknown>) =>
+    ["finance", "report", "bs", filters] as const,
+  financeTxReport: (filters: Record<string, unknown>) =>
+    ["finance", "report", "tx", filters] as const,
 };

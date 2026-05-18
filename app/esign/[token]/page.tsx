@@ -1,24 +1,24 @@
 "use client";
-import { use } from "react";
-import { ESignSignView } from "@/components/esign/ESignSignView";
+import { use, useMemo } from "react";
+import { OnboardingGate } from "@/components/auth/OnboardingGate";
+import { PortalAppShell } from "@/components/portal/PortalAppShell";
+import { ESignDetailView } from "@/components/esign/ESignDetailView";
+import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 
-export default function ESignSignPage({ params }: { params: Promise<{ token: string }> }) {
+function DetailShell({ id }: { id: string }) {
+  const { data } = usePortalSession();
+  const { displayName, companyName } = useMemo(() => derivePortalLabels(data), [data]);
+
+  return (
+    <OnboardingGate>
+      <PortalAppShell displayName={displayName} companyName={companyName}>
+        <ESignDetailView id={id} />
+      </PortalAppShell>
+    </OnboardingGate>
+  );
+}
+
+export default function ESignDetailPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = use(params);
-
-  console.log("=== ESIGN PAGE ===");
-  console.log("Received token:", token);
-  console.log("URL:", typeof window !== "undefined" ? window.location.href : "server");
-
-  if (!token) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <h2 className="text-xl font-bold text-red-600">Invalid Signing Link</h2>
-          <p className="text-sm text-muted-foreground mt-2">Token missing in URL</p>
-        </div>
-      </div>
-    );
-  }
-
-  return <ESignSignView token={token} />;
+  return <DetailShell id={token} />;
 }

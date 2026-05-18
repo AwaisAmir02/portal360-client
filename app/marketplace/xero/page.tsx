@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
   useEnqueueSyncMutation,
@@ -9,12 +10,15 @@ import {
   useXeroConnectionStatusQuery,
   useXeroCachedRecordsQuery,
   useXeroRetrySyncMutation,
+  useXeroTenantsQuery,
+  useDisconnectIntegrationMutation,
   XERO_STATUS_REFETCH_MS,
 } from "@/hooks/use-integrations-catalog";
 import { XeroConnectionStatusBar } from "@/components/marketplace/xero/XeroConnectionStatusBar";
+import { XeroTenantsModal } from "@/components/marketplace/XeroTenantsModal";
 import { apiErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
-import { Building2, RefreshCw, RotateCcw } from "lucide-react";
+import { AlertTriangle, Building2, RefreshCw, RotateCcw, Settings2, Unplug } from "lucide-react";
 
 const outlineLinkClass = cn(
   "inline-flex h-10 items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium ring-offset-background transition-colors",
@@ -22,6 +26,7 @@ const outlineLinkClass = cn(
 );
 
 export default function MarketplaceXeroOverviewPage() {
+  const router = useRouter();
   const { data: connections = [], isLoading: connLoading } = useIntegrationsQuery();
   const xeroConn = connections.find((c) => c.provider === "XERO");
   const status = useXeroConnectionStatusQuery(Boolean(xeroConn), {
@@ -29,7 +34,42 @@ export default function MarketplaceXeroOverviewPage() {
   });
   const enqueue = useEnqueueSyncMutation();
   const retrySync = useXeroRetrySyncMutation();
+  const disconnectAll = useDisconnectIntegrationMutation();
+  const { data: tenants = [] } = useXeroTenantsQuery(Boolean(xeroConn));
+
   const [syncHint, setSyncHint] = React.useState<string | null>(null);
+  const [showTenantsModal, setShowTenantsModal] = React.useState(false);
+  const [disconnectAllOpen, setDisconnectAllOpen] = React.useState(false);
+  const [disconnectAllErr, setDisconnectAllErr] = React.useState<string | null>(null);
+
+  const totalOrganisations = tenants.length;
+  const activeOrganisations = tenants.filter((t) => !t.isIgnored && (t.isActive ?? true)).length;
+
+  const runSync = React.useCallback(async () => {
+    if (!xeroConn) return;
+    setSyncHint(null);
+    try {
+      const res = await enqueue.mutateAsync("XERO");
+      if (res.ranInline) {
+        setSyncHint("Sync finished. Your contacts, items, and invoices are up to date.");
+      } else if (res.queued) {
+        setSyncHint("Sync started. Data usually appears within a minute.");
+      }
+    } catch {
+      /* error surfaced via enqueue.isError */
+    }
+  }, [enqueue, xeroConn]);
+
+  const handleDisconnectAllConfirm = async () => {
+    setDisconnectAllErr(null);
+    try {
+      await disconnectAll.mutateAsync("XERO");
+      setDisconnectAllOpen(false);
+      router.push("/marketplace");
+    } catch (e) {
+      setDisconnectAllErr(apiErrorMessage(e));
+    }
+  };
 
   const contactsCount = useXeroCachedRecordsQuery({
     tenantId: status.data?.tenant?.id ?? xeroConn?.externalOrgId ?? null,
@@ -53,21 +93,6 @@ export default function MarketplaceXeroOverviewPage() {
     enabled: Boolean(xeroConn),
   });
 
-  const runSync = React.useCallback(async () => {
-    if (!xeroConn) return;
-    setSyncHint(null);
-    try {
-      const res = await enqueue.mutateAsync("XERO");
-      if (res.ranInline) {
-        setSyncHint("Sync finished. Your contacts, items, and invoices are up to date.");
-      } else if (res.queued) {
-        setSyncHint("Sync started. Data usually appears within a minute.");
-      }
-    } catch {
-      /* error surfaced via enqueue.isError */
-    }
-  }, [enqueue, xeroConn]);
-
   return (
     <div className="space-y-6">
       <XeroConnectionStatusBar
@@ -75,6 +100,11 @@ export default function MarketplaceXeroOverviewPage() {
         status={status.data}
         lastSyncAt={xeroConn?.lastSyncAt}
         isLoading={status.isLoading || connLoading}
+        totalOrganisations={xeroConn ? totalOrganisations : undefined}
+        activeOrganisations={
+          xeroConn && activeOrganisations < totalOrganisations ? activeOrganisations : undefined
+        }
+        onOrgBadgeClick={xeroConn && totalOrganisations > 0 ? () => setShowTenantsModal(true) : undefined}
       />
 
       <p className="rounded-xl border border-border/60 bg-muted/15 px-4 py-3 text-sm text-muted-foreground">
@@ -167,18 +197,33 @@ export default function MarketplaceXeroOverviewPage() {
             {retrySync.isPending ? "Retrying…" : "Retry failed sync"}
           </Button>
         )}
-        <Link href="/marketplace/xero/contacts" className={outlineLinkClass}>
-          Contacts
-        </Link>
-        <Link href="/marketplace/xero/items" className={outlineLinkClass}>
-          Items
-        </Link>
-        <Link href="/marketplace/xero/billing" className={outlineLinkClass}>
-          Invoices
-        </Link>
-        <Link href="/marketplace/xero/settings" className={outlineLinkClass}>
-          Settings
-        </Link>
+        <Link href="/marketplace/xero/contacts" className={outlineLinkClass}>Contacts</Link>
+        <Link href="/marketplace/xero/items" className={outlineLinkClass}>Items</Link>
+        <Link href="/marketplace/xero/billing" className={outlineLinkClass}>Invoices</Link>
+        <Link href="/marketplace/xero/settings" className={outlineLinkClass}>Settings</Link>
+        {xeroConn && (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              className="gap-2"
+              onClick={() => setShowTenantsModal(true)}
+            >
+              <Settings2 className="size-4" />
+              Manage Organisations
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="gap-2 border-destructive/40 text-destructive hover:bg-destructive/5"
+              disabled={disconnectAll.isPending}
+              onClick={() => { setDisconnectAllErr(null); setDisconnectAllOpen(true); }}
+            >
+              <Unplug className="size-4" />
+              Disconnect All
+            </Button>
+          </>
+        )}
       </div>
 
       {enqueue.isError ? (
@@ -195,6 +240,54 @@ export default function MarketplaceXeroOverviewPage() {
           360 client linked to a Xero contact.
         </p>
       </div>
+
+      {/* Organisations modal */}
+      <XeroTenantsModal open={showTenantsModal} onClose={() => setShowTenantsModal(false)} />
+
+      {/* Disconnect All confirmation modal */}
+      {disconnectAllOpen && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-2xl">
+            <div className="mb-4 flex items-start gap-3">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-destructive/10">
+                <AlertTriangle className="size-5 text-destructive" />
+              </div>
+              <div>
+                <h3 className="font-bold text-foreground">Disconnect all Xero organisations?</h3>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  All {totalOrganisations} connected organisation{totalOrganisations !== 1 ? "s" : ""} will be
+                  removed. Synced records are retained in Portal 360 but will no longer update.
+                </p>
+              </div>
+            </div>
+            {disconnectAllErr && (
+              <p className="mb-3 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+                {disconnectAllErr}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={disconnectAll.isPending}
+                onClick={() => { setDisconnectAllOpen(false); setDisconnectAllErr(null); }}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={disconnectAll.isPending}
+                onClick={() => void handleDisconnectAllConfirm()}
+              >
+                {disconnectAll.isPending ? "Disconnecting…" : "Disconnect All"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

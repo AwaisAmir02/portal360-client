@@ -70,6 +70,14 @@ jobs:
           cp -R .next "${BUILD_OUTPUT_DIR}/.next"
           cp -R node_modules "${BUILD_OUTPUT_DIR}/node_modules"
 
+          if [ -d lib ]; then
+            cp -R lib "${BUILD_OUTPUT_DIR}/lib"
+          fi
+
+          if [ -f hero.ts ]; then
+            cp hero.ts "${BUILD_OUTPUT_DIR}/hero.ts"
+          fi
+
           if [ -d public ]; then
             cp -R public "${BUILD_OUTPUT_DIR}/public"
           fi

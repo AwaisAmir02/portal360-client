@@ -2,8 +2,24 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
 
-import { resolveBackendOrigin } from "./lib/backend-default-origin";
-import { SIMPLE_ICONS_VERSION } from "./lib/simple-icon-cdn";
+/** Inlined for Azure runtime — deploy package may omit `./lib` (only `.next` + config). */
+const SIMPLE_ICONS_VERSION = "11.14.0";
+
+function resolveBackendOrigin(): string {
+  const raw =
+    process.env.NEXT_PUBLIC_API_BASE_URL ||
+    process.env.NEXT_PUBLIC_BACKEND_URL ||
+    process.env.BACKEND_URL ||
+    "";
+  const trimmed = raw.replace(/\/$/, "");
+  if (trimmed) return trimmed;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "Set BACKEND_URL, NEXT_PUBLIC_BACKEND_URL, or NEXT_PUBLIC_API_BASE_URL for portal360_web.",
+    );
+  }
+  return "http://127.0.0.1:8080";
+}
 
 /** Absolute app root — must match `portal360_web` so Turbopack does not resolve from `~/` or `Documents/tussle`. */
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)));

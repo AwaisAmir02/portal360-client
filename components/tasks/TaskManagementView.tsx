@@ -740,7 +740,8 @@ export function TaskManagementView({
                 {newWsName.trim() || "Worksheet name"})
               </p>
               <SelectField value={newWsClientName} onChange={(e) => setNewWsClientName(e.target.value)}>
-                <option value="">— No client prefix —</option>
+                {/* <option value="">— No client prefix —</option> */}
+                <option value="">— All Clients / Workspaces —</option>
                 {crmClientGroups.map((group) => (
                   <optgroup key={group.key} label={group.name}>
                     {group.entities.map((e) => (
@@ -1237,11 +1238,10 @@ export function TaskManagementView({
 
       {toast ? (
         <div
-          className={`fixed bottom-4 right-4 z-[250] rounded-xl border px-4 py-3 text-sm font-medium shadow-lg ${
-            toast.type === "success"
+          className={`fixed bottom-4 right-4 z-[250] rounded-xl border px-4 py-3 text-sm font-medium shadow-lg ${toast.type === "success"
               ? "border-emerald-500/30 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300"
               : "border-red-500/30 bg-red-50 text-red-700 dark:bg-red-950/80 dark:text-red-300"
-          }`}
+            }`}
         >
           {toast.text}
         </div>

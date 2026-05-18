@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCrmEntities, useCrmHierarchy, useCrmMutations } from "@/hooks/crm/use-crm";
 import { getClientRecord } from "@/lib/crm/api";
@@ -93,6 +94,7 @@ export function EntityManager(props: {
   linkedClientRecordId?: string | null;
   onClearLinkedClientFilter?: () => void;
 }) {
+  // const router = useRouter();
   const queryClient = useQueryClient();
   const { viewMode, setViewMode, setSelectedEntityId } = useCrmStore();
   const { data: session } = usePortalSession();
@@ -521,9 +523,9 @@ export function EntityManager(props: {
                             <Button size="icon" variant="ghost" className="h-9 w-9 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-500/10" title="Edit" onClick={() => setEditId(e.id)}>
                               <Pencil className="size-4 text-muted-foreground" />
                             </Button>
-                            <Button size="icon" variant="ghost" className="h-9 w-9 rounded-xl hover:bg-red-50 text-red-500 dark:hover:bg-red-500/10" title="Entity Manager">
+                            {/* <Button size="icon" variant="ghost" className="h-9 w-9 rounded-xl hover:bg-violet-50 text-violet-500 dark:hover:bg-violet-500/10 dark:text-violet-400" title="Entity Manager V2" onClick={() => router.push(`/crm/entities/${e.id}`)}>
                               <UserCog className="size-4" />
-                            </Button>
+                            </Button> */}
                             <Button size="icon" variant="ghost" className="h-9 w-9 rounded-xl hover:bg-red-50 text-red-500 dark:hover:bg-red-500/10" title="Delete" onClick={() => setDeleteId(e.id)}>
                               <Trash2 className="size-4" />
                             </Button>

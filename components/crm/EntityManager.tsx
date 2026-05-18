@@ -7,7 +7,7 @@ import { getClientRecord } from "@/lib/crm/api";
 import { apiErrorMessage } from "@/lib/api-client";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
-import { useTasksListQuery } from "@/hooks/use-tasks-list";
+import { useTasksSummaryQuery } from "@/hooks/use-tasks-summary";
 import { cn } from "@/lib/utils";
 import { useCrmStore } from "@/lib/crm/store";
 import { AddEntityWizard } from "@/components/crm/AddEntityWizard";
@@ -121,7 +121,7 @@ export function EntityManager(props: {
   const { data: entitiesData, isLoading, refetch } = useCrmEntities();
   const { data: hierarchyApi, isLoading: hierarchyLoading } = useCrmHierarchy();
   const { data: worksheets = [] } = useWorksheetsListQuery();
-  const { data: allTasks = [] } = useTasksListQuery();
+  const { data: tasksSummary } = useTasksSummaryQuery();
   const { deleteEntity } = useCrmMutations();
 
   const [search, setSearch] = useState("");
@@ -190,17 +190,17 @@ export function EntityManager(props: {
         map.get(e.id)!.worksheetIds.add(w.id);
       }
     }
-    for (const t of allTasks) {
-      if (t.status === "COMPLETED") continue;
-      const ws = worksheets.find((w) => w.id === t.worksheetId);
+    const openByWs = tasksSummary?.openTasksByWorksheetId ?? {};
+    for (const [worksheetId, openCount] of Object.entries(openByWs)) {
+      const ws = worksheets.find((w) => w.id === worksheetId);
       if (!ws) continue;
       const owningEntity = entities.find((e) => ws.name.startsWith(`${e.entityName ?? ""} / `));
       if (!owningEntity) continue;
       if (!map.has(owningEntity.id)) map.set(owningEntity.id, { worksheetIds: new Set(), openTasks: 0 });
-      map.get(owningEntity.id)!.openTasks++;
+      map.get(owningEntity.id)!.openTasks += openCount;
     }
     return map;
-  }, [entities, worksheets, allTasks]);
+  }, [entities, worksheets, tasksSummary?.openTasksByWorksheetId]);
 
   const entityStatItems = useMemo(() => {
     const fe = filteredEntities;

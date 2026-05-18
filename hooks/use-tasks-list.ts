@@ -45,25 +45,75 @@ export type ApiTaskRow = {
 export type TasksListFilters = {
   /** Server-side filter: tasks assigned to this user (staff "My tasks") */
   assignedToUserId?: string;
+  status?: ApiTaskStatus;
+  worksheetId?: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
 };
 
-async function fetchTasks(filters?: TasksListFilters) {
+export type TasksListPage = {
+  items: ApiTaskRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+};
+
+export type TasksSummary = {
+  total: number;
+  byStatus: Record<string, number>;
+  byPriority: Record<string, number>;
+  openTasksByWorksheetId: Record<string, number>;
+};
+
+async function fetchTasksPage(filters?: TasksListFilters): Promise<TasksListPage> {
   const sp = new URLSearchParams();
   if (filters?.assignedToUserId?.trim()) {
     sp.set("assignedToUserId", filters.assignedToUserId.trim());
   }
+  if (filters?.status) sp.set("status", filters.status);
+  if (filters?.worksheetId?.trim()) sp.set("worksheetId", filters.worksheetId.trim());
+  if (filters?.q?.trim()) sp.set("q", filters.q.trim());
+  sp.set("page", String(filters?.page ?? 1));
+  sp.set("pageSize", String(filters?.pageSize ?? 200));
   const qs = sp.toString();
-  const raw = await apiGet<ApiSuccessEnvelope<ApiTaskRow[]>>(
-    `/api/tasks${qs ? `?${qs}` : ""}`,
-  );
+  const raw = await apiGet<ApiSuccessEnvelope<TasksListPage>>(`/api/tasks?${qs}`);
   return unwrapApiData(raw);
 }
 
+async function fetchTasksSummary(): Promise<TasksSummary> {
+  const raw = await apiGet<ApiSuccessEnvelope<TasksSummary>>("/api/tasks/summary");
+  return unwrapApiData(raw);
+}
+
+/** Paginated task list — default 200 rows per page. */
 export function useTasksListQuery(filters?: TasksListFilters) {
-  const key = filters?.assignedToUserId?.trim() ?? "__all__";
+  const key = JSON.stringify(filters ?? {});
   return useQuery({
-    queryKey: [...qk.tasks(), key],
-    queryFn: () => fetchTasks(filters),
+    queryKey: [...qk.tasks(), "list", key],
+    queryFn: () => fetchTasksPage(filters),
+    select: (data) => data,
+  });
+}
+
+/** Flat task rows from the first page (convenience). */
+export function useTasksListItemsQuery(filters?: TasksListFilters) {
+  const q = useTasksListQuery(filters);
+  return {
+    ...q,
+    data: q.data?.items ?? [],
+    total: q.data?.total ?? 0,
+    hasMore: q.data?.hasMore ?? false,
+  };
+}
+
+export function useTasksSummaryQuery(enabled = true) {
+  return useQuery({
+    queryKey: [...qk.tasks(), "summary"],
+    queryFn: fetchTasksSummary,
+    enabled,
+    staleTime: 30_000,
   });
 }
 

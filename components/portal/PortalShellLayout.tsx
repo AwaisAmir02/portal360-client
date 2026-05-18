@@ -1,11 +1,16 @@
 "use client";
+
 import { useMemo } from "react";
+
 import { OnboardingGate } from "@/components/auth/OnboardingGate";
 import { PortalAppShell } from "@/components/portal/PortalAppShell";
-import { VerifimeView } from "@/components/verifime/VerifimeView";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 
-export default function VerifimePage() {
+/**
+ * Single shell for all authenticated portal routes — avoids remounting sidebar,
+ * websockets, and session bootstrap on every tab navigation.
+ */
+export function PortalShellLayout({ children }: { children: React.ReactNode }) {
   const { data } = usePortalSession();
   const { displayName, companyName } = useMemo(
     () => derivePortalLabels(data),
@@ -15,7 +20,7 @@ export default function VerifimePage() {
   return (
     <OnboardingGate>
       <PortalAppShell displayName={displayName} companyName={companyName}>
-        <VerifimeView />
+        {children}
       </PortalAppShell>
     </OnboardingGate>
   );

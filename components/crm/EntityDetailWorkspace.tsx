@@ -17,7 +17,7 @@ import { apiErrorMessage } from "@/lib/api-client";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
 import { useCreateWorksheetMutation } from "@/hooks/use-create-worksheet";
-import { useTasksListQuery, type ApiTaskRow } from "@/hooks/use-tasks-list";
+import { useTasksListItemsQuery, type ApiTaskRow } from "@/hooks/use-tasks-list";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
@@ -293,7 +293,7 @@ export function EntityDetailWorkspace({
   const { data: entitiesData } = useCrmEntities();
   const { data: worksheets = [] } = useWorksheetsListQuery();
   const createWorksheet = useCreateWorksheetMutation();
-  const { data: allTasks = [] } = useTasksListQuery();
+  const { data: allTasks = [] } = useTasksListItemsQuery({ pageSize: 500 });
   const entities = useMemo(() => entitiesData?.rows ?? [], [entitiesData]);
   const { data: entityRaw, isLoading: detailLoading } = useCrmEntityDetail(selectedEntityId ?? undefined);
   const { data: billing } = useCrmEntityBillingSummary(selectedEntityId ?? undefined, isStaff);

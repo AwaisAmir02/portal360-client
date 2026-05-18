@@ -29,6 +29,15 @@ const nm = (pkg: string) => path.join(projectRoot, "node_modules", pkg);
 const backend = resolveBackendOrigin();
 
 const nextConfig: NextConfig = {
+  experimental: {
+    optimizePackageImports: [
+      "lucide-react",
+      "recharts",
+      "framer-motion",
+      "@heroui/react",
+      "date-fns",
+    ],
+  },
   images: {
     remotePatterns: [
       {

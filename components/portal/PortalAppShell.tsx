@@ -252,8 +252,11 @@ export function PortalAppShell({
     setUsageMenuOpen(false);
   }, []);
 
-  /** Realtime chat (/chat namespace) — independent of notification bell toggle. */
-  useChatSocketConnection(true);
+  /** Chat socket only on communication routes — avoids extra WS work on every tab. */
+  const chatSocketEnabled =
+    Boolean(pathname?.startsWith("/communicationcenter")) ||
+    Boolean(pathname?.startsWith("/chat"));
+  useChatSocketConnection(chatSocketEnabled);
 
   const notifStatusTitle = !notificationsEnabled
     ? "Live notifications off"

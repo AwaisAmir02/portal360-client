@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { useTasksListQuery, type ApiTaskRow } from "@/hooks/use-tasks-list";
+import { useTasksListItemsQuery, type ApiTaskRow } from "@/hooks/use-tasks-list";
 import {
   CheckCircle2, CircleDashed, Clock3, FileText,
   Filter, Loader2, RefreshCw, Search, Send,
@@ -39,7 +39,9 @@ const statusMeta: Record<ApprovalStatus, { label: string; chip: string; Icon: Re
 };
 
 export function ApprovalsView() {
-  const { data: tasks = [], isLoading, refetch, isFetching } = useTasksListQuery();
+  const { data: tasks = [], isLoading, refetch, isFetching } = useTasksListItemsQuery({
+    pageSize: 500,
+  });
   const [query, setQuery] = React.useState("");
   const [activeTopTab, setActiveTopTab] = React.useState<"client" | "internal" | "signature">("signature");
   const [statusFilter, setStatusFilter] = React.useState<"all" | ApprovalStatus>("all");

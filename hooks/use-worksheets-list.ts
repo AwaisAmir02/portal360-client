@@ -24,5 +24,7 @@ export function useWorksheetsListQuery() {
   return useQuery({
     queryKey: qk.worksheetsList,
     queryFn: fetchWorksheets,
+    staleTime: 5 * 60_000,
+    gcTime: 30 * 60_000,
   });
 }

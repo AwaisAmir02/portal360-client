@@ -25,7 +25,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { PortalAppShell } from "@/components/portal/PortalAppShell";
 import {
   DeadlinesLineChart,
   OperationalAreaChart,
@@ -35,7 +34,7 @@ import { useChecklistTemplatesQuery } from "@/hooks/use-checklist-templates";
 import { useIntegrationsQuery } from "@/hooks/use-integrations-catalog";
 import { usePortalSession, derivePortalLabels } from "@/hooks/use-portal-session";
 import { useDashboardOverviewQuery } from "@/hooks/use-dashboard-overview";
-import { useTasksListQuery } from "@/hooks/use-tasks-list";
+import { useTasksListItemsQuery } from "@/hooks/use-tasks-list";
 import { useTeamMembersQuery } from "@/hooks/use-team-members";
 import { useTenantUsageQuery } from "@/hooks/use-tenant-usage";
 import type { DashboardPeriod } from "@/lib/dashboard-chart-data";
@@ -123,7 +122,7 @@ function integrationProvidersLabel(providers: string[]) {
 }
 
 export type PortalDashboardProps = {
-  displayName: string;
+  displayName?: string;
   companyName?: string;
   planLabel?: string;
 };
@@ -138,10 +137,10 @@ type OverviewTaskRow = {
 };
 
 export function PortalDashboard({
-  displayName,
-  companyName,
+  displayName: displayNameProp,
+  companyName: companyNameProp,
   planLabel,
-}: PortalDashboardProps) {
+}: PortalDashboardProps = {}) {
   const [range, setRange] = React.useState<DashboardPeriod>("Weekly");
   const [showCompletedSetupSteps, setShowCompletedSetupSteps] = React.useState(false);
   const [showSetupPanel, setShowSetupPanel] = React.useState(true);
@@ -156,7 +155,6 @@ export function PortalDashboard({
   const { data: checklistTemplates = [] } = useChecklistTemplatesQuery(Boolean(portalSession));
   const { data: tenantUsage } = useTenantUsageQuery({ enabled: Boolean(portalSession) });
   const { data: teamMembers = [] } = useTeamMembersQuery();
-  const { data: dashboardTasks = [] } = useTasksListQuery();
 
   const overviewRange =
     range === "Daily"
@@ -167,6 +165,7 @@ export function PortalDashboard({
           ? "monthly"
           : "all";
   const { data: overview } = useDashboardOverviewQuery(overviewRange, "full");
+  const { data: teamTaskSample = [] } = useTasksListItemsQuery({ pageSize: 200 });
 
   const today = React.useMemo(
     () =>
@@ -327,26 +326,23 @@ export function PortalDashboard({
   );
 
   const taskProgressRows = React.useMemo(() => {
-    const counts = new Map<string, number>([
-      ["COMPLETED", 0],
-      ["IN_PROGRESS", 0],
-      ["REVIEW", 0],
-      ["TODO", 0],
-    ]);
-    for (const task of dashboardTasks) {
-      counts.set(task.status, (counts.get(task.status) ?? 0) + 1);
-    }
-    const total = dashboardTasks.length;
-    return [
-      { key: "COMPLETED", label: "Completed", count: counts.get("COMPLETED") ?? 0, tone: "bg-emerald-500" },
-      { key: "IN_PROGRESS", label: "In progress", count: counts.get("IN_PROGRESS") ?? 0, tone: "bg-[#6366F1]" },
-      { key: "REVIEW", label: "Review", count: counts.get("REVIEW") ?? 0, tone: "bg-violet-500" },
-      { key: "TODO", label: "To do", count: counts.get("TODO") ?? 0, tone: "bg-amber-500" },
-    ].map((row) => ({
-      ...row,
-      pct: total > 0 ? Math.round((row.count / total) * 100) : 0,
-    }));
-  }, [dashboardTasks]);
+    const byStatus = tasksBlock?.byStatus ?? {};
+    const total = Number(tasksBlock?.total) || 0;
+    const rows = [
+      { key: "COMPLETED", label: "Completed", tone: "bg-emerald-500" },
+      { key: "IN_PROGRESS", label: "In progress", tone: "bg-[#6366F1]" },
+      { key: "REVIEW", label: "Review", tone: "bg-violet-500" },
+      { key: "TODO", label: "To do", tone: "bg-amber-500" },
+    ] as const;
+    return rows.map((row) => {
+      const count = Number(byStatus[row.key]) || 0;
+      return {
+        ...row,
+        count,
+        pct: total > 0 ? Math.round((count / total) * 100) : 0,
+      };
+    });
+  }, [tasksBlock?.byStatus, tasksBlock?.total]);
 
   const teamProgressRows = React.useMemo(() => {
     const rows = new Map<string, { id: string; label: string; total: number; completed: number }>();
@@ -358,7 +354,7 @@ export function PortalDashboard({
       rows.set(member.id, { id: member.id, label, total: 0, completed: 0 });
     }
     const unassigned = { id: "unassigned", label: "Unassigned", total: 0, completed: 0 };
-    for (const task of dashboardTasks) {
+    for (const task of teamTaskSample) {
       const assigneeIds = Array.from(
         new Set(
           [
@@ -392,7 +388,7 @@ export function PortalDashboard({
     return values
       .sort((a, b) => b.total - a.total || b.pct - a.pct)
       .slice(0, 6);
-  }, [dashboardTasks, teamMembers]);
+  }, [teamTaskSample, teamMembers]);
 
   const taskProgressChartData = React.useMemo(
     () =>
@@ -497,8 +493,11 @@ export function PortalDashboard({
       : 0;
 
 
+  const displayName =
+    displayNameProp || sessionLabels.displayName || "Portal 360";
+  const companyName = companyNameProp || sessionLabels.companyName;
+
   return (
-    <PortalAppShell displayName={displayName} companyName={companyName}>
       <motion.div
         className="w-full space-y-5 p-4 md:p-6 lg:p-8"
         initial={{ opacity: 0, y: 12 }}
@@ -728,7 +727,7 @@ export function PortalDashboard({
                   <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Task flow</p>
                   <p className="text-sm font-semibold text-foreground dark:text-white">Horizontal bar chart</p>
                 </div>
-                <span className="text-xs text-muted-foreground tabular-nums">{dashboardTasks.length} tasks</span>
+                <span className="text-xs text-muted-foreground tabular-nums">{tasksBlock?.total ?? 0} tasks</span>
               </div>
               <div className="h-[260px]">
                 <ResponsiveContainer width="100%" height="100%">
@@ -1066,6 +1065,5 @@ export function PortalDashboard({
           </Card>
         </div>
       </motion.div>
-    </PortalAppShell>
   );
 }

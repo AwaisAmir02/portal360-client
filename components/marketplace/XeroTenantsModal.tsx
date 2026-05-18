@@ -35,33 +35,6 @@ import {
 import { apiErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 
-// ─── Inline toast ─────────────────────────────────────────────────────────────
-
-function useInlineToast() {
-  const [toast, setToast] = useState<{ type: "success" | "info" | "error"; text: string } | null>(null);
-  const show = (type: "success" | "info" | "error", text: string, ms = 4000) => {
-    setToast({ type, text });
-    if (ms > 0) setTimeout(() => setToast(null), ms);
-  };
-  return { toast, show };
-}
-
-function Toast({ toast }: { toast: { type: "success" | "info" | "error"; text: string } | null }) {
-  if (!toast) return null;
-  return (
-    <div
-      className={cn(
-        "fixed bottom-5 right-5 z-[300] rounded-xl border px-4 py-3 text-sm shadow-lg animate-in slide-in-from-bottom-2 duration-200",
-        toast.type === "success" && "border-emerald-300/50 bg-emerald-50 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-700/40",
-        toast.type === "info" && "border-blue-300/50 bg-blue-50 text-blue-800 dark:bg-blue-950 dark:text-blue-300 dark:border-blue-700/40",
-        toast.type === "error" && "border-destructive/30 bg-destructive/10 text-destructive",
-      )}
-    >
-      {toast.text}
-    </div>
-  );
-}
-
 // ─── Kebab menu ───────────────────────────────────────────────────────────────
 
 type KebabItem =
@@ -75,15 +48,15 @@ function KebabMenu({ items }: { items: KebabItem[] }) {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex size-7 items-center justify-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground"
+        className="flex size-[30px] items-center justify-center rounded-lg border border-border/50 text-muted-foreground transition hover:bg-muted hover:text-foreground hover:border-border"
         aria-label="More options"
       >
-        <MoreVertical className="size-4" />
+        <MoreVertical className="size-3.5" />
       </button>
       {open && (
         <>
           <div className="fixed inset-0 z-[280]" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 top-8 z-[290] min-w-[160px] rounded-xl border border-border bg-popover py-1 shadow-xl">
+          <div className="absolute right-0 top-9 z-[290] min-w-[160px] rounded-xl border border-border bg-popover py-1 shadow-xl">
             {items.map((item, i) => {
               if ("divider" in item && item.divider) {
                 return <div key={i} className="my-1 h-px bg-border/50" />;
@@ -114,7 +87,7 @@ function KebabMenu({ items }: { items: KebabItem[] }) {
 
 // ─── Inline confirmation banner ───────────────────────────────────────────────
 
-type ConfirmVariant = "warning" | "info" | "danger";
+type ConfirmVariant = "warning" | "danger";
 
 function InlineConfirm({
   variant,
@@ -133,16 +106,10 @@ function InlineConfirm({
 }) {
   const styles = {
     warning: {
-      wrap: "border-amber-300/40 bg-amber-50 dark:bg-amber-950/20",
+      wrap: "border-amber-300/40 bg-amber-50/60 dark:bg-amber-950/20",
       icon: "text-amber-600 dark:text-amber-400",
       btn: "bg-amber-500 text-white hover:bg-amber-600",
       text: "text-amber-900 dark:text-amber-200",
-    },
-    info: {
-      wrap: "border-blue-300/40 bg-blue-50 dark:bg-blue-950/20",
-      icon: "text-blue-600 dark:text-blue-400",
-      btn: "bg-blue-500 text-white hover:bg-blue-600",
-      text: "text-blue-900 dark:text-blue-200",
     },
     danger: {
       wrap: "border-destructive/30 bg-destructive/5",
@@ -152,12 +119,10 @@ function InlineConfirm({
     },
   }[variant];
 
-  const Icon = variant === "warning" || variant === "danger" ? AlertTriangle : Info;
-
   return (
-    <div className={cn("mt-2 rounded-lg border p-3", styles.wrap)}>
-      <div className={cn("mb-2 flex items-start gap-2 text-xs", styles.text)}>
-        <Icon className={cn("mt-0.5 size-3.5 shrink-0", styles.icon)} />
+    <div className={cn("mt-1.5 rounded-xl border p-3.5", styles.wrap)}>
+      <div className={cn("mb-3 flex items-start gap-2 text-xs leading-relaxed", styles.text)}>
+        <AlertTriangle className={cn("mt-0.5 size-3.5 shrink-0", styles.icon)} />
         <span>{message}</span>
       </div>
       <div className="flex items-center gap-2">
@@ -166,7 +131,7 @@ function InlineConfirm({
           disabled={loading}
           onClick={onConfirm}
           className={cn(
-            "rounded-md px-3 py-1 text-xs font-semibold transition disabled:opacity-50",
+            "rounded-lg px-3.5 py-1.5 text-xs font-semibold transition disabled:opacity-50",
             styles.btn,
           )}
         >
@@ -176,7 +141,7 @@ function InlineConfirm({
           type="button"
           disabled={loading}
           onClick={onCancel}
-          className="rounded-md px-3 py-1 text-xs font-medium text-muted-foreground transition hover:text-foreground"
+          className="rounded-lg px-3.5 py-1.5 text-xs font-medium text-muted-foreground transition hover:text-foreground hover:bg-muted/50"
         >
           Cancel
         </button>
@@ -190,12 +155,40 @@ function InlineConfirm({
 function SkeletonRow() {
   return (
     <div className="flex items-center gap-3.5 rounded-xl border border-border/40 p-4 animate-pulse">
-      <div className="size-11 shrink-0 rounded-xl bg-muted/40" />
+      <div className="size-10 shrink-0 rounded-xl bg-muted/60" />
       <div className="flex-1 space-y-2">
-        <div className="h-3.5 w-36 rounded-md bg-muted/40" />
-        <div className="h-3 w-24 rounded-md bg-muted/40" />
+        <div className="h-3.5 w-36 rounded-full bg-muted/60" />
+        <div className="h-3 w-24 rounded-full bg-muted/60" />
       </div>
     </div>
+  );
+}
+
+// ─── Badge component ──────────────────────────────────────────────────────────
+
+function Badge({
+  children,
+  variant,
+}: {
+  children: React.ReactNode;
+  variant: "primary" | "active" | "ignored" | "type";
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold leading-none",
+        variant === "primary" &&
+        "border border-amber-400/25 bg-amber-400/12 text-amber-700 dark:text-amber-400",
+        variant === "active" &&
+        "border border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+        variant === "ignored" &&
+        "border border-border/60 bg-muted text-muted-foreground",
+        variant === "type" &&
+        "border border-border/40 bg-muted/50 text-muted-foreground capitalize font-normal",
+      )}
+    >
+      {children}
+    </span>
   );
 }
 
@@ -205,20 +198,20 @@ function OrgRow({
   tenant,
   isLastOrg,
   onDisconnectedAll,
-  showToast,
+  showSuccess,
+  showError,
 }: {
   tenant: XeroTenant;
   isLastOrg: boolean;
   onDisconnectedAll: () => void;
-  showToast: (type: "success" | "info" | "error", text: string) => void;
+  showSuccess: (text: string) => void;
+  showError: (text: string) => void;
 }) {
   const setIgnored = useXeroSetTenantIgnoredMutation();
   const setPrimary = useXeroSetPrimaryTenantMutation();
   const disconnectTenant = useXeroDisconnectTenantMutation();
   const disconnectAll = useDisconnectIntegrationMutation();
 
-  // Track which specific action is in-flight so each button shows its own spinner
-  // and all buttons are disabled simultaneously to prevent concurrent mutations.
   type PendingAction = "primary" | "ignore" | "disconnect" | null;
   const [pendingAction, setPendingAction] = useState<PendingAction>(null);
   const [showIgnoreConfirm, setShowIgnoreConfirm] = useState(false);
@@ -231,18 +224,18 @@ function OrgRow({
 
   const recordSummary = tenant.recordCounts
     ? Object.entries(tenant.recordCounts)
-        .filter(([, v]) => v > 0)
-        .map(([k, v]) => `${v.toLocaleString()} ${k}`)
-        .join(" · ")
+      .filter(([, v]) => v > 0)
+      .map(([k, v]) => `${v.toLocaleString()} ${k}`)
+      .join(" · ")
     : null;
 
   const handleSetPrimary = async () => {
     setPendingAction("primary");
     try {
       await setPrimary.mutateAsync({ tenantId: tenant.tenantId });
-      showToast("success", "Sync has been queued.");
+      showSuccess("Primary organisation updated. Sync has been queued.");
     } catch (e) {
-      showToast("error", apiErrorMessage(e));
+      showError(apiErrorMessage(e));
     } finally {
       setPendingAction(null);
     }
@@ -253,9 +246,9 @@ function OrgRow({
     setShowIgnoreConfirm(false);
     try {
       await setIgnored.mutateAsync({ tenantId: tenant.tenantId, ignored: true });
-      showToast("success", `"${tenant.tenantName}" has been ignored.`);
+      showSuccess(`"${tenant.tenantName}" has been ignored.`);
     } catch (e) {
-      showToast("error", apiErrorMessage(e));
+      showError(apiErrorMessage(e));
     } finally {
       setPendingAction(null);
     }
@@ -265,9 +258,9 @@ function OrgRow({
     setPendingAction("ignore");
     try {
       await setIgnored.mutateAsync({ tenantId: tenant.tenantId, ignored: false });
-      showToast("success", `"${tenant.tenantName}" has been restored.`);
+      showSuccess(`"${tenant.tenantName}" has been restored.`);
     } catch (e) {
-      showToast("error", apiErrorMessage(e));
+      showError(apiErrorMessage(e));
     } finally {
       setPendingAction(null);
     }
@@ -281,11 +274,11 @@ function OrgRow({
         onDisconnectedAll();
       } else {
         await disconnectTenant.mutateAsync(tenant.tenantId);
-        showToast("success", `"${tenant.tenantName}" disconnected.`);
+        showSuccess(`"${tenant.tenantName}" disconnected.`);
         setShowDisconnectConfirm(false);
       }
     } catch (e) {
-      showToast("error", apiErrorMessage(e));
+      showError(apiErrorMessage(e));
       setPendingAction(null);
     }
   };
@@ -303,148 +296,139 @@ function OrgRow({
     <Fragment>
       <div
         className={cn(
-          "flex items-center justify-between gap-3 rounded-xl border p-4 transition-all duration-200",
+          "flex items-center justify-between gap-3 rounded-xl border p-3.5 transition-all duration-200",
           isActive
             ? isPrimary
-              ? "border-[#13B5EA] bg-[#13B5EA]/3 dark:border-[#13B5EA]/50 dark:bg-[#13B5EA]/5 shadow-xs"
-              : "border-slate-200 bg-white hover:border-[#13B5EA]/40 dark:border-slate-800 dark:bg-slate-950"
-            : "border-dashed border-slate-200/80 bg-slate-50/50 opacity-60 dark:border-slate-800/80 dark:bg-slate-900/30",
+              ? "border-[#13B5EA]/30 bg-[#13B5EA]/[0.05] dark:border-[#13B5EA]/20 dark:bg-[#13B5EA]/[0.06]"
+              : "border-border/60 bg-card hover:border-[#13B5EA]/25 dark:border-border"
+            : "border-dashed border-border/50 bg-muted/15 opacity-65",
         )}
       >
         {/* Avatar + info */}
-        <div className="flex min-w-0 flex-1 items-center gap-3.5">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          {/* Avatar */}
           <div
             className={cn(
-              "flex size-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold shadow-xs",
+              "flex size-10 shrink-0 items-center justify-center rounded-xl text-[13px] font-semibold tracking-wide",
               isActive
                 ? isPrimary
-                  ? "bg-gradient-to-br from-[#13B5EA] to-[#0fa2d3] text-white"
-                  : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                : "bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-600",
+                  ? "bg-gradient-to-br from-[#1AB4D7] to-[#0c90ae] text-white"
+                  : "bg-muted text-foreground"
+                : "bg-muted/70 text-muted-foreground",
             )}
           >
             {initials}
           </div>
+
+          {/* Name + badges + record counts */}
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span
                 className={cn(
-                  "truncate text-sm font-semibold leading-tight tracking-tight",
-                  isActive ? "text-slate-900 dark:text-slate-100" : "text-slate-500 dark:text-slate-400",
+                  "truncate text-sm font-semibold leading-tight",
+                  isActive ? "text-foreground" : "text-muted-foreground",
                 )}
                 title={tenant.tenantName}
               >
                 {tenant.tenantName}
               </span>
+
               {isPrimary && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/15 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-semibold text-amber-700 shadow-2xs dark:bg-amber-500/20 dark:text-amber-400">
+                <Badge variant="primary">
                   <Star className="size-2.5 fill-amber-500 text-amber-500" />
                   Primary
-                </span>
+                </Badge>
               )}
+
               {isActive && !isPrimary && (
-                <span className="rounded-full border border-emerald-500/15 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
-                  Active
-                </span>
+                <Badge variant="active">Active</Badge>
               )}
+
               {tenant.isIgnored && (
-                <span className="rounded-full border border-border/50 bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                  Ignored
-                </span>
+                <Badge variant="ignored">Ignored</Badge>
               )}
-              <span className="rounded-full border border-border/40 bg-muted/30 px-2 py-0.5 text-[10px] text-muted-foreground capitalize">
+
+              <Badge variant="type">
                 {(tenant.tenantType ?? "Organisation").toLowerCase()}
-              </span>
+              </Badge>
             </div>
+
             {recordSummary && (
-              <p className="mt-0.5 text-xs text-muted-foreground">{recordSummary}</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                {recordSummary}
+              </p>
             )}
           </div>
         </div>
 
-        {/* Action buttons + kebab */}
-        <div className="flex shrink-0 items-center gap-2 ml-3">
-          {/* Make Primary — visible button, only for active non-primary orgs */}
+        {/* Action buttons */}
+        <div className="flex shrink-0 items-center gap-1.5 ml-2">
+          {/* Set Primary — only for active non-primary orgs */}
           {isActive && !isPrimary && (
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="sm"
               disabled={isBusy}
               onClick={() => void handleSetPrimary()}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50/40 px-3 py-1.5 text-xs font-semibold text-amber-700 transition shadow-2xs",
-                "hover:bg-amber-100 hover:border-amber-300",
-                "dark:border-amber-900/40 dark:text-amber-400 dark:bg-amber-950/20 dark:hover:bg-amber-950/40",
-                "disabled:opacity-50 disabled:cursor-not-allowed",
-              )}
+              className="gap-1.5 px-3 text-xs font-semibold border-amber-300/50 text-amber-700 bg-amber-50/50 hover:bg-amber-100/70 hover:border-amber-300 dark:border-amber-900/40 dark:text-amber-400 dark:bg-amber-950/20 dark:hover:bg-amber-950/40 disabled:opacity-50 rounded-lg"
             >
               {pendingAction === "primary" ? (
-                <Loader2 className="size-3 animate-spin text-amber-600 dark:text-amber-400" />
+                <Loader2 className="size-3 animate-spin" />
               ) : (
-                <Star className="size-3 text-amber-500 fill-amber-500/20" />
+                <Star className="size-3 fill-amber-400/30 text-amber-500" />
               )}
-              {pendingAction === "primary" ? "Setting…" : "Make Primary"}
-            </button>
+              {pendingAction === "primary" ? "Setting…" : "Set primary"}
+            </Button>
           )}
 
-          {/* Ignore / Activate */}
+          {/* Ignore / Activate toggle */}
           {isActive ? (
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="sm"
               disabled={isBusy}
               onClick={() => setShowIgnoreConfirm(true)}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition shadow-2xs",
-                "hover:border-destructive/30 hover:text-destructive hover:bg-destructive/5",
-                "dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400 dark:hover:border-destructive/30 dark:hover:text-destructive",
-                "disabled:opacity-50 disabled:cursor-not-allowed",
-              )}
+              className="gap-1.5 px-3 text-xs font-semibold text-muted-foreground hover:border-destructive/30 hover:text-destructive hover:bg-destructive/5 disabled:opacity-50 rounded-lg"
             >
               {pendingAction === "ignore" ? (
                 <Loader2 className="size-3 animate-spin" />
               ) : (
                 <EyeOff className="size-3" />
               )}
-              Ignore
-            </button>
+              {pendingAction === "ignore" ? "Ignoring…" : "Ignore"}
+            </Button>
           ) : (
-            <button
-              type="button"
+            <Button
+              variant="outline"
+              size="sm"
               disabled={isBusy}
               onClick={() => void handleActivate()}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/20 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-600 transition shadow-2xs",
-                "hover:bg-emerald-500/5 hover:border-emerald-500/40",
-                "dark:bg-slate-950 dark:text-emerald-400 dark:hover:bg-emerald-500/10",
-                "disabled:opacity-50 disabled:cursor-not-allowed",
-              )}
+              className="gap-1.5 px-3 text-xs font-semibold border-emerald-500/25 text-emerald-700 bg-emerald-50/40 hover:bg-emerald-50/70 hover:border-emerald-500/40 dark:text-emerald-400 dark:bg-emerald-950/10 disabled:opacity-50 rounded-lg"
             >
               {pendingAction === "ignore" ? (
                 <Loader2 className="size-3 animate-spin" />
               ) : (
                 <CheckCircle2 className="size-3" />
               )}
-              Activate
-            </button>
+              {pendingAction === "ignore" ? "Activating…" : "Activate"}
+            </Button>
           )}
 
-          {/* Kebab — Disconnect only */}
           <KebabMenu items={kebabItems} />
         </div>
       </div>
 
-      {/* Ignore confirmation (shown below the row) */}
       {showIgnoreConfirm && (
         <InlineConfirm
           variant="warning"
-          message="Hiding this organisation will remove its data from all financial views. The data is not deleted and can be restored."
-          confirmLabel="Confirm Ignore"
+          message="Hiding this organisation will remove its data from all financial views. The data is not deleted and can be restored at any time."
+          confirmLabel="Confirm ignore"
           onConfirm={() => void handleIgnoreConfirm()}
           onCancel={() => setShowIgnoreConfirm(false)}
           loading={pendingAction === "ignore"}
         />
       )}
 
-      {/* Disconnect confirmation (shown below the row) */}
       {showDisconnectConfirm && (
         <InlineConfirm
           variant="danger"
@@ -474,10 +458,22 @@ export function XeroTenantsModal({ open, onClose }: XeroTenantsModalProps) {
   const router = useRouter();
   const { data: tenants = [], isLoading } = useXeroTenantsQuery(open);
   const addOrg = useXeroAddOrgMutation();
-  const { toast, show: showToast } = useInlineToast();
 
   const [addLoading, setAddLoading] = useState(false);
-  const [addError, setAddError] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const showSuccess = (text: string) => {
+    setErrorMsg(null);
+    setSuccessMsg(text);
+    setTimeout(() => setSuccessMsg(null), 4000);
+  };
+
+  const showError = (text: string) => {
+    setSuccessMsg(null);
+    setErrorMsg(text);
+    setTimeout(() => setErrorMsg(null), 6000);
+  };
 
   const activeCount = tenants.filter((t) => !t.isIgnored && (t.isActive ?? true)).length;
   const ignoredCount = tenants.filter((t) => t.isIgnored).length;
@@ -486,7 +482,7 @@ export function XeroTenantsModal({ open, onClose }: XeroTenantsModalProps) {
 
   const handleAddOrg = async () => {
     setAddLoading(true);
-    setAddError(null);
+    setErrorMsg(null);
     try {
       const { url } = await addOrg.mutateAsync();
       const popup = window.open(url, "xero-add-org", "width=700,height=700,left=200,top=100");
@@ -495,7 +491,7 @@ export function XeroTenantsModal({ open, onClose }: XeroTenantsModalProps) {
         if (e.data?.type === "XERO_OAUTH_SUCCESS") {
           window.removeEventListener("message", handleMessage);
           setAddLoading(false);
-          showToast("success", "Organisation added successfully.");
+          showSuccess("Organisation added successfully.");
         }
       };
       window.addEventListener("message", handleMessage);
@@ -509,7 +505,7 @@ export function XeroTenantsModal({ open, onClose }: XeroTenantsModalProps) {
       }, 500);
     } catch (e) {
       setAddLoading(false);
-      setAddError(apiErrorMessage(e));
+      showError(apiErrorMessage(e));
     }
   };
 
@@ -519,114 +515,128 @@ export function XeroTenantsModal({ open, onClose }: XeroTenantsModalProps) {
   };
 
   return (
-    <>
-      <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-        <DialogContent className="w-full max-w-xl sm:max-w-2xl gap-5">
-          <DialogHeader className="pb-1">
-            <div className="mb-2 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <XeroLogo size={44} />
-                <DialogTitle className="text-lg font-bold text-slate-900 dark:text-slate-100">
-                  Xero Organisations
-                </DialogTitle>
-              </div>
-              <button
-                type="button"
-                disabled={addLoading}
-                onClick={() => void handleAddOrg()}
-                className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#13B5EA]/40 bg-[#13B5EA]/5 px-3 py-1.5 text-xs font-semibold text-[#13B5EA] transition",
-                  "hover:bg-[#13B5EA]/10 hover:border-[#13B5EA]/60",
-                  "disabled:opacity-50 disabled:cursor-not-allowed",
-                )}
-              >
-                {addLoading ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : (
-                  <Plus className="size-3.5" />
-                )}
-                Add Organisation
-              </button>
-            </div>
-            <DialogDescription className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-              Manage which Xero organisations are active in Portal&nbsp;360. Data is only synced
-              from <strong>active</strong> organisations. Use the ⋮ menu to set primary, ignore, or
-              disconnect an organisation.
-            </DialogDescription>
-          </DialogHeader>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="w-full max-w-xl sm:max-w-2xl gap-0 p-0 overflow-hidden rounded-2xl">
 
-          {/* Tenant list */}
-          {isLoading ? (
-            <div className="space-y-3">
-              <SkeletonRow />
-              <SkeletonRow />
+        {/* ── Header ── */}
+        <div className="flex items-center justify-between gap-3 px-6 py-5 border-b border-border/60">
+          <div className="flex items-center gap-3">
+            <XeroLogo size={38} />
+            <div>
+              <DialogTitle className="text-[15px] font-semibold text-foreground leading-tight">
+                Xero organisations
+              </DialogTitle>
+              <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+                Manage which Xero organisations are active in Portal&nbsp;360.
+              </DialogDescription>
             </div>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={addLoading}
+            onClick={() => void handleAddOrg()}
+            className="shrink-0 gap-1.5 rounded-lg border-[#13B5EA]/40 text-[#13B5EA] hover:bg-[#13B5EA]/8 hover:border-[#13B5EA]/60 disabled:opacity-50"
+          >
+            {addLoading ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Plus className="size-3.5" />
+            )}
+            Add organisation
+          </Button>
+        </div>
+
+        {/* ── Org list ── */}
+        <div className="px-6 py-4 space-y-2">
+          {isLoading ? (
+            <>
+              <SkeletonRow />
+              <SkeletonRow />
+            </>
           ) : tenants.length === 0 ? (
-            <div className="flex flex-col items-center gap-3.5 py-12 text-center bg-slate-50/50 dark:bg-slate-900/10 rounded-2xl border border-dashed border-slate-200 dark:border-slate-800">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-600">
-                <Building2 className="size-6" />
+            <div className="flex flex-col items-center gap-3 py-14 text-center rounded-xl border border-dashed border-border/60 bg-muted/20">
+              <div className="flex size-11 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                <Building2 className="size-5" />
               </div>
               <div>
-                <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">No organisations found</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mt-1">
-                  Use "Add Organisation" above to connect a Xero organisation.
+                <p className="text-sm font-semibold text-foreground">No organisations found</p>
+                <p className="mt-1 text-xs text-muted-foreground max-w-xs">
+                  Use "Add organisation" above to connect a Xero organisation.
                 </p>
               </div>
             </div>
           ) : (
-            <div className="space-y-2 max-h-[400px] overflow-y-auto pr-1 -mr-1">
+            <div className="space-y-2 max-h-[400px] overflow-y-auto pr-0.5 -mr-0.5">
               {tenants.map((tenant) => (
                 <OrgRow
                   key={tenant.tenantId}
                   tenant={tenant}
                   isLastOrg={isLastOrg}
                   onDisconnectedAll={handleDisconnectedAll}
-                  showToast={showToast}
+                  showSuccess={showSuccess}
+                  showError={showError}
                 />
               ))}
             </div>
           )}
+        </div>
 
-          {addError && (
-            <div className="flex items-center gap-2 rounded-lg border border-destructive/20 bg-destructive/5 px-3.5 py-2.5 text-xs text-destructive">
-              <Info className="size-3.5 shrink-0" />
-              <span>{addError}</span>
-            </div>
-          )}
+        {/* ── Feedback messages ── */}
+        {(errorMsg || successMsg) && (
+          <div className="px-6 pb-2">
+            {errorMsg && (
+              <div className="flex items-start gap-2 rounded-xl border border-destructive/20 bg-destructive/5 px-3.5 py-2.5 text-xs text-destructive animate-in fade-in slide-in-from-top-1 duration-200">
+                <Info className="size-3.5 shrink-0 mt-0.5" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+            {successMsg && (
+              <div className="flex items-center gap-2 rounded-xl border border-emerald-200/70 bg-emerald-50/60 px-3.5 py-2.5 text-xs text-emerald-700 animate-in fade-in slide-in-from-top-1 duration-200 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-400">
+                <CheckCircle2 className="size-3.5 shrink-0" />
+                <span>{successMsg}</span>
+              </div>
+            )}
+          </div>
+        )}
 
-          {/* Summary row */}
+        {/* ── Footer area: summary + warning + close ── */}
+        <div className="border-t border-border/60 bg-muted/20 px-6 py-4 space-y-2.5">
+          {/* Summary pill */}
           {tenants.length > 0 && (
-            <div className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/50 p-3.5 text-xs text-slate-600 dark:border-slate-900 dark:bg-slate-900/20 dark:text-slate-400">
-              <Info className="size-4 mt-0.5 shrink-0 text-[#13B5EA]" />
+            <div className="flex items-center gap-2.5 rounded-xl border border-border/50 bg-background px-3.5 py-2.5 text-xs text-muted-foreground">
+              <Info className="size-3.5 shrink-0 text-[#13B5EA]" />
               <span>
-                <strong className="text-slate-800 dark:text-slate-200">{activeCount}</strong> active ·{" "}
-                <strong className="text-slate-800 dark:text-slate-200">{ignoredCount}</strong> ignored.
-                {" "}Only active organisations are included in Portal 360 syncs.
+                <strong className="text-foreground font-semibold">{activeCount}</strong> active ·{" "}
+                <strong className="text-foreground font-semibold">{ignoredCount}</strong> ignored.{" "}
+                Only active organisations are synced into Portal&nbsp;360.
               </span>
             </div>
           )}
 
+          {/* No-primary warning */}
           {!isLoading && tenants.length > 0 && !primaryTenant && (
-            <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/50 p-3.5 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/10 dark:text-amber-300">
-              <Info className="size-4 mt-0.5 shrink-0 text-amber-700 dark:text-amber-400" />
+            <div className="flex items-start gap-2.5 rounded-xl border border-amber-300/40 bg-amber-50/50 px-3.5 py-2.5 text-xs text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/10 dark:text-amber-300">
+              <AlertTriangle className="size-3.5 mt-0.5 shrink-0 text-amber-600 dark:text-amber-400" />
               <span>
-                No primary organisation set. Use the ⋮ menu on any active organisation to set it as primary.
+                No primary organisation set. Click{" "}
+                <strong className="font-semibold">Set primary</strong> on any active organisation to designate it.
               </span>
             </div>
           )}
 
-          <DialogFooter>
+          <div className="flex justify-end pt-0.5">
             <Button
               variant="outline"
               onClick={onClose}
-              className="px-5 font-semibold text-slate-700 hover:text-slate-900 border-slate-200"
+              className="px-6 rounded-lg font-semibold"
             >
               Close
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      <Toast toast={toast} />
-    </>
+          </div>
+        </div>
+
+      </DialogContent>
+    </Dialog>
   );
 }

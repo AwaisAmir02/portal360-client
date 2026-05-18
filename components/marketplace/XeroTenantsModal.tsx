@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { XeroLogo } from "@/components/branding/xero-logo";
 import {
   Building2,
   CheckCircle2,
@@ -60,9 +61,7 @@ export function XeroTenantsModal({ open, onClose }: XeroTenantsModalProps) {
       <DialogContent className="w-full max-w-xl sm:max-w-2xl gap-5">
         <DialogHeader className="pb-1">
           <div className="flex items-center gap-3 mb-2.5">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#13B5EA]/10 border border-[#13B5EA]/20 shadow-xs">
-              <Building2 className="h-5.5 w-5.5 text-[#13B5EA]" />
-            </div>
+            <XeroLogo size={44} />
             <DialogTitle className="text-lg font-bold text-slate-900 dark:text-slate-100">
               Connected Xero Organisations
             </DialogTitle>

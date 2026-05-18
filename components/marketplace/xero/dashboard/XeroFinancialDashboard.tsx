@@ -12,6 +12,7 @@ import {
   useXeroDashboardQuery,
   useXeroDashboardRefreshMutation,
 } from "@/hooks/use-xero-dashboard";
+import { XeroBrand, XeroLogo } from "@/components/branding/xero-logo";
 import { XeroTenantMultiSelect } from "./XeroTenantMultiSelect";
 import { XeroIncomeExpensesChart } from "./XeroIncomeExpensesChart";
 import type { XeroDashboardFilters, XeroPrimaryStatus } from "@/lib/xero-dashboard-types";
@@ -143,7 +144,7 @@ function XeroReconnectBanner(props: {
           "hover:bg-amber-700",
         )}
       >
-        Reconnect Xero
+        Reconnect <XeroLogo size={16} framed={false} />
         <ExternalLink className="size-3" />
       </Link>
     </div>

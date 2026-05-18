@@ -8,6 +8,7 @@ import { getOAuthAuthorizeUrl } from "@/hooks/use-integrations-catalog";
 import { useXeroOAuthScopesQuery } from "@/hooks/use-xero";
 import { apiErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+import { XeroLogo } from "@/components/branding/xero-logo";
 import { AlertCircle, ArrowLeft, Loader2, ShieldCheck } from "lucide-react";
 
 export default function XeroConnectConsentPage() {
@@ -42,9 +43,7 @@ export default function XeroConnectConsentPage() {
 
       <div className="rounded-2xl border border-border/60 bg-card p-6 shadow-sm sm:p-8">
         <div className="flex items-start gap-4">
-          <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-[#13B5EA]/10 text-xl font-bold text-[#13B5EA]">
-            X
-          </div>
+          <XeroLogo size={48} />
           <div>
             <h1 className="text-xl font-semibold text-foreground">Connect to Xero</h1>
             <p className="mt-1 text-sm text-muted-foreground">

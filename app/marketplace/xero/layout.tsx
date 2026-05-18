@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
+import { XeroBrand } from "@/components/branding/xero-logo";
 import { XeroHubNav } from "@/components/marketplace/XeroHubNav";
 
 export default function XeroSectionLayout({ children }: { children: React.ReactNode }) {
@@ -16,7 +17,9 @@ export default function XeroSectionLayout({ children }: { children: React.ReactN
           <ChevronLeft className="size-4" />
           Back to Marketplace
         </Link>
-        <h1 className="mt-3 text-2xl font-semibold tracking-tight text-foreground">Xero</h1>
+        <h1 className="mt-3">
+          <XeroBrand logoSize={36} textClassName="text-2xl" />
+        </h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Contacts, invoices, and accounting data synced from Xero into Portal 360 (read from your workspace database).
         </p>

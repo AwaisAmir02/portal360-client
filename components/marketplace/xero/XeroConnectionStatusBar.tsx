@@ -4,7 +4,8 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { relativeTime } from "@/lib/relative-time";
 import type { XeroConnectionStatus } from "@/hooks/use-integrations-catalog";
-import { Activity, AlertTriangle, Building2, CheckCircle2, Wifi } from "lucide-react";
+import { XeroBrand, XeroLogo } from "@/components/branding/xero-logo";
+import { Activity, AlertTriangle, CheckCircle2, Wifi } from "lucide-react";
 
 function healthMeta(health?: XeroConnectionStatus["connectionHealth"]) {
   switch (health) {
@@ -55,12 +56,20 @@ export function XeroConnectionStatusBar({
     <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 flex-1 items-start gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#13B5EA]/10 text-[#13B5EA]">
-            <Building2 className="size-5" />
-          </div>
+          <XeroLogo size={44} />
           <div className="min-w-0">
             <p className="text-sm font-semibold text-foreground">
-              {isLoading ? "Checking connection…" : connected ? "Connected to Xero" : "Xero not connected"}
+              {isLoading ? (
+                "Checking connection…"
+              ) : connected ? (
+                <span className="inline-flex flex-wrap items-center gap-1.5">
+                  Connected to <XeroBrand logoSize={22} textClassName="text-sm" />
+                </span>
+              ) : (
+                <span className="inline-flex flex-wrap items-center gap-1.5">
+                  <XeroBrand logoSize={22} textClassName="text-sm" /> not connected
+                </span>
+              )}
             </p>
             {tenantName ? (
               <p className="truncate text-sm text-muted-foreground" title={tenantName}>
@@ -69,8 +78,11 @@ export function XeroConnectionStatusBar({
             ) : (
               <p className="text-sm text-muted-foreground">
                 {connected ? "Organisation" : (
-                  <Link href="/marketplace/xero/connect" className="text-[#13B5EA] hover:underline">
-                    Connect Xero
+                  <Link
+                    href="/marketplace/xero/connect"
+                    className="inline-flex items-center gap-1.5 text-[#13B5EA] hover:underline"
+                  >
+                    Connect <XeroLogo size={20} framed={false} />
                   </Link>
                 )}
               </p>
@@ -106,9 +118,12 @@ export function XeroConnectionStatusBar({
 
       {status?.reconnectRequired ? (
         <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-900 dark:text-amber-100">
-          Your Xero connection needs to be refreshed.{" "}
-          <Link href="/marketplace/xero/connect" className="font-medium underline">
-            Reconnect to Xero
+          Your <XeroBrand logoSize={18} textClassName="text-sm" /> connection needs to be refreshed.{" "}
+          <Link
+            href="/marketplace/xero/connect"
+            className="inline-flex items-center gap-1 font-medium underline"
+          >
+            Reconnect to <XeroLogo size={18} framed={false} />
           </Link>
         </p>
       ) : null}

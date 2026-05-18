@@ -33,6 +33,8 @@ import {
 } from "lucide-react";
 import { apiErrorMessage } from "@/lib/api-client";
 import { ConfirmDialog } from "@/components/common/AppDialog";
+import { XeroBrand, XeroLogo } from "@/components/branding/xero-logo";
+import { MarketplaceProviderLogo } from "@/components/marketplace/MarketplaceProviderLogo";
 
 type CatalogItem = {
   id: "XERO" | "MYOB" | "QUICKBOOKS" | "GMAIL" | "OUTLOOK" | "XPM" | "VERIFIME";
@@ -305,9 +307,7 @@ export function IntegrationsMarketplace() {
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-border/40 bg-background text-lg font-bold shadow-sm dark:border-white/10">
-              {app.logo}
-            </div>
+            <MarketplaceProviderLogo id={app.id} size={44} fallbackLetter={app.logo} />
             <div className="min-w-0">
               <h3 className="text-sm font-semibold text-foreground dark:text-white">{app.name}</h3>
               <span
@@ -364,7 +364,9 @@ export function IntegrationsMarketplace() {
               ) : (
                 <>
                   <Zap className="size-3.5" />
-                  Connect via Xero
+                  <>
+                    Connect via <XeroLogo size={18} framed={false} className="ml-0.5 align-middle" />
+                  </>
                 </>
               )}
             </Button>
@@ -382,7 +384,9 @@ export function IntegrationsMarketplace() {
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border/60 bg-background px-3 text-xs font-medium text-foreground transition hover:bg-muted"
             >
               <ExternalLink className="size-3.5" />
-              Configure in Xero hub
+              <>
+                Configure in <XeroBrand logoSize={18} textClassName="text-xs" /> hub
+              </>
             </Link>
           )}
           {connected && (
@@ -482,11 +486,11 @@ export function IntegrationsMarketplace() {
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className={cn(
-              "flex size-11 shrink-0 items-center justify-center rounded-xl border border-border/40 bg-background text-lg font-bold shadow-sm dark:border-white/10",
-            )}>
-              {app.logo}
-            </div>
+            <MarketplaceProviderLogo
+              id={app.id}
+              size={44}
+              fallbackLetter={typeof app.logo === "string" ? app.logo : undefined}
+            />
             <div className="min-w-0">
               <h3 className="text-sm font-semibold text-foreground dark:text-white">{app.name}</h3>
               <span className={cn(
@@ -771,9 +775,11 @@ export function IntegrationsMarketplace() {
           <aside className="h-full w-full max-w-sm overflow-y-auto border-l border-border/70 bg-background p-6 shadow-2xl dark:border-white/10">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="flex size-10 items-center justify-center rounded-xl border border-border/60 bg-muted/30 text-lg font-bold">
-                  {detailItem.logo}
-                </div>
+                <MarketplaceProviderLogo
+                  id={detailItem.id}
+                  size={40}
+                  fallbackLetter={typeof detailItem.logo === "string" ? detailItem.logo : undefined}
+                />
                 <div>
                   <h3 className="text-base font-semibold">{detailItem.name}</h3>
                   <p className="text-xs text-muted-foreground">Integration details</p>

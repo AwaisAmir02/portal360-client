@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Star } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { type MarketplaceApp, formatInstalls } from "@/lib/marketplace-data";
+import { MarketplaceProviderLogo } from "@/components/marketplace/MarketplaceProviderLogo";
 import { AppTagBadge } from "./AppTagBadge";
 
 interface AppCardProps {
@@ -24,12 +25,12 @@ export function AppCard({ app, isConnected, className }: AppCardProps) {
     >
       {/* Logo + connected badge */}
       <div className="flex items-start justify-between gap-2">
-        <div
-          className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-border/40 bg-background text-xs font-bold shadow-sm dark:border-white/10"
-          style={{ color: app.logo.bg }}
-        >
-          {app.logo.initials}
-        </div>
+        <MarketplaceProviderLogo
+          id={app.id}
+          size={40}
+          fallbackLetter={app.logo.initials}
+          fallbackBg={app.logo.bg}
+        />
         {isConnected && (
           <span className="shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
             Connected

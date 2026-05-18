@@ -34,6 +34,8 @@ import {
 import { useVerifimeDisconnectMutation } from "@/hooks/use-verifime";
 import { useXpmDisconnectMutation } from "@/hooks/use-xpm";
 import { VerifimeOnboardingModal } from "@/components/verifime/VerifimeOnboardingModal";
+import { XeroBrand, XeroLogo } from "@/components/branding/xero-logo";
+import { MarketplaceProviderLogo } from "@/components/marketplace/MarketplaceProviderLogo";
 import { XeroTenantsModal } from "@/components/marketplace/XeroTenantsModal";
 import { Button } from "@/components/ui/button";
 import {
@@ -125,11 +127,13 @@ function ScreenshotCarousel({ app }: { app: MarketplaceApp }) {
             <p className="text-xs text-muted-foreground leading-relaxed">{slides[idx].body}</p>
           </div>
         ) : (
-          <div
-            className="w-10 h-10 rounded-lg mx-auto flex items-center justify-center text-white text-sm font-bold"
-            style={{ backgroundColor: app.logo.bg }}
-          >
-            {app.logo.initials}
+          <div className="mx-auto">
+            <MarketplaceProviderLogo
+              id={app.id}
+              size={40}
+              fallbackLetter={app.logo.initials}
+              fallbackBg={app.logo.bg}
+            />
           </div>
         )}
       </div>
@@ -199,12 +203,19 @@ function SyncedDataTable({ app }: { app: MarketplaceApp }) {
               >
                 <td className="px-4 py-3">
                   <div className="flex items-center gap-2">
-                    <div
-                      className="w-5 h-5 rounded flex items-center justify-center text-white text-[9px] font-bold shrink-0"
-                      style={{ backgroundColor: app.logo.bg }}
-                    >
-                      {app.logo.initials}
-                    </div>
+                    {row.source.toLowerCase() === "xero" || row.source.toLowerCase() === "xpm" ? (
+                      <MarketplaceProviderLogo
+                        id={row.source.toLowerCase() === "xpm" ? "xpm" : "xero"}
+                        size={22}
+                      />
+                    ) : (
+                      <div
+                        className="flex size-5 shrink-0 items-center justify-center rounded text-[9px] font-bold text-white"
+                        style={{ backgroundColor: app.logo.bg }}
+                      >
+                        {app.logo.initials}
+                      </div>
+                    )}
                     <span className="text-sm text-foreground">{row.source}</span>
                   </div>
                 </td>
@@ -691,12 +702,12 @@ export function AppDetailPage({ id }: { id: string }) {
           {/* App identity card */}
           <div className="rounded-2xl border border-border/60 dark:border-white/10 bg-card p-5 space-y-3">
             <div className="flex items-start gap-3">
-              <div
-                className="w-12 h-12 rounded-xl flex items-center justify-center text-white text-sm font-bold shrink-0 shadow-sm"
-                style={{ backgroundColor: app.logo.bg }}
-              >
-                {app.logo.initials}
-              </div>
+              <MarketplaceProviderLogo
+                id={app.id}
+                size={48}
+                fallbackLetter={app.logo.initials}
+                fallbackBg={app.logo.bg}
+              />
               <div className="min-w-0">
                 <h1 className="text-sm font-semibold text-foreground leading-tight">{app.name}</h1>
                 <p className="text-xs text-muted-foreground mt-0.5">By {app.builtBy}</p>

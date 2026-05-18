@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { MoreHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { MarketplaceProviderLogo } from "@/components/marketplace/MarketplaceProviderLogo";
 import { type MarketplaceApp } from "@/lib/marketplace-data";
 import { type AppConnectionStatus } from "@/hooks/use-marketplace-connections";
 
@@ -32,12 +33,12 @@ function StatusBadge({ status }: { status: AppConnectionStatus }) {
 function AppCell({ app }: { app: MarketplaceApp }) {
   return (
     <Link href={`/marketplace/app/${app.id}`} className="flex items-center gap-3 group min-w-0">
-      <div
-        className="w-7 h-7 rounded-lg flex items-center justify-center text-[10px] font-bold shrink-0 border border-border/40 dark:border-white/10"
-        style={{ backgroundColor: app.logo.bg, color: "#fff" }}
-      >
-        {app.logo.initials}
-      </div>
+      <MarketplaceProviderLogo
+        id={app.id}
+        size={28}
+        fallbackLetter={app.logo.initials}
+        fallbackBg={app.logo.bg}
+      />
       <span className="text-sm font-medium text-foreground group-hover:text-primary transition-colors truncate">
         {app.name}
       </span>

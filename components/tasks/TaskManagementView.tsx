@@ -554,7 +554,6 @@ export function TaskManagementView({
       return { ...prev, [selectedWorksheetForLinks]: [...curr, viewId] };
     });
     setWorksheetView(viewId);
-    setSheetViewMenuOpen(false);
   };
 
   const handleClearFilters = () => {

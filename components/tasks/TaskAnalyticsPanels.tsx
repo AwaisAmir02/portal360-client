@@ -51,6 +51,55 @@ function chartTooltipStyle() {
   };
 }
 
+function YAxisTickWithTitle({
+  x,
+  y,
+  payload,
+  nameMap,
+}: {
+  x?: number;
+  y?: number;
+  payload?: { value: string };
+  nameMap: Map<string, string>;
+}) {
+  const display = payload?.value ?? "";
+  const full = nameMap.get(display) ?? display;
+  return (
+    <g transform={`translate(${x},${y})`}>
+      <title>{full}</title>
+      <text x={-4} y={0} dy={4} textAnchor="end" fill="#64748b" fontSize={11}>
+        {display}
+      </text>
+    </g>
+  );
+}
+
+function BarTooltipContent({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload: { fullName: string; value: number } }>;
+}) {
+  if (!active || !payload?.length) return null;
+  const { fullName, value } = payload[0].payload;
+  return (
+    <div
+      style={{
+        borderRadius: 12,
+        fontSize: 12,
+        border: "1px solid rgba(148,163,184,0.25)",
+        background: "rgba(15,23,42,0.92)",
+        color: "#E2E8F0",
+        padding: "6px 10px",
+      }}
+    >
+      <p style={{ color: "#F8FAFC", fontWeight: 600, marginBottom: 2 }}>{fullName}</p>
+      <p style={{ color: "#CBD5E1" }}>Tasks: {value}</p>
+    </div>
+  );
+}
+
 const highlightSpark = {
   total:      [8, 10, 12, 11, 15, 18, 20],
   active:     [5, 6,  5,  7,  6,  8,  7],
@@ -202,23 +251,34 @@ export function TaskWorksheetBreakdown({ tasks }: { tasks: ApiTaskRow[] }) {
     }
     return Array.from(counts.entries())
       .map(([name, value]) => ({
-        name: name.length > 26 ? `${name.slice(0, 26)}…` : name,
+        name: name.length > 22 ? `${name.slice(0, 22)}…` : name,
+        fullName: name,
         value,
       }))
       .sort((a, b) => b.value - a.value)
       .slice(0, 6);
   }, [tasks]);
 
+  const nameMap = React.useMemo(
+    () => new Map(data.map((d) => [d.name, d.fullName])),
+    [data],
+  );
+
   return (
     <div className={cardClassName()}>
       <p className="text-sm font-semibold text-foreground dark:text-white">Worksheet load</p>
       <p className="mt-1 text-xs text-muted-foreground">Top worksheets by task volume.</p>
-      <div className="mt-3 h-[260px]">
+      <div className="mt-3 h-[280px]">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} layout="vertical" margin={{ top: 4, right: 8, left: 4, bottom: 0 }}>
+          <BarChart data={data} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 0 }}>
             <XAxis type="number" allowDecimals={false} hide />
-            <YAxis type="category" dataKey="name" width={130} tick={{ fontSize: 11, fill: "#64748b" }} />
-            <Tooltip cursor={{ fill: "rgba(99,102,241,0.08)" }} contentStyle={chartTooltipStyle()} />
+            <YAxis
+              type="category"
+              dataKey="name"
+              width={150}
+              tick={(props: any) => <YAxisTickWithTitle {...props} nameMap={nameMap} />}
+            />
+            <Tooltip content={<BarTooltipContent />} cursor={{ fill: "rgba(99,102,241,0.08)" }} />
             <Bar dataKey="value" radius={[0, 8, 8, 0]} fill="#6366F1" />
           </BarChart>
         </ResponsiveContainer>
@@ -236,23 +296,34 @@ export function TaskTeamBreakdown({ tasks }: { tasks: ApiTaskRow[] }) {
     }
     return Array.from(counts.entries())
       .map(([name, value]) => ({
-        name: name.length > 24 ? `${name.slice(0, 24)}…` : name,
+        name: name.length > 22 ? `${name.slice(0, 22)}…` : name,
+        fullName: name,
         value,
       }))
       .sort((a, b) => b.value - a.value)
       .slice(0, 6);
   }, [tasks]);
 
+  const nameMap = React.useMemo(
+    () => new Map(data.map((d) => [d.name, d.fullName])),
+    [data],
+  );
+
   return (
     <div className={cardClassName()}>
       <p className="text-sm font-semibold text-foreground dark:text-white">Team workload</p>
       <p className="mt-1 text-xs text-muted-foreground">Tasks grouped by assignee.</p>
-      <div className="mt-3 h-[260px]">
+      <div className="mt-3 h-[280px]">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} layout="vertical" margin={{ top: 4, right: 8, left: 4, bottom: 0 }}>
+          <BarChart data={data} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 0 }}>
             <XAxis type="number" allowDecimals={false} hide />
-            <YAxis type="category" dataKey="name" width={126} tick={{ fontSize: 11, fill: "#64748b" }} />
-            <Tooltip cursor={{ fill: "rgba(99,102,241,0.08)" }} contentStyle={chartTooltipStyle()} />
+            <YAxis
+              type="category"
+              dataKey="name"
+              width={150}
+              tick={(props: any) => <YAxisTickWithTitle {...props} nameMap={nameMap} />}
+            />
+            <Tooltip content={<BarTooltipContent />} cursor={{ fill: "rgba(99,102,241,0.08)" }} />
             <Bar dataKey="value" radius={[0, 8, 8, 0]} fill="#22c55e" />
           </BarChart>
         </ResponsiveContainer>
@@ -289,8 +360,8 @@ export function TaskPriorityDistribution({ tasks }: { tasks: ApiTaskRow[] }) {
     <div className={cardClassName()}>
       <p className="text-sm font-semibold text-foreground dark:text-white">Priority mix</p>
       <p className="mt-1 text-xs text-muted-foreground">How urgent the current workload is.</p>
-      <div className="mt-3 grid gap-3 lg:grid-cols-[180px_1fr]">
-        <div className="h-[190px]">
+      <div className="mt-3 grid gap-4 lg:grid-cols-[200px_1fr] xl:grid-cols-[240px_1fr]">
+        <div className="h-[210px]">
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>
               <Pie

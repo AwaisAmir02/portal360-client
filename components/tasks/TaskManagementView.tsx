@@ -215,6 +215,7 @@ export function TaskManagementView({
   const [duplicateSuccess, setDuplicateSuccess] = React.useState(false);
   const [deletingTaskId, setDeletingTaskId] = React.useState<string | null>(null);
   const [deleteConfirmTask, setDeleteConfirmTask] = React.useState<PortalTask | null>(null);
+  const [toast, setToast] = React.useState<{ type: "success" | "error"; text: string } | null>(null);
 
   // Default due date to today when modal opens
   React.useEffect(() => {
@@ -972,9 +973,9 @@ export function TaskManagementView({
 
         {/* ── Analytics panel ── */}
         {panel === "analytics" && (
-          <div className="space-y-4">
+          <div className="mx-auto w-full max-w-[2000px] space-y-6">
             <TaskAnalyticsHighlights tasks={periodFilteredRows} />
-            <div className="grid gap-4 xl:grid-cols-[1fr_280px]">
+            <div className="grid gap-6 xl:grid-cols-[1fr_300px] 2xl:grid-cols-[1fr_360px]">
               <SegmentedTaskPeriodChart period={period} tasks={periodFilteredRows} />
               <TaskStatusDistribution
                 period={period}
@@ -987,13 +988,11 @@ export function TaskManagementView({
                 }}
               />
             </div>
-            <div className="grid gap-4 xl:grid-cols-2">
+            <div className="grid gap-6 xl:grid-cols-2">
               <TaskWorksheetBreakdown tasks={periodFilteredRows} />
               <TaskPriorityDistribution tasks={periodFilteredRows} />
             </div>
-            <div className="grid gap-4">
-              <TaskTeamBreakdown tasks={periodFilteredRows} />
-            </div>
+            <TaskTeamBreakdown tasks={periodFilteredRows} />
           </div>
         )}
 
@@ -1214,7 +1213,12 @@ export function TaskManagementView({
               onConfirm={async () => {
                 if (!deleteConfirmTask) return;
                 setDeletingTaskId(deleteConfirmTask.id);
-                try { await deleteTask.mutateAsync(deleteConfirmTask.id); setDeleteConfirmTask(null); }
+                try {
+                  await deleteTask.mutateAsync(deleteConfirmTask.id);
+                  setDeleteConfirmTask(null);
+                  setToast({ type: "success", text: "Task deleted successfully." });
+                  setTimeout(() => setToast(null), 3000);
+                }
                 catch { } finally { setDeletingTaskId(null); }
               }}
             />
@@ -1230,6 +1234,18 @@ export function TaskManagementView({
           onSuccess={() => setShowTaskImport(false)}
         />
       )}
+
+      {toast ? (
+        <div
+          className={`fixed bottom-4 right-4 z-[250] rounded-xl border px-4 py-3 text-sm font-medium shadow-lg ${
+            toast.type === "success"
+              ? "border-emerald-500/30 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300"
+              : "border-red-500/30 bg-red-50 text-red-700 dark:bg-red-950/80 dark:text-red-300"
+          }`}
+        >
+          {toast.text}
+        </div>
+      ) : null}
     </>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-
+import Image from "next/image";
 import { cn } from "@/lib/utils";
 
 export function PortalPageLoader({
@@ -47,7 +47,7 @@ export function PortalPageLoader({
               }}
             />
             <motion.div
-              className="relative flex size-11 items-center justify-center rounded-2xl bg-[#6366F1] text-xs font-bold text-white shadow-md shadow-[#6366F1]/30"
+              className="relative flex size-11 items-center justify-center rounded-2xl bg-[#6366F1] text-lg font-bold text-white shadow-md shadow-[#6366F1]/30"
               animate={{ rotate: [0, 6, -6, 0] }}
               transition={{
                 duration: 2,
@@ -55,7 +55,14 @@ export function PortalPageLoader({
                 ease: "easeInOut",
               }}
             >
-              P
+              <Image
+                src="/favIcon.png"
+                alt="Portal 360"
+                width={34}
+                height={34}
+                priority
+                className="h-7 w-auto max-w-full object-contain"
+              />
             </motion.div>
           </div>
           <div className="min-w-0">

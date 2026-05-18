@@ -2256,7 +2256,7 @@ function AssigneeSearch({
         </svg>
       </button>
 
-      {open && (
+      {/* {open && (
         <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-50 overflow-hidden rounded-xl border border-border/60 bg-background shadow-xl dark:border-white/10">
           <div className="flex items-center gap-2 border-b border-border/40 px-3 py-2.5 dark:border-white/10">
             <svg className="size-4 shrink-0 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -2319,6 +2319,91 @@ function AssigneeSearch({
                 className="flex w-full items-center justify-center gap-2 py-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground transition-colors hover:text-destructive"
               >
                 <UserPlus className="size-3.5" />
+                Clear selection
+              </button>
+            </div>
+          )}
+        </div>
+      )} */}
+
+      {open && (
+        /* 1. min-w-max ko hata kar fixed width (w-72 ya w-80) use karein */
+        /* 2. shadow-2xl add karein taake dropdown depth nazar aaye */
+        <div className="absolute left-[-80] top-[calc(100%+6px)] z-50 w-64 overflow-hidden rounded-xl border border-border/50 bg-background shadow-2xl ring-1 ring-black/5 dark:border-white/10">
+
+          {/* Search Input Section */}
+          <div className="flex items-center gap-2 border-b border-border/40 bg-muted/20 px-3 py-2 dark:border-white/10">
+            <svg className="size-3.5 shrink-0 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z" />
+            </svg>
+            <input
+              autoFocus
+              type="text"
+              placeholder="Search assignees…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/70"
+            />
+          </div>
+
+          {/* List Section */}
+          <div className="max-h-[240px] overflow-y-auto p-1"> {/* Added small padding for better button spacing */}
+            {filtered.length === 0 ? (
+              <p className="px-4 py-8 text-center text-xs text-muted-foreground">No members found.</p>
+            ) : (
+              filtered.map((m) => {
+                const checked = selectedIds.includes(m.id);
+                const label = getLabel(m);
+                const initials = getInitials(m);
+                const memberRole = m.role ?? "Personnel";
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => toggle(m.id)}
+                    className={cn(
+                      "group flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-all hover:bg-muted",
+                      checked && "bg-primary/5"
+                    )}
+                  >
+                    <div className={cn(
+                      "flex size-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white transition-transform group-active:scale-95",
+                      checked ? "bg-primary shadow-sm" : "bg-zinc-400 dark:bg-zinc-600"
+                    )}>
+                      {initials}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      {/* line-clamp-1 use karein taake agar naam bohat lamba ho to layout na tootay */}
+                      <p className={cn("line-clamp-1 text-sm font-medium leading-none", checked ? "text-primary" : "text-foreground")}>
+                        {label}
+                      </p>
+                      <p className="mt-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/80">
+                        {memberRole}
+                      </p>
+                    </div>
+
+                    {checked && (
+                      <div className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/10">
+                        <svg className="size-3 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                        </svg>
+                      </div>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          {/* Footer Section */}
+          {selectedIds.length > 0 && (
+            <div className="bg-muted/10 border-t border-border/40 p-1 dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => { onChange([]); setOpen(false); }}
+                className="flex w-full items-center justify-center gap-2 rounded-md py-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground hover:bg-destructive/5 hover:text-destructive transition-colors"
+              >
                 Clear selection
               </button>
             </div>

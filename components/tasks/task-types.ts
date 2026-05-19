@@ -24,4 +24,14 @@ export type PortalTask = {
   assignees?: string[];
   /** True if this task is part of a recurring setup (template or instance) */
   isRecurring?: boolean;
+  /** Raw API status before UI-only overdue remap. */
+  apiStatus?: "TODO" | "IN_PROGRESS" | "REVIEW" | "COMPLETED";
+  customStatusId?: string | null;
+  customStatus?: {
+    id: string;
+    name: string;
+    color: string;
+    awaitingClientApproval: boolean;
+    awaitingInternalApproval: boolean;
+  } | null;
 };

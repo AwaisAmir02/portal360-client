@@ -74,6 +74,8 @@ export const qk = {
   xpmOnboarding: ["integrations", "xpm", "onboarding"] as const,
   xpmGroups: (type?: string) => ["integrations", "xpm", "groups", type ?? "all"] as const,
   xeroStatus: ["integrations", "xero", "status"] as const,
+  xeroAccountingSettings: ["integrations", "xero", "accounting-settings"] as const,
+  xeroOAuthScopes: ["integrations", "xero", "oauth-scopes"] as const,
   xeroContacts: (page: number, q?: string) => ["integrations", "xero", "contacts", page, q ?? ""] as const,
   xeroInvoices: (page: number, q?: string) => ["integrations", "xero", "invoices", page, q ?? ""] as const,
   integrationEntityMappings: (portalId: string, entityType: string) =>
@@ -89,4 +91,17 @@ export const qk = {
     ["integrations", "xero", "dashboard", "bs-report", filters] as const,
   xeroDashboardBankTx: (tenantIds: string[], limit: number) =>
     ["integrations", "xero", "dashboard", "bank-transactions", tenantIds, limit] as const,
+
+  // Multi-provider finance
+  financeFiles: ["finance", "files"] as const,
+  financeDashboard: (filters: Record<string, unknown>) =>
+    ["finance", "dashboard", filters] as const,
+  financeEntityFinancials: (entityId: string, filters: Record<string, unknown>) =>
+    ["finance", "entity", entityId, filters] as const,
+  financePLReport: (filters: Record<string, unknown>) =>
+    ["finance", "report", "pl", filters] as const,
+  financeBSReport: (filters: Record<string, unknown>) =>
+    ["finance", "report", "bs", filters] as const,
+  financeTxReport: (filters: Record<string, unknown>) =>
+    ["finance", "report", "tx", filters] as const,
 };

@@ -62,7 +62,6 @@ export function ContactForm() {
   const [form, setForm] = useState<FormData>(INITIAL);
   const [errors, setErrors] = useState<Partial<FormData>>({});
   const [status, setStatus] = useState<FormState>("idle");
-  const [captchaChecked, setCaptchaChecked] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
   const set = (field: keyof FormData) => (
@@ -89,10 +88,6 @@ export function ContactForm() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) return;
-    if (!captchaChecked) {
-      alert("Please confirm you're not a robot.");
-      return;
-    }
 
     setStatus("submitting");
     try {
@@ -100,7 +95,6 @@ export function ContactForm() {
       await new Promise((res) => setTimeout(res, 1400));
       setStatus("success");
       setForm(INITIAL);
-      setCaptchaChecked(false);
     } catch {
       setStatus("error");
     }
@@ -199,54 +193,6 @@ export function ContactForm() {
           )}
         />
       </Field>
-
-      {/* Captcha-style checkbox */}
-      <div className="flex items-center gap-3 rounded-xl border border-border bg-muted/40 px-4 py-3">
-        <button
-          type="button"
-          role="checkbox"
-          aria-checked={captchaChecked}
-          onClick={() => setCaptchaChecked((v) => !v)}
-          className={cn(
-            "flex h-5 w-5 shrink-0 items-center justify-center rounded border-2 transition-all",
-            captchaChecked
-              ? "border-primary bg-primary"
-              : "border-border bg-background hover:border-primary/60",
-          )}
-        >
-          {captchaChecked && (
-            <svg
-              className="size-3 text-primary-foreground"
-              viewBox="0 0 12 12"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2.5}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <polyline points="2,6 5,9 10,3" />
-            </svg>
-          )}
-        </button>
-        <span className="text-sm text-foreground">I'm not a robot</span>
-        {/* reCAPTCHA branding placeholder */}
-        <div className="ml-auto flex flex-col items-center gap-0.5">
-          <div className="flex gap-0.5">
-            {[...Array(9)].map((_, i) => (
-              <div
-                key={i}
-                className="h-1.5 w-1.5 rounded-sm"
-                style={{
-                  backgroundColor: `hsl(${200 + i * 15}, 60%, ${40 + i * 4}%)`,
-                  opacity: 0.7,
-                }}
-              />
-            ))}
-          </div>
-          <p className="text-[9px] font-medium text-muted-foreground">reCAPTCHA</p>
-          <p className="text-[8px] text-muted-foreground/60">Privacy · Terms</p>
-        </div>
-      </div>
 
       {/* Error banner */}
       {status === "error" && (

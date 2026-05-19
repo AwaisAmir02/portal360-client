@@ -37,6 +37,7 @@ import {
   useUpdateTaskTemplateMutation,
 } from "@/hooks/use-task-template-mutations";
 import { derivePortalLabels, portalSessionQueryKey, usePortalSession } from "@/hooks/use-portal-session";
+import { TaskStatusManager } from "@/components/tasks/TaskStatusManager";
 import { CrmSettingsPanel } from "@/components/crm/CrmSettingsPanel";
 import {
   FONT_OPTIONS,
@@ -1457,13 +1458,20 @@ function SecurityPlaceholderPanel() {
 
 function AppearancePanel() {
   const { theme, resolvedTheme, setTheme } = useTheme();
-  const currentTheme =
-    theme === "system" ? resolvedTheme ?? "light" : theme ?? resolvedTheme ?? "light";
+  const [mounted, setMounted] = React.useState(false);
   const [font, setFont] = React.useState<AppFontKey>("original");
 
   React.useEffect(() => {
+    setMounted(true);
     setFont(getStoredFontPreference());
   }, []);
+
+  const currentTheme =
+    !mounted
+      ? "light"
+      : theme === "system"
+        ? resolvedTheme ?? "light"
+        : theme ?? resolvedTheme ?? "light";
 
   const themeCards: Array<{
     key: "light" | "dark" | "eye";
@@ -1509,17 +1517,19 @@ function AppearancePanel() {
         </CardHeader>
         <CardContent className="grid gap-3 md:grid-cols-3">
           {themeCards.map((card) => {
-            const active = currentTheme === card.key;
+            const active = mounted && currentTheme === card.key;
             return (
               <button
                 key={card.key}
                 type="button"
                 onClick={() => setTheme(card.key)}
+                disabled={!mounted}
                 className={cn(
                   "rounded-2xl border p-4 text-left transition-all duration-200",
                   active
                     ? "border-[#6366F1]/40 bg-[#6366F1]/10 shadow-sm"
                     : "border-border/60 bg-background/70 hover:border-[#6366F1]/25 hover:bg-muted/40 dark:border-white/10",
+                  !mounted && "opacity-70",
                 )}
               >
                 <div className="flex items-start gap-3">
@@ -1675,6 +1685,9 @@ function TasksTemplatesPanel() {
 
   return (
     <section className="space-y-6">
+      <div id="task-statuses" className="scroll-mt-24 rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
+        <TaskStatusManager />
+      </div>
       <div id="checklist-templates" className="scroll-mt-24 rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
         <h2 className="text-lg font-semibold text-foreground dark:text-white">Checklist templates</h2>
         <p className="mt-1 text-sm text-muted-foreground">

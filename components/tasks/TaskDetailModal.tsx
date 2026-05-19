@@ -59,9 +59,11 @@ import { canReceiveTaskAssignment } from "@/lib/task-assignees";
 import { formatBytes } from "@/lib/format-bytes";
 import {
   useAddTaskCommentMutation,
+  useDeleteTaskCommentMutation,
   useStartTaskTimerMutation,
   useStopTaskTimerMutation,
   useTaskDetailQuery,
+  useUpdateTaskCommentMutation,
   type TaskDetailAttachment,
   type TaskDetailApi,
   type TaskDetailAssignee,
@@ -69,6 +71,7 @@ import {
   type TaskDetailTimeEntry,
   type TaskDetailChecklistItem,
 } from "@/hooks/use-task-detail";
+import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 import {
   useChangeBillingModeMutation,
   useTaskBillingItems,
@@ -85,6 +88,8 @@ import {
 } from "@/hooks/use-user-personal-workspace";
 import { useUpdateTaskRecurrenceMutation } from "@/hooks/use-update-task-recurrence";
 import { useFinalizeBillingMutation } from "@/hooks/use-finalize-billing";
+import { useTaskStatusesQuery } from "@/hooks/use-task-statuses";
+import { useTransitionTaskStatusMutation } from "@/hooks/use-approvals";
 import type { TeamMemberRow } from "@/hooks/use-team-members";
 import { useLodgementsQuery } from "@/hooks/use-lodgements";
 import { AlertDialog, ConfirmDialog } from "@/components/common/AppDialog";
@@ -365,6 +370,171 @@ function InlineStatusPill({
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Combined status picker — built-in enum statuses + custom firm statuses
+// ─────────────────────────────────────────────────────────────────────────────
+
+type CustomStatusOption = {
+  id: string;
+  name: string;
+  color: string;
+  awaitingClientApproval: boolean;
+  awaitingInternalApproval: boolean;
+};
+
+function CombinedStatusPicker({
+  builtinOptions,
+  customStatuses,
+  activeCustomStatus,
+  builtinValue,
+  onBuiltinChange,
+  onCustomChange,
+  disabled,
+}: {
+  builtinOptions: StatusOption[];
+  customStatuses: CustomStatusOption[];
+  activeCustomStatus: CustomStatusOption | null;
+  builtinValue: string;
+  onBuiltinChange: (v: string) => void;
+  onCustomChange: (id: string) => void;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  // Determine display: prefer active custom status, fallback to built-in
+  const displayLabel = activeCustomStatus
+    ? activeCustomStatus.name
+    : (builtinOptions.find((o) => o.api === builtinValue)?.label ?? builtinValue);
+  const displayColor = activeCustomStatus?.color ?? null;
+  const builtinCurrent = activeCustomStatus
+    ? null
+    : (builtinOptions.find((o) => o.api === builtinValue) ?? builtinOptions[0]);
+
+  return (
+    <div ref={ref} className="relative inline-block">
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen((v) => !v)}
+        className={cn(
+          "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition hover:opacity-80",
+          disabled && "pointer-events-none opacity-60",
+          builtinCurrent
+            ? cn(builtinCurrent.bg, builtinCurrent.text, builtinCurrent.border)
+            : "border-border/50 bg-muted/50 text-foreground dark:border-white/10",
+        )}
+      >
+        {displayColor ? (
+          <span
+            className="inline-block size-1.5 shrink-0 rounded-full"
+            style={{ backgroundColor: displayColor }}
+          />
+        ) : builtinCurrent ? (
+          <span className={cn("inline-block size-1.5 shrink-0 rounded-full", builtinCurrent.dot)} />
+        ) : null}
+        {displayLabel}
+        <svg
+          className={cn("size-3 transition-transform", open && "rotate-180")}
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth={2.5}
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      {open && (
+        <div className="absolute left-0 top-[calc(100%+4px)] z-50 min-w-[200px] overflow-hidden rounded-xl border border-border/60 bg-white shadow-xl dark:border-white/10 dark:bg-neutral-900">
+          {/* Built-in statuses */}
+          {builtinOptions.length > 0 && (
+            <>
+              <p className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                Standard
+              </p>
+              {builtinOptions.map((opt) => {
+                const isActive = !activeCustomStatus && builtinValue === opt.api;
+                return (
+                  <button
+                    key={opt.api}
+                    type="button"
+                    onClick={() => { onBuiltinChange(opt.api); setOpen(false); }}
+                    className={cn(
+                      "flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-muted/60",
+                      isActive && "bg-[#6366F1]/5",
+                    )}
+                  >
+                    <span className={cn("inline-block size-2 shrink-0 rounded-full", opt.dot)} />
+                    <span className={cn("font-medium", isActive && "font-semibold text-[#6366F1]")}>
+                      {opt.label}
+                    </span>
+                    {isActive && (
+                      <svg className="ml-auto size-3.5 text-[#6366F1]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                      </svg>
+                    )}
+                  </button>
+                );
+              })}
+            </>
+          )}
+
+          {/* Custom statuses */}
+          {customStatuses.length > 0 && (
+            <>
+              <p className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground border-t border-border/40 mt-1">
+                Custom
+              </p>
+              {customStatuses.map((s) => {
+                const isActive = activeCustomStatus?.id === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => { onCustomChange(s.id); setOpen(false); }}
+                    className={cn(
+                      "flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-muted/60",
+                      isActive && "bg-[#6366F1]/5",
+                    )}
+                  >
+                    <span
+                      className="inline-block size-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: s.color }}
+                    />
+                    <span className={cn("font-medium", isActive && "font-semibold text-[#6366F1]")}>
+                      {s.name}
+                    </span>
+                    {(s.awaitingClientApproval || s.awaitingInternalApproval) && (
+                      <span className="ml-1 text-[10px] text-muted-foreground">
+                        {s.awaitingClientApproval ? "• Client approval" : "• Internal approval"}
+                      </span>
+                    )}
+                    {isActive && (
+                      <svg className="ml-auto size-3.5 text-[#6366F1]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                      </svg>
+                    )}
+                  </button>
+                );
+              })}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // MAIN MODAL
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -387,6 +557,13 @@ export function TaskDetailModal({
   const canEdit = role === "USER";
   const [deleteOpen, setDeleteOpen] = React.useState(false);
   const [billingType, setBillingType] = React.useState<"TIME_BASED" | "VALUE_ITEM" | "NO_BILLING">("TIME_BASED");
+  const portalSessionQuery = usePortalSession();
+  const portalLabels = React.useMemo(
+    () => derivePortalLabels(portalSessionQuery.data),
+    [portalSessionQuery.data],
+  );
+  const currentUserId = portalLabels.userId;
+  const currentRole = (portalLabels.role ?? role)?.toUpperCase();
 
   const qcTop = useQueryClient();
   const deleteTaskMutTop = useMutation({
@@ -456,6 +633,8 @@ export function TaskDetailModal({
   const startTimerMut = useStartTaskTimerMutation();
   const stopTimerMut = useStopTaskTimerMutation();
   const addCommentMut = useAddTaskCommentMutation();
+  const updateCommentMut = useUpdateTaskCommentMutation();
+  const deleteCommentMut = useDeleteTaskCommentMutation();
   const duplicateTaskMut = useDuplicateTaskMutation();
   const finalizeBillingMut = useFinalizeBillingMutation();
   const [liveElapsedSeconds, setLiveElapsedSeconds] = React.useState(0);
@@ -792,7 +971,6 @@ export function TaskDetailModal({
                     </p>
                   </div>
                   <div className="flex items-center gap-1">
-
                     <button
                       type="button"
                       onClick={requestClose}
@@ -975,14 +1153,37 @@ export function TaskDetailModal({
                   task={task}
                   detail={detail}
                   isLoading={detailQuery.isLoading}
+                  currentUserId={currentUserId}
+                  currentRole={currentRole}
                   isPosting={addCommentMut.isPending}
                   postError={
                     addCommentMut.isError ? apiErrorMessage(addCommentMut.error) : null
+                  }
+                  isUpdating={updateCommentMut.isPending}
+                  updateError={
+                    updateCommentMut.isError ? apiErrorMessage(updateCommentMut.error) : null
+                  }
+                  isDeleting={deleteCommentMut.isPending}
+                  deleteError={
+                    deleteCommentMut.isError ? apiErrorMessage(deleteCommentMut.error) : null
                   }
                   onPost={async (body) => {
                     await addCommentMut.mutateAsync({
                       taskId: task.id,
                       content: body,
+                    });
+                  }}
+                  onUpdate={async (commentId, body) => {
+                    await updateCommentMut.mutateAsync({
+                      taskId: task.id,
+                      commentId,
+                      content: body,
+                    });
+                  }}
+                  onDelete={async (commentId) => {
+                    await deleteCommentMut.mutateAsync({
+                      taskId: task.id,
+                      commentId,
                     });
                   }}
                 />
@@ -1364,6 +1565,8 @@ function DetailsTab(props: {
 
   const isClient = role === "CLIENT";
   const qc = useQueryClient();
+  const { data: customStatuses } = useTaskStatusesQuery();
+  const transitionMut = useTransitionTaskStatusMutation();
 
   const fallbackDetail = React.useMemo(
     () => buildFallbackDetailFromPortalTask(task),
@@ -1400,7 +1603,8 @@ function DetailsTab(props: {
     setDraftEndDate(toDateInputValue(effectiveDetail.endDate ?? null));
     setDraftAssigneeIds((effectiveDetail.assignees ?? []).map((a) => a.userId));
     setDraftDescription(effectiveDetail.description ?? "");
-  }, [effectiveDetail]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveDetail.id]);
 
   const isDirty = (() => {
     if (isClient) return draftStatus !== baseline.status;
@@ -1488,12 +1692,22 @@ function DetailsTab(props: {
       <div className="grid grid-cols-1 gap-x-8 gap-y-3 md:grid-cols-2">
         {/* Status */}
         <PropertyRow icon={CircleDot} label="Status">
-          <InlineStatusPill
-            value={draftStatus}
-            onChange={(v) => setDraftStatus(v as typeof draftStatus)}
-            options={STATUS_OPTIONS}
-            size="md"
-          />
+          <div className="flex flex-col gap-1">
+            <CombinedStatusPicker
+              builtinOptions={STATUS_OPTIONS}
+              customStatuses={customStatuses ?? []}
+              activeCustomStatus={effectiveDetail.customStatus ?? null}
+              builtinValue={draftStatus}
+              onBuiltinChange={(v) => setDraftStatus(v as typeof draftStatus)}
+              onCustomChange={(id) => transitionMut.mutate({ taskId: task.id, customStatusId: id })}
+              disabled={transitionMut.isPending}
+            />
+            {transitionMut.isError && (
+              <p className="text-[11px] text-destructive leading-tight">
+                {apiErrorMessage(transitionMut.error)}
+              </p>
+            )}
+          </div>
         </PropertyRow>
 
         {/* Start date */}
@@ -1959,27 +2173,46 @@ function TimerControls(props: {
 // ─────────────────────────────────────────────────────────────────────────────
 
 type ActivityItem =
-  | { kind: "comment"; id: string; createdAt: string; author: string; body: string }
+  | { kind: "comment"; id: string; createdAt: string; author: string; authorId: string; body: string }
   | { kind: "event"; id: string; createdAt: string; text: string };
 
 function ActivityPanel({
   task,
   detail,
   isLoading,
+  currentUserId,
+  currentRole,
   isPosting,
   postError,
+  isUpdating,
+  updateError,
+  isDeleting,
+  deleteError,
   onPost,
+  onUpdate,
+  onDelete,
 }: {
   task: PortalTask;
   detail: TaskDetailApi | undefined;
   isLoading: boolean;
+  currentUserId?: string;
+  currentRole?: string;
   isPosting: boolean;
   postError: string | null;
+  isUpdating: boolean;
+  updateError: string | null;
+  isDeleting: boolean;
+  deleteError: string | null;
   onPost: (body: string) => void | Promise<void>;
+  onUpdate: (commentId: string, body: string) => void | Promise<void>;
+  onDelete: (commentId: string) => void | Promise<void>;
 }) {
   const [draft, setDraft] = React.useState("");
   const [showSuccess, setShowSuccess] = React.useState(false);
   const scrollRef = React.useRef<HTMLDivElement>(null);
+  const [editingId, setEditingId] = React.useState<string | null>(null);
+  const [editingDraft, setEditingDraft] = React.useState("");
+  const [deleteId, setDeleteId] = React.useState<string | null>(null);
 
   const submit = () => {
     void (async () => {
@@ -2005,6 +2238,7 @@ function ActivityPanel({
         id: c.id,
         createdAt: c.createdAt,
         author: commentAuthorLabel(c.user),
+        authorId: c.user?.id ?? "",
         body: c.content,
       });
     }
@@ -2020,13 +2254,33 @@ function ActivityPanel({
 
     list.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
     return list;
-  }, [detail?.comments, detail?.createdAt, task.id]);
+  }, [detail, task.id]);
 
   React.useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [items.length]);
+
+  React.useEffect(() => {
+    if (!editingId) return;
+    const stillExists = items.some((i) => i.kind === "comment" && i.id === editingId);
+    if (!stillExists) {
+      setEditingId(null);
+      setEditingDraft("");
+    }
+  }, [items, editingId]);
+
+  const canManage = React.useCallback(
+    (item: Extract<ActivityItem, { kind: "comment" }>) => {
+      if (!currentUserId) return false;
+      if (currentRole === "USER" || currentRole === "ADMIN") return true;
+      return item.authorId === currentUserId;
+    },
+    [currentRole, currentUserId],
+  );
+
+  const actionError = updateError || deleteError;
 
   return (
     <aside className="hidden w-[290px] shrink-0 flex-col bg-muted/30 dark:bg-neutral-900/60 md:flex">
@@ -2071,7 +2325,30 @@ function ActivityPanel({
                   transition={{ duration: 0.2 }}
                 >
                   {item.kind === "comment" ? (
-                    <CommentItem item={item} />
+                    <CommentItem
+                      item={item}
+                      canManage={canManage(item)}
+                      isEditing={editingId === item.id}
+                      editingDraft={editingId === item.id ? editingDraft : item.body}
+                      editingDisabled={isUpdating || isDeleting}
+                      onStartEdit={() => {
+                        setEditingId(item.id);
+                        setEditingDraft(item.body);
+                      }}
+                      onCancelEdit={() => {
+                        setEditingId(null);
+                        setEditingDraft("");
+                      }}
+                      onChangeEdit={setEditingDraft}
+                      onSaveEdit={async () => {
+                        const next = editingDraft.trim();
+                        if (!next || isUpdating) return;
+                        await Promise.resolve(onUpdate(item.id, next));
+                        setEditingId(null);
+                        setEditingDraft("");
+                      }}
+                      onRequestDelete={() => setDeleteId(item.id)}
+                    />
                   ) : (
                     <EventItem item={item} />
                   )}
@@ -2083,6 +2360,11 @@ function ActivityPanel({
       </div>
 
       <div className="border-t border-border/60 bg-background p-3 dark:border-white/10 dark:bg-neutral-950">
+        {actionError && (
+          <p className="mb-2 rounded-lg border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive">
+            {actionError}
+          </p>
+        )}
         {postError && (
           <p className="mb-2 rounded-lg border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive">
             {postError}
@@ -2127,26 +2409,112 @@ function ActivityPanel({
           </Button>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteId)}
+        onOpenChange={(v) => !v && setDeleteId(null)}
+        title="Delete comment?"
+        description="This will permanently remove the comment."
+        confirmLabel="Delete"
+        variant="danger"
+        loading={isDeleting}
+        onConfirm={async () => {
+          if (!deleteId) return;
+          await Promise.resolve(onDelete(deleteId));
+          if (editingId === deleteId) {
+            setEditingId(null);
+            setEditingDraft("");
+          }
+          setDeleteId(null);
+        }}
+      />
     </aside>
   );
 }
 
-function CommentItem({ item }: { item: Extract<ActivityItem, { kind: "comment" }> }) {
+function CommentItem({
+  item,
+  canManage,
+  isEditing,
+  editingDraft,
+  editingDisabled,
+  onStartEdit,
+  onCancelEdit,
+  onChangeEdit,
+  onSaveEdit,
+  onRequestDelete,
+}: {
+  item: Extract<ActivityItem, { kind: "comment" }>;
+  canManage: boolean;
+  isEditing: boolean;
+  editingDraft: string;
+  editingDisabled: boolean;
+  onStartEdit: () => void;
+  onCancelEdit: () => void;
+  onChangeEdit: (v: string) => void;
+  onSaveEdit: () => void | Promise<void>;
+  onRequestDelete: () => void;
+}) {
   const initials = getInitialsFromName(item.author);
   const time = new Date(item.createdAt);
   return (
-    <div className="flex items-start gap-2.5">
+    <div className="group flex items-start gap-2.5">
       <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#6366F1]/15 text-[10px] font-bold text-[#6366F1]">
         {initials}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="text-xs">
-          <span className="font-semibold text-foreground">{item.author}</span>
-          <span className="text-muted-foreground"> · {time.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
-        </p>
-        <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground">
-          {item.body}
-        </p>
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-xs">
+            <span className="font-semibold text-foreground">{item.author}</span>
+            <span className="text-muted-foreground"> · {time.toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
+          </p>
+          {canManage && !isEditing && (
+            <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+              <button
+                type="button"
+                className="rounded-md p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:opacity-50"
+                aria-label="Edit comment"
+                disabled={editingDisabled}
+                onClick={onStartEdit}
+              >
+                <Pencil className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                className="rounded-md p-1 text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:opacity-50"
+                aria-label="Delete comment"
+                disabled={editingDisabled}
+                onClick={onRequestDelete}
+              >
+                <Trash2 className="size-3.5" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {isEditing ? (
+          <div className="mt-2">
+            <textarea
+              className="w-full resize-none rounded-lg border border-border/50 bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground transition focus:border-[#6366F1] focus:ring-2 focus:ring-[#6366F1]/10 dark:border-white/10 dark:bg-neutral-900/60 dark:placeholder:text-neutral-500"
+              rows={3}
+              value={editingDraft}
+              disabled={editingDisabled}
+              onChange={(e) => onChangeEdit(e.target.value)}
+            />
+            <div className="mt-2 flex items-center justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" className="h-8 rounded-lg" disabled={editingDisabled} onClick={onCancelEdit}>
+                Cancel
+              </Button>
+              <Button type="button" size="sm" className="h-8 rounded-lg bg-[#6366F1] text-white hover:bg-[#5558E3] disabled:opacity-50" disabled={editingDisabled || !editingDraft.trim()} onClick={() => void onSaveEdit()}>
+                Save
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+            {item.body}
+          </p>
+        )}
       </div>
     </div>
   );
@@ -3150,24 +3518,35 @@ function SyncTab({ task, detail }: { task: PortalTask; detail: TaskDetailApi | u
     if (detail.lodgementId) setSelectedLodgementId(detail.lodgementId);
 
     if (detail.isRecurring && detail.recurrenceRule) {
-      const rule = detail.recurrenceRule as any;
+      const rule = detail.recurrenceRule as unknown;
       setRecur(true);
-      if (rule.interval) setRecurringEvery(rule.interval);
-      if (rule.frequency) {
+      if (rule && typeof rule === "object") {
+        const r = rule as Record<string, unknown>;
+        if (typeof r.interval === "number") setRecurringEvery(r.interval);
+        if (typeof r.frequency === "string") {
         const freqMap: Record<string, "days" | "weeks" | "months" | "years"> = {
           daily: "days", weekly: "weeks", monthly: "months", yearly: "years",
         };
-        setRecurringFrequency(freqMap[rule.frequency] || "days");
+          setRecurringFrequency(freqMap[r.frequency] || "days");
+        }
+        if (typeof r.startDate === "string") setRecurringStartDate(r.startDate);
+        if (typeof r.createNewTask === "boolean") setCreateNewTaskOnRecur(r.createNewTask);
+        if (typeof r.updateStatusTo === "string") {
+          const s = r.updateStatusTo;
+          if (s === "TODO" || s === "IN_PROGRESS" || s === "REVIEW" || s === "COMPLETED") {
+            setUpdateStatusTo(true);
+            setRecurringStatus(s);
+          }
+        }
+        if (typeof r.endCondition === "string") {
+          const ec = r.endCondition;
+          if (ec === "no_end" || ec === "after_occurrences" || ec === "by_date") {
+            setEndCondition(ec);
+          }
+        }
+        if (typeof r.remaining === "number") setOccurrences(r.remaining);
+        if (typeof r.endDate === "string") setEndDate(r.endDate);
       }
-      if (rule.startDate) setRecurringStartDate(rule.startDate);
-      if (rule.createNewTask !== undefined) setCreateNewTaskOnRecur(rule.createNewTask);
-      if (rule.updateStatusTo) {
-        setUpdateStatusTo(true);
-        setRecurringStatus(rule.updateStatusTo);
-      }
-      if (rule.endCondition) setEndCondition(rule.endCondition);
-      if (rule.remaining) setOccurrences(rule.remaining);
-      if (rule.endDate) setEndDate(rule.endDate);
     }
   }, [detail]);
 
@@ -3464,4 +3843,3 @@ function SyncTab({ task, detail }: { task: PortalTask; detail: TaskDetailApi | u
     </div>
   );
 }
-

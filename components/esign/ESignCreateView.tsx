@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -12,6 +12,8 @@ import type { SignerInput, FieldInput } from "@/lib/esign-service";
 import ESignPdfEditor from "@/components/esign/ESignPdfEditor";
 import type { PlacedField } from "@/components/esign/ESignPdfEditor";
 import { eSignKeys } from "@/hooks/use-esign";
+import { FilePickerModal } from "@/components/communication/FilePickerModal";
+import type { UserPersonalFileRow } from "@/hooks/use-user-personal-workspace";
 
 const STEPS = [
     { label: "Document", desc: "Upload PDF & set details" },
@@ -33,12 +35,14 @@ export function ESignCreateView() {
     const [expiryDays, setExpiryDays] = useState("14");
     const [signingOrder, setSigningOrder] = useState(false);
     const [pdfFile, setPdfFile] = useState<File | null>(null);
+    const [sourcePersonalFile, setSourcePersonalFile] = useState<UserPersonalFileRow | null>(null);
     const [pdfObjectUrl, setPdfObjectUrl] = useState<string | null>(null);
     const [signers, setSigners] = useState<SignerInput[]>([{ name: "", email: "", role: "signer", order: 1 }]);
     const [placedFields, setPlacedFields] = useState<PlacedField[]>([]);
     const [isDragging, setIsDragging] = useState(false);
     const [pageCount, setPageCount] = useState(1);
     const [toast, setToast] = useState<{ msg: string; type: "success" | "error" } | null>(null);
+    const [filePickerOpen, setFilePickerOpen] = useState(false);
     const fileRef = useRef<HTMLInputElement>(null);
 
     const showToast = (msg: string, type: "success" | "error" = "success") => {
@@ -46,7 +50,7 @@ export function ESignCreateView() {
         setTimeout(() => setToast(null), 3500);
     };
 
-    const detectPageCount = async (file: File) => {
+    const detectPageCount = async (file: Blob) => {
         return new Promise<number>(resolve => {
             const reader = new FileReader();
             reader.onload = () => {
@@ -59,21 +63,70 @@ export function ESignCreateView() {
         });
     };
 
+    const revokePdfPreview = useCallback(() => {
+        setPdfObjectUrl((current) => {
+            if (current) URL.revokeObjectURL(current);
+            return null;
+        });
+    }, []);
+
+    const clearSelectedPdf = useCallback(() => {
+        setPdfFile(null);
+        setSourcePersonalFile(null);
+        revokePdfPreview();
+        setPageCount(1);
+    }, [revokePdfPreview]);
+
+    useEffect(() => () => revokePdfPreview(), [revokePdfPreview]);
+
     const handlePdfSelect = async (file: File) => {
         if (file.type !== "application/pdf") { showToast("Only PDF files allowed", "error"); return; }
         if (file.size > 20 * 1024 * 1024) { showToast("File too large. Max 20MB", "error"); return; }
-        if (pdfObjectUrl) URL.revokeObjectURL(pdfObjectUrl);
+        revokePdfPreview();
         setPdfFile(file);
+        setSourcePersonalFile(null);
         setPdfObjectUrl(URL.createObjectURL(file));
         const count = await detectPageCount(file);
         setPageCount(count);
     };
 
+    const handlePersonalFileSelect = useCallback(async (file: UserPersonalFileRow) => {
+        const isPdf = file.mimeType === "application/pdf" || file.fileName.toLowerCase().endsWith(".pdf");
+        if (!isPdf) {
+            showToast("Only PDF files can be imported into eSign.", "error");
+            return;
+        }
+
+        try {
+            const token = typeof window !== "undefined"
+                ? window.localStorage.getItem("portal360-access-token") ?? undefined
+                : undefined;
+            const res = await fetch(file.fileUrl, {
+                credentials: "include",
+                headers: token ? { Authorization: `Bearer ${token}` } : {},
+            });
+            if (!res.ok) throw new Error("Could not load selected PDF");
+            const blob = await res.blob();
+            if (blob.size > 20 * 1024 * 1024) {
+                showToast("File too large. Max 20MB", "error");
+                return;
+            }
+            revokePdfPreview();
+            setPdfFile(null);
+            setSourcePersonalFile(file);
+            setPdfObjectUrl(URL.createObjectURL(blob));
+            setPageCount(await detectPageCount(blob));
+            setFilePickerOpen(false);
+        } catch (error: any) {
+            showToast(error?.message || "Could not import PDF from File Center", "error");
+        }
+    }, [revokePdfPreview]);
+
     const handleDrop = useCallback((e: React.DragEvent) => {
         e.preventDefault(); setIsDragging(false);
         const file = e.dataTransfer.files[0];
         if (file) handlePdfSelect(file);
-    }, [pdfObjectUrl]);
+    }, []);
 
     const addSigner = () => setSigners(prev => [...prev, { name: "", email: "", role: "signer", order: prev.length + 1 }]);
     const removeSigner = (i: number) => setSigners(prev => prev.filter((_, idx) => idx !== i).map((s, idx) => ({ ...s, order: idx + 1 })));
@@ -88,9 +141,10 @@ export function ESignCreateView() {
 
     const createMutation = useMutation({
         mutationFn: async () => {
-            if (!pdfFile) throw new Error("No PDF");
+            if (!pdfFile && !sourcePersonalFile?.id) throw new Error("No PDF selected");
             const fd = new FormData();
-            fd.append("pdf", pdfFile);
+            if (pdfFile) fd.append("pdf", pdfFile);
+            if (sourcePersonalFile?.id) fd.append("sourceFileId", sourcePersonalFile.id);
             fd.append("title", title);
             fd.append("description", description);
             fd.append("signers", JSON.stringify(signers));
@@ -110,7 +164,7 @@ export function ESignCreateView() {
     });
 
     const canProceed = () => {
-        if (step === 0) return !!pdfFile && title.trim().length > 2;
+        if (step === 0) return !!pdfObjectUrl && title.trim().length > 2;
         if (step === 1) return signers.length > 0 && signers.every(s => s.name.trim() && /\S+@\S+\.\S+/.test(s.email));
         if (step === 2) return placedFields.length > 0;
         return true;
@@ -127,7 +181,7 @@ export function ESignCreateView() {
 
             <div className="bg-background border-b border-default-200 sticky top-0 z-40 flex-shrink-0">
                 <div className="max-w-screen-2xl mx-auto px-6 h-16 flex items-center gap-4">
-                    <button onClick={() => router.push("/approvals")}
+                    <button onClick={() => router.push("/esign")}
                         className="h-9 w-9 flex items-center justify-center rounded-xl text-default-500 hover:bg-default-100 transition-colors flex-shrink-0">
                         <ArrowLeft className="h-4 w-4" />
                     </button>
@@ -160,21 +214,21 @@ export function ESignCreateView() {
                     <div className="flex items-center gap-2 flex-shrink-0">
                         {step > 0 && (
                             <button onClick={() => setStep(s => s - 1)}
-                                className="flex items-center gap-1.5 h-9 px-4 rounded-xl border border-default-200 text-sm font-bold hover:bg-default-100 transition-colors">
+                                className="flex items-center gap-1.5 h-9 px-4 rounded-xl border border-border/60 dark:border-white/[0.08] bg-card text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors">
                                 <ChevronLeft className="h-3.5 w-3.5" /> Back
                             </button>
                         )}
                         {step < STEPS.length - 1 ? (
                             <button onClick={() => setStep(s => s + 1)} disabled={!canProceed()}
-                                className="flex items-center gap-1.5 h-9 px-4 rounded-xl bg-primary hover:bg-primary-600 text-white text-sm font-bold disabled:opacity-40 transition-all">
-                                Next <ChevronRight className="h-3.5 w-3.5" />
+                                className="flex items-center gap-1.5 h-9 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold disabled:opacity-40 transition-colors">
+                                Continue <ChevronRight className="h-3.5 w-3.5" />
                             </button>
                         ) : (
                             <button onClick={() => createMutation.mutate()} disabled={createMutation.isPending}
-                                className="flex items-center gap-1.5 h-9 px-4 rounded-xl bg-gradient-to-r from-primary to-secondary hover:opacity-90 text-white text-sm font-bold disabled:opacity-70 transition-all">
+                                className="flex items-center gap-2 h-9 px-5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold disabled:opacity-60 transition-colors">
                                 {createMutation.isPending
-                                    ? <><div className="h-3.5 w-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Sending...</>
-                                    : <><Send className="h-3.5 w-3.5" />Create & Send</>}
+                                    ? <><div className="h-3.5 w-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Sending…</>
+                                    : <><Send className="h-3.5 w-3.5" />Send Document</>}
                             </button>
                         )}
                     </div>
@@ -222,15 +276,36 @@ export function ESignCreateView() {
                         </div>
 
                         <div className="space-y-2">
-                            <label className="text-sm font-semibold text-foreground">PDF Document <span className="text-danger">*</span></label>
-                            {pdfFile ? (
+                            <div className="flex items-center justify-between gap-3">
+                                <label className="text-sm font-semibold text-foreground">PDF Document <span className="text-danger">*</span></label>
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => fileRef.current?.click()}
+                                        className="rounded-lg border border-default-200 px-3 py-1.5 text-xs font-semibold text-default-600 transition-colors hover:bg-default-100"
+                                    >
+                                        Upload from device
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setFilePickerOpen(true)}
+                                        className="rounded-lg border border-default-200 px-3 py-1.5 text-xs font-semibold text-default-600 transition-colors hover:bg-default-100"
+                                    >
+                                        Import from File Center
+                                    </button>
+                                </div>
+                            </div>
+                            {pdfObjectUrl ? (
                                 <div className="flex items-center gap-3 p-4 bg-success-50 border border-success-200 rounded-xl">
                                     <div className="p-2 bg-success-100 rounded-lg"><FileText className="h-5 w-5 text-success-600" /></div>
                                     <div className="flex-1 min-w-0">
-                                        <p className="text-sm font-semibold text-foreground truncate">{pdfFile.name}</p>
-                                        <p className="text-xs text-default-500">{(pdfFile.size / 1024 / 1024).toFixed(2)} MB · {pageCount} page{pageCount > 1 ? "s" : ""}</p>
+                                        <p className="text-sm font-semibold text-foreground truncate">{pdfFile?.name ?? sourcePersonalFile?.fileName}</p>
+                                        <p className="text-xs text-default-500">
+                                            {((pdfFile?.size ?? sourcePersonalFile?.sizeBytes ?? 0) / 1024 / 1024).toFixed(2)} MB · {pageCount} page{pageCount > 1 ? "s" : ""}
+                                            {sourcePersonalFile ? " · File Center" : " · Device"}
+                                        </p>
                                     </div>
-                                    <button onClick={() => { setPdfFile(null); if (pdfObjectUrl) URL.revokeObjectURL(pdfObjectUrl); setPdfObjectUrl(null); }}
+                                    <button onClick={clearSelectedPdf}
                                         className="h-8 w-8 flex items-center justify-center rounded-lg text-danger hover:bg-danger-100 transition-colors">
                                         <X className="h-4 w-4" />
                                     </button>
@@ -243,14 +318,14 @@ export function ESignCreateView() {
                                     className={`border-2 border-dashed rounded-xl p-12 text-center cursor-pointer transition-all ${isDragging ? "border-primary bg-primary/5" : "border-default-300 hover:border-primary hover:bg-primary/5"}`}>
                                     <Upload className="h-12 w-12 mx-auto text-default-400 mb-3" />
                                     <p className="text-sm font-semibold text-default-700">Drop PDF here or click to browse</p>
-                                    <p className="text-xs text-default-400 mt-1">PDF only · Max 20MB</p>
+                                    <p className="text-xs text-default-400 mt-1">PDF only · Max 20MB · Device or File Center</p>
                                     <input ref={fileRef} type="file" accept="application/pdf" className="hidden"
                                         onChange={e => { const f = e.target.files?.[0]; if (f) handlePdfSelect(f); }} />
                                 </div>
                             )}
                         </div>
 
-                        {pdfFile && title.trim().length > 2 && (
+                        {pdfObjectUrl && title.trim().length > 2 && (
                             <div className="flex items-center gap-2 p-3 bg-primary/5 border border-primary/20 rounded-xl text-sm text-primary">
                                 <CheckCircle2 className="h-4 w-4 flex-shrink-0" />
                                 Looking good! Click <strong>Next</strong> to add your signers.
@@ -427,25 +502,34 @@ export function ESignCreateView() {
                                 className="w-full px-4 py-3 bg-background border border-default-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-primary resize-none" />
                         </div>
 
-                        <div className="p-4 bg-gradient-to-r from-primary/5 to-secondary/5 border border-primary/20 rounded-xl">
-                            <div className="flex items-start gap-3">
-                                <Send className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" />
-                                <div>
-                                    <p className="text-sm font-bold text-foreground">Ready to send</p>
-                                    <p className="text-sm text-default-500 mt-0.5">Each signer will receive a secure email link to sign the document exactly where you placed the fields.</p>
-                                </div>
+                        <div className="rounded-xl border border-border/60 dark:border-white/[0.08] bg-card p-4 flex items-start gap-3">
+                            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600/10 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
+                                <Send className="h-4 w-4" />
+                            </div>
+                            <div>
+                                <p className="text-sm font-semibold text-foreground">Ready to send</p>
+                                <p className="text-sm text-muted-foreground mt-0.5">Each signer will receive a secure email link. They can sign directly from the link — no account required.</p>
                             </div>
                         </div>
 
                         <button onClick={() => createMutation.mutate()} disabled={createMutation.isPending}
-                            className="w-full h-12 flex items-center justify-center gap-2 text-base font-black bg-gradient-to-r from-primary to-secondary hover:opacity-90 text-white rounded-xl shadow-lg shadow-primary/20 disabled:opacity-70 transition-all">
+                            className="w-full h-11 flex items-center justify-center gap-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold disabled:opacity-60 transition-colors shadow-sm">
                             {createMutation.isPending
-                                ? <><div className="h-5 w-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />Creating & Sending...</>
-                                : <><Send className="h-5 w-5" />Create & Send Document</>}
+                                ? <><div className="h-4 w-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />Creating & Sending…</>
+                                : <><Send className="h-4 w-4" />Create & Send Document</>}
                         </button>
                     </div>
                 )}
             </div>
+
+            <FilePickerModal
+                open={filePickerOpen}
+                onOpenChange={setFilePickerOpen}
+                onSelect={(file) => { void handlePersonalFileSelect(file); }}
+                title="Import PDF from File Center"
+                description="Choose any file from File Center. Only PDF files can be imported into eSign."
+                emptyLabel="No files found in File Center."
+            />
         </div>
     );
 }

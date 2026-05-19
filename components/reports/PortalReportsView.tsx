@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useReportSnapshotQuery } from "@/hooks/use-report-snapshot";
 import { useCrmLeadsQuery } from "@/hooks/use-crm-leads";
 import { useCrmContactsQuery } from "@/hooks/use-crm-contacts";
-import { useTasksListQuery } from "@/hooks/use-tasks-list";
+import { useTasksSummaryQuery } from "@/hooks/use-tasks-summary";
 import { useCrmEntities } from "@/hooks/crm/use-crm";
 import { Loader2, Share2, Table } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -70,7 +70,7 @@ export function PortalReportsView() {
   const { data, isLoading, error, refetch } = useReportSnapshotQuery(range);
   const { data: crmLeads = [] } = useCrmLeadsQuery();
   const { data: crmContacts = [] } = useCrmContactsQuery();
-  const { data: tasksList = [] } = useTasksListQuery();
+  const { data: tasksSummary } = useTasksSummaryQuery();
   const { data: crmEntitiesData } = useCrmEntities();
   const crmEntityRows = React.useMemo(() => {
     const rows = crmEntitiesData?.rows ?? [];
@@ -88,7 +88,7 @@ export function PortalReportsView() {
       crmEntityRows,
       leadCount: crmLeads.length,
       contactCount: crmContacts.length,
-      taskCount: tasksList.length,
+      taskCount: tasksSummary?.total ?? 0,
     });
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -159,8 +159,8 @@ export function PortalReportsView() {
       startY: y2 + 14,
       head: [["Task Status", "Count"], ["Task Priority", "Count"]],
       body: mergeColumns(
-        Object.entries(bucketBy(tasksList.map((t) => t.status || "UNKNOWN"))).map(([k, v]) => [k, String(v)]),
-        Object.entries(bucketBy(tasksList.map((t) => t.priority || "UNKNOWN"))).map(([k, v]) => [k, String(v)]),
+        Object.entries(tasksSummary?.byStatus ?? {}).map(([k, v]) => [k, String(v)]),
+        Object.entries(tasksSummary?.byPriority ?? {}).map(([k, v]) => [k, String(v)]),
       ),
       styles: { fontSize: 9, cellPadding: 2.2 },
       headStyles: { fillColor: [249, 115, 22] },
@@ -220,8 +220,8 @@ export function PortalReportsView() {
   const comm = data?.overview?.communication as Record<string, unknown> | undefined;
   const billing = data?.overview?.billing as Record<string, unknown> | undefined;
   const leadsByStage = React.useMemo(() => bucketBy(crmLeads.map((l) => l.status || "UNKNOWN")), [crmLeads]);
-  const tasksByStatus = React.useMemo(() => bucketBy(tasksList.map((t) => t.status || "UNKNOWN")), [tasksList]);
-  const tasksByPriority = React.useMemo(() => bucketBy(tasksList.map((t) => t.priority || "UNKNOWN")), [tasksList]);
+  const tasksByStatus = React.useMemo(() => tasksSummary?.byStatus ?? {}, [tasksSummary?.byStatus]);
+  const tasksByPriority = React.useMemo(() => tasksSummary?.byPriority ?? {}, [tasksSummary?.byPriority]);
   const topLeads = React.useMemo(
     () => [...crmLeads].sort((a, b) => (b.leadScore ?? 0) - (a.leadScore ?? 0)).slice(0, 5),
     [crmLeads],

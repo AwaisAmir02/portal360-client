@@ -7,8 +7,10 @@ import { cn } from "@/lib/utils";
 const LINKS = [
   { href: "/marketplace/xero", label: "Overview" },
   { href: "/marketplace/xero/contacts", label: "Contacts" },
+  { href: "/marketplace/xero/items", label: "Items" },
   { href: "/marketplace/xero/billing", label: "Invoices" },
   { href: "/marketplace/xero/financial-dashboard", label: "Financial Dashboard" },
+  { href: "/marketplace/xero/settings", label: "Settings" },
 ] as const;
 
 export function XeroHubNav() {

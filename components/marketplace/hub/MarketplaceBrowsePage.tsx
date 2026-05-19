@@ -14,6 +14,8 @@ import {
   X,
   CheckCircle2,
   AlertCircle,
+  Upload,
+  FileSpreadsheet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -231,6 +233,13 @@ export function MarketplaceBrowsePage() {
             Refresh
           </Button>
           <Link
+            href="/marketplace/import"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-3 text-xs font-medium text-primary transition hover:bg-primary/10"
+          >
+            <Upload className="size-3.5" />
+            Data Import
+          </Link>
+          <Link
             href="/marketplace/connected"
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border/60 dark:border-white/10 bg-background px-3 text-xs font-medium text-foreground transition hover:bg-muted"
           >
@@ -332,6 +341,29 @@ export function MarketplaceBrowsePage() {
         </section>
       ) : (
         <>
+          <Link
+            href="/marketplace/import"
+            className="group flex flex-col gap-4 rounded-2xl border border-primary/25 bg-gradient-to-r from-primary/5 via-primary/[0.03] to-transparent p-6 transition hover:border-primary/40 hover:shadow-sm sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="flex items-start gap-4">
+              <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Upload className="size-6" />
+              </div>
+              <div>
+                <p className="text-base font-semibold text-foreground">Data Import</p>
+                <p className="mt-1 max-w-xl text-sm text-muted-foreground">
+                  Bulk import clients, contacts, leads, tasks, and team members from CSV. AI maps your
+                  columns automatically.
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-2 text-sm font-medium text-primary">
+              <FileSpreadsheet className="size-4" />
+              Open import hub
+              <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+            </span>
+          </Link>
+
           <HeroCarousel />
 
           <SectionRow

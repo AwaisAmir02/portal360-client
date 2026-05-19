@@ -48,12 +48,6 @@ export function PortalWavesSection() {
           >
             Start Your Free Trial
           </Link>
-          <Link
-            href="/contact"
-            className="inline-flex h-11 min-w-[160px] items-center justify-center rounded-full border border-white/35 bg-white/5 px-8 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/10"
-          >
-            Book a Demo
-          </Link>
         </div>
       </WavyBackground>
     </section>

@@ -1,30 +1,5 @@
-const BASE = "/api/esign";
-
-async function request<T>(
-    path: string,
-    options: RequestInit & { params?: Record<string, string | number | undefined> } = {}
-): Promise<T> {
-    const { params, ...init } = options;
-    let url = `${BASE}${path}`;
-    if (params) {
-        const qs = new URLSearchParams();
-        Object.entries(params).forEach(([k, v]) => {
-            if (v !== undefined && v !== "") qs.set(k, String(v));
-        });
-        const str = qs.toString();
-        if (str) url += `?${str}`;
-    }
-    const res = await fetch(url, {
-        credentials: "include",
-        ...init,
-        headers: { "Content-Type": "application/json", ...init.headers },
-    });
-    if (!res.ok) {
-        const err = await res.json().catch(() => ({ message: res.statusText }));
-        throw Object.assign(new Error(err.message || "Request failed"), { response: { data: err } });
-    }
-    return res.json();
-}
+import { apiGet, apiPost, apiPostForm } from "./api-client";
+import { unwrapApiData } from "./api-envelope";
 
 
 export interface SignerInput {
@@ -45,7 +20,9 @@ export interface FieldPosition {
 export interface FieldInput {
     fieldId: string;
     label: string;
-    type: "signature" | "initials" | "date" | "text" | "checkbox";
+    type: "signature" | "initials" | "stamp" | "full_name" | "email_field" | "title" | "company"
+       | "date" | "date_signed" | "date_custom" | "text" | "number" | "phone" | "ssn_tfn"
+       | "checkbox" | "radio_group" | "dropdown" | "attachment" | "formula" | "hyperlink";
     required: boolean;
     position: FieldPosition;
     assignedTo?: string;
@@ -93,6 +70,7 @@ export interface ESignDocument {
     pendingCount?: number;
     completionPct?: number;
     auditTrail?: AuditEvent[];
+    sourceFileId?: string | null;
 }
 
 export interface AuditEvent {
@@ -109,68 +87,114 @@ export interface ListResponse {
     totalPages: number;
 }
 
-export const createESignDocument = async (formData: FormData) => {
-    const res = await fetch(`${BASE}`, {
-        method: "POST",
-        credentials: "include",
-        body: formData,
-    });
-    if (!res.ok) {
-        const err = await res.json().catch(() => ({ message: res.statusText }));
-        throw Object.assign(new Error(err.message), { response: { data: err } });
-    }
-    return res.json() as Promise<{ document: ESignDocument }>;
+type RawDoc = Omit<ESignDocument, "_id" | "status" | "signers"> & {
+    id: string;
+    status: string;
+    signers?: (Omit<Signer, "status"> & { status: string })[];
 };
 
-export const sendESignDocument = async (id: string, message?: string) =>
-    request<{ success: boolean }>(`/${id}/send`, {
-        method: "POST",
-        body: JSON.stringify({ message }),
-    });
+function normalizeDoc(raw: RawDoc): ESignDocument {
+    return {
+        ...raw,
+        _id: raw.id,
+        status: raw.status.toLowerCase() as ESignDocument["status"],
+        signers: (raw.signers ?? []).map((s) => ({
+            ...s,
+            status: s.status.toLowerCase() as Signer["status"],
+        })),
+    };
+}
+
+function extractRawDoc(payload: unknown): RawDoc {
+    if (!payload || typeof payload !== "object") {
+        throw new Error("Document payload is missing");
+    }
+
+    const record = payload as Record<string, unknown>;
+    const candidate =
+        record.document && typeof record.document === "object"
+            ? record.document
+            : record;
+
+    if (!candidate || typeof candidate !== "object" || typeof (candidate as { id?: unknown }).id !== "string") {
+        throw new Error("Document payload is invalid");
+    }
+
+    return candidate as RawDoc;
+}
+
+export const createESignDocument = async (formData: FormData) => {
+    const res = await apiPostForm<unknown>("/api/esign", formData);
+    const data = unwrapApiData<unknown>(res);
+    return { document: normalizeDoc(extractRawDoc(data)) };
+};
+
+export const sendESignDocument = async (id: string, message?: string) => {
+    const res = await apiPost<unknown>(`/api/esign/${id}/send`, { message });
+    return unwrapApiData<{ success: boolean }>(res);
+};
 
 export const listESignDocuments = async (params?: {
     page?: number;
     limit?: number;
     status?: string;
     search?: string;
-}) =>
-    request<ListResponse>("", {
-        method: "GET",
-        params: params as Record<string, string | number | undefined>,
-    });
+}) => {
+    const qs = new URLSearchParams();
+    if (params) {
+        Object.entries(params).forEach(([k, v]) => {
+            if (v !== undefined && v !== "") qs.set(k, String(v));
+        });
+    }
+    const str = qs.toString();
+    const res = await apiGet<unknown>(`/api/esign${str ? `?${str}` : ""}`);
+    const data = unwrapApiData<{ documents: RawDoc[]; total: number; page: number; totalPages: number }>(res);
+    return {
+        ...data,
+        documents: data.documents.map(normalizeDoc),
+    } as ListResponse;
+};
 
-export const getESignDocument = async (id: string) =>
-    request<{ document: ESignDocument }>(`/${id}`);
+export const getESignDocument = async (id: string) => {
+    const res = await apiGet<unknown>(`/api/esign/${id}`);
+    const data = unwrapApiData<unknown>(res);
+    return { document: normalizeDoc(extractRawDoc(data)) };
+};
 
-export const voidESignDocument = async (id: string, reason?: string) =>
-    request<{ success: boolean }>(`/${id}/void`, {
-        method: "POST",
-        body: JSON.stringify({ reason }),
-    });
+export const voidESignDocument = async (id: string, reason?: string) => {
+    const res = await apiPost<unknown>(`/api/esign/${id}/void`, { reason });
+    return unwrapApiData<{ success: boolean }>(res);
+};
 
-export const sendESignReminder = async (id: string) =>
-    request<{ success: boolean }>(`/${id}/remind`, { method: "POST", body: "{}" });
+export const sendESignReminder = async (id: string) => {
+    const res = await apiPost<unknown>(`/api/esign/${id}/remind`, {});
+    return unwrapApiData<{ success: boolean }>(res);
+};
 
 export const downloadSignedPdf = async (id: string): Promise<Blob> => {
-    const res = await fetch(`${BASE}/${id}/download`, { credentials: "include" });
+    const token = typeof window !== "undefined"
+        ? window.localStorage.getItem("portal360-access-token") ?? undefined
+        : undefined;
+    const res = await fetch(`/api/esign/${id}/download`, {
+        credentials: "include",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
     if (!res.ok) throw new Error("Download failed");
     return res.blob();
 };
 
-export const getPublicSigningInfo = async (token: string) =>
-    request<{ document: ESignDocument; signer: Signer; alreadySigned: boolean }>(
-        `/public/sign/${token}`,
-        { headers: {} }
-    );
+export const getPublicSigningInfo = async (token: string) => {
+    const res = await apiGet<unknown>(`/api/esign/public/sign/${token}`);
+    const data = unwrapApiData<{ document: RawDoc; signer: Signer; alreadySigned: boolean }>(res);
+    return { ...data, document: normalizeDoc(extractRawDoc(data.document)) };
+};
 
-export const submitSignature = async (token: string, fields: CompletedField[]) =>
-    request<{ success: boolean }>(`/public/${token}/sign`, {
-        method: "POST",
-        body: JSON.stringify({ fields }),
-    });
+export const submitSignature = async (token: string, fields: CompletedField[]) => {
+    const res = await apiPost<unknown>(`/api/esign/public/${token}/sign`, { fields });
+    return unwrapApiData<{ success: boolean }>(res);
+};
 
-export const declineDocument = async (token: string, reason?: string) =>
-    request<{ success: boolean }>(`/public/${token}/decline`, {
-        method: "POST",
-        body: JSON.stringify({ reason }),
-    });
+export const declineDocument = async (token: string, reason?: string) => {
+    const res = await apiPost<unknown>(`/api/esign/public/${token}/decline`, { reason });
+    return unwrapApiData<{ success: boolean }>(res);
+};

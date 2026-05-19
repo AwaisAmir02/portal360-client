@@ -77,13 +77,21 @@ const HOW_IT_WORKS = [
   { step: '04', title: 'Done', desc: 'Records are created and available immediately across the platform.' },
 ];
 
-export function ImportHub() {
+export function ImportHub({ variant = "standalone" }: { variant?: "standalone" | "marketplace" }) {
   const [activeModal, setActiveModal] = useState<ImportResourceType | null>(null);
   const [showBulk, setShowBulk] = useState(false);
   const [lastResult, setLastResult] = useState<{ type: ImportResourceType; success: number } | null>(null);
 
+  const isMarketplace = variant === "marketplace";
+
   return (
-    <div className="max-w-5xl mx-auto py-8 px-4 space-y-10">
+    <div
+      className={
+        isMarketplace
+          ? "w-full space-y-10"
+          : "mx-auto max-w-5xl space-y-10 px-4 py-8"
+      }
+    >
       {/* Page header */}
       <div>
         <div className="flex items-center gap-3 mb-2">
@@ -92,7 +100,11 @@ export function ImportHub() {
           </div>
           <div>
             <h1 className="text-2xl font-semibold">Data Import</h1>
-            <p className="text-sm text-muted-foreground">Bulk import records from CSV into any module</p>
+            <p className="text-sm text-muted-foreground">
+              {isMarketplace
+                ? "Bulk import CSV data into CRM, tasks, and team — alongside your connected apps."
+                : "Bulk import records from CSV into any module"}
+            </p>
           </div>
         </div>
       </div>

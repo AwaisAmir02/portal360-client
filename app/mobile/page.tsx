@@ -73,12 +73,6 @@ export default function MobilePage() {
                   >
                     Start Free Trial
                   </Link>
-                  <Link
-                    href="/contact"
-                    className="inline-flex h-11 items-center rounded-full border border-border bg-background px-6 text-sm font-semibold text-foreground transition hover:bg-muted"
-                  >
-                    Book a Demo
-                  </Link>
                 </div>
               </div>
 

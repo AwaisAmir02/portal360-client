@@ -10,19 +10,24 @@ import type {
   XeroBSReport,
   XeroDashboardBankTransaction,
   XeroDashboardFilters,
+  XeroDashboardHealth,
   XeroDashboardTenant,
   XeroFinancialDashboard,
   XeroPLFilters,
   XeroPLReport,
 } from "@/lib/xero-dashboard-types";
 
-function buildDashboardParams(filters: XeroDashboardFilters): URLSearchParams {
+function buildDashboardParams(
+  filters: XeroDashboardFilters,
+  extra?: { force?: boolean },
+): URLSearchParams {
   const sp = new URLSearchParams();
   if (filters.tenantIds?.length) {
     filters.tenantIds.forEach((id) => sp.append("tenantIds", id));
   }
   if (filters.fromDate) sp.set("fromDate", filters.fromDate);
   if (filters.toDate) sp.set("toDate", filters.toDate);
+  if (extra?.force) sp.set("force", "true");
   return sp;
 }
 
@@ -37,6 +42,21 @@ export function useXeroDashboardTenantsQuery(enabled = true) {
     },
     enabled,
     staleTime: 60_000,
+  });
+}
+
+export function useXeroDashboardHealthQuery(enabled = true) {
+  return useQuery({
+    queryKey: ["integrations", "xero", "dashboard", "health"],
+    queryFn: async () => {
+      const raw = await apiGet<ApiSuccessEnvelope<XeroDashboardHealth>>(
+        "/api/integrations/xero/dashboard/health",
+      );
+      return unwrapApiData(raw);
+    },
+    enabled,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: true,
   });
 }
 
@@ -68,7 +88,21 @@ export function useXeroDashboardQuery(
 export function useXeroDashboardRefreshMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: async (filters: XeroDashboardFilters) => {
+      const sp = buildDashboardParams(filters, { force: true });
+      const qs = sp.toString();
+      const raw = await apiGet<ApiSuccessEnvelope<XeroFinancialDashboard>>(
+        `/api/integrations/xero/dashboard${qs ? `?${qs}` : ""}`,
+      );
+      return unwrapApiData(raw);
+    },
+    onSuccess: async (data, filters) => {
+      const filterKey = {
+        tenantIds: filters.tenantIds ?? [],
+        fromDate: filters.fromDate ?? "",
+        toDate: filters.toDate ?? "",
+      };
+      qc.setQueryData(qk.xeroDashboard(filterKey), data);
       await qc.invalidateQueries({ queryKey: ["integrations", "xero", "dashboard"] });
     },
   });

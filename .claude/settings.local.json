@@ -1,7 +1,13 @@
 {
   "permissions": {
     "allow": [
-      "Bash(npx tsc *)"
+      "Bash(npx tsc *)",
+      "Bash(Get-ChildItem -Path \"d:\\\\laragon\\\\www\\\\Tussle Digital\\\\portal360-client\" -Force)",
+      "Bash(Select-Object Name)",
+      "Bash(findstr /i \"esign\")",
+      "Bash(Select-String \"esign\")",
+      "Read(//d/d/laragon/www/Tussle Digital/**)",
+      "Bash(xargs grep -l \"setToast\\\\|useState.*toast\")"
     ]
   }
 }

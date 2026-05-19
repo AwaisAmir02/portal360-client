@@ -71,6 +71,13 @@ export function TaskCard({
 }) {
   const cd = countdown(task);
   const compact = variant === "compact";
+  const customStatusStyle = task.customStatus?.color
+    ? {
+      backgroundColor: `${task.customStatus.color}1A`,
+      color: task.customStatus.color,
+      boxShadow: `inset 0 0 0 1px ${task.customStatus.color}40`,
+    }
+    : undefined;
 
   return (
     <motion.article
@@ -89,10 +96,11 @@ export function TaskCard({
           <span
             className={cn(
               "rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide",
-              statusStyle[task.status]
+              !task.customStatus && statusStyle[task.status],
             )}
+            style={customStatusStyle}
           >
-            {statusLabel[task.status]}
+            {task.customStatus?.name ?? statusLabel[task.status]}
           </span>
           {task.isRecurring && (
             <span className="flex items-center gap-1 rounded-full bg-purple-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-purple-700 ring-1 ring-purple-500/25 dark:text-purple-300">

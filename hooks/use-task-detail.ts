@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { apiGet, apiPost } from "@/lib/api-client";
+import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api-client";
 import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
 import { qk } from "@/lib/query-keys";
@@ -146,6 +146,14 @@ export type TaskDetailApi = {
   lodgementId?: string | null;
   isRecurring?: boolean;
   recurrenceRule?: unknown;
+  customStatusId?: string | null;
+  customStatus?: {
+    id: string;
+    name: string;
+    color: string;
+    awaitingClientApproval: boolean;
+    awaitingInternalApproval: boolean;
+  } | null;
 };
 
 export function useTaskDetailQuery(taskId: string | null, enabled: boolean) {
@@ -175,6 +183,53 @@ export function useAddTaskCommentMutation() {
         ApiSuccessEnvelope<unknown>,
         { content: string }
       >(`/api/tasks/${taskId}/comments`, { content });
+      return unwrapApiData(raw);
+    },
+    onSuccess: (_, { taskId }) => {
+      void qc.invalidateQueries({ queryKey: ["tasks", "detail", taskId] });
+      void qc.invalidateQueries({ queryKey: qk.tasks() });
+    },
+  });
+}
+
+export function useUpdateTaskCommentMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      taskId,
+      commentId,
+      content,
+    }: {
+      taskId: string;
+      commentId: string;
+      content: string;
+    }) => {
+      const raw = await apiPatch<
+        ApiSuccessEnvelope<unknown>,
+        { content: string }
+      >(`/api/tasks/${taskId}/comments/${commentId}`, { content });
+      return unwrapApiData(raw);
+    },
+    onSuccess: (_, { taskId }) => {
+      void qc.invalidateQueries({ queryKey: ["tasks", "detail", taskId] });
+      void qc.invalidateQueries({ queryKey: qk.tasks() });
+    },
+  });
+}
+
+export function useDeleteTaskCommentMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      taskId,
+      commentId,
+    }: {
+      taskId: string;
+      commentId: string;
+    }) => {
+      const raw = await apiDelete<ApiSuccessEnvelope<unknown>>(
+        `/api/tasks/${taskId}/comments/${commentId}`,
+      );
       return unwrapApiData(raw);
     },
     onSuccess: (_, { taskId }) => {

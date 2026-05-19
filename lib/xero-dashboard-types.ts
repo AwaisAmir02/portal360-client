@@ -84,9 +84,25 @@ export type XeroDashboardQuickStats = {
   netCashFlow: number;
 };
 
+export type XeroPrimaryStatus =
+  | "ok"
+  | "no_primary"
+  | "needs_reauth"
+  | "disconnected";
+
+export type XeroDashboardHealth = {
+  primaryStatus: XeroPrimaryStatus;
+  cacheOnly: boolean;
+  primaryTenantId: string | null;
+  primaryTenantName: string | null;
+  lastSyncAt: string | null;
+};
+
 export type XeroFinancialDashboard = {
   tenantsIncluded: { tenantId: string; tenantName: string }[];
   window: { from: string; to: string };
+  primaryStatus: XeroPrimaryStatus;
+  cacheOnly: boolean;
   summary: XeroDashboardSummary;
   balanceSheet: XeroDashboardBalanceSheet;
   profitAndLoss: XeroDashboardProfitAndLoss;

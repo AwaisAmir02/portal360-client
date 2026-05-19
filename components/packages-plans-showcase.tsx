@@ -4,8 +4,12 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PricingCard } from "@/components/pricing/PricingCard";
 import type { Plan } from "@/lib/plans";
-import { apiGet, apiPost } from "@/lib/api-client";
-import { normalizeAddons, normalizePlans } from "@/lib/plans";
+import { apiErrorMessage, apiGet, apiPost } from "@/lib/api-client";
+import {
+  normalizeAddons,
+  normalizePlans,
+  resolvePlanIdForBillingCycle,
+} from "@/lib/plans";
 import { useSubscriptionQuery } from "@/hooks/use-subscription";
 import { portalSessionQueryKey } from "@/hooks/use-portal-session";
 import { qk } from "@/lib/query-keys";
@@ -65,41 +69,43 @@ export function PackagesPlansShowcase({
 
   const onUpgradePlan = async (planId: string) => {
     if (!canUpgrade || !upgradeMode) return;
-    setBusyPlanId(planId);
+    const resolvedPlanId = resolvePlanIdForBillingCycle(plans, planId, billingCycle);
+    setBusyPlanId(resolvedPlanId);
+    setPlanError(null);
     try {
+      const cycle = billingCycle === "annual" ? "YEARLY" : "MONTHLY";
       await apiPost("/api/billing/select-plan", {
-        planId,
-        billingCycle: billingCycle === "annual" ? "YEARLY" : "MONTHLY",
+        planId: resolvedPlanId,
+        billingCycle: cycle,
       });
-      const plan = plans.find((p) => p.id === planId);
+      const plan = plans.find((p) => p.id === resolvedPlanId);
       const monthly = plan?.monthlyPrice ?? 0;
       const isPaid = typeof monthly === "number" && monthly > 0;
       if (isPaid && typeof window !== "undefined") {
         const origin = window.location.origin;
-        try {
-          const checkout = await apiPost<{ data?: { url?: string }; url?: string }>(
-            "/api/billing/stripe/checkout-session",
-            {
-              planId,
-              billingCycle: billingCycle === "annual" ? "YEARLY" : "MONTHLY",
-              successUrl: `${origin}/dashboard?checkout=success`,
-              cancelUrl: `${origin}/packages?checkout=cancel`,
-            },
-          );
-          const url = checkout?.data?.url ?? checkout?.url;
-          if (url) {
-            window.location.href = url;
-            return;
-          }
-        } catch {
-          // Stripe optional
+        const checkout = await apiPost<{ data?: { url?: string }; url?: string }>(
+          "/api/billing/stripe/checkout-session",
+          {
+            planId: resolvedPlanId,
+            billingCycle: cycle,
+            successUrl: `${origin}/billing/activate?session_id={CHECKOUT_SESSION_ID}`,
+            cancelUrl: `${origin}/packages?checkout=cancel`,
+          },
+        );
+        const url = checkout?.data?.url ?? checkout?.url;
+        if (url) {
+          window.location.href = url;
+          return;
         }
+        setPlanError(
+          "Plan updated but Stripe checkout could not start. Open Billing from settings to add your card.",
+        );
       }
       await queryClient.invalidateQueries({ queryKey: portalSessionQueryKey });
       await queryClient.invalidateQueries({ queryKey: qk.billingSubscription });
       await queryClient.invalidateQueries({ queryKey: qk.tenantUsage });
     } catch (e) {
-      setPlanError((e as Error)?.message ?? "Could not update plan.");
+      setPlanError(apiErrorMessage(e) ?? "Could not update plan.");
     } finally {
       setBusyPlanId(null);
     }

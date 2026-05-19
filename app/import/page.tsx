@@ -1,7 +1,8 @@
-import { ImportHub } from '@/components/import/ImportHub';
+import { redirect } from "next/navigation";
 
-export const metadata = { title: 'Data Import' };
+export const metadata = { title: "Data Import" };
 
+/** Legacy route — Data Import lives under Marketplace. */
 export default function ImportPage() {
-  return <ImportHub />;
+  redirect("/marketplace/import");
 }

@@ -1,10 +1,22 @@
 "use client";
 import React, { useState, useRef, useCallback, useEffect } from "react";
-import { PenLine, Type, Calendar, CheckSquare, Hash, Trash2, Copy, Move } from "lucide-react";
+import {
+  PenLine, Type, Calendar, CheckSquare, Hash, Trash2, Copy, Move,
+  User, Mail, Building2, Briefcase, Phone, FileUp, Link2, Calculator,
+  List, ChevronDown, Circle, Stamp, AtSign, Clock,
+} from "lucide-react";
+
+export type FieldType =
+  | "signature" | "initials" | "stamp"
+  | "full_name" | "email_field" | "title" | "company"
+  | "date" | "date_signed" | "date_custom"
+  | "text" | "number" | "phone" | "ssn_tfn"
+  | "checkbox" | "radio_group" | "dropdown"
+  | "attachment" | "formula" | "hyperlink";
 
 export interface PlacedField {
   fieldId: string;
-  type: "signature" | "initials" | "date" | "text" | "checkbox";
+  type: FieldType;
   label: string;
   required: boolean;
   assignedTo: string;
@@ -13,6 +25,7 @@ export interface PlacedField {
   y: number;
   width: number;
   height: number;
+  properties?: Record<string, unknown>;
 }
 
 interface Signer {
@@ -28,13 +41,60 @@ interface Props {
   pageCount?: number;
 }
 
-const FIELD_TYPES = [
-  { type: "signature" as const, label: "Signature", icon: PenLine, w: 32, h: 10, color: "#2563eb" },
-  { type: "initials" as const, label: "Initials", icon: Hash, w: 16, h: 8, color: "#7c3aed" },
-  { type: "date" as const, label: "Date", icon: Calendar, w: 22, h: 6, color: "#0891b2" },
-  { type: "text" as const, label: "Text", icon: Type, w: 28, h: 6, color: "#059669" },
-  { type: "checkbox" as const, label: "Checkbox", icon: CheckSquare, w: 6, h: 6, color: "#d97706" },
+const FIELD_CATEGORIES = [
+  {
+    label: "Signature",
+    fields: [
+      { type: "signature" as FieldType, label: "Signature", icon: PenLine, w: 32, h: 10, color: "#2563eb" },
+      { type: "initials" as FieldType, label: "Initials", icon: Hash, w: 16, h: 8, color: "#7c3aed" },
+      { type: "stamp" as FieldType, label: "Stamp", icon: Stamp, w: 18, h: 8, color: "#6d28d9" },
+    ],
+  },
+  {
+    label: "Identity",
+    fields: [
+      { type: "full_name" as FieldType, label: "Full Name", icon: User, w: 28, h: 6, color: "#0f766e" },
+      { type: "email_field" as FieldType, label: "Email", icon: AtSign, w: 28, h: 6, color: "#0369a1" },
+      { type: "title" as FieldType, label: "Title", icon: Briefcase, w: 22, h: 6, color: "#92400e" },
+      { type: "company" as FieldType, label: "Company", icon: Building2, w: 28, h: 6, color: "#1e40af" },
+    ],
+  },
+  {
+    label: "Date",
+    fields: [
+      { type: "date" as FieldType, label: "Date", icon: Calendar, w: 22, h: 6, color: "#0891b2" },
+      { type: "date_signed" as FieldType, label: "Date Signed", icon: Clock, w: 22, h: 6, color: "#0e7490" },
+      { type: "date_custom" as FieldType, label: "Date (Custom)", icon: Calendar, w: 22, h: 6, color: "#155e75" },
+    ],
+  },
+  {
+    label: "Input",
+    fields: [
+      { type: "text" as FieldType, label: "Text", icon: Type, w: 28, h: 6, color: "#059669" },
+      { type: "number" as FieldType, label: "Number", icon: Hash, w: 18, h: 6, color: "#047857" },
+      { type: "phone" as FieldType, label: "Phone", icon: Phone, w: 22, h: 6, color: "#065f46" },
+      { type: "ssn_tfn" as FieldType, label: "TFN / SSN", icon: Hash, w: 22, h: 6, color: "#7f1d1d" },
+    ],
+  },
+  {
+    label: "Choice",
+    fields: [
+      { type: "checkbox" as FieldType, label: "Checkbox", icon: CheckSquare, w: 6, h: 6, color: "#d97706" },
+      { type: "radio_group" as FieldType, label: "Radio Group", icon: Circle, w: 22, h: 16, color: "#b45309" },
+      { type: "dropdown" as FieldType, label: "Dropdown", icon: ChevronDown, w: 28, h: 6, color: "#92400e" },
+    ],
+  },
+  {
+    label: "Other",
+    fields: [
+      { type: "attachment" as FieldType, label: "Attachment", icon: FileUp, w: 24, h: 8, color: "#6b7280" },
+      { type: "formula" as FieldType, label: "Formula", icon: Calculator, w: 22, h: 6, color: "#4338ca" },
+      { type: "hyperlink" as FieldType, label: "Hyperlink", icon: Link2, w: 24, h: 5, color: "#1d4ed8" },
+    ],
+  },
 ];
+
+const FIELD_TYPES = FIELD_CATEGORIES.flatMap((c) => c.fields);
 
 const SIGNER_COLORS = [
   { bg: "#dbeafe", border: "#2563eb", text: "#1d4ed8", light: "#eff6ff" },
@@ -297,19 +357,32 @@ const ESignPdfEditor: React.FC<Props> = ({
           <p className="text-[10px] font-black text-default-400 uppercase tracking-widest">Field Types</p>
           <p className="text-xs text-default-400 mt-0.5">Drag onto document</p>
         </div>
-        <div className="flex-1 p-3 space-y-1.5 overflow-y-auto">
-          {FIELD_TYPES.map(ft => {
-            const Icon = ft.icon;
-            return (
-              <div key={ft.type} draggable onDragStart={e => handleToolbarDragStart(e, ft)}
-                className="flex items-center gap-2.5 p-2.5 rounded-lg border border-default-200 bg-default-50 cursor-grab active:cursor-grabbing hover:border-primary hover:bg-primary-50 transition-all group select-none"
-                style={{ borderLeftColor: ft.color, borderLeftWidth: 3 }}>
-                <Icon className="h-4 w-4 flex-shrink-0" style={{ color: ft.color }} />
-                <span className="text-xs font-semibold text-default-700">{ft.label}</span>
-                <Move className="h-3 w-3 ml-auto text-default-300 group-hover:text-default-400" />
+        <div className="flex-1 p-2 overflow-y-auto space-y-3">
+          {FIELD_CATEGORIES.map((cat) => (
+            <div key={cat.label}>
+              <p className="mb-1 px-1 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
+                {cat.label}
+              </p>
+              <div className="space-y-1">
+                {cat.fields.map((ft) => {
+                  const Icon = ft.icon;
+                  return (
+                    <div
+                      key={ft.type}
+                      draggable
+                      onDragStart={(e) => handleToolbarDragStart(e, ft)}
+                      className="flex cursor-grab items-center gap-2 rounded-lg border border-default-200 bg-default-50 px-2.5 py-1.5 transition-all hover:border-primary hover:bg-primary-50 active:cursor-grabbing group select-none"
+                      style={{ borderLeftColor: ft.color, borderLeftWidth: 3 }}
+                    >
+                      <Icon className="size-3.5 shrink-0" style={{ color: ft.color }} />
+                      <span className="flex-1 text-[11px] font-semibold text-default-700">{ft.label}</span>
+                      <Move className="size-3 text-default-300 group-hover:text-default-400" />
+                    </div>
+                  );
+                })}
               </div>
-            );
-          })}
+            </div>
+          ))}
         </div>
         {signers.length > 0 && (
           <div className="border-t border-default-100 p-3 space-y-1.5">

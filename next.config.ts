@@ -2,7 +2,24 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
 
-import { resolveBackendOrigin } from "./lib/backend-default-origin";
+/** Inlined for Azure runtime — deploy package may omit `./lib` (only `.next` + config). */
+const SIMPLE_ICONS_VERSION = "11.14.0";
+
+function resolveBackendOrigin(): string {
+  const raw =
+    process.env.NEXT_PUBLIC_API_BASE_URL ||
+    process.env.NEXT_PUBLIC_BACKEND_URL ||
+    process.env.BACKEND_URL ||
+    "";
+  const trimmed = raw.replace(/\/$/, "");
+  if (trimmed) return trimmed;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "Set BACKEND_URL, NEXT_PUBLIC_BACKEND_URL, or NEXT_PUBLIC_API_BASE_URL for portal360_web.",
+    );
+  }
+  return "http://127.0.0.1:8080";
+}
 
 /** Absolute app root — must match `portal360_web` so Turbopack does not resolve from `~/` or `Documents/tussle`. */
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)));
@@ -12,6 +29,24 @@ const nm = (pkg: string) => path.join(projectRoot, "node_modules", pkg);
 const backend = resolveBackendOrigin();
 
 const nextConfig: NextConfig = {
+  experimental: {
+    optimizePackageImports: [
+      "lucide-react",
+      "recharts",
+      "framer-motion",
+      "@heroui/react",
+      "date-fns",
+    ],
+  },
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "cdn.jsdelivr.net",
+        pathname: `/npm/simple-icons@${SIMPLE_ICONS_VERSION}/icons/**`,
+      },
+    ],
+  },
   /** Monorepo / stray lockfiles: keep tracing & imports anchored to this app. */
   outputFileTracingRoot: projectRoot,
   turbopack: {

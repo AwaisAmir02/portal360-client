@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiGet, apiPost } from "@/lib/api-client";
+import { apiGet, apiPatch, apiPost } from "@/lib/api-client";
 import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
 import { qk } from "@/lib/query-keys";
@@ -18,6 +18,42 @@ export type XeroConnectionStatus = {
 
 export type XeroPushEntity = "contact" | "invoice";
 
+export type XeroAccountingSettings = {
+  revenueAccountCode?: string;
+  expenseAccountCode?: string;
+  paymentAccountCode?: string;
+  defaultSalesTaxType?: string;
+  defaultPurchaseTaxType?: string;
+};
+
+export type XeroOAuthScopeDescription = {
+  scope: string;
+  label: string;
+  purpose: string;
+};
+
+export type IntegrationSyncLogRecord = {
+  id: string;
+  provider: string;
+  syncDirection: string;
+  entityType: string;
+  entityId: string | null;
+  operation: string;
+  status: string;
+  errorMessage: string | null;
+  retryCount: number;
+  triggeredBy: string | null;
+  durationMs: number | null;
+  createdAt: string;
+};
+
+export type IntegrationSyncLogsResponse = {
+  records: IntegrationSyncLogRecord[];
+  total: number;
+  take: number;
+  skip: number;
+};
+
 // ─── Status ───────────────────────────────────────────────────────────────────
 
 export function useXeroStatusQuery(enabled = true) {
@@ -31,6 +67,53 @@ export function useXeroStatusQuery(enabled = true) {
     },
     enabled,
     refetchOnWindowFocus: true,
+  });
+}
+
+// ─── OAuth scopes (consent screen) ────────────────────────────────────────────
+
+export function useXeroOAuthScopesQuery(enabled = true) {
+  return useQuery({
+    queryKey: qk.xeroOAuthScopes,
+    queryFn: async () => {
+      const raw = await apiGet<
+        ApiSuccessEnvelope<{ scopes: XeroOAuthScopeDescription[] }>
+      >("/api/integrations/xero/oauth-scopes");
+      return unwrapApiData(raw)?.scopes ?? [];
+    },
+    enabled,
+    staleTime: 60_000,
+  });
+}
+
+// ─── Accounting settings ──────────────────────────────────────────────────────
+
+export function useXeroAccountingSettingsQuery(enabled = true) {
+  return useQuery({
+    queryKey: qk.xeroAccountingSettings,
+    queryFn: async () => {
+      const raw = await apiGet<
+        ApiSuccessEnvelope<{ connected: boolean; settings: XeroAccountingSettings }>
+      >("/api/integrations/xero/accounting-settings");
+      return unwrapApiData(raw);
+    },
+    enabled,
+  });
+}
+
+export function useUpdateXeroAccountingSettingsMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: Partial<XeroAccountingSettings>) => {
+      const raw = await apiPatch<
+        ApiSuccessEnvelope<{ settings: XeroAccountingSettings }>,
+        Partial<XeroAccountingSettings>
+      >("/api/integrations/xero/accounting-settings", body);
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.xeroAccountingSettings });
+    },
   });
 }
 
@@ -54,16 +137,42 @@ export function useXeroPushEntityMutation(entity: XeroPushEntity) {
 
 // ─── Sync logs ────────────────────────────────────────────────────────────────
 
-export type IntegrationSyncLog = {
-  id: string;
-  provider: string;
-  entityType: string;
-  status: "success" | "error" | "pending";
-  syncedAt: string | null;
-  errorMessage?: string | null;
-  recordCount?: number | null;
-};
+export function useXeroSyncLogsQuery(params?: {
+  entityType?: string;
+  status?: string;
+  take?: number;
+  skip?: number;
+  enabled?: boolean;
+}) {
+  return useQuery({
+    queryKey: [
+      "integrations",
+      "xero",
+      "sync-logs",
+      params?.entityType ?? "",
+      params?.status ?? "",
+      params?.take ?? 50,
+      params?.skip ?? 0,
+    ],
+    queryFn: async () => {
+      const sp = new URLSearchParams();
+      if (params?.entityType) sp.set("entityType", params.entityType);
+      if (params?.status) sp.set("status", params.status);
+      sp.set("take", String(params?.take ?? 50));
+      sp.set("skip", String(params?.skip ?? 0));
+      const raw = await apiGet<ApiSuccessEnvelope<IntegrationSyncLogsResponse>>(
+        `/api/integrations/xero/sync-logs?${sp.toString()}`,
+      );
+      return unwrapApiData(raw) ?? { records: [], total: 0, take: 50, skip: 0 };
+    },
+    enabled: params?.enabled ?? true,
+    staleTime: 60_000,
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
+  });
+}
 
+/** @deprecated Use useXeroSyncLogsQuery for Xero provider-specific logs */
 export function useIntegrationSyncLogsQuery(params: {
   provider: string;
   entityId?: string;
@@ -71,22 +180,10 @@ export function useIntegrationSyncLogsQuery(params: {
   limit?: number;
   enabled?: boolean;
 }) {
-  return useQuery({
-    queryKey: qk.integrationSyncLogs(
-      params.provider,
-      params.entityId ?? "",
-      params.entityType ?? "",
-    ),
-    queryFn: async () => {
-      const sp = new URLSearchParams();
-      if (params.entityId) sp.set("portalEntityId", params.entityId);
-      if (params.entityType) sp.set("entityType", params.entityType);
-      if (params.limit) sp.set("limit", String(params.limit));
-      const raw = await apiGet<ApiSuccessEnvelope<IntegrationSyncLog[]>>(
-        `/api/integrations/${params.provider}/sync-logs?${sp.toString()}`,
-      );
-      return unwrapApiData(raw) ?? [];
-    },
-    enabled: params.enabled ?? true,
+  const isXero = params.provider.toLowerCase() === "xero";
+  return useXeroSyncLogsQuery({
+    entityType: params.entityType,
+    take: params.limit,
+    enabled: (params.enabled ?? true) && isXero,
   });
 }

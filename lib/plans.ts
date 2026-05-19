@@ -363,3 +363,34 @@ export function normalizePlans(payload: unknown): Plan[] {
     })
     .filter(Boolean) as Plan[];
 }
+
+/** Pick monthly/yearly variant for a plan family (onboarding + upgrades). */
+export function resolvePlanIdForBillingCycle(
+  plans: Plan[],
+  planId: string,
+  billingCycle: "monthly" | "annual",
+): string {
+  const picked = plans.find((p) => p.id === planId);
+  if (!picked?.family || picked.family === "discovery") return planId;
+  const exactCode =
+    billingCycle === "annual" ? `${picked.family}_yearly` : `${picked.family}_monthly`;
+  return (
+    plans.find((p) => p.code === exactCode)?.id ??
+    plans.find(
+      (p) => p.family === picked.family && p.billingInterval === billingCycle,
+    )?.id ??
+    planId
+  );
+}
+
+export function planSupportsUserCount(plan: Plan, requestedUsers: number): boolean {
+  if (plan.userLimitMax === null) return true;
+  if (typeof plan.userLimitMax !== "number") return false;
+  return requestedUsers <= plan.userLimitMax;
+}
+
+export function pickRecommendedPlan(plans: Plan[], requestedUsers: number): Plan | null {
+  const supported = plans.filter((p) => planSupportsUserCount(p, requestedUsers));
+  if (!supported.length) return plans[plans.length - 1] ?? null;
+  return supported[supported.length - 1] ?? null;
+}

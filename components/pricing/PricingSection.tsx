@@ -1,17 +1,21 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { motion } from "framer-motion";
 import { CheckCircle2, Loader2 } from "lucide-react";
 
+import { GetStartedPlanCard } from "@/components/pricing/get-started-plan-card";
 import { apiErrorMessage, apiGet } from "@/lib/api-client";
+import {
+  getDisplayPlans,
+  pickRecommendedPlan,
+  planSupportsUsers,
+} from "@/lib/plan-display";
+import { marketingRoutes } from "@/lib/marketing-routes";
 import type { Plan } from "@/lib/plans";
-import { normalizeAddons, normalizePlans } from "@/lib/plans";
-import { PricingCard } from "@/components/pricing/PricingCard";
+import { normalizePlans } from "@/lib/plans";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
-import type { Addon } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 import { DotGrid, PlusMark, FloatDot, CircleRing, DashedLine, CornerBracket } from "@/components/ui/decorative-elements";
 
@@ -27,26 +31,17 @@ export function PricingSection() {
     },
   });
 
-  const { data: addonsData } = useQuery<Addon[], unknown>({
-    queryKey: ["addons", "billing"],
-    queryFn: async () => {
-      const payload = await apiGet<unknown>("/api/billing/addons");
-      return normalizeAddons(payload) ?? [];
-    },
-  });
-  const addonCount = addonsData?.length ?? 0;
+  const [requestedUsers, setRequestedUsers] = useState(5);
 
-  const visiblePlans = useMemo(() => (data ?? []).slice(0, 4), [data]);
+  const displayPlans = useMemo(
+    () => getDisplayPlans(data ?? [], billingCycle),
+    [data, billingCycle],
+  );
 
-  const mostPopularId = useMemo(() => {
-    if (!visiblePlans.length) return null;
-    const best = visiblePlans.reduce<Plan | null>((acc, p) => {
-      const pDiscount = p.discountPercentage ?? 0;
-      const accDiscount = acc?.discountPercentage ?? 0;
-      return pDiscount > accDiscount ? p : acc;
-    }, null);
-    return best?.id ?? visiblePlans[0]?.id ?? null;
-  }, [visiblePlans]);
+  const recommendedPlan = useMemo(
+    () => pickRecommendedPlan(displayPlans, requestedUsers),
+    [displayPlans, requestedUsers],
+  );
 
   if (isLoading) {
     return (
@@ -72,7 +67,7 @@ export function PricingSection() {
     );
   }
 
-  if (!visiblePlans.length) {
+  if (!displayPlans.length) {
     return (
       <section
         id="pricing"
@@ -102,7 +97,9 @@ export function PricingSection() {
               <Button
                 className="mt-5 w-full"
                 variant="secondary"
-                onClick={() => (window.location.href = "/packages")}
+                onClick={() => {
+                  window.location.href = marketingRoutes.getStarted;
+                }}
               >
                 Start onboarding
               </Button>
@@ -178,34 +175,45 @@ export function PricingSection() {
           </div>
         </div>
 
-        {/* ── Pricing cards — wrapped in one big outer card ── */}
-        <div className="rounded-3xl border border-border bg-card p-4 shadow-lg md:p-6">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4 lg:items-end">
-            {visiblePlans.map((plan) => {
-              const isPopular = plan.id === mostPopularId;
-              return (
-                <motion.div
-                  key={plan.id}
-                  initial={{ opacity: 0, y: 16 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, margin: "-60px" }}
-                  transition={{ duration: 0.35, ease: "easeOut" }}
-                  animate={isPopular ? { y: -16 } : { y: 0 }}
-                  className={cn("h-full", isPopular ? "z-10" : "z-0")}
-                  style={undefined}
-                >
-                  <PricingCard
-                    plan={plan}
-                    mostPopular={isPopular}
-                    billingCycle={billingCycle}
-                    addonCount={addonCount}
-                    ctaHref={`/get-started?plan=${encodeURIComponent(plan.id)}`}
-                    ctaLabel={isPopular ? "Start with Most Popular" : "Choose plan"}
-                  />
-                </motion.div>
-              );
-            })}
+        <div className="mx-auto mt-10 max-w-xl text-left">
+          <label htmlFor="team-size" className="text-sm font-semibold text-foreground">
+            How many users do you need?
+          </label>
+          <input
+            id="team-size"
+            type="range"
+            min={1}
+            max={30}
+            step={1}
+            value={requestedUsers}
+            onChange={(e) => setRequestedUsers(Number(e.target.value))}
+            className="mt-3 h-2.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+          />
+          <div className="mt-2 flex justify-between text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+            <span>1</span>
+            <span>5</span>
+            <span>15</span>
+            <span>30+</span>
           </div>
+          {recommendedPlan ? (
+            <p className="mt-3 text-sm text-muted-foreground">
+              <span className="font-semibold text-foreground">{recommendedPlan.name}</span> is the best fit for{" "}
+              <span className="font-semibold text-foreground">{requestedUsers}</span> users.
+            </p>
+          ) : null}
+        </div>
+
+        <div className="mt-10 grid grid-cols-1 gap-5 xl:grid-cols-4">
+          {displayPlans.map((plan) => (
+            <GetStartedPlanCard
+              key={plan.id}
+              plan={plan}
+              billingCycle={billingCycle}
+              isRecommended={recommendedPlan?.id === plan.id}
+              supportsUsers={planSupportsUsers(plan, requestedUsers)}
+              href={`${marketingRoutes.getStarted}?plan=${encodeURIComponent(plan.id)}`}
+            />
+          ))}
         </div>
 
         {/* ── Bottom help strip ── */}
@@ -218,8 +226,10 @@ export function PricingSection() {
           </div>
           <Button
             variant="secondary"
-            onClick={() => (window.location.href = "/contact")}
             className="shrink-0"
+            onClick={() => {
+              window.location.href = marketingRoutes.contact;
+            }}
           >
             Talk to Sales
           </Button>

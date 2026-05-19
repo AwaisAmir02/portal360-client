@@ -1,8 +1,10 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { apiErrorMessage, apiGet } from "@/lib/api-client";
+import { hasPortalSessionToken } from "@/lib/portal-logout";
 
 export const portalSessionQueryKey = ["portal", "session"] as const;
 
@@ -46,17 +48,33 @@ async function fetchPortalSession(): Promise<PortalSessionPayload> {
   return { userRes, clientRes };
 }
 
+function subscribePortalAuthChanged(onStoreChange: () => void) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("portal360-auth-changed", onStoreChange);
+  return () => window.removeEventListener("portal360-auth-changed", onStoreChange);
+}
+
+export function useHasPortalSessionToken() {
+  return useSyncExternalStore(
+    subscribePortalAuthChanged,
+    hasPortalSessionToken,
+    () => false,
+  );
+}
+
 export function usePortalSession() {
+  const hasToken = useHasPortalSessionToken();
+
   return useQuery({
     queryKey: portalSessionQueryKey,
     queryFn: fetchPortalSession,
-    /** Avoid SSR: `getAccessToken()` is undefined on the server → 401 and cached error → sign-in loop after login. */
-    enabled: typeof window !== "undefined",
+    /** No token → skip API (avoids 401 redirect on marketing home after logout). */
+    enabled: typeof window !== "undefined" && hasToken,
     staleTime: 60_000,
     gcTime: 300_000,
     retry: 2,
     retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 8000),
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
   });
 }
 

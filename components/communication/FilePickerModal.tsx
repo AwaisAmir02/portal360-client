@@ -13,9 +13,21 @@ type Props = {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   onSelect: (file: UserPersonalFileRow) => void;
+  title?: string;
+  description?: string;
+  emptyLabel?: string;
+  fileFilter?: (file: UserPersonalFileRow) => boolean;
 };
 
-export function FilePickerModal({ open, onOpenChange, onSelect }: Props) {
+export function FilePickerModal({
+  open,
+  onOpenChange,
+  onSelect,
+  title = "Attach from File Center",
+  description = "Pick an existing upload; click to insert the link.",
+  emptyLabel = "No files found. Upload in File Center, then try again.",
+  fileFilter,
+}: Props) {
   const { data, isLoading, isError, refetch } = useUserPersonalWorkspaceQuery();
   const [q, setQ] = React.useState("");
 
@@ -24,7 +36,7 @@ export function FilePickerModal({ open, onOpenChange, onSelect }: Props) {
   }, [open]);
 
   const files = React.useMemo(() => {
-    const rows = data?.files ?? [];
+    const rows = (data?.files ?? []).filter((file) => (fileFilter ? fileFilter(file) : true));
     if (!q.trim()) return rows;
     const term = q.trim().toLowerCase();
     return rows.filter((f) =>
@@ -54,8 +66,8 @@ export function FilePickerModal({ open, onOpenChange, onSelect }: Props) {
         >
           <div className="flex items-center justify-between border-b border-border/60 px-4 py-3 dark:border-white/10">
             <div>
-              <p className="text-sm font-semibold text-foreground">Attach from File Center</p>
-              <p className="text-[11px] text-muted-foreground">Pick an existing upload; click to insert the link.</p>
+              <p className="text-sm font-semibold text-foreground">{title}</p>
+              <p className="text-[11px] text-muted-foreground">{description}</p>
             </div>
             <button
               type="button"
@@ -95,7 +107,7 @@ export function FilePickerModal({ open, onOpenChange, onSelect }: Props) {
               </div>
             ) : files.length === 0 ? (
               <div className="rounded-xl border border-dashed border-border/70 p-6 text-center text-sm text-muted-foreground">
-                No files found. Upload in File Center, then try again.
+                {emptyLabel}
               </div>
             ) : (
               <ul className="space-y-2">

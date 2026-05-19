@@ -26,7 +26,7 @@ import {
 } from "@/components/tasks/TaskAnalyticsPanels";
 import type { DashboardPeriod } from "@/lib/dashboard-chart-data";
 import {
-  useTasksListQuery,
+  useTasksListItemsQuery,
   useUpdateTaskMutation,
   type ApiTaskRow,
 } from "@/hooks/use-tasks-list";
@@ -42,6 +42,8 @@ import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session
 import { useCrmEntities } from "@/hooks/crm/use-crm";
 import { mapApiTaskToPortal } from "@/lib/map-api-task";
 import { canReceiveTaskAssignment } from "@/lib/task-assignees";
+import { useTaskStatusesQuery } from "@/hooks/use-task-statuses";
+import { useTransitionTaskStatusMutation } from "@/hooks/use-approvals";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
@@ -156,7 +158,14 @@ export function TaskManagementView({
     return undefined;
   }, [assigned, userId]);
 
-  const { data: apiTasks, isLoading, isError, refetch } = useTasksListQuery(tasksListFilters);
+  const {
+    data: apiTasks = [],
+    total: tasksTotal = 0,
+    hasMore: tasksHasMore,
+    isLoading,
+    isError,
+    refetch,
+  } = useTasksListItemsQuery({ ...tasksListFilters, pageSize: 500 });
   const { data: worksheets = [], isLoading: wsLoading } = useWorksheetsListQuery();
   const { data: crmEntitiesData } = useCrmEntities();
   const createWs = useCreateWorksheetMutation();
@@ -165,6 +174,8 @@ export function TaskManagementView({
   const duplicateTask = useDuplicateTaskMutation();
   const deleteTask = useDeleteTaskMutation();
   const updateTask = useUpdateTaskMutation();
+  const transitionTaskStatus = useTransitionTaskStatusMutation();
+  const { data: customStatuses = [] } = useTaskStatusesQuery(showCreateForms);
   const { data: checklistTemplates = [] } = useChecklistTemplatesQuery(showCreateForms);
   const { data: teamMembers = [], isLoading: teamLoading } = useTeamMembersQuery({
     enabled: showCreateForms,
@@ -555,7 +566,6 @@ export function TaskManagementView({
       return { ...prev, [selectedWorksheetForLinks]: [...curr, viewId] };
     });
     setWorksheetView(viewId);
-    setSheetViewMenuOpen(false);
   };
 
   const handleClearFilters = () => {
@@ -1163,9 +1173,13 @@ export function TaskManagementView({
                     </motion.div>
                   ) : (
                     <motion.div key="kanban" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="space-y-2">
+                      <p className="text-xs text-muted-foreground">
+                        Board columns follow your configured task statuses.
+                      </p>
                       <TaskKanbanView
                         tasks={filtered}
-                        canMove
+                        customStatuses={customStatuses}
+                        canMove={role === "USER"}
                         adjustDueDateOnStatusMove={role === "USER"}
                         onOpenTask={setModalTask}
                         duplicatingTaskId={duplicatingTaskId}
@@ -1177,6 +1191,7 @@ export function TaskManagementView({
                         } : undefined}
                         onDeleteTask={showCreateForms ? (t) => setDeleteConfirmTask(t) : undefined}
                         updateTask={updateTask}
+                        transitionTaskStatus={transitionTaskStatus}
                       />
                     </motion.div>
                   )}
@@ -1197,7 +1212,10 @@ export function TaskManagementView({
             )}
 
             <p className="text-center text-[11px] text-muted-foreground">
-              Showing {filtered.length} of {portalTasks.length} tasks
+              Showing {filtered.length} of {portalTasks.length} loaded
+              {tasksTotal > portalTasks.length ? ` (${tasksTotal} total` : ""}
+              {tasksHasMore ? "; filter by worksheet or use search for more" : ""}
+              {tasksTotal > portalTasks.length ? ")" : ""}
             </p>
 
             <TaskDetailModal task={modalTask} open={modalTask !== null} onClose={() => setModalTask(null)} role={role} teamMembers={teamMembers} />

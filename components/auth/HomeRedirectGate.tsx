@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
-import { usePortalSession } from "@/hooks/use-portal-session";
+import { useHasPortalSessionToken, usePortalSession } from "@/hooks/use-portal-session";
 
 /**
  * Redirects authenticated users from the marketing home page to /dashboard.
@@ -11,13 +11,14 @@ import { usePortalSession } from "@/hooks/use-portal-session";
  */
 export function HomeRedirectGate() {
   const router = useRouter();
+  const hasToken = useHasPortalSessionToken();
   const { data } = usePortalSession();
 
   useEffect(() => {
-    if (data?.userRes?.data) {
+    if (hasToken && data?.userRes?.data) {
       router.replace("/dashboard");
     }
-  }, [data, router]);
+  }, [hasToken, data, router]);
 
   return null;
 }

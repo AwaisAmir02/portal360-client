@@ -37,6 +37,8 @@ import { VerifimeOnboardingModal } from "@/components/verifime/VerifimeOnboardin
 import { XeroBrand, XeroLogo } from "@/components/branding/xero-logo";
 import { MarketplaceProviderLogo } from "@/components/marketplace/MarketplaceProviderLogo";
 import { XeroTenantsModal } from "@/components/marketplace/XeroTenantsModal";
+import { QuickbooksOrgManagerModal } from "@/components/marketplace/QuickbooksOrgManagerModal";
+import { MyobOrgManagerModal } from "@/components/marketplace/MyobOrgManagerModal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -594,8 +596,8 @@ function ConnectionPanel({
             </p>
           )}
 
-          {/* Manage Organisations (Xero only) */}
-          {status.isConnected && app.provider === "XERO" && onManageOrgs && (
+          {/* Manage Organisations (Xero/QuickBooks/MYOB) */}
+          {status.isConnected && (app.provider === "XERO" || app.provider === "QUICKBOOKS" || app.provider === "MYOB") && onManageOrgs && (
             <button
               onClick={onManageOrgs}
               className="flex items-center justify-center gap-1.5 w-full px-4 py-2 text-xs font-medium text-muted-foreground border border-border/60 dark:border-white/10 rounded-xl hover:bg-muted hover:text-foreground transition-colors"
@@ -680,6 +682,22 @@ export function AppDetailPage({ id }: { id: string }) {
         />
       )}
 
+      {/* QuickBooks multi-org modal */}
+      {app.id === "quickbooks" && (
+        <QuickbooksOrgManagerModal
+          open={showTenantsModal}
+          onClose={() => setShowTenantsModal(false)}
+        />
+      )}
+
+      {/* MYOB multi-org modal */}
+      {app.id === "myob" && (
+        <MyobOrgManagerModal
+          open={showTenantsModal}
+          onClose={() => setShowTenantsModal(false)}
+        />
+      )}
+
       {/* ── Back nav + breadcrumb ──────────────────── */}
       <div className="flex items-center gap-2 text-sm">
         <Link
@@ -731,7 +749,11 @@ export function AppDetailPage({ id }: { id: string }) {
             <ConnectionPanel
               app={app}
               onVerifimeConnect={() => setShowVerifimeOnboarding(true)}
-              onManageOrgs={app.id === "xero" ? () => setShowTenantsModal(true) : undefined}
+              onManageOrgs={
+                app.id === "xero" || app.id === "quickbooks" || app.id === "myob"
+                  ? () => setShowTenantsModal(true)
+                  : undefined
+              }
             />
           </div>
 

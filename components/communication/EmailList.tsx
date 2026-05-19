@@ -6,6 +6,7 @@ import { EmailItem } from "@/components/communication/EmailItem";
 import {
   useEmailMessagesQuery,
   type EmailFolder,
+  type EmailMailboxScope,
   type EmailMessageRow,
 } from "@/hooks/email-center/use-email-center";
 import { parseEmailAddressList } from "@/lib/email-addresses";
@@ -41,6 +42,7 @@ type EmailListProps = {
   search: string;
   selectedAccountId?: string | null;
   selectedSharedMailboxId?: string | null;
+  mailboxScope?: EmailMailboxScope;
   selectedClientId?: string | null;
   selectedClientLabel?: string | null;
   selectedSharedMailboxLabel?: string | null;
@@ -57,6 +59,7 @@ export function EmailList({
   search,
   selectedAccountId,
   selectedSharedMailboxId,
+  mailboxScope = "all",
   selectedClientId,
   selectedClientLabel,
   selectedSharedMailboxLabel,
@@ -75,17 +78,18 @@ export function EmailList({
       folder,
       accountId: selectedAccountId || undefined,
       sharedMailboxId: selectedSharedMailboxId || undefined,
+      mailboxScope,
       q: search.trim() || undefined,
       page,
       pageSize,
     };
-  }, [folder, selectedAccountId, selectedSharedMailboxId, search, page, pageSize]);
+  }, [folder, selectedAccountId, selectedSharedMailboxId, mailboxScope, search, page, pageSize]);
 
   const { data, isLoading, isFetching } = useEmailMessagesQuery(params);
 
   React.useEffect(() => {
     setPage(1);
-  }, [folder, selectedClientId, selectedAccountId, selectedSharedMailboxId, search]);
+  }, [folder, selectedClientId, selectedAccountId, selectedSharedMailboxId, mailboxScope, search]);
 
   const messages = React.useMemo(() => {
     const rows = Array.isArray(data?.data) ? data.data : [];
@@ -141,8 +145,12 @@ export function EmailList({
                     ? "No emails matched this client filter"
                     : selectedSharedMailboxId
                       ? "No emails in this shared inbox yet"
+                      : mailboxScope === "shared"
+                        ? "No emails in shared inboxes yet"
                     : selectedAccountId
                       ? "No emails in this mailbox yet"
+                        : mailboxScope === "accounts"
+                          ? "No emails in personal accounts yet"
                       : "No emails found"}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -150,8 +158,12 @@ export function EmailList({
                     ? `${selectedClientLabel ?? "Selected client"} is filtering the inbox across connected accounts.`
                     : selectedSharedMailboxId
                       ? `${selectedSharedMailboxLabel ?? "Selected shared inbox"} is connected but empty in this folder right now.`
+                      : mailboxScope === "shared"
+                        ? "All shared inboxes are connected but this folder is empty right now."
                     : selectedAccountLabel
                       ? `${selectedAccountLabel} is connected but this folder is empty right now.`
+                        : mailboxScope === "accounts"
+                          ? "All personal accounts are connected but this folder is empty right now."
                       : "Try another folder or clear the search."}
                 </p>
                 {selectedClientId && onClearClientFilter ? (

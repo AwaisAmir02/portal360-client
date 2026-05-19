@@ -356,11 +356,27 @@ export function CommunicationCenterProView() {
     emailSubject: string;
     body: string;
   } | null>(null);
+  const [editingReminder, setEditingReminder] = React.useState<{
+    id: string;
+    title: string;
+    at: string;
+    done: boolean;
+  } | null>(null);
+  const [browserAlertState, setBrowserAlertState] = React.useState<
+    NotificationPermission | "unsupported"
+  >(() =>
+    typeof Notification === "undefined" ? "unsupported" : Notification.permission,
+  );
 
   React.useEffect(() => {
     const primary = selectedEntity ? resolveEntityPrimaryEmail(selectedEntity) : "";
     setScheduleTo(primary ?? "");
   }, [selectedEntity]);
+
+  React.useEffect(() => {
+    if (typeof Notification === "undefined") return;
+    setBrowserAlertState(Notification.permission);
+  }, []);
 
   /** CRM timeline delete — always confirm in a modal (no instant delete). */
   const [pendingDelete, setPendingDelete] = React.useState<{
@@ -839,6 +855,24 @@ export function CommunicationCenterProView() {
       .then(() => setEditingSchedule(null));
   };
 
+  const saveReminderEdit = () => {
+    if (!editingReminder) return;
+    const iso = parseDatetimeLocalToIso(editingReminder.at);
+    if (!iso) return;
+    void updateTimelineItem
+      .mutateAsync({
+        id: editingReminder.id,
+        payload: {
+          title: editingReminder.title.trim(),
+          dueDate: iso,
+          happenedAt: iso,
+          status: editingReminder.done ? "COMPLETED" : "OPEN",
+          metadata: { ...COMM_META.reminder },
+        },
+      })
+      .then(() => setEditingReminder(null));
+  };
+
   /** Keep visible month and selected day in sync (avoids “June grid + April filter” empty lists). */
   const handleMeetingsMonthChange = React.useCallback((m: Date) => {
     setMeetingsCalendarMonth(m);
@@ -961,7 +995,7 @@ export function CommunicationCenterProView() {
       clientEmails={selectedClientEmails}
     />
   ) : activeSimpleTab === "chat" ? (
-    <div className="flex h-full min-h-0 bg-muted/20 p-3">
+    <div className="flex h-full min-h-0 overflow-hidden bg-muted/20 p-3">
       <ChatWorkspaceView
         selectedEntity={selectedEntity}
         selectedEntityId={selectedEntityId}
@@ -1184,9 +1218,9 @@ export function CommunicationCenterProView() {
     )
   ) : activeSimpleTab === "schedule" ? (
     <div className="h-full overflow-auto p-4">
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex rounded-xl border border-border/60 bg-muted/30 p-1 gap-0.5">
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex rounded-xl border border-border/60 bg-muted/30 p-1 gap-0.5">
             {(["meetings", "queue", "reminders"] as const).map((st) => (
               <button
                 key={st}
@@ -1203,16 +1237,36 @@ export function CommunicationCenterProView() {
               </button>
             ))}
           </div>
-          <div className="flex items-center gap-2">
-            <span className="rounded-full bg-muted/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
-              {meetings.length} meetings
-            </span>
-            <span className="rounded-full bg-muted/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
-              {scheduled.length} queued
-            </span>
-            <span className="rounded-full bg-muted/60 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
-              {reminders.filter((r) => !r.done).length} reminders
-            </span>
+          <div className="grid min-w-[280px] flex-1 gap-2 sm:grid-cols-3">
+            <div className="rounded-2xl border border-border/60 bg-card px-3 py-2.5 shadow-sm">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                  Meetings
+                </span>
+                <CalendarDays className="size-3.5 text-[#6366F1]" />
+              </div>
+              <p className="mt-2 text-xl font-semibold text-foreground">{meetings.length}</p>
+            </div>
+            <div className="rounded-2xl border border-border/60 bg-card px-3 py-2.5 shadow-sm">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                  Queued
+                </span>
+                <Clock className="size-3.5 text-sky-500" />
+              </div>
+              <p className="mt-2 text-xl font-semibold text-foreground">{scheduled.length}</p>
+            </div>
+            <div className="rounded-2xl border border-border/60 bg-card px-3 py-2.5 shadow-sm">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
+                  Open reminders
+                </span>
+                <Bell className="size-3.5 text-amber-500" />
+              </div>
+              <p className="mt-2 text-xl font-semibold text-foreground">
+                {reminders.filter((r) => !r.done).length}
+              </p>
+            </div>
           </div>
         </div>
 
@@ -1585,6 +1639,31 @@ export function CommunicationCenterProView() {
                     <p className="text-sm font-semibold text-foreground">Add a reminder</p>
                     <p className="text-xs text-muted-foreground">Set a follow-up for this client.</p>
                   </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full border border-border/60 bg-muted/30 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                      {browserAlertState === "granted"
+                        ? "Browser alerts on"
+                        : browserAlertState === "default"
+                          ? "Browser alerts off"
+                          : browserAlertState === "denied"
+                            ? "Browser alerts blocked"
+                            : "Browser alerts unsupported"}
+                    </span>
+                    {browserAlertState === "default" ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          void requestNotificationPermission().then((permission) =>
+                            setBrowserAlertState(permission),
+                          )
+                        }
+                      >
+                        Enable alerts
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
                 <div className="mb-3 flex flex-wrap gap-1.5">
                   {[
@@ -1648,13 +1727,42 @@ export function CommunicationCenterProView() {
                   ) : (
                     sortedRemindersForDay.map((reminder) => (
                       <div key={reminder.id} className={cn("flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/30 transition", reminder.done && "opacity-60")}>
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={cn(
+                                "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                                reminder.done
+                                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                  : "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+                              )}
+                            >
+                              {reminder.done ? "Completed" : "Pending"}
+                            </span>
+                          </div>
                           <p className={cn("text-sm font-medium text-foreground", reminder.done && "line-through text-muted-foreground")}>
                             {reminder.title}
                           </p>
                           <p className="mt-0.5 text-[11px] text-muted-foreground">{formatCommListDateTime(reminder.at)}</p>
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="text-muted-foreground hover:bg-muted"
+                            onClick={() =>
+                              setEditingReminder({
+                                id: reminder.id,
+                                title: reminder.title,
+                                at: isoToDatetimeLocalValue(reminder.at),
+                                done: reminder.done,
+                              })
+                            }
+                            aria-label="Edit reminder"
+                          >
+                            <Pencil className="size-3.5" />
+                          </Button>
                           <Button type="button" variant="ghost" size="icon-sm" className="text-emerald-600 hover:bg-emerald-500/10"
                             onClick={() => updateTimelineItem.mutate({ id: reminder.id, payload: { status: reminder.done ? "OPEN" : "COMPLETED" } })}
                             aria-label={reminder.done ? "Mark incomplete" : "Mark done"}>
@@ -1893,6 +2001,94 @@ export function CommunicationCenterProView() {
                   updateTimelineItem.isPending
                 }
                 onClick={saveScheduleEdit}
+              >
+                {updateTimelineItem.isPending ? <Loader2 className="size-4 animate-spin" /> : "Save"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {editingReminder ? (
+        <div
+          className="fixed inset-0 z-[350] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-reminder-title"
+        >
+          <button
+            type="button"
+            className="absolute inset-0 bg-black/55 backdrop-blur-sm"
+            aria-label="Close"
+            onClick={() => setEditingReminder(null)}
+          />
+          <div className="relative z-10 w-full max-w-lg rounded-2xl border border-border/60 bg-card p-6 shadow-2xl dark:border-white/10 dark:bg-neutral-900">
+            <h2 id="edit-reminder-title" className="text-lg font-semibold">
+              Edit reminder
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Update the follow-up time or mark it complete from here.
+            </p>
+            <div className="mt-4 space-y-4">
+              <label className="block space-y-1.5 text-xs">
+                <span className="font-medium text-muted-foreground">Title</span>
+                <Input
+                  value={editingReminder.title}
+                  onChange={(e) =>
+                    setEditingReminder((prev) =>
+                      prev ? { ...prev, title: e.target.value } : prev,
+                    )
+                  }
+                />
+              </label>
+              <label className="block space-y-1.5 text-xs">
+                <span className="font-medium text-muted-foreground">When</span>
+                <DateTimePicker
+                  value={editingReminder.at}
+                  onChange={(value) =>
+                    setEditingReminder((prev) =>
+                      prev ? { ...prev, at: value } : prev,
+                    )
+                  }
+                />
+              </label>
+              <div className="space-y-1.5 text-xs">
+                <span className="font-medium text-muted-foreground">Status</span>
+                <div className="flex flex-wrap gap-2">
+                  {([
+                    { value: false, label: "Pending" },
+                    { value: true, label: "Completed" },
+                  ] as const).map((option) => (
+                    <button
+                      key={String(option.value)}
+                      type="button"
+                      onClick={() =>
+                        setEditingReminder((prev) =>
+                          prev ? { ...prev, done: option.value } : prev,
+                        )
+                      }
+                      className={cn(
+                        "rounded-full border px-3 py-1 text-xs font-medium transition",
+                        editingReminder.done === option.value
+                          ? "border-[#6366F1] bg-[#6366F1] text-white"
+                          : "border-border/60 text-muted-foreground hover:border-[#6366F1]/40",
+                      )}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <div className="mt-6 flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setEditingReminder(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                className="bg-[#6366F1] text-white hover:bg-[#5558E3]"
+                disabled={!editingReminder.title.trim() || !editingReminder.at || updateTimelineItem.isPending}
+                onClick={saveReminderEdit}
               >
                 {updateTimelineItem.isPending ? <Loader2 className="size-4 animate-spin" /> : "Save"}
               </Button>

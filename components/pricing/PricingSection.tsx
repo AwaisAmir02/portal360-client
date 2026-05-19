@@ -32,6 +32,7 @@ export function PricingSection() {
   });
 
   const [requestedUsers, setRequestedUsers] = useState(5);
+  const sliderPercent = ((requestedUsers - 1) / (30 - 1)) * 100;
 
   const displayPlans = useMemo(
     () => getDisplayPlans(data ?? [], billingCycle),
@@ -144,7 +145,7 @@ export function PricingSection() {
           </p>
 
           {/* Billing toggle */}
-          <div className="mt-7 inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 p-1">
+          <div className="mt-7 inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 p-1 shadow-sm">
             <button
               type="button"
               onClick={() => setBillingCycle("monthly")}
@@ -168,42 +169,68 @@ export function PricingSection() {
               )}
             >
               Yearly
-              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+              <span className="rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm">
                 Save 20%
               </span>
             </button>
           </div>
         </div>
 
-        <div className="mx-auto mt-10 max-w-xl text-left">
-          <label htmlFor="team-size" className="text-sm font-semibold text-foreground">
-            How many users do you need?
-          </label>
-          <input
-            id="team-size"
-            type="range"
-            min={1}
-            max={30}
-            step={1}
-            value={requestedUsers}
-            onChange={(e) => setRequestedUsers(Number(e.target.value))}
-            className="mt-3 h-2.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
-          />
-          <div className="mt-2 flex justify-between text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-            <span>1</span>
-            <span>5</span>
-            <span>15</span>
-            <span>30+</span>
+        <div className="mx-auto mt-10 w-full max-w-5xl rounded-3xl border border-border/60 bg-gradient-to-b from-muted/35 via-background to-background px-6 py-4 shadow-sm sm:px-8">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-foreground">Team size</p>
+              <p className="mt-1 text-sm text-muted-foreground">Move the slider to see the best plan for your users.</p>
+            </div>
+            <div className="inline-flex w-fit items-center justify-center rounded-full bg-primary/10 px-4 py-2 text-sm font-semibold text-primary">
+              Seats: {requestedUsers}
+            </div>
+          </div>
+
+          <div className="mt-3 px-1">
+            <input
+              id="team-size"
+              type="range"
+              min={1}
+              max={30}
+              step={1}
+              value={requestedUsers}
+              onChange={(e) => setRequestedUsers(Number(e.target.value))}
+              style={{
+                background: `linear-gradient(to right, hsl(var(--primary)) 0%, hsl(var(--primary)) ${sliderPercent}%, hsl(var(--muted)) ${sliderPercent}%, hsl(var(--muted)) 100%)`,
+              }}
+              className="h-3.5 w-full cursor-pointer appearance-none rounded-full border border-border/60 accent-primary shadow-inner focus-visible:outline-none"
+            />
+            <div className="mt-2 flex justify-between text-[10px] font-semibold text-muted-foreground">
+              <span>1</span>
+              <span>5</span>
+              <span>15</span>
+              <span>30+</span>
+            </div>
           </div>
           {recommendedPlan ? (
-            <p className="mt-3 text-sm text-muted-foreground">
-              <span className="font-semibold text-foreground">{recommendedPlan.name}</span> is the best fit for{" "}
-              <span className="font-semibold text-foreground">{requestedUsers}</span> users.
-            </p>
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="inline-flex items-center gap-2 rounded-2xl bg-foreground px-4 py-2 text-sm font-semibold text-background shadow-sm">
+                <CheckCircle2 className="size-4" />
+                <span className="whitespace-nowrap">Recommended</span>
+                <span className="mx-1 h-4 w-px bg-white/20" />
+                <span className="truncate">{recommendedPlan.name}</span>
+              </div>
+              <Button
+                variant="secondary"
+                className="h-10 rounded-2xl"
+                onClick={() => {
+                  const el = document.getElementById("pricing-plans");
+                  el?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+              >
+                View plans
+              </Button>
+            </div>
           ) : null}
         </div>
 
-        <div className="mt-10 grid grid-cols-1 gap-5 xl:grid-cols-4">
+        <div id="pricing-plans" className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {displayPlans.map((plan) => (
             <GetStartedPlanCard
               key={plan.id}
@@ -211,6 +238,7 @@ export function PricingSection() {
               billingCycle={billingCycle}
               isRecommended={recommendedPlan?.id === plan.id}
               supportsUsers={planSupportsUsers(plan, requestedUsers)}
+              requestedUsers={requestedUsers}
               href={`${marketingRoutes.getStarted}?plan=${encodeURIComponent(plan.id)}`}
             />
           ))}

@@ -218,19 +218,40 @@ function StatTile({
   value,
   hint,
   className,
+  compact,
 }: {
   label: string;
   value: string;
   hint?: string;
   className?: string;
+  compact?: boolean;
 }) {
   return (
-    <div className={cn("rounded-2xl border border-border/70 bg-background/70 px-4 py-3", className)}>
+    <div
+      className={cn(
+        "rounded-2xl border border-border/70 bg-background/70 px-4",
+        compact ? "py-2.5" : "py-3",
+        className,
+      )}
+    >
       <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
         {label}
       </p>
-      <p className="mt-2 text-lg font-semibold text-foreground">{value}</p>
-      {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
+      {compact ? (
+        <div className="mt-1 flex items-center justify-between gap-2">
+          <p className="text-base font-semibold text-foreground">{value}</p>
+          {hint ? (
+            <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+              {hint}
+            </span>
+          ) : null}
+        </div>
+      ) : (
+        <>
+          <p className="mt-2 text-lg font-semibold text-foreground">{value}</p>
+          {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
+        </>
+      )}
     </div>
   );
 }
@@ -257,6 +278,17 @@ function worksheetsLabel(plan: Plan | null) {
   return "Flexible";
 }
 
+function normalizeIncludedFeatureLabel(feature: string): string {
+  const trimmed = feature.trim();
+  if (!trimmed) return "";
+  const withoutStatus = trimmed
+    .replace(/\s*:\s*yes\s*$/i, "")
+    .replace(/\s*:\s*ok(?:ay)?\s*$/i, "")
+    .replace(/\s*:\s*coming\s*soon\s*$/i, "");
+  if (/^signatures?\b/i.test(withoutStatus)) return "Signatures";
+  return withoutStatus.trim();
+}
+
 /* ─── Main component ─────────────────────────────────────────── */
 export function OnboardingFlow8() {
   const queryClient = useQueryClient();
@@ -281,6 +313,7 @@ export function OnboardingFlow8() {
     return "plan";
   });
   const [slideDir, setSlideDir] = useState(1);
+  const [accountCheckSlow, setAccountCheckSlow] = useState(false);
 
   const goTo = (next: FlowStep) => {
     const currentIdx = VISIBLE_STEPS.indexOf(step);
@@ -297,6 +330,7 @@ export function OnboardingFlow8() {
   /* ── Billing cycle ───────────────────────────────────── */
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
   const [requestedUsers, setRequestedUsers] = useState(5);
+  const sliderPercent = ((requestedUsers - 1) / (30 - 1)) * 100;
 
   /* ── Plans ───────────────────────────────────────────── */
   const plansQuery = useQuery({
@@ -332,6 +366,12 @@ export function OnboardingFlow8() {
   const recommendedPlan = useMemo(
     () => pickRecommendedPlan(displayPlans, requestedUsers),
     [displayPlans, requestedUsers],
+  );
+
+  /** "Most popular" is a fixed marketing label — always Professional, regardless of slider. */
+  const popularPlan = useMemo(
+    () => displayPlans.find((p) => p.family === "professional") ?? null,
+    [displayPlans],
   );
 
   const existingWorkspace = useMemo(() => {
@@ -410,11 +450,26 @@ export function OnboardingFlow8() {
     router,
   ]);
 
+  useEffect(() => {
+    if (!portalSession.isPending || inviteToken || checkoutReturned) {
+      setAccountCheckSlow(false);
+      return;
+    }
+    const t = window.setTimeout(() => setAccountCheckSlow(true), 6500);
+    return () => window.clearTimeout(t);
+  }, [portalSession.isPending, inviteToken, checkoutReturned]);
+
   const handleSelectPlan = (planId: string) => {
     sliderSyncSkipRef.current = true;
     const resolved = resolvePlanIdForBillingCycle(plans, planId, billingCycle);
     setSelectedPlanId(resolved);
     setTimeout(() => goTo("account"), 280);
+  };
+
+  const selectPlanOnly = (planId: string) => {
+    sliderSyncSkipRef.current = true;
+    const resolved = resolvePlanIdForBillingCycle(plans, planId, billingCycle);
+    setSelectedPlanId(resolved);
   };
 
   const handleContinueRecommended = () => {
@@ -945,10 +1000,6 @@ export function OnboardingFlow8() {
   /** Block only when a workspace is already linked — not bare “signed in”. */
   const signupBlocked = Boolean(existingWorkspace) && !inviteToken;
 
-  if (portalSession.isPending && !inviteToken && !checkoutReturned) {
-    return <PortalPageLoader label="Checking your account…" />;
-  }
-
   /* ─────────────────────────────────────────────────────── */
   /*  RENDER                                                 */
   /* ─────────────────────────────────────────────────────── */
@@ -982,6 +1033,32 @@ export function OnboardingFlow8() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                {portalSession.isPending && !inviteToken && !checkoutReturned ? (
+                  accountCheckSlow ? (
+                    <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-200">
+                      <Loader2 className="size-3.5 animate-spin" />
+                      Checking account…
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void performPortalLogout({
+                            callApi: false,
+                            queryClient,
+                            redirectTo: "/get-started",
+                          })
+                        }
+                        className="rounded-full border border-amber-600/30 bg-background/60 px-2 py-1 text-[10px] font-semibold text-amber-900 transition hover:bg-background/80 dark:text-amber-100"
+                      >
+                        Clear session
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/80 px-3 py-2 text-xs font-semibold text-muted-foreground">
+                      <Loader2 className="size-3.5 animate-spin" />
+                      Checking account…
+                    </div>
+                  )
+                ) : null}
                 {VISIBLE_STEPS.map((item, index) => {
                   const isActive = item === step;
                   const isPast = stepIndex > index;
@@ -1053,14 +1130,17 @@ export function OnboardingFlow8() {
               transition={pageTransition}
               className="space-y-5"
             >
-              <SurfaceCard className="border-primary/15 bg-card/92">
-                <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
-                  <div className="min-w-0 flex-1">
+              <SurfaceCard className="border-primary/20 bg-gradient-to-b from-primary/5 via-card/95 to-card/90">
+                <div className="grid gap-5">
+                  <div className="min-w-0">
                     <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
                       <div>
                         <h1 className="text-2xl font-bold tracking-tight text-foreground">
                           Choose your plan
                         </h1>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          Adjust seats and compare plans side-by-side.
+                        </p>
                       </div>
 
                       <div className="inline-flex items-center rounded-full border border-border/70 bg-background/85 p-1 text-sm shadow-sm">
@@ -1070,64 +1150,92 @@ export function OnboardingFlow8() {
                             type="button"
                             onClick={() => setBillingCycle(c)}
                             className={cn(
-                              "rounded-full px-4 py-2 font-semibold transition-all duration-200",
+                              "relative rounded-full px-4 py-2 font-semibold transition-all duration-200",
                               billingCycle === c
                                 ? "bg-primary text-primary-foreground shadow-sm"
                                 : "text-muted-foreground hover:text-foreground",
                             )}
                           >
                             {c === "monthly" ? "Monthly" : "Yearly"}
+                            {c === "annual" ? (
+                              <span
+                                className={cn(
+                                  "ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider",
+                                  billingCycle === c
+                                    ? "bg-primary-foreground/20 text-primary-foreground"
+                                    : "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
+                                )}
+                              >
+                                Save 2 months
+                              </span>
+                            ) : null}
                           </button>
                         ))}
                       </div>
                     </div>
 
-                    <div className="mt-4">
-                      <input
-                        type="range"
-                        min={1}
-                        max={30}
-                        step={1}
-                        value={requestedUsers}
-                        onChange={(e) => {
-                          sliderSyncSkipRef.current = false;
-                          setRequestedUsers(Number(e.target.value));
-                        }}
-                        className="h-2.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
-                        aria-label="Team size"
-                      />
-                      <p className="mt-2 text-center text-sm text-muted-foreground">
-                        Recommended for{" "}
-                        <span className="font-semibold text-foreground">
-                          {requestedUsers} user{requestedUsers === 1 ? "" : "s"}
-                        </span>
-                        :{" "}
-                        <span className="font-semibold text-primary">
-                          {recommendedPlan?.name ?? "—"}
-                        </span>
-                      </p>
-                      <div className="mt-3 flex justify-between text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                        <span>1</span>
-                        <span>5</span>
-                        <span>15</span>
-                        <span>30+</span>
+                    <div className="mt-4 rounded-2xl border border-border/70 bg-background/70 px-5 py-3.5 shadow-sm">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-semibold text-foreground">Seats: {requestedUsers}</p>
+                        <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+                          Recommended: {recommendedPlan?.name ?? "—"}
+                        </div>
+                      </div>
+                      <div className="mt-3 px-1">
+                        <input
+                          type="range"
+                          min={1}
+                          max={30}
+                          step={1}
+                          value={requestedUsers}
+                          onChange={(e) => {
+                            sliderSyncSkipRef.current = false;
+                            setRequestedUsers(Number(e.target.value));
+                          }}
+                          style={{
+                          background: `linear-gradient(to right, hsl(var(--primary)) 0%, hsl(var(--primary)) ${sliderPercent}%, hsl(var(--muted-foreground) / 0.38) ${sliderPercent}%, hsl(var(--muted-foreground) / 0.38) 100%)`,
+                          }}
+                        className="h-4 w-full cursor-pointer appearance-none rounded-full border border-foreground/15 shadow-inner accent-primary focus-visible:outline-none"
+                          aria-label="Team size"
+                        />
+                        <div className="mt-2 flex justify-between text-[10px] font-semibold text-muted-foreground">
+                          <span>1</span>
+                          <span>5</span>
+                          <span>15</span>
+                          <span>30+</span>
+                        </div>
                       </div>
                     </div>
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-3 xl:w-[30rem]">
-                    <StatTile label="Users" value={`${requestedUsers}`} />
-                    <StatTile
-                      label="Plan"
-                      value={recommendedPlan?.name ?? "Loading…"}
-                    />
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <StatTile label="Seats" value={`${requestedUsers}`} hint="Selected" compact />
+                    <StatTile label="Plan" value={recommendedPlan?.name ?? "Loading…"} hint="Best fit" compact />
                     <StatTile
                       label="Trial"
                       value={recommendedPlan?.trialDays ? `${recommendedPlan.trialDays} days` : "No trial"}
+                      hint={recommendedPlan?.trialDays ? "Free trial" : undefined}
+                      className={recommendedPlan?.trialDays ? "border-emerald-500/25 bg-emerald-500/5" : undefined}
+                      compact
                     />
                   </div>
                 </div>
               </SurfaceCard>
+
+              {/* Per-user pricing clarity banner */}
+              <div className="flex items-start gap-2.5 rounded-2xl border border-primary/25 bg-primary/5 px-4 py-3 text-xs">
+                <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+                  <Users className="size-3.5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-foreground">
+                    Per-user pricing: add seats, allowances scale with your team.
+                  </p>
+                  <p className="mt-0.5 leading-snug text-muted-foreground">
+                    Contacts, storage and credits are per user. Plan max seats decides the tier.
+                  </p>
+                </div>
+              </div>
 
               {plansQuery.isLoading ? (
                 <div className="flex items-center gap-3 py-10 text-sm text-muted-foreground">
@@ -1143,64 +1251,106 @@ export function OnboardingFlow8() {
                   No plans available right now.
                 </p>
               ) : (
-                <div className="grid grid-cols-1 gap-5 xl:grid-cols-4">
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                   {displayPlans.map((plan) => {
-                    const price =
-                      billingCycle === "annual" && typeof plan.annualPrice === "number"
-                        ? `$${plan.annualPrice}/yr`
-                        : typeof plan.monthlyPrice === "number"
-                          ? `$${plan.monthlyPrice}/mo`
-                          : plan.price ?? "—";
+                    const isDiscovery = plan.family === "discovery";
+                    const monthly =
+                      typeof plan.monthlyPrice === "number" ? plan.monthlyPrice : null;
+                    const annual =
+                      typeof plan.annualPrice === "number" ? plan.annualPrice : null;
+                    const headlineAmount =
+                      billingCycle === "annual"
+                        ? annual ?? (monthly !== null ? monthly * 10 : null)
+                        : monthly;
+                    const headlinePeriod = billingCycle === "annual" ? "yr" : "mo";
+                    // Show price as "$X /user/period" (or just "$X" for Discovery's flat $1)
+                    const priceMain =
+                      headlineAmount !== null ? `$${headlineAmount}` : plan.price ?? "—";
+                    const priceSuffix = isDiscovery
+                      ? headlineAmount !== null
+                        ? `/${headlinePeriod}`
+                        : ""
+                      : headlineAmount !== null
+                        ? `/user/${headlinePeriod}`
+                        : "";
+
+                    // Effective number of users on this plan tier for the current slider position
+                    const effectiveUsers = (() => {
+                      if (typeof plan.userLimitMax === "number") {
+                        return Math.min(requestedUsers, plan.userLimitMax);
+                      }
+                      return requestedUsers; // unlimited tier
+                    })();
+
+                    // Total cost for the chosen team size on this plan
+                    const teamTotal =
+                      headlineAmount !== null && !isDiscovery
+                        ? headlineAmount * effectiveUsers
+                        : headlineAmount; // Discovery is a flat $1, no multiplier
+
+                    // Annual saving vs paying monthly × 12
+                    const annualSavingPct =
+                      monthly !== null && annual !== null && monthly > 0
+                        ? Math.round((1 - annual / (monthly * 12)) * 100)
+                        : 0;
+
                     const isSelected = plan.id === selectedPlanId;
+                    const isPopular = popularPlan?.id === plan.id;
                     const isRecommended = recommendedPlan?.id === plan.id;
                     const supportsUsers = planSupportsUserCount(plan, requestedUsers);
                     const integrations = plan.includedIntegrations ?? ["Xero"];
+                    const statusLabel = isSelected ? "Selected" : isRecommended ? "Best fit" : null;
+                    const seatsLabel = userCapacityLabel(plan);
+                    const seatsCount = seatsLabel.match(/\d+/)?.[0];
+                    const seatsIsUnlimited = seatsLabel.toLowerCase().startsWith("unlimited");
+                    const seatsValue = seatsIsUnlimited ? "Unlimited" : (seatsCount ?? seatsLabel);
 
                     return (
-                      <motion.button
+                      <motion.div
                         key={plan.id}
-                        type="button"
                         onClick={() => {
                           if (!supportsUsers) return;
-                          handleSelectPlan(plan.id);
+                          selectPlanOnly(plan.id);
+                        }}
+                        onKeyDown={(e) => {
+                          if (!supportsUsers) return;
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            selectPlanOnly(plan.id);
+                          }
                         }}
                         whileHover={supportsUsers ? { y: -4 } : undefined}
                         whileTap={supportsUsers ? { scale: 0.985 } : undefined}
                         transition={{ duration: 0.18 }}
                         className={cn(
-                          "group relative flex h-full flex-col overflow-hidden rounded-[1.9rem] border p-6 text-left transition-all duration-200",
+                          "group relative flex h-full flex-col overflow-visible rounded-[1.9rem] border p-6 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
                           !supportsUsers && "cursor-not-allowed opacity-55",
                           isSelected
                             ? "border-primary bg-primary text-primary-foreground shadow-[0_28px_80px_-38px_rgba(15,23,42,0.55)]"
-                            : isRecommended
-                              ? "border-primary/40 bg-primary/5 shadow-[0_28px_80px_-42px_rgba(59,130,246,0.35)]"
+                            : isPopular
+                              ? "border-primary/50 bg-primary/5 shadow-[0_28px_80px_-42px_rgba(59,130,246,0.35)]"
                               : "border-border/70 bg-card/95 shadow-sm hover:border-primary/30 hover:shadow-md",
                         )}
+                        role="button"
+                        tabIndex={supportsUsers ? 0 : -1}
                       >
+                        {isPopular && !isSelected ? (
+                          <div className="pointer-events-none absolute left-1/2 top-0 z-10 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-primary-foreground shadow-md">
+                            Most popular
+                          </div>
+                        ) : null}
                         <div
                           className={cn(
                             "pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b opacity-80",
                             isSelected
                               ? "from-primary-foreground/10 to-transparent"
-                              : isRecommended
+                              : isPopular
                                 ? "from-primary/10 to-transparent"
                                 : "from-muted/40 to-transparent",
                           )}
                         />
                         <div className="flex items-start justify-between gap-3">
-                          <span
-                            className={cn(
-                              "relative inline-flex items-center rounded-full px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.24em]",
-                              isSelected
-                                ? "bg-primary-foreground/10 text-primary-foreground/80"
-                                : isRecommended
-                                  ? "bg-primary text-primary-foreground"
-                                  : "bg-muted text-muted-foreground",
-                            )}
-                          >
-                            {userCapacityLabel(plan)}
-                          </span>
-                          {(isRecommended || isSelected) && (
+                          {statusLabel ? (
                             <span
                               className={cn(
                                 "rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.2em]",
@@ -1209,9 +1359,9 @@ export function OnboardingFlow8() {
                                   : "bg-foreground text-background",
                               )}
                             >
-                              {isSelected ? "Selected" : "Best fit"}
+                              {statusLabel}
                             </span>
-                          )}
+                          ) : null}
                         </div>
 
                         <div className="relative mt-6">
@@ -1228,18 +1378,84 @@ export function OnboardingFlow8() {
                           </p>
                         </div>
 
+                        <div className="mt-4 flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={cn(
+                              "inline-flex items-center rounded-full border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] whitespace-nowrap",
+                              isSelected
+                                ? "border-primary-foreground/20 bg-primary-foreground/10 text-primary-foreground/85"
+                                : "border-border/70 bg-background/70 text-muted-foreground",
+                            )}
+                          >
+                            Seats: {seatsValue}
+                          </span>
+                          {plan.trialDays ? (
+                            <span
+                              className={cn(
+                                "inline-flex items-center rounded-full border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] whitespace-nowrap",
+                                isSelected
+                                  ? "border-primary-foreground/25 bg-primary-foreground/10 text-primary-foreground/90"
+                                  : "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+                              )}
+                            >
+                              {plan.trialDays}-day trial
+                            </span>
+                          ) : null}
+                        </div>
+
                         <div className="mt-6">
                           <div className="flex items-end gap-1">
                             <span className={cn("text-4xl font-bold tracking-tight", isSelected ? "text-primary-foreground" : "text-foreground")}>
-                              {price.replace(/\/.*/, "")}
+                              {priceMain}
                             </span>
                             <span className={cn("mb-1 text-xs", isSelected ? "text-primary-foreground/70" : "text-muted-foreground")}>
-                              {price.includes("/") ? `/${price.split("/")[1]}` : ""}
+                              {priceSuffix}
                             </span>
                           </div>
+
+                          {/* Total cost line — multiplies per-user price × effective team size */}
+                          {!isDiscovery && headlineAmount !== null ? (
+                            <p
+                              className={cn(
+                                "mt-2 text-xs font-medium",
+                                isSelected ? "text-primary-foreground/90" : "text-foreground",
+                              )}
+                            >
+                              {effectiveUsers} user{effectiveUsers === 1 ? "" : "s"} ={" "}
+                              <span className="font-bold">
+                                ${teamTotal?.toLocaleString() ?? "—"}
+                              </span>
+                              /{headlinePeriod} total
+                              {effectiveUsers < requestedUsers ? (
+                                <span
+                                  className={cn(
+                                    "ml-1 text-[10px] font-normal",
+                                    isSelected ? "text-primary-foreground/70" : "text-muted-foreground",
+                                  )}
+                                >
+                                  (plan caps at {plan.userLimitMax})
+                                </span>
+                              ) : null}
+                            </p>
+                          ) : null}
+
+                          {/* Annual saving callout */}
+                          {billingCycle === "annual" && annualSavingPct > 0 && !isDiscovery ? (
+                            <p
+                              className={cn(
+                                "mt-1 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                                isSelected
+                                  ? "bg-primary-foreground/15 text-primary-foreground"
+                                  : "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
+                              )}
+                            >
+                              Save {annualSavingPct}% vs monthly
+                            </p>
+                          ) : null}
+
                           <p className={cn("mt-2 text-xs", isSelected ? "text-primary-foreground/75" : "text-muted-foreground")}>
                             {plan.trialDays
-                              ? `${plan.trialDays}-day trial, then monthly auto billing`
+                              ? `${plan.trialDays}-day trial, then ${billingCycle === "annual" ? "annual" : "monthly"} auto billing`
                               : "Starts billing immediately"}
                           </p>
                         </div>
@@ -1247,31 +1463,43 @@ export function OnboardingFlow8() {
                         <div className="mt-5 grid grid-cols-2 gap-2">
                           <div
                             className={cn(
-                              "rounded-xl px-3 py-3",
+                              "min-h-[84px] rounded-xl px-4 py-3",
                               isSelected
                                 ? "bg-primary-foreground/8"
                                 : "bg-muted/50",
                             )}
                           >
-                            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em]">
-                              <Files className="size-3.5" />
-                              Worksheets
+                            <div className="grid grid-cols-[14px_1fr] gap-x-1.5">
+                              <Files className="mt-0.5 size-3.5" />
+                              <div className="min-w-0">
+                                <p className={cn("text-[10px] font-semibold uppercase tracking-[0.2em]", isSelected ? "text-primary-foreground/80" : "text-muted-foreground")}>
+                                  Worksheets
+                                </p>
+                                <p className={cn("mt-2 truncate text-base font-semibold leading-none", isSelected ? "text-primary-foreground" : "text-foreground")}>
+                                  {worksheetsLabel(plan)}
+                                </p>
+                              </div>
                             </div>
-                            <p className="mt-2 text-lg font-semibold">{worksheetsLabel(plan)}</p>
                           </div>
                           <div
                             className={cn(
-                              "rounded-xl px-3 py-3",
+                              "min-h-[84px] rounded-xl px-4 py-3",
                               isSelected
                                 ? "bg-primary-foreground/8"
                                 : "bg-muted/50",
                             )}
                           >
-                            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em]">
-                              <Users className="size-3.5" />
-                              Seats
+                            <div className="grid grid-cols-[14px_1fr] gap-x-1.5">
+                              <Users className="mt-0.5 size-3.5" />
+                              <div className="min-w-0">
+                                <p className={cn("text-[10px] font-semibold uppercase tracking-[0.2em]", isSelected ? "text-primary-foreground/80" : "text-muted-foreground")}>
+                                  Seats
+                                </p>
+                                <p className={cn("mt-2 text-base font-semibold leading-none whitespace-nowrap", isSelected ? "text-primary-foreground" : "text-foreground")}>
+                                  {seatsValue}
+                                </p>
+                              </div>
                             </div>
-                            <p className="mt-2 text-lg font-semibold">{userCapacityLabel(plan)}</p>
                           </div>
                         </div>
 
@@ -1282,10 +1510,14 @@ export function OnboardingFlow8() {
                               isSelected ? "text-primary-foreground/70" : "text-muted-foreground",
                             )}
                           >
-                            Included features
+                            What&apos;s included per user
                           </p>
                           <div className="mt-3 space-y-2">
-                            {(plan.features ?? []).slice(0, 4).map((feature) => (
+                            {(plan.features ?? [])
+                              .map(normalizeIncludedFeatureLabel)
+                              .filter((v): v is string => Boolean(v))
+                              .slice(0, 4)
+                              .map((feature) => (
                               <div key={feature} className="flex items-start gap-2.5">
                                 <div
                                   className={cn(
@@ -1329,7 +1561,7 @@ export function OnboardingFlow8() {
                             : ""}
                         </p>
 
-                        <div className="mt-4 flex flex-wrap gap-2">
+                        <div className="mt-4 flex flex-wrap gap-2 pb-3">
                           {integrations.map((item) => (
                             <span
                               key={item}
@@ -1346,9 +1578,16 @@ export function OnboardingFlow8() {
                           ))}
                         </div>
 
-                        <div
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (!supportsUsers) return;
+                            handleSelectPlan(plan.id);
+                          }}
+                          disabled={!supportsUsers}
                           className={cn(
-                            "mt-7 rounded-2xl px-4 py-3.5 text-center text-sm font-semibold transition-all duration-200",
+                            "mt-auto flex h-12 w-full items-center justify-center rounded-2xl px-4 text-center text-sm font-semibold transition-all duration-200 disabled:pointer-events-none disabled:opacity-60",
                             isSelected
                               ? "bg-primary-foreground text-primary"
                               : supportsUsers
@@ -1361,8 +1600,8 @@ export function OnboardingFlow8() {
                             : supportsUsers
                               ? "Select plan"
                               : `Use ${recommendedPlan?.name ?? "a larger plan"}`}
-                        </div>
-                      </motion.button>
+                        </button>
+                      </motion.div>
                     );
                   })}
                 </div>

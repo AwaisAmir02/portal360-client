@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { GOOGLE_WEB_CLIENT_ID } from "@/lib/google-auth";
-import { SocialOAuthButton } from "@/components/auth/SocialOAuthButton";
+import { Loader2 } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 type GoogleWindow = Window & {
   google?: {
@@ -16,9 +17,6 @@ type GoogleWindow = Window & {
   };
 };
 
-/**
- * Matches Xero/Microsoft buttons visually; hidden GIS iframe handles the OAuth click.
- */
 export function GoogleSignInButton({
   onCredential,
   loading,
@@ -31,10 +29,26 @@ export function GoogleSignInButton({
   const hostRef = useRef<HTMLDivElement>(null);
   const callbackRef = useRef(onCredential);
   const [ready, setReady] = useState(false);
+  const [width, setWidth] = useState(320);
 
   useEffect(() => {
     callbackRef.current = onCredential;
   }, [onCredential]);
+
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el || typeof window === "undefined") return;
+
+    const update = () => {
+      const next = Math.max(260, Math.min(Math.floor(el.getBoundingClientRect().width || 320), 400));
+      setWidth(next);
+    };
+
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -54,7 +68,7 @@ export function GoogleSignInButton({
       g.accounts.id.renderButton(hostRef.current, {
         theme: "outline",
         size: "large",
-        width: 320,
+        width,
         text: "continue_with",
         shape: "rectangular",
         logo_alignment: "left",
@@ -80,35 +94,32 @@ export function GoogleSignInButton({
       cancelled = true;
       script?.remove();
     };
-  }, []);
-
-  const triggerSignIn = useCallback(() => {
-    const root = hostRef.current;
-    if (!root) return;
-    const googleBtn = root.querySelector(
-      'div[role="button"]',
-    ) as HTMLElement | null;
-    googleBtn?.click();
-  }, []);
+  }, [width]);
 
   if (!GOOGLE_WEB_CLIENT_ID) return null;
 
   return (
-    <>
+    <div className={cn("w-full", className)}>
+      {!ready ? (
+        <div className="flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-border/70 bg-background/80 px-4 text-sm font-medium text-foreground shadow-sm dark:border-white/10">
+          {loading ? (
+            <>
+              <Loader2 className="size-5 animate-spin shrink-0" aria-hidden />
+              Signing in with Google…
+            </>
+          ) : (
+            "Continue with Google"
+          )}
+        </div>
+      ) : null}
       <div
         ref={hostRef}
-        className="pointer-events-none absolute -left-[9999px] top-0 h-0 w-[320px] overflow-hidden opacity-0"
-        aria-hidden
+        className={cn(
+          "w-full overflow-hidden rounded-xl",
+          !ready && "absolute -left-[9999px] top-0 opacity-0 pointer-events-none",
+          loading && "pointer-events-none opacity-70",
+        )}
       />
-      <SocialOAuthButton
-        label="Continue with Google"
-        loadingLabel="Signing in with Google…"
-        iconSrc="/branding/icons8-google-48.png"
-        loading={loading}
-        disabled={!ready}
-        onClick={triggerSignIn}
-        className={className}
-      />
-    </>
+    </div>
   );
 }

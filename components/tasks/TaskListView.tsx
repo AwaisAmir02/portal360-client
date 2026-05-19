@@ -118,19 +118,33 @@ export function TaskListView({
                   <span
                     className={cn(
                       "inline-flex rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wide",
+                      !task.customStatus &&
                       task.status === "completed" &&
                       "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+                      !task.customStatus &&
                       task.status === "in_progress" &&
                       "bg-blue-500/15 text-blue-700 dark:text-blue-400",
+                      !task.customStatus &&
                       task.status === "pending" &&
                       "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+                      !task.customStatus &&
                       task.status === "review" &&
                       "bg-violet-500/15 text-violet-700 dark:text-violet-400",
+                      !task.customStatus &&
                       task.status === "overdue" &&
                       "bg-red-500/15 text-red-700 dark:text-red-400"
                     )}
+                    style={
+                      task.customStatus?.color
+                        ? {
+                          backgroundColor: `${task.customStatus.color}1A`,
+                          color: task.customStatus.color,
+                          boxShadow: `inset 0 0 0 1px ${task.customStatus.color}40`,
+                        }
+                        : undefined
+                    }
                   >
-                    {statusLabel[task.status]}
+                    {task.customStatus?.name ?? statusLabel[task.status]}
                   </span>
                 </td>
 

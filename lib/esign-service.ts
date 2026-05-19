@@ -20,7 +20,9 @@ export interface FieldPosition {
 export interface FieldInput {
     fieldId: string;
     label: string;
-    type: "signature" | "initials" | "date" | "text" | "checkbox";
+    type: "signature" | "initials" | "stamp" | "full_name" | "email_field" | "title" | "company"
+       | "date" | "date_signed" | "date_custom" | "text" | "number" | "phone" | "ssn_tfn"
+       | "checkbox" | "radio_group" | "dropdown" | "attachment" | "formula" | "hyperlink";
     required: boolean;
     position: FieldPosition;
     assignedTo?: string;
@@ -68,6 +70,7 @@ export interface ESignDocument {
     pendingCount?: number;
     completionPct?: number;
     auditTrail?: AuditEvent[];
+    sourceFileId?: string | null;
 }
 
 export interface AuditEvent {
@@ -102,10 +105,28 @@ function normalizeDoc(raw: RawDoc): ESignDocument {
     };
 }
 
+function extractRawDoc(payload: unknown): RawDoc {
+    if (!payload || typeof payload !== "object") {
+        throw new Error("Document payload is missing");
+    }
+
+    const record = payload as Record<string, unknown>;
+    const candidate =
+        record.document && typeof record.document === "object"
+            ? record.document
+            : record;
+
+    if (!candidate || typeof candidate !== "object" || typeof (candidate as { id?: unknown }).id !== "string") {
+        throw new Error("Document payload is invalid");
+    }
+
+    return candidate as RawDoc;
+}
+
 export const createESignDocument = async (formData: FormData) => {
     const res = await apiPostForm<unknown>("/api/esign", formData);
-    const data = unwrapApiData<{ document: RawDoc }>(res);
-    return { document: normalizeDoc(data.document) };
+    const data = unwrapApiData<unknown>(res);
+    return { document: normalizeDoc(extractRawDoc(data)) };
 };
 
 export const sendESignDocument = async (id: string, message?: string) => {
@@ -136,8 +157,8 @@ export const listESignDocuments = async (params?: {
 
 export const getESignDocument = async (id: string) => {
     const res = await apiGet<unknown>(`/api/esign/${id}`);
-    const data = unwrapApiData<{ document: RawDoc }>(res);
-    return { document: normalizeDoc(data.document) };
+    const data = unwrapApiData<unknown>(res);
+    return { document: normalizeDoc(extractRawDoc(data)) };
 };
 
 export const voidESignDocument = async (id: string, reason?: string) => {
@@ -165,7 +186,7 @@ export const downloadSignedPdf = async (id: string): Promise<Blob> => {
 export const getPublicSigningInfo = async (token: string) => {
     const res = await apiGet<unknown>(`/api/esign/public/sign/${token}`);
     const data = unwrapApiData<{ document: RawDoc; signer: Signer; alreadySigned: boolean }>(res);
-    return { ...data, document: normalizeDoc(data.document) };
+    return { ...data, document: normalizeDoc(extractRawDoc(data.document)) };
 };
 
 export const submitSignature = async (token: string, fields: CompletedField[]) => {

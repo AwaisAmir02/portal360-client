@@ -146,6 +146,14 @@ export type TaskDetailApi = {
   lodgementId?: string | null;
   isRecurring?: boolean;
   recurrenceRule?: unknown;
+  customStatusId?: string | null;
+  customStatus?: {
+    id: string;
+    name: string;
+    color: string;
+    awaitingClientApproval: boolean;
+    awaitingInternalApproval: boolean;
+  } | null;
 };
 
 export function useTaskDetailQuery(taskId: string | null, enabled: boolean) {

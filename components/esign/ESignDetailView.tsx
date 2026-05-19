@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useESignDetail, eSignKeys, useSendReminder, useVoidDocument, useDownloadSignedPdf, useSendDocument } from "@/hooks/use-esign";
 import type { Signer } from "@/lib/esign-service";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 const STATUS_CONFIG: Record<string, { label: string; badge: string; dot: string }> = {
     draft: { label: "Draft", badge: "bg-default-100 text-default-600", dot: "bg-default-400" },
@@ -41,13 +41,19 @@ export function ESignDetailView({ id }: Props) {
         setTimeout(() => setToast(null), 3000);
     };
 
-    const { data, isLoading, refetch, isFetching } = useESignDetail(id);
+    const { data, isLoading, isError, error, refetch, isFetching } = useESignDetail(id);
     const reminderMutation = useSendReminder();
     const voidMutation = useVoidDocument();
     const downloadMutation = useDownloadSignedPdf();
     const sendMutation = useSendDocument();
 
     const doc = data?.document;
+    const errorMessage = useMemo(() => {
+        const raw = (error as { message?: string } | null | undefined)?.message?.trim();
+        if (!raw) return "Failed to load document";
+        if (/payload/i.test(raw)) return "Document details could not be loaded.";
+        return raw;
+    }, [error]);
 
     const copyLink = (token: string) => {
         const url = `${window.location.origin}/esign/sign/${token}`;
@@ -83,7 +89,21 @@ export function ESignDetailView({ id }: Props) {
         </div>
     );
 
-    if (!doc) return null;
+    if (isError || !doc) return (
+        <div className="flex flex-col items-center justify-center min-h-[40vh] gap-4 text-center px-4">
+            <p className="text-base font-semibold text-red-600 dark:text-red-400">
+                {isError
+                    ? errorMessage
+                    : "Document not found"}
+            </p>
+            <button
+                onClick={() => refetch()}
+                className="px-4 py-2 text-sm rounded-lg bg-muted hover:bg-muted/80 transition-colors"
+            >
+                Retry
+            </button>
+        </div>
+    );
 
     const cfg = STATUS_CONFIG[doc.status] || STATUS_CONFIG.draft;
     const signedCount = doc.signers.filter((s: Signer) => s.status === "signed").length;

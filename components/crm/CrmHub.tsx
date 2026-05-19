@@ -13,6 +13,9 @@ import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 import { ContactEditModal } from "@/components/crm/modals/ContactEditModal";
 import { AddContactModal } from "@/components/crm/modals/AddContactModal";
 import { ServiceCatalogueSection } from "./ServiceCatalogueSection";
+import { ProposalList } from "./proposals/ProposalList";
+import { ProposalBuilder } from "./proposals/ProposalBuilder";
+import type { Proposal } from "@/hooks/use-proposals";
 import Link from "next/link";
 import { useCrmContactProfile, useCrmDirectoryContacts, useCrmEntities } from "@/hooks/crm/use-crm";
 import { useCrmLeadsQuery } from "@/hooks/use-crm-leads";
@@ -100,6 +103,7 @@ export type CrmHubSection =
   | "contacts"
   | "leads"
   | "services"
+  | "proposals"
   | "settings";
 
 export type CrmHubLeadsPanel = "pipeline" | "contacts";
@@ -158,6 +162,7 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
   const setContactViewMode = (mode: "table" | "cards" | "kanban") => {
     setHubPrefs((p) => ({ ...p, contactViewMode: mode }));
   };
+  const [activeProposal, setActiveProposal] = useState<Proposal | null>(null);
   const selectedEntityId = useCrmStore((s) => s.selectedEntityId);
   const setSelectedEntityId = useCrmStore((s) => s.setSelectedEntityId);
   const router = useRouter();
@@ -377,6 +382,7 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
         { section: "contacts" as const, href: "/crm/contacts", label: "Contacts", icon: Users },
         { section: "leads" as const, href: "/crm/leads", label: "Leads", icon: Funnel },
         ...(isStaff ? [{ section: "services" as const, href: "/crm/services", label: "Services", icon: Puzzle }] : []),
+        ...(isStaff ? [{ section: "proposals" as const, href: "/crm/proposals", label: "Proposals", icon: FileText }] : []),
         ...(isStaff ? [{ section: "settings" as const, href: "/crm/settings", label: "CRM Settings", icon: Settings2 }] : []),
       ] as const,
     [isStaff],
@@ -391,6 +397,7 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
       contacts: "People: directors, owners, portal users — tied to clients and entities",
       leads: "Pipeline before conversion; won leads become client records",
       services: "Integrations and service catalogue",
+      proposals: "Create and manage client proposals with AI generation",
       settings: "Fields, filters, and CRM preferences",
     }),
     [],
@@ -1762,6 +1769,19 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
           </div>
           </div>
         </section>
+      ) : null}
+
+      {section === "proposals" && isStaff ? (
+        <div className="flex h-[calc(100vh-7rem)] flex-col overflow-hidden rounded-xl border border-border/60 bg-background dark:border-white/[0.08]">
+          {activeProposal ? (
+            <ProposalBuilder
+              proposal={activeProposal}
+              onBack={() => setActiveProposal(null)}
+            />
+          ) : (
+            <ProposalList onOpen={(p) => setActiveProposal(p)} />
+          )}
+        </div>
       ) : null}
 
       {section === "settings" && isStaff ? (

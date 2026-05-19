@@ -313,6 +313,17 @@ export async function apiPatch<T, B = unknown>(
   });
 }
 
+export async function apiPut<T, B = unknown>(
+  path: string,
+  body: B,
+): Promise<T> {
+  return requestJson<T>(path, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
 export async function apiDelete<T>(path: string): Promise<T> {
   return requestJson<T>(path, { method: "DELETE" });
 }

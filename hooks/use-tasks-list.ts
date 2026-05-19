@@ -36,6 +36,14 @@ export type ApiTaskRow = {
   }[];
   internalApproval?: boolean | null;
   clientApproval?: boolean | null;
+  customStatusId?: string | null;
+  customStatus?: {
+    id: string;
+    name: string;
+    color: string;
+    awaitingClientApproval: boolean;
+    awaitingInternalApproval: boolean;
+  } | null;
   /** True if this is a recurring task template */
   isRecurring?: boolean;
   /** Recurring task configuration */

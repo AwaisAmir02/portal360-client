@@ -37,6 +37,7 @@ import {
   useUpdateTaskTemplateMutation,
 } from "@/hooks/use-task-template-mutations";
 import { derivePortalLabels, portalSessionQueryKey, usePortalSession } from "@/hooks/use-portal-session";
+import { TaskStatusManager } from "@/components/tasks/TaskStatusManager";
 import { CrmSettingsPanel } from "@/components/crm/CrmSettingsPanel";
 import {
   FONT_OPTIONS,
@@ -1684,6 +1685,9 @@ function TasksTemplatesPanel() {
 
   return (
     <section className="space-y-6">
+      <div id="task-statuses" className="scroll-mt-24 rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
+        <TaskStatusManager />
+      </div>
       <div id="checklist-templates" className="scroll-mt-24 rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
         <h2 className="text-lg font-semibold text-foreground dark:text-white">Checklist templates</h2>
         <p className="mt-1 text-sm text-muted-foreground">

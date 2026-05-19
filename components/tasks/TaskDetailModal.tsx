@@ -88,6 +88,8 @@ import {
 } from "@/hooks/use-user-personal-workspace";
 import { useUpdateTaskRecurrenceMutation } from "@/hooks/use-update-task-recurrence";
 import { useFinalizeBillingMutation } from "@/hooks/use-finalize-billing";
+import { useTaskStatusesQuery } from "@/hooks/use-task-statuses";
+import { useTransitionTaskStatusMutation } from "@/hooks/use-approvals";
 import type { TeamMemberRow } from "@/hooks/use-team-members";
 import { useLodgementsQuery } from "@/hooks/use-lodgements";
 import { AlertDialog, ConfirmDialog } from "@/components/common/AppDialog";
@@ -361,6 +363,171 @@ function InlineStatusPill({
               )}
             </button>
           ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Combined status picker — built-in enum statuses + custom firm statuses
+// ─────────────────────────────────────────────────────────────────────────────
+
+type CustomStatusOption = {
+  id: string;
+  name: string;
+  color: string;
+  awaitingClientApproval: boolean;
+  awaitingInternalApproval: boolean;
+};
+
+function CombinedStatusPicker({
+  builtinOptions,
+  customStatuses,
+  activeCustomStatus,
+  builtinValue,
+  onBuiltinChange,
+  onCustomChange,
+  disabled,
+}: {
+  builtinOptions: StatusOption[];
+  customStatuses: CustomStatusOption[];
+  activeCustomStatus: CustomStatusOption | null;
+  builtinValue: string;
+  onBuiltinChange: (v: string) => void;
+  onCustomChange: (id: string) => void;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  // Determine display: prefer active custom status, fallback to built-in
+  const displayLabel = activeCustomStatus
+    ? activeCustomStatus.name
+    : (builtinOptions.find((o) => o.api === builtinValue)?.label ?? builtinValue);
+  const displayColor = activeCustomStatus?.color ?? null;
+  const builtinCurrent = activeCustomStatus
+    ? null
+    : (builtinOptions.find((o) => o.api === builtinValue) ?? builtinOptions[0]);
+
+  return (
+    <div ref={ref} className="relative inline-block">
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen((v) => !v)}
+        className={cn(
+          "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition hover:opacity-80",
+          disabled && "pointer-events-none opacity-60",
+          builtinCurrent
+            ? cn(builtinCurrent.bg, builtinCurrent.text, builtinCurrent.border)
+            : "border-border/50 bg-muted/50 text-foreground dark:border-white/10",
+        )}
+      >
+        {displayColor ? (
+          <span
+            className="inline-block size-1.5 shrink-0 rounded-full"
+            style={{ backgroundColor: displayColor }}
+          />
+        ) : builtinCurrent ? (
+          <span className={cn("inline-block size-1.5 shrink-0 rounded-full", builtinCurrent.dot)} />
+        ) : null}
+        {displayLabel}
+        <svg
+          className={cn("size-3 transition-transform", open && "rotate-180")}
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth={2.5}
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      {open && (
+        <div className="absolute left-0 top-[calc(100%+4px)] z-50 min-w-[200px] overflow-hidden rounded-xl border border-border/60 bg-white shadow-xl dark:border-white/10 dark:bg-neutral-900">
+          {/* Built-in statuses */}
+          {builtinOptions.length > 0 && (
+            <>
+              <p className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                Standard
+              </p>
+              {builtinOptions.map((opt) => {
+                const isActive = !activeCustomStatus && builtinValue === opt.api;
+                return (
+                  <button
+                    key={opt.api}
+                    type="button"
+                    onClick={() => { onBuiltinChange(opt.api); setOpen(false); }}
+                    className={cn(
+                      "flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-muted/60",
+                      isActive && "bg-[#6366F1]/5",
+                    )}
+                  >
+                    <span className={cn("inline-block size-2 shrink-0 rounded-full", opt.dot)} />
+                    <span className={cn("font-medium", isActive && "font-semibold text-[#6366F1]")}>
+                      {opt.label}
+                    </span>
+                    {isActive && (
+                      <svg className="ml-auto size-3.5 text-[#6366F1]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                      </svg>
+                    )}
+                  </button>
+                );
+              })}
+            </>
+          )}
+
+          {/* Custom statuses */}
+          {customStatuses.length > 0 && (
+            <>
+              <p className="px-3 pt-2 pb-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground border-t border-border/40 mt-1">
+                Custom
+              </p>
+              {customStatuses.map((s) => {
+                const isActive = activeCustomStatus?.id === s.id;
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => { onCustomChange(s.id); setOpen(false); }}
+                    className={cn(
+                      "flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors hover:bg-muted/60",
+                      isActive && "bg-[#6366F1]/5",
+                    )}
+                  >
+                    <span
+                      className="inline-block size-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: s.color }}
+                    />
+                    <span className={cn("font-medium", isActive && "font-semibold text-[#6366F1]")}>
+                      {s.name}
+                    </span>
+                    {(s.awaitingClientApproval || s.awaitingInternalApproval) && (
+                      <span className="ml-1 text-[10px] text-muted-foreground">
+                        {s.awaitingClientApproval ? "• Client approval" : "• Internal approval"}
+                      </span>
+                    )}
+                    {isActive && (
+                      <svg className="ml-auto size-3.5 text-[#6366F1]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                      </svg>
+                    )}
+                  </button>
+                );
+              })}
+            </>
+          )}
         </div>
       )}
     </div>
@@ -1398,6 +1565,8 @@ function DetailsTab(props: {
 
   const isClient = role === "CLIENT";
   const qc = useQueryClient();
+  const { data: customStatuses } = useTaskStatusesQuery();
+  const transitionMut = useTransitionTaskStatusMutation();
 
   const fallbackDetail = React.useMemo(
     () => buildFallbackDetailFromPortalTask(task),
@@ -1434,7 +1603,8 @@ function DetailsTab(props: {
     setDraftEndDate(toDateInputValue(effectiveDetail.endDate ?? null));
     setDraftAssigneeIds((effectiveDetail.assignees ?? []).map((a) => a.userId));
     setDraftDescription(effectiveDetail.description ?? "");
-  }, [effectiveDetail]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveDetail.id]);
 
   const isDirty = (() => {
     if (isClient) return draftStatus !== baseline.status;
@@ -1522,12 +1692,22 @@ function DetailsTab(props: {
       <div className="grid grid-cols-1 gap-x-8 gap-y-3 md:grid-cols-2">
         {/* Status */}
         <PropertyRow icon={CircleDot} label="Status">
-          <InlineStatusPill
-            value={draftStatus}
-            onChange={(v) => setDraftStatus(v as typeof draftStatus)}
-            options={STATUS_OPTIONS}
-            size="md"
-          />
+          <div className="flex flex-col gap-1">
+            <CombinedStatusPicker
+              builtinOptions={STATUS_OPTIONS}
+              customStatuses={customStatuses ?? []}
+              activeCustomStatus={effectiveDetail.customStatus ?? null}
+              builtinValue={draftStatus}
+              onBuiltinChange={(v) => setDraftStatus(v as typeof draftStatus)}
+              onCustomChange={(id) => transitionMut.mutate({ taskId: task.id, customStatusId: id })}
+              disabled={transitionMut.isPending}
+            />
+            {transitionMut.isError && (
+              <p className="text-[11px] text-destructive leading-tight">
+                {apiErrorMessage(transitionMut.error)}
+              </p>
+            )}
+          </div>
         </PropertyRow>
 
         {/* Start date */}

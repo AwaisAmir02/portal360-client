@@ -30,6 +30,7 @@ import {
   ListTodo,
   Loader2,
   LogOut,
+  Menu,
   MessageSquare,
   Plus,
   Search,
@@ -40,6 +41,7 @@ import {
   Upload,
   Settings2,
   Users2,
+  X as XIcon,
 } from "lucide-react";
 
 import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
@@ -206,6 +208,7 @@ export function PortalAppShell({
   const [profileMenuOpen, setProfileMenuOpen] = React.useState(false);
   const [headerSearch, setHeaderSearch] = React.useState("");
   const [logoutLoading, setLogoutLoading] = React.useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
   const [assistantOpen, setAssistantOpen] = React.useState(false);
   const [assistantMinimized, setAssistantMinimized] = React.useState(false);
   const [usageMenuOpen, setUsageMenuOpen] = React.useState(false);
@@ -581,6 +584,58 @@ export function PortalAppShell({
       <div suppressHydrationWarning className="min-h-screen bg-gradient-to-br from-background via-muted/35 to-muted/60 text-foreground dark:from-black dark:via-neutral-950 dark:to-neutral-900">
         <GlobalTopLoader />
         <PostLoginWelcomeOverlay visible={sessionReady && pathname === "/dashboard"} />
+        {/* Mobile nav drawer */}
+        {mobileNavOpen && (
+          <div className="fixed inset-0 z-50 md:hidden">
+            <div
+              className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+              onClick={() => setMobileNavOpen(false)}
+            />
+            <div className="absolute left-0 top-0 flex h-full w-72 flex-col bg-card shadow-2xl dark:bg-neutral-900">
+              <div className="flex h-14 items-center justify-between border-b border-border/60 px-4 dark:border-white/10">
+                <LogoMark />
+                <button
+                  type="button"
+                  onClick={() => setMobileNavOpen(false)}
+                  className="flex size-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
+                >
+                  <XIcon className="size-4" />
+                </button>
+              </div>
+              <nav className="flex flex-col gap-1 overflow-y-auto p-3">
+                {primaryNav.map((item) => {
+                  const active = item.match(pathname || "");
+                  return item.href === "#" ? null : (
+                    <Link
+                      key={item.label}
+                      href={item.href}
+                      onClick={() => setMobileNavOpen(false)}
+                      className={cn(
+                        "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
+                        active
+                          ? "bg-[#6366F1]/10 text-[#6366F1] dark:bg-[#6366F1]/15"
+                          : "text-muted-foreground hover:bg-muted/70 hover:text-foreground dark:hover:bg-white/5",
+                      )}
+                    >
+                      <item.icon className="size-4 shrink-0" strokeWidth={active ? 2.25 : 1.75} />
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </nav>
+              <div className="mt-auto border-t border-border/60 p-3 dark:border-white/10">
+                <div className="flex items-center gap-3 rounded-xl border border-border/60 bg-muted/15 p-3 dark:border-white/10">
+                  <div className="size-9 shrink-0 rounded-full bg-gradient-to-br from-[#6366F1] to-violet-600" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{displayName || "Member"}</p>
+                    <p className="truncate text-xs text-muted-foreground">{companyName || "Workspace"}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="flex min-h-screen">
           {!communicationFullMode ? (
             <aside
@@ -898,6 +953,15 @@ export function PortalAppShell({
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             {!communicationFullMode ? (
               <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border/60 bg-background/90 px-3 shadow-sm shadow-black/[0.04] backdrop-blur-xl dark:border-white/10 dark:bg-neutral-950/92 dark:shadow-black/25 sm:gap-4 sm:px-4">
+                {/* Mobile hamburger */}
+                <button
+                  type="button"
+                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-background/80 text-muted-foreground hover:bg-muted hover:text-foreground md:hidden dark:border-white/10"
+                  onClick={() => setMobileNavOpen(true)}
+                  aria-label="Open navigation"
+                >
+                  <Menu className="size-4" />
+                </button>
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                   <form
                     className="group relative flex min-w-0 flex-1 items-center rounded-2xl transition-shadow duration-200 focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.18)] dark:focus-within:shadow-[0_0_0_3px_rgba(99,102,241,0.28)]"

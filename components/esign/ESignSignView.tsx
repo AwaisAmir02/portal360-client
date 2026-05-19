@@ -8,7 +8,13 @@ import {
 import { useESignPublic, useSubmitSignature, useDeclineDocument } from "@/hooks/use-esign";
 import type { CompletedField } from "@/lib/esign-service";
 
-type ESignFieldType = "signature" | "initials" | "date" | "text" | "checkbox";
+type ESignFieldType =
+  | "signature" | "initials" | "stamp"
+  | "full_name" | "email_field" | "title" | "company"
+  | "date" | "date_signed" | "date_custom"
+  | "text" | "number" | "phone" | "ssn_tfn"
+  | "checkbox" | "radio_group" | "dropdown"
+  | "attachment" | "formula" | "hyperlink";
 
 type ESignField = {
     fieldId: string;
@@ -114,12 +120,24 @@ function SignatureModal({ field, inkColor, setInkColor, onApply, onClose }: {
 
     useEffect(() => { const t = setTimeout(sig.init, 50); return () => clearTimeout(t); }, [sig.init, inkColor, strokeWeight]);
 
-    const isSig = field?.type === "signature" || field?.type === "initials";
-    const isDate = field?.type === "date";
-    const isText = field?.type === "text";
+    const isSig = field?.type === "signature" || field?.type === "initials" || field?.type === "stamp";
+    const isDate = field?.type === "date" || field?.type === "date_custom";
+    const isDateSigned = field?.type === "date_signed";
+    const isText = field?.type === "text" || field?.type === "full_name" || field?.type === "email_field"
+      || field?.type === "title" || field?.type === "company" || field?.type === "phone"
+      || field?.type === "ssn_tfn" || field?.type === "number";
     const isCheck = field?.type === "checkbox";
+    const isHyperlink = field?.type === "hyperlink";
 
     const handleApply = () => {
+        if (isDateSigned) {
+            onApply(new Date().toLocaleDateString("en-AU"));
+            return;
+        }
+        if (isHyperlink) {
+            onApply("clicked");
+            return;
+        }
         if (isDate || isText) {
             const val = (document.getElementById("fv-input") as HTMLInputElement)?.value || "";
             if (!val.trim()) return;
@@ -137,7 +155,15 @@ function SignatureModal({ field, inkColor, setInkColor, onApply, onClose }: {
         } else if (activeTab === "upload") { if (!uploadedImg) return; onApply(uploadedImg); }
     };
 
-    const label = field?.type ? { signature: "Signature", initials: "Initials", date: "Date", text: "Text", checkbox: "Checkbox" }[field.type] : "Field";
+    const FIELD_LABELS: Partial<Record<ESignFieldType, string>> = {
+        signature: "Signature", initials: "Initials", stamp: "Stamp",
+        full_name: "Full Name", email_field: "Email", title: "Title", company: "Company",
+        date: "Date", date_signed: "Date Signed", date_custom: "Date",
+        text: "Text", number: "Number", phone: "Phone", ssn_tfn: "TFN / SSN",
+        checkbox: "Checkbox", radio_group: "Radio", dropdown: "Dropdown",
+        attachment: "Attachment", formula: "Formula", hyperlink: "Hyperlink",
+    };
+    const label = field?.type ? (FIELD_LABELS[field.type] ?? "Field") : "Field";
 
     return (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
@@ -152,9 +178,28 @@ function SignatureModal({ field, inkColor, setInkColor, onApply, onClose }: {
                     <button onClick={onClose} className="p-1.5 rounded-lg hover:bg-white/20 text-white transition-colors"><X className="h-4 w-4" /></button>
                 </div>
                 <div className="p-5 space-y-4">
+                    {isDateSigned && (
+                        <div className="space-y-2 text-center py-2">
+                            <p className="text-sm text-muted-foreground">
+                                This field will be auto-filled with today&rsquo;s date: <strong>{new Date().toLocaleDateString("en-AU")}</strong>
+                            </p>
+                            <button onClick={handleApply} className="w-full flex items-center justify-center gap-2 py-3 bg-primary hover:bg-primary-600 text-white rounded-xl text-sm font-bold transition-colors">
+                                <CheckCircle2 className="h-4 w-4" /> Apply Date
+                            </button>
+                        </div>
+                    )}
+                    {isHyperlink && (
+                        <div className="space-y-2 text-center py-2">
+                            <p className="text-sm text-muted-foreground">Click to acknowledge you have read the linked document.</p>
+                            <button onClick={handleApply} className="w-full flex items-center justify-center gap-2 py-3 bg-primary hover:bg-primary-600 text-white rounded-xl text-sm font-bold transition-colors">
+                                <CheckCircle2 className="h-4 w-4" /> Acknowledge
+                            </button>
+                        </div>
+                    )}
                     {(isDate || isText) && (
                         <div className="space-y-2">
-                            <input id="fv-input" type={isDate ? "date" : "text"} placeholder={isText ? "Enter text..." : undefined}
+                            <input id="fv-input" type={isDate ? "date" : field?.type === "number" ? "number" : field?.type === "phone" ? "tel" : field?.type === "email_field" ? "email" : "text"}
+                                placeholder={isText ? `Enter ${label.toLowerCase()}...` : undefined}
                                 className="w-full border border-default-200 rounded-xl px-4 py-3 text-sm bg-background outline-none focus:ring-2 focus:ring-primary"
                                 defaultValue={isDate ? new Date().toISOString().split("T")[0] : ""} />
                             <button onClick={handleApply} className="w-full flex items-center justify-center gap-2 py-3 bg-primary hover:bg-primary-600 text-white rounded-xl text-sm font-bold transition-colors">
@@ -281,6 +326,7 @@ export function ESignSignView({ token }: { token: string }) {
     const [submitted, setSubmitted] = useState(false);
     const [zoom, setZoom] = useState(100);
     const [showScrollTop, setShowScrollTop] = useState(false);
+    const [consentGiven, setConsentGiven] = useState(false);
 
     const { data, isLoading, error } = useESignPublic(token);
     const submitMutation = useSubmitSignature();
@@ -366,6 +412,53 @@ export function ESignSignView({ token }: { token: string }) {
     const FieldIcon: Record<string, React.ElementType> = {
         signature: PenLine, initials: Hash, date: Calendar, text: Type, checkbox: CheckSquare,
     };
+
+    // Consent gate — shown before the signing view (ETA 1999 §10)
+    if (!consentGiven) {
+        return (
+            <div className="min-h-screen bg-[#eef2f7] flex items-center justify-center p-4">
+                <div className="w-full max-w-md rounded-2xl border border-default-200 bg-background shadow-xl p-6 space-y-5">
+                    <div className="flex items-center gap-3">
+                        <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#6366F1]/10 text-[#6366F1]">
+                            <ShieldCheck className="size-5" />
+                        </div>
+                        <div>
+                            <p className="font-bold text-foreground">{doc.title}</p>
+                            <p className="text-xs text-muted-foreground">Sent via Portal 360</p>
+                        </div>
+                    </div>
+                    <div className="rounded-xl border border-border/60 bg-muted/30 p-4 text-sm text-muted-foreground dark:border-white/10 space-y-2">
+                        <p className="font-semibold text-foreground text-xs uppercase tracking-wide">Consumer Disclosure</p>
+                        <p>
+                            By signing this document electronically, you agree that your electronic signature has the
+                            same legal effect as a handwritten signature under the{" "}
+                            <strong>Electronic Transactions Act 1999 (Cth)</strong> and corresponding state law.
+                        </p>
+                        <p>
+                            Your identity will be confirmed via your email link. You may decline to sign at any time
+                            before submission.
+                        </p>
+                    </div>
+                    <label className="flex cursor-pointer items-start gap-3">
+                        <input
+                            type="checkbox"
+                            id="consent-checkbox"
+                            className="mt-0.5 size-4 rounded border-border accent-[#6366F1]"
+                            onChange={(e) => {
+                                if (e.target.checked) setConsentGiven(true);
+                            }}
+                        />
+                        <span className="text-sm">
+                            I agree to use electronic records and signatures for this transaction.
+                        </span>
+                    </label>
+                    <p className="text-[11px] text-muted-foreground">
+                        Signing as <strong>{signer.name}</strong> ({signer.email})
+                    </p>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen bg-[#eef2f7] flex flex-col">

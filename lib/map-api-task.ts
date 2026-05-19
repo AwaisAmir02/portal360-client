@@ -88,5 +88,8 @@ export function mapApiTaskToPortal(t: ApiTaskRow): PortalTask {
     daysOffset,
     assignees: names.length ? names : undefined,
     isRecurring,
+    apiStatus: t.status,
+    customStatusId: t.customStatusId ?? null,
+    customStatus: t.customStatus ?? null,
   };
 }

@@ -8,6 +8,7 @@ const LINKS = [
   { href: "/marketplace/myob", label: "Overview" },
   { href: "/marketplace/myob/contacts", label: "Contacts" },
   { href: "/marketplace/myob/invoices", label: "Invoices" },
+  { href: "/marketplace/myob/financial-dashboard", label: "Financial Dashboard" },
 ] as const;
 
 export function MyobHubNav() {

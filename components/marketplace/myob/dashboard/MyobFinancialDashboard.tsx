@@ -206,15 +206,16 @@ function MYOBOrgSelect({
   }, []);
 
   const activeCompanies = companies.filter((c) => !c.isIgnored);
-  const filtered = activeCompanies.filter((c) =>
-    c.companyFileName.toLowerCase().includes(search.toLowerCase()),
-  );
+  const filtered = activeCompanies.filter((c) => {
+    const name = c.companyFileName ?? "Unknown Company File";
+    return name.toLowerCase().includes(search.toLowerCase());
+  });
 
   const label =
     selected.length === 0
       ? "All company files"
       : selected.length === 1
-        ? (companies.find((c) => c.companyFileId === selected[0])?.companyFileName ?? "1 company file")
+        ? (companies.find((c) => c.companyFileId === selected[0])?.companyFileName || "1 company file")
         : `${selected.length} company files`;
 
   function toggle(id: string) {
@@ -279,7 +280,7 @@ function MYOBOrgSelect({
                       </svg>
                     ) : null}
                   </span>
-                  <span className="truncate">{c.companyFileName}</span>
+                  <span className="truncate">{c.companyFileName ?? "Unknown Company File"}</span>
                 </button>
               ))
             )}

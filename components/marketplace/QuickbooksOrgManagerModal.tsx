@@ -218,7 +218,10 @@ function OrgRow({
   const isBusy = pendingAction !== null;
   const isActive = !company.isIgnored && (company.isActive ?? true);
   const isPrimary = Boolean(company.isPrimary) && !company.isIgnored;
-  const initials = company.companyName.slice(0, 2).toUpperCase();
+
+  // ✅ Fix: null-safe displayName aur initials
+  const displayName = company.companyName ?? "Unknown Company";
+  const initials = displayName.slice(0, 2).toUpperCase();
 
   const recordSummary = company.recordCounts
     ? Object.entries(company.recordCounts)
@@ -244,7 +247,8 @@ function OrgRow({
     setShowIgnoreConfirm(false);
     try {
       await setIgnored.mutateAsync({ realmId: company.realmId, ignored: true });
-      showSuccess(`"${company.companyName}" has been ignored.`);
+      // ✅ Fix: displayName use karo
+      showSuccess(`"${displayName}" has been ignored.`);
     } catch (e) {
       showError(apiErrorMessage(e));
     } finally {
@@ -256,7 +260,8 @@ function OrgRow({
     setPendingAction("ignore");
     try {
       await setIgnored.mutateAsync({ realmId: company.realmId, ignored: false });
-      showSuccess(`"${company.companyName}" has been restored.`);
+      // ✅ Fix: displayName use karo
+      showSuccess(`"${displayName}" has been restored.`);
     } catch (e) {
       showError(apiErrorMessage(e));
     } finally {
@@ -272,7 +277,8 @@ function OrgRow({
         onDisconnectedAll();
       } else {
         await disconnectCompany.mutateAsync(company.realmId);
-        showSuccess(`"${company.companyName}" disconnected.`);
+        // ✅ Fix: displayName use karo
+        showSuccess(`"${displayName}" disconnected.`);
         setShowDisconnectConfirm(false);
       }
     } catch (e) {
@@ -315,6 +321,7 @@ function OrgRow({
                 : "bg-muted/70 text-muted-foreground",
             )}
           >
+            {/* ✅ Fix: initials ab null-safe hai */}
             {initials}
           </div>
 
@@ -326,9 +333,11 @@ function OrgRow({
                   "truncate text-sm font-semibold leading-tight",
                   isActive ? "text-foreground" : "text-muted-foreground",
                 )}
-                title={company.companyName}
+                // ✅ Fix: displayName use karo
+                title={displayName}
               >
-                {company.companyName}
+                {/* ✅ Fix: displayName use karo */}
+                {displayName}
               </span>
 
               {isPrimary && (
@@ -433,7 +442,8 @@ function OrgRow({
           message={
             isLastOrg
               ? "This is your only QuickBooks company. Disconnecting will remove all QuickBooks data from Portal 360."
-              : `Disconnecting "${company.companyName}" will remove its synced records from Portal 360.`
+              // ✅ Fix: displayName use karo
+              : `Disconnecting "${displayName}" will remove its synced records from Portal 360.`
           }
           confirmLabel="Disconnect"
           onConfirm={() => void handleDisconnectConfirm()}

@@ -174,6 +174,242 @@ function IntegrationCardSkeleton() {
   );
 }
 
+function QuickbooksCard({
+  app,
+  connections,
+  busy,
+  marketplaceEnabled,
+  disconnect,
+  connect,
+  setDisconnectTarget,
+  setShowQBModal,
+}: {
+  app: CatalogItem;
+  connections: IntegrationConnectionRow[];
+  busy: CatalogItem["id"] | null;
+  marketplaceEnabled: boolean;
+  disconnect: ReturnType<typeof useDisconnectIntegrationMutation>;
+  connect: (id: CatalogItem["id"]) => void;
+  setDisconnectTarget: (item: CatalogItem) => void;
+  setShowQBModal: (open: boolean) => void;
+}) {
+  const conn = connectionFor(connections, "QUICKBOOKS");
+  const connected = Boolean(conn);
+
+  // ✅ Hook ab top-level pe hai proper component mein
+  const { data: healthData } = useQBDashboardHealthQuery(connected);
+
+  const healthStatus = healthData?.status ?? (connected ? "connected" : "disconnected");
+  const primaryName = healthData?.primaryCompanyName ?? conn?.externalOrgName ?? "—";
+
+  let statusLabel = "Not connected";
+  let statusColor = "bg-muted/60 text-muted-foreground";
+  if (connected) {
+    if (healthStatus === "connected") {
+      statusLabel = "Connected";
+      statusColor = "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300";
+    } else if (healthStatus === "needs_reauth") {
+      statusLabel = "Needs Reauth";
+      statusColor = "bg-amber-500/15 text-amber-700 dark:text-amber-300";
+    } else {
+      statusLabel = "Disconnected";
+      statusColor = "bg-rose-500/15 text-rose-700 dark:text-rose-300";
+    }
+  }
+
+  return (
+    <div className={cn(
+      "group relative flex flex-col rounded-2xl border border-border/60 bg-gradient-to-br p-5 transition-all hover:border-border/80 hover:shadow-md dark:border-white/10 dark:hover:border-white/20",
+      app.accent,
+    )}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <MarketplaceProviderLogo id={app.id} size={44} fallbackLetter={app.logo} />
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-foreground dark:text-white">{app.name}</h3>
+            <span className={cn("mt-0.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide", statusColor)}>
+              {statusLabel}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{app.description}</p>
+
+      {connected && (
+        <div className="mt-3 space-y-0.5 rounded-xl border border-border/40 bg-background/60 px-3 py-2.5 dark:border-white/10">
+          <p className="text-[11px] text-muted-foreground">
+            Primary: <span className="font-semibold text-foreground">{primaryName}</span>
+          </p>
+          <p className="text-[11px] text-muted-foreground">
+            Last sync: {conn?.lastSyncAt ? new Date(conn.lastSyncAt).toLocaleString() : "Not run yet"}
+          </p>
+          {conn?.lastSyncError && (
+            <p className="text-[11px] text-amber-600 dark:text-amber-400">{conn.lastSyncError}</p>
+          )}
+        </div>
+      )}
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {!connected ? (
+          <Button
+            size="sm"
+            className="h-9 gap-1.5 rounded-lg bg-[#6366F1] px-4 text-sm font-medium text-white hover:bg-[#5558E3]"
+            disabled={busy === app.id || !marketplaceEnabled}
+            onClick={() => connect(app.id)}
+          >
+            {busy === app.id ? (
+              <span className="flex items-center gap-1.5">
+                <span className="size-3 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                Connecting…
+              </span>
+            ) : (
+              <><Zap className="size-3.5" /> Connect</>
+            )}
+          </Button>
+        ) : (
+          <>
+            <Link
+              href="/dashboard/integrations/quickbooks"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#2CA01C] px-3.5 text-xs font-semibold text-white transition hover:bg-[#207a14]"
+            >
+              View Dashboard
+            </Link>
+            <Button size="sm" variant="outline" className="h-9 gap-1.5 rounded-lg px-3 text-xs"
+              onClick={() => setShowQBModal(true)}>
+              <Settings className="size-3.5" /> Manage Organisations
+            </Button>
+            <Button size="sm" variant="ghost"
+              className="h-9 gap-1 px-2 text-xs text-muted-foreground hover:text-destructive"
+              disabled={disconnect.isPending}
+              onClick={() => setDisconnectTarget(app)}>
+              <Unplug className="size-3.5" /> Disconnect
+            </Button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function MyobCard({
+  app,
+  connections,
+  busy,
+  marketplaceEnabled,
+  disconnect,
+  connect,
+  setDisconnectTarget,
+  setShowMyobModal,
+}: {
+  app: CatalogItem;
+  connections: IntegrationConnectionRow[];
+  busy: CatalogItem["id"] | null;
+  marketplaceEnabled: boolean;
+  disconnect: ReturnType<typeof useDisconnectIntegrationMutation>;
+  connect: (id: CatalogItem["id"]) => void;
+  setDisconnectTarget: (item: CatalogItem) => void;
+  setShowMyobModal: (open: boolean) => void;
+}) {
+  const conn = connectionFor(connections, "MYOB");
+  const connected = Boolean(conn);
+
+  // ✅ Hook top-level pe
+  const { data: healthData } = useMyobDashboardHealthQuery(connected);
+
+  const healthStatus = healthData?.status ?? (connected ? "connected" : "disconnected");
+  const primaryName = healthData?.primaryCompanyFileName ?? conn?.externalOrgName ?? "—";
+
+  let statusLabel = "Not connected";
+  let statusColor = "bg-muted/60 text-muted-foreground";
+  if (connected) {
+    if (healthStatus === "connected") {
+      statusLabel = "Connected";
+      statusColor = "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300";
+    } else if (healthStatus === "needs_reauth") {
+      statusLabel = "Needs Reauth";
+      statusColor = "bg-amber-500/15 text-amber-700 dark:text-amber-300";
+    } else {
+      statusLabel = "Disconnected";
+      statusColor = "bg-rose-500/15 text-rose-700 dark:text-rose-300";
+    }
+  }
+
+  return (
+    <div className={cn(
+      "group relative flex flex-col rounded-2xl border border-border/60 bg-gradient-to-br p-5 transition-all hover:border-border/80 hover:shadow-md dark:border-white/10 dark:hover:border-white/20",
+      app.accent,
+    )}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <MarketplaceProviderLogo id={app.id} size={44} fallbackLetter={app.logo} />
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-foreground dark:text-white">{app.name}</h3>
+            <span className={cn("mt-0.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide", statusColor)}>
+              {statusLabel}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{app.description}</p>
+
+      {connected && (
+        <div className="mt-3 space-y-0.5 rounded-xl border border-border/40 bg-background/60 px-3 py-2.5 dark:border-white/10">
+          <p className="text-[11px] text-muted-foreground">
+            Primary: <span className="font-semibold text-foreground">{primaryName}</span>
+          </p>
+          <p className="text-[11px] text-muted-foreground">
+            Last sync: {conn?.lastSyncAt ? new Date(conn.lastSyncAt).toLocaleString() : "Not run yet"}
+          </p>
+          {conn?.lastSyncError && (
+            <p className="text-[11px] text-amber-600 dark:text-amber-400">{conn.lastSyncError}</p>
+          )}
+        </div>
+      )}
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {!connected ? (
+          <Button
+            size="sm"
+            className="h-9 gap-1.5 rounded-lg bg-[#6366F1] px-4 text-sm font-medium text-white hover:bg-[#5558E3]"
+            disabled={busy === app.id || !marketplaceEnabled}
+            onClick={() => connect(app.id)}
+          >
+            {busy === app.id ? (
+              <span className="flex items-center gap-1.5">
+                <span className="size-3 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                Connecting…
+              </span>
+            ) : (
+              <><Zap className="size-3.5" /> Connect</>
+            )}
+          </Button>
+        ) : (
+          <>
+            <Link
+              href="/dashboard/integrations/myob"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#6A1B9A] px-3.5 text-xs font-semibold text-white transition hover:bg-[#56157e]"
+            >
+              View Dashboard
+            </Link>
+            <Button size="sm" variant="outline" className="h-9 gap-1.5 rounded-lg px-3 text-xs"
+              onClick={() => setShowMyobModal(true)}>
+              <Settings className="size-3.5" /> Manage Organisations
+            </Button>
+            <Button size="sm" variant="ghost"
+              className="h-9 gap-1 px-2 text-xs text-muted-foreground hover:text-destructive"
+              disabled={disconnect.isPending}
+              onClick={() => setDisconnectTarget(app)}>
+              <Unplug className="size-3.5" /> Disconnect
+            </Button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function IntegrationsMarketplace() {
   const marketplaceEnabled =
     (process.env.NEXT_PUBLIC_XERO_MARKETPLACE_ENABLED ?? "true").toLowerCase() !== "false";
@@ -274,9 +510,9 @@ export function IntegrationsMarketplace() {
     }
     const path =
       id === "MYOB" ? "myob" :
-      id === "QUICKBOOKS" ? "quickbooks" :
-      id === "XPM" ? "xero" :
-      id === "GMAIL" ? "gmail" : "outlook";
+        id === "QUICKBOOKS" ? "quickbooks" :
+          id === "XPM" ? "xero" :
+            id === "GMAIL" ? "gmail" : "outlook";
     setConnectErr(null);
     setBusy(id);
     try {
@@ -473,237 +709,38 @@ export function IntegrationsMarketplace() {
     );
   };
 
-  const renderQuickbooksCard = (app: CatalogItem) => {
-    const conn = connectionFor(connections, "QUICKBOOKS");
-    const connected = Boolean(conn);
-    const { data: healthData } = useQBDashboardHealthQuery(connected);
-
-    const healthStatus = healthData?.status ?? (connected ? "connected" : "disconnected");
-    const primaryName = healthData?.primaryCompanyName ?? conn?.externalOrgName ?? "—";
-
-    let statusLabel = "Not connected";
-    let statusColor = "bg-muted/60 text-muted-foreground";
-    if (connected) {
-      if (healthStatus === "connected") {
-        statusLabel = "Connected";
-        statusColor = "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300";
-      } else if (healthStatus === "needs_reauth") {
-        statusLabel = "Needs Reauth";
-        statusColor = "bg-amber-500/15 text-amber-700 dark:text-amber-300";
-      } else {
-        statusLabel = "Disconnected";
-        statusColor = "bg-rose-500/15 text-rose-700 dark:text-rose-300";
-      }
-    }
-
-    return (
-      <div
-        key={app.id}
-        className={cn(
-          "group relative flex flex-col rounded-2xl border border-border/60 bg-gradient-to-br p-5 transition-all hover:border-border/80 hover:shadow-md dark:border-white/10 dark:hover:border-white/20",
-          app.accent,
-        )}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <MarketplaceProviderLogo id={app.id} size={44} fallbackLetter={app.logo} />
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-foreground dark:text-white">{app.name}</h3>
-              <span className={cn("mt-0.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide", statusColor)}>
-                {statusLabel}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{app.description}</p>
-
-        {connected && (
-          <div className="mt-3 space-y-0.5 rounded-xl border border-border/40 bg-background/60 px-3 py-2.5 dark:border-white/10">
-            <p className="text-[11px] text-muted-foreground">
-              Primary: <span className="font-semibold text-foreground">{primaryName}</span>
-            </p>
-            <p className="text-[11px] text-muted-foreground">
-              Last sync: {conn?.lastSyncAt ? new Date(conn.lastSyncAt).toLocaleString() : "Not run yet"}
-            </p>
-            {conn?.lastSyncError && (
-              <p className="text-[11px] text-amber-600 dark:text-amber-400">{conn.lastSyncError}</p>
-            )}
-          </div>
-        )}
-
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          {!connected ? (
-            <Button
-              size="sm"
-              className="h-9 gap-1.5 rounded-lg bg-[#6366F1] px-4 text-sm font-medium text-white hover:bg-[#5558E3]"
-              disabled={busy === app.id || !marketplaceEnabled}
-              onClick={() => void connect(app.id)}
-            >
-              {busy === app.id ? (
-                <span className="flex items-center gap-1.5">
-                  <span className="size-3 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                  Connecting…
-                </span>
-              ) : (
-                <>
-                  <Zap className="size-3.5" />
-                  Connect
-                </>
-              )}
-            </Button>
-          ) : (
-            <>
-              <Link
-                href="/dashboard/integrations/quickbooks"
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#2CA01C] px-3.5 text-xs font-semibold text-white transition hover:bg-[#207a14]"
-              >
-                View Dashboard
-              </Link>
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-9 gap-1.5 rounded-lg px-3 text-xs"
-                onClick={() => setShowQBModal(true)}
-              >
-                <Settings className="size-3.5" />
-                Manage Organisations
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-9 gap-1 px-2 text-xs text-muted-foreground hover:text-destructive"
-                disabled={disconnect.isPending}
-                onClick={() => setDisconnectTarget(app)}
-              >
-                <Unplug className="size-3.5" />
-                Disconnect
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
-    );
-  };
-
-  const renderMyobCard = (app: CatalogItem) => {
-    const conn = connectionFor(connections, "MYOB");
-    const connected = Boolean(conn);
-    const { data: healthData } = useMyobDashboardHealthQuery(connected);
-
-    const healthStatus = healthData?.status ?? (connected ? "connected" : "disconnected");
-    const primaryName = healthData?.primaryCompanyFileName ?? conn?.externalOrgName ?? "—";
-
-    let statusLabel = "Not connected";
-    let statusColor = "bg-muted/60 text-muted-foreground";
-    if (connected) {
-      if (healthStatus === "connected") {
-        statusLabel = "Connected";
-        statusColor = "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300";
-      } else if (healthStatus === "needs_reauth") {
-        statusLabel = "Needs Reauth";
-        statusColor = "bg-amber-500/15 text-amber-700 dark:text-amber-300";
-      } else {
-        statusLabel = "Disconnected";
-        statusColor = "bg-rose-500/15 text-rose-700 dark:text-rose-300";
-      }
-    }
-
-    return (
-      <div
-        key={app.id}
-        className={cn(
-          "group relative flex flex-col rounded-2xl border border-border/60 bg-gradient-to-br p-5 transition-all hover:border-border/80 hover:shadow-md dark:border-white/10 dark:hover:border-white/20",
-          app.accent,
-        )}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <MarketplaceProviderLogo id={app.id} size={44} fallbackLetter={app.logo} />
-            <div className="min-w-0">
-              <h3 className="text-sm font-semibold text-foreground dark:text-white">{app.name}</h3>
-              <span className={cn("mt-0.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide", statusColor)}>
-                {statusLabel}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">{app.description}</p>
-
-        {connected && (
-          <div className="mt-3 space-y-0.5 rounded-xl border border-border/40 bg-background/60 px-3 py-2.5 dark:border-white/10">
-            <p className="text-[11px] text-muted-foreground">
-              Primary: <span className="font-semibold text-foreground">{primaryName}</span>
-            </p>
-            <p className="text-[11px] text-muted-foreground">
-              Last sync: {conn?.lastSyncAt ? new Date(conn.lastSyncAt).toLocaleString() : "Not run yet"}
-            </p>
-            {conn?.lastSyncError && (
-              <p className="text-[11px] text-amber-600 dark:text-amber-400">{conn.lastSyncError}</p>
-            )}
-          </div>
-        )}
-
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          {!connected ? (
-            <Button
-              size="sm"
-              className="h-9 gap-1.5 rounded-lg bg-[#6366F1] px-4 text-sm font-medium text-white hover:bg-[#5558E3]"
-              disabled={busy === app.id || !marketplaceEnabled}
-              onClick={() => void connect(app.id)}
-            >
-              {busy === app.id ? (
-                <span className="flex items-center gap-1.5">
-                  <span className="size-3 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                  Connecting…
-                </span>
-              ) : (
-                <>
-                  <Zap className="size-3.5" />
-                  Connect
-                </>
-              )}
-            </Button>
-          ) : (
-            <>
-              <Link
-                href="/dashboard/integrations/myob"
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#6A1B9A] px-3.5 text-xs font-semibold text-white transition hover:bg-[#56157e]"
-              >
-                View Dashboard
-              </Link>
-              <Button
-                size="sm"
-                variant="outline"
-                className="h-9 gap-1.5 rounded-lg px-3 text-xs"
-                onClick={() => setShowMyobModal(true)}
-              >
-                <Settings className="size-3.5" />
-                Manage Organisations
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="h-9 gap-1 px-2 text-xs text-muted-foreground hover:text-destructive"
-                disabled={disconnect.isPending}
-                onClick={() => setDisconnectTarget(app)}
-              >
-                <Unplug className="size-3.5" />
-                Disconnect
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
-    );
-  };
-
   const renderCard = (app: CatalogItem) => {
+
+    if (app.id === "QUICKBOOKS") return (
+      <QuickbooksCard
+        key={app.id}
+        app={app}
+        connections={connections}
+        busy={busy}
+        marketplaceEnabled={marketplaceEnabled}
+        disconnect={disconnect}
+        connect={connect}
+        setDisconnectTarget={setDisconnectTarget}
+        setShowQBModal={setShowQBModal}
+      />
+    );
+
+    if (app.id === "MYOB") return (
+      <MyobCard
+        key={app.id}
+        app={app}
+        connections={connections}
+        busy={busy}
+        marketplaceEnabled={marketplaceEnabled}
+        disconnect={disconnect}
+        connect={connect}
+        setDisconnectTarget={setDisconnectTarget}
+        setShowMyobModal={setShowMyobModal}
+      />
+    );
+
     if (app.id === "XPM") return renderXpmCard(app);
     if (app.id === "VERIFIME") return renderVerifimeCard(app);
-    if (app.id === "QUICKBOOKS") return renderQuickbooksCard(app);
-    if (app.id === "MYOB") return renderMyobCard(app);
 
     const conn = connectionFor(connections, app.id);
     const connected = Boolean(conn);
@@ -803,9 +840,9 @@ export function IntegrationsMarketplace() {
                   Sync now
                 </Button>
               )}
-              {app.id === "XERO" && (
+              {(app.id === "XERO") && (
                 <Link
-                  href="/marketplace/xero"
+                  href={`/marketplace/${app.id.toLowerCase()}`}
                   title="Integration settings & overview"
                   className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border/60 bg-background text-muted-foreground transition hover:bg-muted hover:text-foreground"
                 >
@@ -1072,9 +1109,9 @@ export function IntegrationsMarketplace() {
                           <Link
                             href={
                               detailItem.id === "XERO" ? "/marketplace/xero"
-                              : detailItem.id === "QUICKBOOKS" ? "/marketplace/quickbooks"
-                              : detailItem.id === "XPM" ? "/marketplace/xpm"
-                              : "/marketplace/myob"
+                                : detailItem.id === "QUICKBOOKS" ? "/marketplace/quickbooks"
+                                  : detailItem.id === "XPM" ? "/marketplace/xpm"
+                                    : "/marketplace/myob"
                             }
                             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border/60 bg-background px-3 text-xs font-medium text-foreground transition hover:bg-muted"
                             onClick={() => setDetailItem(null)}

@@ -205,15 +205,16 @@ function QBOrgSelect({
   }, []);
 
   const activeCompanies = companies.filter((c) => !c.isIgnored);
-  const filtered = activeCompanies.filter((c) =>
-    c.companyName.toLowerCase().includes(search.toLowerCase()),
-  );
+  const filtered = activeCompanies.filter((c) => {
+    const name = c.companyName ?? "Unknown Company";
+    return name.toLowerCase().includes(search.toLowerCase());
+  });
 
   const label =
     selected.length === 0
       ? "All companies"
       : selected.length === 1
-        ? (companies.find((c) => c.realmId === selected[0])?.companyName ?? "1 company")
+        ? (companies.find((c) => c.realmId === selected[0])?.companyName || "1 company")
         : `${selected.length} companies`;
 
   function toggle(id: string) {
@@ -278,7 +279,7 @@ function QBOrgSelect({
                       </svg>
                     ) : null}
                   </span>
-                  <span className="truncate">{c.companyName}</span>
+                  <span className="truncate">{c.companyName ?? "Unknown Company"}</span>
                 </button>
               ))
             )}

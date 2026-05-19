@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/marketplace/quickbooks/vendors", label: "Vendors" },
   { href: "/marketplace/quickbooks/accounts", label: "Accounts" },
   { href: "/marketplace/quickbooks/invoices", label: "Invoices" },
+  { href: "/marketplace/quickbooks/financial-dashboard", label: "Financial Dashboard" },
 ] as const;
 
 export function QuickBooksHubNav() {

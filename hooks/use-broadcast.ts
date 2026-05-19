@@ -9,8 +9,18 @@ export type BroadcastRecipientInput = {
   name?: string;
 };
 
+export type BroadcastChannel = "EMAIL" | "MESSAGE";
+
 export type BroadcastRow = {
   id: string;
+  channel: BroadcastChannel;
+  emailAccountId?: string | null;
+  emailAccount?: {
+    id: string;
+    emailAddress: string;
+    displayName?: string | null;
+    provider?: "GMAIL" | "OUTLOOK" | "IMAP";
+  } | null;
   subject: string;
   bodyHtml: string;
   bodyText?: string | null;
@@ -57,7 +67,9 @@ export function useCreateBroadcastMutation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (dto: {
-      subject: string;
+      subject?: string;
+      channel?: BroadcastChannel;
+      accountId?: string;
       bodyHtml: string;
       bodyText?: string;
       scheduledAt?: string;

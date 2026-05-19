@@ -41,6 +41,8 @@ export type NotifPayload = {
   meta?: Record<string, unknown>;
 };
 
+type AnySocketPayload = NotifPayload | Record<string, unknown>;
+
 type NotificationsInboxRow = {
   id: string;
   event: string;
@@ -56,6 +58,53 @@ type NotificationsInboxResponse = {
   items: NotificationsInboxRow[];
   unread: number;
 };
+
+function shouldPlayAttentionTone(p: NotifPayload): boolean {
+  const ev = (p.event ?? "").toString();
+  return (
+    p.type === "reminder" ||
+    p.type === "meeting" ||
+    ev.startsWith("reminder.") ||
+    ev.startsWith("meeting.")
+  );
+}
+
+function playAttentionTone() {
+  try {
+    const Ctx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const play = (freq: number, delayMs: number, durationMs: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime + delayMs / 1000);
+      gain.gain.exponentialRampToValueAtTime(
+        0.05,
+        ctx.currentTime + delayMs / 1000 + 0.02,
+      );
+      gain.gain.exponentialRampToValueAtTime(
+        0.0001,
+        ctx.currentTime + (delayMs + durationMs) / 1000,
+      );
+      osc.start(ctx.currentTime + delayMs / 1000);
+      osc.stop(ctx.currentTime + (delayMs + durationMs) / 1000 + 0.02);
+    };
+    play(784, 0, 180);
+    play(988, 220, 240);
+    window.setTimeout(() => {
+      void ctx.close().catch(() => undefined);
+    }, 700);
+  } catch {
+    /* ignore audio failures */
+  }
+}
 
 function shouldInvalidateTasks(p: NotifPayload): boolean {
   const ev = (p.event ?? "").toString();
@@ -92,7 +141,9 @@ export function useNotificationInbox() {
   const unread = inbox?.unread ?? 0;
 
   const [last, setLast] = useState<NotifPayload | null>(null);
-  const [notificationsEnabled, setNotificationsEnabledState] = useState(true);
+  const [notificationsEnabled, setNotificationsEnabledState] = useState(
+    readNotificationsEnabled,
+  );
   const [socketStatus, setSocketStatus] =
     useState<NotificationSocketStatus>("idle");
   const [socketError, setSocketError] = useState<string | null>(null);
@@ -137,7 +188,6 @@ export function useNotificationInbox() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    setNotificationsEnabledState(readNotificationsEnabled());
     const onCustom = () => setNotificationsEnabledState(readNotificationsEnabled());
     window.addEventListener("storage", onCustom);
     window.addEventListener("portal360-notifications-enabled", onCustom);
@@ -150,10 +200,28 @@ export function useNotificationInbox() {
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    const onPayload = (payload: unknown) => {
+    const updateSocketState = (
+      status: NotificationSocketStatus,
+      error: string | null,
+    ) => {
+      window.setTimeout(() => {
+        setSocketStatus(status);
+        setSocketError(error);
+      }, 0);
+    };
+
+    const onPayload = (payload: unknown, socketEvent?: string) => {
       if (!readNotificationsEnabled()) return;
-      const p = (payload ?? {}) as NotifPayload;
-      const ev = (p.event ?? "").toString();
+      const raw = (payload ?? {}) as AnySocketPayload;
+      const rawEvent =
+        typeof (raw as NotifPayload).event === "string"
+          ? (raw as NotifPayload).event
+          : undefined;
+      const p: NotifPayload = {
+        ...(raw as Record<string, unknown>),
+        event: rawEvent?.trim() ? rawEvent : socketEvent,
+      };
+      const ev = (p.event ?? socketEvent ?? "").toString();
       if (ev === "chat_message" || p.meta?.roomKey) {
         void qc.invalidateQueries({ queryKey: ["chat", "messages"] });
       }
@@ -170,6 +238,13 @@ export function useNotificationInbox() {
       }
       void qc.invalidateQueries({ queryKey: portalSessionQueryKey });
       void qc.invalidateQueries({ queryKey: ["dashboard"] });
+
+      if (
+        !pathname.startsWith("/communicationcenter") &&
+        shouldPlayAttentionTone(p)
+      ) {
+        playAttentionTone();
+      }
 
       if (Notification.permission === "granted") {
         const t = p.title?.trim();
@@ -189,8 +264,7 @@ export function useNotificationInbox() {
     if (!notificationsEnabled) {
       socketRef.current?.disconnect();
       socketRef.current = undefined;
-      setSocketStatus("disconnected");
-      setSocketError(null);
+      updateSocketState("disconnected", null);
       return;
     }
 
@@ -198,15 +272,13 @@ export function useNotificationInbox() {
     if (!token) {
       socketRef.current?.disconnect();
       socketRef.current = undefined;
-      setSocketStatus("disconnected");
-      setSocketError("Sign in required for live notifications");
+      updateSocketState("disconnected", "Sign in required for live notifications");
       return;
     }
 
     socketRef.current?.disconnect();
     socketRef.current = undefined;
-    setSocketStatus("connecting");
-    setSocketError(null);
+    updateSocketState("connecting", null);
 
     const base = getSocketBaseUrl();
     const socket = io(`${base}/notifications`, {
@@ -219,6 +291,13 @@ export function useNotificationInbox() {
       withCredentials: true,
     });
     socketRef.current = socket;
+    const refreshAuth = () => {
+      const latest = window.localStorage.getItem("portal360-access-token");
+      if (latest) {
+        socket.auth = { token: latest };
+      }
+    };
+    socket.io.on("reconnect_attempt", refreshAuth);
 
     socket.on("connect", () => {
       setSocketStatus("connected");
@@ -229,18 +308,23 @@ export function useNotificationInbox() {
       setSocketStatus("disconnected");
     });
     socket.on("connect_error", (err: Error) => {
+      refreshAuth();
       setSocketStatus("error");
       setSocketError(err?.message || "Connection failed");
     });
 
-    socket.on("notification", onPayload);
-    socket.on("task_created", onPayload);
-    socket.on("task_assigned", onPayload);
-    socket.on("task_updated", onPayload);
-    socket.on("task_completed", onPayload);
-    socket.on("task_deleted", onPayload);
-    socket.on("new_comment", onPayload);
-    socket.on("invite_sent", onPayload);
+    const onAnyEvent = (eventName: string, payload: unknown) => {
+      if (eventName === "connect" || eventName === "disconnect") return;
+      if (eventName === "dashboard:stats_updated") {
+        void qc.invalidateQueries({ queryKey: ["dashboard"] });
+        void qc.invalidateQueries({ queryKey: ["tasks"] });
+        void qc.invalidateQueries({ queryKey: qk.tasks() });
+        return;
+      }
+      onPayload(payload, eventName);
+    };
+
+    socket.onAny(onAnyEvent);
     socket.on("dashboard:stats_updated", () => {
       void qc.invalidateQueries({ queryKey: ["dashboard"] });
       void qc.invalidateQueries({ queryKey: ["tasks"] });
@@ -249,6 +333,8 @@ export function useNotificationInbox() {
     });
 
     return () => {
+      socket.io.off("reconnect_attempt", refreshAuth);
+      socket.offAny(onAnyEvent);
       socket.disconnect();
       socketRef.current = undefined;
     };

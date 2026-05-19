@@ -408,7 +408,7 @@ export function ChatWorkspaceView({
       )}
 
       {/* ── Chat panel ───────────────────────────────────────────────── */}
-      <div className="h-full min-w-0 flex-1 overflow-hidden">
+      <div className="min-h-0 h-full min-w-0 flex-1 overflow-hidden">
         <TeamChatPanel
           messages={messages}
           currentUserId={userId}

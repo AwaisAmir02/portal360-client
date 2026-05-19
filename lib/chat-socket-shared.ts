@@ -35,6 +35,14 @@ export function acquireChatSocket(): Socket | null {
     path: "/socket.io",
     withCredentials: true,
   });
+  const refreshAuth = () => {
+    const latest = window.localStorage.getItem("portal360-access-token");
+    if (latest) {
+      sharedSocket!.auth = { token: latest };
+    }
+  };
+  sharedSocket.io.on("reconnect_attempt", refreshAuth);
+  sharedSocket.on("connect_error", refreshAuth);
 
   return sharedSocket;
 }

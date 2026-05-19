@@ -14,6 +14,7 @@ import {
   useEmailAccountsQuery,
   useSharedMailboxesQuery,
   useSyncAllMutation,
+  useUnreadCountsQuery,
 } from "@/hooks/email-center/use-email-center";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -41,11 +42,13 @@ export function EmailLayout({
     selectedEmailId,
     selectedAccountId,
     selectedSharedMailboxId,
+    selectedMailboxScope,
     emailFolder,
     emailSearch,
     composeOpen,
     setSelectedAccountId,
     setSelectedSharedMailboxId,
+    setSelectedMailboxScope,
     setSelectedClientId,
     setSelectedEmailId,
     setEmailFolder,
@@ -56,6 +59,7 @@ export function EmailLayout({
   const qc = useQueryClient();
   const accountsQuery = useEmailAccountsQuery();
   const sharedMailboxesQuery = useSharedMailboxesQuery();
+  const unreadCountsQuery = useUnreadCountsQuery(selectedAccountId ?? undefined);
   const syncAll = useSyncAllMutation();
   const accounts = accountsQuery.data ?? [];
   const sharedMailboxes = sharedMailboxesQuery.data ?? [];
@@ -136,6 +140,10 @@ export function EmailLayout({
                     ? "Shared inbox"
                     : selectedAccount
                       ? "Selected mailbox"
+                      : selectedMailboxScope === "shared"
+                        ? "All shared inboxes"
+                        : selectedMailboxScope === "accounts"
+                          ? "All personal accounts"
                       : "All mailboxes"}
                 </Badge>
                 {selectedClientId ? (
@@ -149,6 +157,10 @@ export function EmailLayout({
                   ? `${selectedClientLabel ?? "Selected client"} is filtering the inbox.`
                   : selectedSharedMailbox
                     ? `${selectedSharedMailbox.name} · ${selectedSharedMailbox.emailAddress}`
+                    : selectedMailboxScope === "shared"
+                      ? "All shared team inboxes"
+                      : selectedMailboxScope === "accounts"
+                        ? "Every personal mailbox you can access"
                   : selectedAccount
                     ? selectedAccount.emailAddress
                     : "All connected inboxes"}
@@ -170,22 +182,67 @@ export function EmailLayout({
                 onClick={() => {
                   setSelectedAccountId(null);
                   setSelectedSharedMailboxId(null);
+                  setSelectedMailboxScope("all");
                   setSelectedClientId(null);
                 }}
                 className={cn(
                   "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition",
-                  !selectedAccountId && !selectedClientId && !selectedSharedMailboxId
+                  !selectedAccountId &&
+                    !selectedClientId &&
+                    !selectedSharedMailboxId &&
+                    selectedMailboxScope === "all"
                     ? "border-primary/20 bg-primary/10 text-foreground"
                     : "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
               >
                 All inboxes
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedMailboxScope("accounts");
+                  setSelectedAccountId(null);
+                  setSelectedSharedMailboxId(null);
+                  setSelectedClientId(null);
+                }}
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition",
+                  selectedMailboxScope === "accounts" &&
+                    !selectedAccountId &&
+                    !selectedClientId &&
+                    !selectedSharedMailboxId
+                    ? "border-primary/20 bg-primary/10 text-foreground"
+                    : "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                Personal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedMailboxScope("shared");
+                  setSelectedAccountId(null);
+                  setSelectedSharedMailboxId(null);
+                  setSelectedClientId(null);
+                }}
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition",
+                  selectedMailboxScope === "shared" &&
+                    !selectedSharedMailboxId &&
+                    !selectedClientId &&
+                    !selectedAccountId
+                    ? "border-primary/20 bg-primary/10 text-foreground"
+                    : "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
+              >
+                Shared
+              </button>
               {sharedMailboxes.map((mailbox) => (
                 <button
                   key={mailbox.id}
                   type="button"
                   onClick={() => {
+                    setSelectedMailboxScope("shared");
                     setSelectedSharedMailboxId(mailbox.id);
                     setSelectedAccountId(null);
                     setSelectedClientId(null);
@@ -207,6 +264,7 @@ export function EmailLayout({
                   key={account.id}
                   type="button"
                   onClick={() => {
+                    setSelectedMailboxScope("accounts");
                     setSelectedAccountId(account.id);
                     setSelectedSharedMailboxId(null);
                     setSelectedClientId(null);
@@ -287,13 +345,18 @@ export function EmailLayout({
           </div>
         ) : (
           <>
-            <EmailFolders value={emailFolder} onChange={setEmailFolder} />
+            <EmailFolders
+              value={emailFolder}
+              onChange={setEmailFolder}
+              unreadCounts={unreadCountsQuery.data}
+            />
             <div className="flex min-h-0 flex-1">
               <EmailList
                 folder={emailFolder}
                 search={emailSearch}
                 selectedAccountId={selectedAccountId}
                 selectedSharedMailboxId={selectedSharedMailboxId}
+                mailboxScope={selectedMailboxScope}
                 selectedClientId={selectedClientId}
                 selectedClientLabel={selectedClientLabel}
                 selectedSharedMailboxLabel={selectedSharedMailbox?.name ?? null}

@@ -1,0 +1,615 @@
+"use client";
+
+import { Fragment, useState } from "react";
+import { useRouter } from "next/navigation";
+import { MarketplaceProviderLogo } from "@/components/marketplace/MarketplaceProviderLogo";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  EyeOff,
+  Info,
+  Loader2,
+  MoreVertical,
+  Plus,
+  Star,
+} from "lucide-react";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import {
+  useQBCompaniesQuery,
+  useQBSetPrimaryCompanyMutation,
+  useQBSetCompanyIgnoredMutation,
+  useQBDisconnectCompanyMutation,
+  useQBAddOrgMutation,
+  type QBCompany,
+} from "@/hooks/use-quickbooks-dashboard";
+import { useDisconnectIntegrationMutation } from "@/hooks/use-integrations-catalog";
+import { apiErrorMessage } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
+
+// ─── Kebab menu ───────────────────────────────────────────────────────────────
+
+type KebabItem =
+  | { label: string; onClick: () => void; disabled?: boolean; danger?: boolean; divider?: false }
+  | { divider: true };
+
+function KebabMenu({ items }: { items: KebabItem[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex size-[30px] items-center justify-center rounded-lg border border-border/50 text-muted-foreground transition hover:bg-muted hover:text-foreground hover:border-border"
+        aria-label="More options"
+      >
+        <MoreVertical className="size-3.5" />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-[280]" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 top-9 z-[290] min-w-[160px] rounded-xl border border-border bg-popover py-1 shadow-xl">
+            {items.map((item, i) => {
+              if ("divider" in item && item.divider) {
+                return <div key={i} className="my-1 h-px bg-border/50" />;
+              }
+              const itm = item as Exclude<KebabItem, { divider: true }>;
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  disabled={itm.disabled}
+                  onClick={() => { setOpen(false); itm.onClick(); }}
+                  className={cn(
+                    "flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition hover:bg-muted",
+                    itm.danger ? "text-destructive" : "text-foreground",
+                    itm.disabled && "pointer-events-none opacity-50",
+                  )}
+                >
+                  {itm.label}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ─── Inline confirmation banner ───────────────────────────────────────────────
+
+type ConfirmVariant = "warning" | "danger";
+
+function InlineConfirm({
+  variant,
+  message,
+  confirmLabel,
+  onConfirm,
+  onCancel,
+  loading,
+}: {
+  variant: ConfirmVariant;
+  message: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+  loading?: boolean;
+}) {
+  const styles = {
+    warning: {
+      wrap: "border-amber-300/40 bg-amber-50/60 dark:bg-amber-950/20",
+      icon: "text-amber-600 dark:text-amber-400",
+      btn: "bg-amber-500 text-white hover:bg-amber-600",
+      text: "text-amber-900 dark:text-amber-200",
+    },
+    danger: {
+      wrap: "border-destructive/30 bg-destructive/5",
+      icon: "text-destructive",
+      btn: "bg-destructive text-white hover:bg-destructive/80",
+      text: "text-destructive",
+    },
+  }[variant];
+
+  return (
+    <div className={cn("mt-1.5 rounded-xl border p-3.5", styles.wrap)}>
+      <div className={cn("mb-3 flex items-start gap-2 text-xs leading-relaxed", styles.text)}>
+        <AlertTriangle className={cn("mt-0.5 size-3.5 shrink-0", styles.icon)} />
+        <span>{message}</span>
+      </div>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          disabled={loading}
+          onClick={onConfirm}
+          className={cn(
+            "rounded-lg px-3.5 py-1.5 text-xs font-semibold transition disabled:opacity-50",
+            styles.btn,
+          )}
+        >
+          {loading ? <Loader2 className="size-3 animate-spin" /> : confirmLabel}
+        </button>
+        <button
+          type="button"
+          disabled={loading}
+          onClick={onCancel}
+          className="rounded-lg px-3.5 py-1.5 text-xs font-medium text-muted-foreground transition hover:text-foreground hover:bg-muted/50"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Skeleton row ─────────────────────────────────────────────────────────────
+
+function SkeletonRow() {
+  return (
+    <div className="flex items-center gap-3.5 rounded-xl border border-border/40 p-4 animate-pulse">
+      <div className="size-10 shrink-0 rounded-xl bg-muted/60" />
+      <div className="flex-1 space-y-2">
+        <div className="h-3.5 w-36 rounded-full bg-muted/60" />
+        <div className="h-3 w-24 rounded-full bg-muted/60" />
+      </div>
+    </div>
+  );
+}
+
+// ─── Badge component ──────────────────────────────────────────────────────────
+
+function Badge({
+  children,
+  variant,
+}: {
+  children: React.ReactNode;
+  variant: "primary" | "active" | "ignored" | "type";
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold leading-none",
+        variant === "primary" &&
+        "border border-amber-400/25 bg-amber-400/12 text-amber-700 dark:text-amber-400",
+        variant === "active" &&
+        "border border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+        variant === "ignored" &&
+        "border border-border/60 bg-muted text-muted-foreground",
+        variant === "type" &&
+        "border border-border/40 bg-muted/50 text-muted-foreground capitalize font-normal",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+// ─── Single org row ───────────────────────────────────────────────────────────
+
+function OrgRow({
+  company,
+  isLastOrg,
+  onDisconnectedAll,
+  showSuccess,
+  showError,
+}: {
+  company: QBCompany;
+  isLastOrg: boolean;
+  onDisconnectedAll: () => void;
+  showSuccess: (text: string) => void;
+  showError: (text: string) => void;
+}) {
+  const setIgnored = useQBSetCompanyIgnoredMutation();
+  const setPrimary = useQBSetPrimaryCompanyMutation();
+  const disconnectCompany = useQBDisconnectCompanyMutation();
+  const disconnectAll = useDisconnectIntegrationMutation();
+
+  type PendingAction = "primary" | "ignore" | "disconnect" | null;
+  const [pendingAction, setPendingAction] = useState<PendingAction>(null);
+  const [showIgnoreConfirm, setShowIgnoreConfirm] = useState(false);
+  const [showDisconnectConfirm, setShowDisconnectConfirm] = useState(false);
+
+  const isBusy = pendingAction !== null;
+  const isActive = !company.isIgnored && (company.isActive ?? true);
+  const isPrimary = Boolean(company.isPrimary) && !company.isIgnored;
+  const initials = company.companyName.slice(0, 2).toUpperCase();
+
+  const recordSummary = company.recordCounts
+    ? Object.entries(company.recordCounts)
+      .filter(([, v]) => v > 0)
+      .map(([k, v]) => `${v.toLocaleString()} ${k}`)
+      .join(" · ")
+    : null;
+
+  const handleSetPrimary = async () => {
+    setPendingAction("primary");
+    try {
+      await setPrimary.mutateAsync({ realmId: company.realmId });
+      showSuccess("Primary company updated. Sync has been queued.");
+    } catch (e) {
+      showError(apiErrorMessage(e));
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  const handleIgnoreConfirm = async () => {
+    setPendingAction("ignore");
+    setShowIgnoreConfirm(false);
+    try {
+      await setIgnored.mutateAsync({ realmId: company.realmId, ignored: true });
+      showSuccess(`"${company.companyName}" has been ignored.`);
+    } catch (e) {
+      showError(apiErrorMessage(e));
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  const handleActivate = async () => {
+    setPendingAction("ignore");
+    try {
+      await setIgnored.mutateAsync({ realmId: company.realmId, ignored: false });
+      showSuccess(`"${company.companyName}" has been restored.`);
+    } catch (e) {
+      showError(apiErrorMessage(e));
+    } finally {
+      setPendingAction(null);
+    }
+  };
+
+  const handleDisconnectConfirm = async () => {
+    setPendingAction("disconnect");
+    try {
+      if (isLastOrg) {
+        await disconnectAll.mutateAsync("QUICKBOOKS");
+        onDisconnectedAll();
+      } else {
+        await disconnectCompany.mutateAsync(company.realmId);
+        showSuccess(`"${company.companyName}" disconnected.`);
+        setShowDisconnectConfirm(false);
+      }
+    } catch (e) {
+      showError(apiErrorMessage(e));
+      setPendingAction(null);
+    }
+  };
+
+  const kebabItems: KebabItem[] = [
+    {
+      label: "Disconnect",
+      onClick: () => setShowDisconnectConfirm(true),
+      danger: true,
+      disabled: isBusy,
+    },
+  ];
+
+  return (
+    <Fragment>
+      <div
+        className={cn(
+          "flex items-center justify-between gap-3 rounded-xl border p-3.5 transition-all duration-200",
+          isActive
+            ? isPrimary
+              ? "border-[#2CA01C]/30 bg-[#2CA01C]/[0.05] dark:border-[#2CA01C]/20 dark:bg-[#2CA01C]/[0.06]"
+              : "border-border/60 bg-card hover:border-[#2CA01C]/25 dark:border-border"
+            : "border-dashed border-border/50 bg-muted/15 opacity-65",
+        )}
+      >
+        {/* Avatar + info */}
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          {/* Avatar */}
+          <div
+            className={cn(
+              "flex size-10 shrink-0 items-center justify-center rounded-xl text-[13px] font-semibold tracking-wide",
+              isActive
+                ? isPrimary
+                  ? "bg-gradient-to-br from-[#2CA01C] to-[#1e6f13] text-white"
+                  : "bg-muted text-foreground"
+                : "bg-muted/70 text-muted-foreground",
+            )}
+          >
+            {initials}
+          </div>
+
+          {/* Name + badges + record counts */}
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                className={cn(
+                  "truncate text-sm font-semibold leading-tight",
+                  isActive ? "text-foreground" : "text-muted-foreground",
+                )}
+                title={company.companyName}
+              >
+                {company.companyName}
+              </span>
+
+              {isPrimary && (
+                <Badge variant="primary">
+                  <Star className="size-2.5 fill-amber-500 text-amber-500" />
+                  Primary
+                </Badge>
+              )}
+
+              {isActive && !isPrimary && (
+                <Badge variant="active">Active</Badge>
+              )}
+
+              {company.isIgnored && (
+                <Badge variant="ignored">Ignored</Badge>
+              )}
+
+              <Badge variant="type">
+                {(company.tenantType ?? "Company").toLowerCase()}
+              </Badge>
+            </div>
+
+            {recordSummary && (
+              <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                {recordSummary}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Action buttons */}
+        <div className="flex shrink-0 items-center gap-1.5 ml-2">
+          {/* Set Primary — only for active non-primary orgs */}
+          {isActive && !isPrimary && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isBusy}
+              onClick={() => void handleSetPrimary()}
+              className="gap-1.5 px-3 text-xs font-semibold border-amber-300/50 text-amber-700 bg-amber-50/50 hover:bg-amber-100/70 hover:border-amber-300 dark:border-amber-900/40 dark:text-amber-400 dark:bg-amber-950/20 dark:hover:bg-amber-950/40 disabled:opacity-50 rounded-lg"
+            >
+              {pendingAction === "primary" ? (
+                <Loader2 className="size-3 animate-spin" />
+              ) : (
+                <Star className="size-3 fill-amber-400/30 text-amber-500" />
+              )}
+              {pendingAction === "primary" ? "Setting…" : "Set primary"}
+            </Button>
+          )}
+
+          {/* Ignore / Activate toggle */}
+          {isActive ? (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isBusy}
+              onClick={() => setShowIgnoreConfirm(true)}
+              className="gap-1.5 px-3 text-xs font-semibold text-muted-foreground hover:border-destructive/30 hover:text-destructive hover:bg-destructive/5 disabled:opacity-50 rounded-lg"
+            >
+              {pendingAction === "ignore" ? (
+                <Loader2 className="size-3 animate-spin" />
+              ) : (
+                <EyeOff className="size-3" />
+              )}
+              {pendingAction === "ignore" ? "Ignoring…" : "Ignore"}
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={isBusy}
+              onClick={() => void handleActivate()}
+              className="gap-1.5 px-3 text-xs font-semibold border-emerald-500/25 text-emerald-700 bg-emerald-50/40 hover:bg-emerald-50/70 hover:border-emerald-500/40 dark:text-emerald-400 dark:bg-emerald-950/10 disabled:opacity-50 rounded-lg"
+            >
+              {pendingAction === "ignore" ? (
+                <Loader2 className="size-3 animate-spin" />
+              ) : (
+                <CheckCircle2 className="size-3" />
+              )}
+              {pendingAction === "ignore" ? "Activating…" : "Activate"}
+            </Button>
+          )}
+
+          <KebabMenu items={kebabItems} />
+        </div>
+      </div>
+
+      {showIgnoreConfirm && (
+        <InlineConfirm
+          variant="warning"
+          message="Hiding this company will remove its data from all financial views. The data is not deleted and can be restored at any time."
+          confirmLabel="Confirm ignore"
+          onConfirm={() => void handleIgnoreConfirm()}
+          onCancel={() => setShowIgnoreConfirm(false)}
+          loading={pendingAction === "ignore"}
+        />
+      )}
+
+      {showDisconnectConfirm && (
+        <InlineConfirm
+          variant="danger"
+          message={
+            isLastOrg
+              ? "This is your only QuickBooks company. Disconnecting will remove all QuickBooks data from Portal 360."
+              : `Disconnecting "${company.companyName}" will remove its synced records from Portal 360.`
+          }
+          confirmLabel="Disconnect"
+          onConfirm={() => void handleDisconnectConfirm()}
+          onCancel={() => setShowDisconnectConfirm(false)}
+          loading={pendingAction === "disconnect"}
+        />
+      )}
+    </Fragment>
+  );
+}
+
+// ─── Main modal ───────────────────────────────────────────────────────────────
+
+interface QuickbooksOrgManagerModalProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export function QuickbooksOrgManagerModal({ open, onClose }: QuickbooksOrgManagerModalProps) {
+  const router = useRouter();
+  const { data: companies = [], isLoading } = useQBCompaniesQuery(open);
+  const addOrg = useQBAddOrgMutation();
+
+  const [addLoading, setAddLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const showSuccess = (text: string) => {
+    setErrorMsg(null);
+    setSuccessMsg(text);
+    setTimeout(() => setSuccessMsg(null), 4000);
+  };
+
+  const showError = (text: string) => {
+    setSuccessMsg(null);
+    setErrorMsg(text);
+    setTimeout(() => setErrorMsg(null), 6000);
+  };
+
+  const activeCount = companies.filter((t) => !t.isIgnored && (t.isActive ?? true)).length;
+  const ignoredCount = companies.filter((t) => t.isIgnored).length;
+  const isLastOrg = activeCount <= 1;
+
+  const handleAddOrg = async () => {
+    setAddLoading(true);
+    setErrorMsg(null);
+    try {
+      const { url } = await addOrg.mutateAsync();
+      const popup = window.open(url, "quickbooks-add-org", "width=700,height=700,left=200,top=100");
+
+      const handleMessage = (e: MessageEvent) => {
+        if (e.data?.type === "QUICKBOOKS_OAUTH_SUCCESS") {
+          window.removeEventListener("message", handleMessage);
+          setAddLoading(false);
+          showSuccess("Company added successfully.");
+        }
+      };
+      window.addEventListener("message", handleMessage);
+
+      const pollTimer = setInterval(() => {
+        if (popup?.closed) {
+          clearInterval(pollTimer);
+          window.removeEventListener("message", handleMessage);
+          setAddLoading(false);
+        }
+      }, 500);
+    } catch (e) {
+      setAddLoading(false);
+      showError(apiErrorMessage(e));
+    }
+  };
+
+  const handleDisconnectedAll = () => {
+    onClose();
+    router.push("/marketplace");
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="w-full max-w-xl sm:max-w-2xl gap-0 p-0 overflow-hidden rounded-2xl">
+
+        {/* ── Header ── */}
+        <div className="flex items-center justify-between gap-3 px-6 py-5 border-b border-border/60">
+          <div className="flex items-center gap-3">
+            <MarketplaceProviderLogo id="QUICKBOOKS" size={38} />
+            <div>
+              <DialogTitle className="text-[15px] font-semibold text-foreground leading-tight">
+                QuickBooks organisations
+              </DialogTitle>
+              <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+                Manage which QuickBooks Online companies are active in Portal&nbsp;360.
+              </DialogDescription>
+            </div>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={addLoading}
+            onClick={() => void handleAddOrg()}
+            className="shrink-0 gap-1.5 rounded-lg border-[#2CA01C]/40 text-[#2CA01C] hover:bg-[#2CA01C]/8 hover:border-[#2CA01C]/60 disabled:opacity-50"
+          >
+            {addLoading ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <Plus className="size-3.5" />
+            )}
+            Add organisation
+          </Button>
+        </div>
+
+        {/* ── Info message or errors ── */}
+        {errorMsg && (
+          <div className="flex items-start gap-2.5 bg-destructive/8 px-6 py-3.5 border-b border-destructive/15 text-xs text-destructive">
+            <AlertTriangle className="size-4 shrink-0 mt-0.5" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+        {successMsg && (
+          <div className="flex items-start gap-2.5 bg-emerald-500/8 px-6 py-3.5 border-b border-emerald-500/15 text-xs text-emerald-700 dark:text-emerald-400">
+            <CheckCircle2 className="size-4 shrink-0 mt-0.5" />
+            <span>{successMsg}</span>
+          </div>
+        )}
+
+        {/* ── Org list ── */}
+        <div className="max-h-[380px] overflow-y-auto p-6 space-y-3.5">
+          {isLoading ? (
+            Array.from({ length: 2 }).map((_, i) => <SkeletonRow key={i} />)
+          ) : companies.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-10 text-center border border-dashed border-border/80 rounded-2xl">
+              <span className="flex size-11 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                <Info className="size-5" />
+              </span>
+              <p className="mt-3 text-sm font-semibold text-foreground">No companies connected</p>
+              <p className="mt-1 text-xs text-muted-foreground max-w-xs">
+                Connect your QuickBooks Online account to select company realms for synchronization.
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Active list */}
+              {companies.filter((t) => !t.isIgnored).map((t) => (
+                <OrgRow
+                  key={t.realmId}
+                  company={t}
+                  isLastOrg={isLastOrg}
+                  onDisconnectedAll={handleDisconnectedAll}
+                  showSuccess={showSuccess}
+                  showError={showError}
+                />
+              ))}
+
+              {/* Ignored list */}
+              {ignoredCount > 0 && (
+                <div className="mt-6 pt-5 border-t border-border/50">
+                  <h4 className="text-xs font-bold text-muted-foreground tracking-wider uppercase mb-3.5">
+                    Ignored Companies ({ignoredCount})
+                  </h4>
+                  <div className="space-y-3">
+                    {companies.filter((t) => t.isIgnored).map((t) => (
+                      <OrgRow
+                        key={t.realmId}
+                        company={t}
+                        isLastOrg={isLastOrg}
+                        onDisconnectedAll={handleDisconnectedAll}
+                        showSuccess={showSuccess}
+                        showError={showError}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+
 import { DEFAULT_BACKEND_ORIGIN } from "@/lib/backend-default-origin";
 
 function backendBaseUrl() {
@@ -11,10 +12,10 @@ function backendBaseUrl() {
 
 /**
  * MYOB redirects here after OAuth.
- * We forward code + state to the backend via POST (JSON callback),
+ * We forward code, state, and businessId (MYOB Business) to the backend,
  * then redirect to the Marketplace UI for company selection or success.
  */
-export async function GET(request: NextRequest) {
+export function GET(request: NextRequest) {
   const url = request.nextUrl;
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
@@ -22,7 +23,6 @@ export async function GET(request: NextRequest) {
   const oauthError = url.searchParams.get("error");
   const origin = url.origin;
 
-  // ── MYOB returned an error directly ──────────────────────────────────────
   if (oauthError) {
     const desc = url.searchParams.get("error_description") ?? oauthError;
     return NextResponse.redirect(
@@ -33,7 +33,6 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  // ── Missing code or state ─────────────────────────────────────────────────
   if (!code?.trim() || !state?.trim()) {
     return NextResponse.redirect(
       new URL(
@@ -43,71 +42,57 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  // ── Call backend POST /callback — returns JSON, no redirects ─────────────
+  const qs = new URLSearchParams({ code: code.trim(), state: state.trim() });
+  if (businessId?.trim()) qs.set("businessId", businessId.trim());
+
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 35_000);
 
-  try {
-    const body: Record<string, string> = {
-      code: code.trim(),
-      state: state.trim(),
-    };
-    if (businessId?.trim()) body.businessId = businessId.trim();
+  return (async () => {
+    try {
+      const res = await fetch(
+        `${backendBaseUrl()}/api/integrations/myob/callback?${qs.toString()}`,
+        {
+          method: "GET",
+          headers: { Accept: "application/json" },
+          signal: controller.signal,
+        },
+      );
 
-    const res = await fetch(
-      `${backendBaseUrl()}/api/integrations/myob/callback`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      },
-    );
-
-    if (!res.ok) {
-      const bodyText = await res.text().catch(() => "");
-      // Try to parse as JSON error envelope first
-      let errMsg = `myob_callback_failed_${res.status}`;
-      try {
-        const parsed = JSON.parse(bodyText) as { message?: string };
-        if (parsed?.message) errMsg = parsed.message;
-      } catch {
-        if (bodyText) errMsg = bodyText.slice(0, 200);
+      if (!res.ok) {
+        const bodyText = await res.text().catch(() => "");
+        throw new Error(
+          `MYOB callback failed (${res.status})${bodyText ? `: ${bodyText}` : ""}`,
+        );
       }
+
+      const payload = await res.json().catch(() => undefined) as {
+        companyFiles?: Array<{ Id: string; Name: string; Uri: string }>;
+      } | undefined;
+
+      // If multiple company files need selection, redirect to MYOB hub setup page
+      if (payload?.companyFiles && payload.companyFiles.length > 1) {
+        return NextResponse.redirect(
+          new URL(
+            "/marketplace?connect_result=MYOB&result=success&needs_company=true",
+            origin,
+          ),
+        );
+      }
+
+      return NextResponse.redirect(
+        new URL("/marketplace?connect_result=MYOB&result=success", origin),
+      );
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : "myob_callback_failed";
       return NextResponse.redirect(
         new URL(
-          `/marketplace?connect_result=MYOB&result=error&error=${encodeURIComponent(errMsg)}`,
+          `/marketplace?connect_result=MYOB&result=error&error=${encodeURIComponent(msg)}`,
           origin,
         ),
       );
+    } finally {
+      clearTimeout(timeoutId);
     }
-
-    const payload = (await res.json()) as {
-      companyFiles?: Array<{ Id: string; Name: string; Uri: string }>;
-    };
-
-    // Multiple company files → let user pick in the marketplace UI
-    if (payload?.companyFiles && payload.companyFiles.length > 1) {
-      return NextResponse.redirect(
-        new URL(
-          "/marketplace?connect_result=MYOB&result=success&needs_company=true",
-          origin,
-        ),
-      );
-    }
-
-    return NextResponse.redirect(
-      new URL("/marketplace?connect_result=MYOB&result=success", origin),
-    );
-  } catch (e: unknown) {
-    const msg = e instanceof Error ? e.message : "myob_callback_failed";
-    return NextResponse.redirect(
-      new URL(
-        `/marketplace?connect_result=MYOB&result=error&error=${encodeURIComponent(msg)}`,
-        origin,
-      ),
-    );
-  } finally {
-    clearTimeout(timeoutId);
-  }
+  })();
 }

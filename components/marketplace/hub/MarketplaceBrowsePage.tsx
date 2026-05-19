@@ -152,6 +152,13 @@ export function MarketplaceBrowsePage() {
 
     if (["XERO", "XPM", "GMAIL", "OUTLOOK", "QUICKBOOKS", "MYOB"].includes(cr)) {
       const rs = searchParams.get("result");
+      const label =
+        cr === "XERO" ? "Xero"
+        : cr === "XPM" ? "Xero Practice Manager"
+        : cr === "QUICKBOOKS" ? "QuickBooks"
+        : cr === "MYOB" ? "MYOB"
+        : cr === "GMAIL" ? "Gmail"
+        : "Outlook";
 
       if (rs === "success") {
         void qc.invalidateQueries({ queryKey: ["integrations"] });
@@ -161,13 +168,6 @@ export function MarketplaceBrowsePage() {
         void qc.invalidateQueries({ queryKey: ["integrations", "xero", "status"] });
 
         const needsCompany = searchParams.get("needs_company") === "true";
-        const label =
-          cr === "XERO" ? "Xero"
-          : cr === "XPM" ? "Xero Practice Manager"
-          : cr === "QUICKBOOKS" ? "QuickBooks"
-          : cr === "MYOB" ? "MYOB"
-          : cr === "GMAIL" ? "Gmail"
-          : "Outlook";
         const hubPath =
           cr === "XERO" ? "/marketplace/xero"
           : cr === "XPM" ? "/marketplace/xpm"
@@ -189,9 +189,18 @@ export function MarketplaceBrowsePage() {
           : cr === "QUICKBOOKS" ? "/marketplace/app/quickbooks"
           : cr === "MYOB" ? "/marketplace/app/myob"
           : undefined;
+
+        let displayError = "";
+        if (cr === "XERO" || cr === "XPM") {
+          displayError = friendlyXeroError(er);
+        } else {
+          const decoded = er ? decodeURIComponent(er).trim() : "";
+          displayError = decoded || `An unexpected error occurred while connecting to ${label}. Please try again.`;
+        }
+
         setOauthBanner({
           kind: "err",
-          message: friendlyXeroError(er),
+          message: displayError,
           retryPath,
         });
       }

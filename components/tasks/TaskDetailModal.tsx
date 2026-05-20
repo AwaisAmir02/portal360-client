@@ -454,7 +454,7 @@ function CombinedStatusPicker({
       </button>
 
       {open && (
-        <div className="absolute left-0 top-[calc(100%+4px)] z-50 min-w-[200px] overflow-hidden rounded-xl border border-border/60 bg-white shadow-xl dark:border-white/10 dark:bg-neutral-900">
+        <div className="absolute left-0 top-[calc(100%+4px)] z-50 min-w-[200px] max-h-[320px] overflow-y-auto rounded-xl border border-border/60 bg-white shadow-xl dark:border-white/10 dark:bg-neutral-900">
           {/* Built-in statuses */}
           {builtinOptions.length > 0 && (
             <>

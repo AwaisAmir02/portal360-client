@@ -59,6 +59,31 @@ type NotificationsInboxResponse = {
   unread: number;
 };
 
+function playChatTone() {
+  try {
+    const Ctx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext })
+        .webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = 1046;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.07, ctx.currentTime + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.18);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.2);
+    window.setTimeout(() => void ctx.close().catch(() => undefined), 400);
+  } catch {
+    /* ignore audio failures */
+  }
+}
+
 function shouldPlayAttentionTone(p: NotifPayload): boolean {
   const ev = (p.event ?? "").toString();
   return (
@@ -224,6 +249,9 @@ export function useNotificationInbox() {
       const ev = (p.event ?? socketEvent ?? "").toString();
       if (ev === "chat_message" || p.meta?.roomKey) {
         void qc.invalidateQueries({ queryKey: ["chat", "messages"] });
+        if (!pathname.startsWith("/communicationcenter")) {
+          playChatTone();
+        }
       }
       setLast(p);
       void qc.invalidateQueries({ queryKey: qk.notificationsInbox });

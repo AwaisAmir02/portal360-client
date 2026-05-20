@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { CallKind } from "@/contexts/call-ui-context";
 import type { IncomingCallPayload, MediaPermissionGate } from "@/hooks/use-calls-session";
-import { GripVertical, MonitorUp, Phone, PhoneOff, Shield, Video } from "lucide-react";
+import { GripVertical, Maximize2, Minimize2, MonitorUp, Phone, PhoneOff, Shield, Video } from "lucide-react";
 
 type CallOverlayProps = {
   incoming: IncomingCallPayload | null;
@@ -71,9 +71,27 @@ export function CallOverlay({
 }: CallOverlayProps) {
   const localRef = React.useRef<HTMLVideoElement>(null);
   const remoteRef = React.useRef<HTMLVideoElement>(null);
+  const activeWindowRef = React.useRef<HTMLDivElement>(null);
   const incomingDrag = useDragControls();
   const activeDrag = useDragControls();
   const [timerTick, setTimerTick] = React.useState(0);
+  const [isFullscreen, setIsFullscreen] = React.useState(false);
+
+  function toggleFullscreen() {
+    const el = activeWindowRef.current;
+    if (!el) return;
+    if (!document.fullscreenElement) {
+      void el.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => undefined);
+    } else {
+      void document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => undefined);
+    }
+  }
+
+  React.useEffect(() => {
+    const onFsChange = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
 
   const durationLabel = React.useMemo(
     () => formatCallDuration(callConnectedAtMs),
@@ -211,18 +229,25 @@ export function CallOverlay({
 
       {showActive ? (
         <motion.div
-          drag
+          drag={!isFullscreen}
           dragListener={false}
           dragControls={activeDrag}
           dragMomentum={false}
           initial={{ opacity: 0, y: 24 }}
           animate={{ opacity: 1, y: 0 }}
-          className="pointer-events-auto fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-[99] w-[min(100%-1rem,56rem)] -translate-x-1/2"
+          className={cn(
+            "pointer-events-auto z-[99]",
+            isFullscreen
+              ? "fixed inset-0"
+              : "fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 w-[min(100%-1rem,56rem)] -translate-x-1/2",
+          )}
         >
           <div
+            ref={activeWindowRef}
             className={cn(
-              "overflow-hidden rounded-2xl border border-white/10 shadow-2xl",
+              "overflow-hidden border border-white/10 shadow-2xl",
               "bg-gradient-to-b from-neutral-900 to-neutral-950 text-white",
+              isFullscreen ? "flex h-full flex-col rounded-none" : "rounded-2xl",
             )}
           >
             <div className="flex items-center gap-2 border-b border-white/10 px-3 py-2.5">
@@ -283,6 +308,16 @@ export function CallOverlay({
               <Button
                 type="button"
                 size="sm"
+                variant="outline"
+                className="shrink-0 rounded-xl border-white/20 bg-white/5 p-2 text-white hover:bg-white/15"
+                onClick={toggleFullscreen}
+                title={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+              >
+                {isFullscreen ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
                 className="shrink-0 gap-1.5 rounded-xl bg-red-600 px-3 text-white hover:bg-red-700"
                 onClick={onEndCall}
               >
@@ -291,8 +326,8 @@ export function CallOverlay({
               </Button>
             </div>
 
-            <div className="relative grid gap-px bg-black/50 p-px sm:grid-cols-2">
-              <div className="relative aspect-video bg-black">
+            <div className={cn("relative grid gap-px bg-black/50 p-px sm:grid-cols-2", isFullscreen && "flex-1")}>
+              <div className={cn("relative bg-black", isFullscreen ? "h-full" : "aspect-video")}>
                 <video
                   ref={remoteRef}
                   className="size-full object-cover"
@@ -310,7 +345,7 @@ export function CallOverlay({
                   Remote
                 </span>
               </div>
-              <div className="relative aspect-video bg-neutral-950">
+              <div className={cn("relative bg-neutral-950", isFullscreen ? "h-full" : "aspect-video")}>
                 <video
                   ref={localRef}
                   className="size-full scale-x-[-1] object-cover"

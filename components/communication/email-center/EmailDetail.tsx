@@ -51,8 +51,10 @@ import {
   useMarkEmailMutation,
 } from "@/hooks/email-center/use-email-center";
 import { useCrmEntities } from "@/hooks/crm/use-crm";
-import { Bookmark } from "lucide-react";
+import { useCreateCrmLeadMutation } from "@/hooks/use-crm-leads";
+import { Bookmark, Copy, Check, UserPlus } from "lucide-react";
 import { TaskCreateFromEmailModal } from "./TaskCreateFromEmailModal";
+import { useAiAssistantChatMutation } from "@/hooks/use-ai-assistant";
 
 interface EmailDetailProps {
   messageId: string | null;
@@ -61,6 +63,7 @@ interface EmailDetailProps {
   onReplyAll: (messageId: string) => void;
   onForward: (messageId: string) => void;
   onEditDraft: (messageId: string) => void;
+  onAiReplyCompose?: (messageId: string, body: string) => void;
 }
 
 function formatEmailDateTime(value: unknown): string {
@@ -76,6 +79,7 @@ export function EmailDetail({
   onReplyAll,
   onForward,
   onEditDraft,
+  onAiReplyCompose,
 }: EmailDetailProps) {
   const {
     data: message,
@@ -104,6 +108,11 @@ export function EmailDetail({
   const [internalNoteInput, setInternalNoteInput] = React.useState("");
   const [showNoteInput, setShowNoteInput] = React.useState(false);
   const [showReminderForm, setShowReminderForm] = React.useState(false);
+  const [aiReplySuggestion, setAiReplySuggestion] = React.useState<string | null>(null);
+  const [aiReplyLoading, setAiReplyLoading] = React.useState(false);
+  const [aiReplyCopied, setAiReplyCopied] = React.useState(false);
+  const aiChat = useAiAssistantChatMutation();
+  const createLead = useCreateCrmLeadMutation();
   const [reminderAt, setReminderAt] = React.useState(() =>
     format(new Date(Date.now() + 24 * 60 * 60 * 1000), "yyyy-MM-dd'T'HH:mm"),
   );
@@ -271,6 +280,59 @@ export function EmailDetail({
           addToast({ title: "Email reminder added", color: "success" });
           setShowReminderForm(false);
         },
+        onError: (err) =>
+          addToast({ title: apiErrorMessage(err), color: "danger" }),
+      },
+    );
+  }
+
+  async function handleAiReply() {
+    if (!message || aiReplyLoading) return;
+    setAiReplyLoading(true);
+    setAiReplySuggestion(null);
+    try {
+      const emailContext = [
+        `Subject: ${message.subject}`,
+        `From: ${message.fromName ?? message.fromAddress}`,
+        `Body: ${(message.bodyText ?? "").slice(0, 1500)}`,
+      ].join("\n");
+      const result = await aiChat.mutateAsync({
+        message: `Write a professional email reply for this email. Return only the reply body text, no subject line:\n\n${emailContext}`,
+        pageKey: "email_center",
+      });
+      setAiReplySuggestion(result.answer.trim());
+    } catch {
+      addToast({ title: "AI reply failed", color: "danger" });
+    } finally {
+      setAiReplyLoading(false);
+    }
+  }
+
+  function copyAiReply() {
+    if (!aiReplySuggestion) return;
+    void navigator.clipboard.writeText(aiReplySuggestion);
+    setAiReplyCopied(true);
+    setTimeout(() => setAiReplyCopied(false), 2000);
+  }
+
+  function handleCreateLead() {
+    if (!message) return;
+    const fromAddress = message.fromAddress ?? "";
+    const fromName = message.fromName?.trim() ?? "";
+    const [firstName, ...rest] = fromName ? fromName.split(" ") : [""];
+    const lastName = rest.join(" ") || undefined;
+    createLead.mutate(
+      {
+        title: fromName || fromAddress,
+        firstName: firstName || undefined,
+        lastName,
+        email: fromAddress || undefined,
+        source: "email_center",
+        notes: `Created from email: ${message.subject ?? "(no subject)"}`,
+      },
+      {
+        onSuccess: () =>
+          addToast({ title: "Lead created", description: fromName || fromAddress, color: "success" }),
         onError: (err) =>
           addToast({ title: apiErrorMessage(err), color: "danger" }),
       },
@@ -486,17 +548,26 @@ export function EmailDetail({
           )}
         </div>
 
-        <Tooltip content="AI Reply — coming soon">
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-8 gap-1 px-2 text-xs text-purple-500/60"
-            disabled
-          >
+        <Button
+          size="sm"
+          variant="ghost"
+          className={cn(
+            "h-8 gap-1 px-2 text-xs transition",
+            aiReplySuggestion
+              ? "bg-violet-500/10 text-violet-600 dark:text-violet-300"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+          onClick={() => void handleAiReply()}
+          disabled={aiReplyLoading}
+          title="Generate AI reply"
+        >
+          {aiReplyLoading ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : (
             <Sparkles className="size-3.5" />
-            AI Reply
-          </Button>
-        </Tooltip>
+          )}
+          AI Reply
+        </Button>
 
         <Dropdown>
           <DropdownTrigger>
@@ -606,6 +677,21 @@ export function EmailDetail({
                       </div>
                     )}
                   </div>
+                )}
+                {!message.crmEntityId && (
+                  <button
+                    type="button"
+                    onClick={handleCreateLead}
+                    disabled={createLead.isPending}
+                    className="mt-1.5 flex items-center gap-1 rounded-md bg-[#6366F1]/10 px-2 py-0.5 text-[11px] font-medium text-[#6366F1] transition hover:bg-[#6366F1]/20 disabled:opacity-50"
+                  >
+                    {createLead.isPending ? (
+                      <Loader2 className="size-3 animate-spin" />
+                    ) : (
+                      <UserPlus className="size-3" />
+                    )}
+                    Create Lead
+                  </button>
                 )}
               </div>
             </div>
@@ -753,6 +839,53 @@ export function EmailDetail({
             </div>
             <p className="mt-1 text-sm text-amber-900 dark:text-amber-100">
               {message.internalNote}
+            </p>
+          </div>
+        )}
+
+        {/* AI reply suggestion panel */}
+        {aiReplySuggestion && (
+          <div className="mt-4 rounded-xl border border-violet-200/60 bg-violet-50/60 p-3 dark:border-violet-800/40 dark:bg-violet-950/20">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-violet-700 dark:text-violet-300">
+                <Sparkles className="size-3.5" />
+                AI suggested reply
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={copyAiReply}
+                  className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-violet-600 transition hover:bg-violet-100 dark:text-violet-300 dark:hover:bg-violet-900/40"
+                >
+                  {aiReplyCopied ? <Check className="size-3" /> : <Copy className="size-3" />}
+                  {aiReplyCopied ? "Copied" : "Copy"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onAiReplyCompose && aiReplySuggestion) {
+                      onAiReplyCompose(message.id, aiReplySuggestion);
+                    } else {
+                      onReply(message.id);
+                    }
+                    setAiReplySuggestion(null);
+                  }}
+                  className="flex items-center gap-1 rounded-lg bg-violet-600 px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-violet-700"
+                >
+                  <Reply className="size-3" />
+                  Reply with this
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAiReplySuggestion(null)}
+                  className="rounded-lg p-1 text-muted-foreground hover:text-foreground"
+                >
+                  <X className="size-3" />
+                </button>
+              </div>
+            </div>
+            <p className="whitespace-pre-wrap text-xs leading-relaxed text-violet-900 dark:text-violet-100">
+              {aiReplySuggestion}
             </p>
           </div>
         )}

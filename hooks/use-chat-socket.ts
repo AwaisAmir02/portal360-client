@@ -10,6 +10,19 @@ import {
   releaseChatSocket,
 } from "@/lib/chat-socket-shared";
 import { teamMembersQueryKey } from "@/hooks/use-team-members";
+import type { ChatMessageRow } from "@/hooks/use-chat-messages";
+
+type LocalChatListResponse = { roomKey: string; messages: ChatMessageRow[] };
+
+type SocketChatPayload = {
+  id?: string;
+  userId?: string;
+  text?: string;
+  roomKey?: string;
+  sentAt?: string;
+  clientId?: string;
+  user?: { id: string; email?: string | null; fullName?: string | null };
+};
 
 /** True WebSocket state for `/chat` — not user presence (avoid “Live” = people online). */
 export type ChatFeedUplink = "connected" | "connecting" | "disconnected";
@@ -61,10 +74,31 @@ export function useChatSocketConnection(enabled = true) {
     if (!socket) return;
 
     const onMessage = (payload: unknown) => {
-      const p = (payload ?? {}) as { roomKey?: string };
+      const p = (payload ?? {}) as SocketChatPayload;
       const room = (p.roomKey ?? "general").trim() || "general";
+
+      // Push the new message directly into the cache so it appears instantly
+      if (p.id && p.userId) {
+        const row: ChatMessageRow = {
+          id: p.id,
+          clientId: p.clientId ?? "",
+          userId: p.userId,
+          roomKey: room,
+          body: p.text ?? "",
+          createdAt: p.sentAt ?? new Date().toISOString(),
+          user: p.user,
+        };
+        qcRef.current.setQueryData<LocalChatListResponse>(
+          ["chat", "messages", room],
+          (prev) => {
+            if (!prev) return { roomKey: room, messages: [row] };
+            if (prev.messages.some((m) => m.id === row.id)) return prev;
+            return { ...prev, messages: [...prev.messages, row] };
+          },
+        );
+      }
+
       void qcRef.current.invalidateQueries({ queryKey: ["chat", "messages", room] });
-      void qcRef.current.invalidateQueries({ queryKey: ["chat", "messages"] });
     };
     const onPresence = () => {
       void qcRef.current.invalidateQueries({ queryKey: teamMembersQueryKey });

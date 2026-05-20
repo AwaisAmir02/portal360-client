@@ -349,6 +349,11 @@ export async function fetchTimeline(entityId: string) {
   return unwrapApiData<CrmTimelineItem[]>(res);
 }
 
+export async function fetchTimelineItem(id: string) {
+  const res = await apiGet(`/api/crm-activities-v2/timeline/${encodeURIComponent(id)}`);
+  return unwrapApiData<CrmTimelineItem>(res);
+}
+
 export async function updateTimelineItem(id: string, payload: UpdateTimelinePayload) {
   const res = await apiPatch(`/api/crm-activities-v2/${encodeURIComponent(id)}`, payload);
   return unwrapApiData(res);

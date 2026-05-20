@@ -8,6 +8,51 @@ import type { CallKind, CallPeer } from "@/contexts/call-ui-context";
 import { appendCallLog } from "@/lib/call-log-api";
 
 /** Public STUN only — if calls still fail across networks, add a TURN server (env / Coturn). */
+
+function startRingtone(): () => void {
+  let stopped = false;
+  let ctx: AudioContext | null = null;
+  const Ctx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext })
+      .webkitAudioContext;
+  if (!Ctx) return () => undefined;
+  ctx = new Ctx();
+
+  const playBurst = (delay: number) => {
+    if (stopped || !ctx) return;
+    const freqs = [880, 1108, 880, 1108];
+    freqs.forEach((freq, i) => {
+      const osc = ctx!.createOscillator();
+      const gain = ctx!.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      osc.connect(gain);
+      gain.connect(ctx!.destination);
+      const t = ctx!.currentTime + delay + i * 0.15;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.08, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+      osc.start(t);
+      osc.stop(t + 0.15);
+    });
+  };
+
+  const BURST_INTERVAL = 2500;
+  playBurst(0);
+  const timer = window.setInterval(() => {
+    if (stopped) { window.clearInterval(timer); return; }
+    playBurst(0);
+  }, BURST_INTERVAL);
+
+  return () => {
+    stopped = true;
+    window.clearInterval(timer);
+    void ctx?.close().catch(() => undefined);
+    ctx = null;
+  };
+}
+
 const ICE_SERVERS: RTCConfiguration = {
   iceServers: [
     { urls: "stun:stun.l.google.com:19302" },
@@ -74,6 +119,7 @@ export function useCallsSession({ displayName, currentUserId }: UseCallsSessionO
   const remotePeerUserIdRef = React.useRef<string | null>(null);
   const targetPeerRef = React.useRef<CallPeer | null>(null);
   const ringTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ringtoneStopRef = React.useRef<(() => void) | null>(null);
   const phaseRef = React.useRef<"idle" | "calling" | "in_call">("idle");
   const [outgoingPeerLabel, setOutgoingPeerLabel] = React.useState<string | null>(null);
   const pendingEntityIdRef = React.useRef<string | null>(null);
@@ -105,6 +151,8 @@ export function useCallsSession({ displayName, currentUserId }: UseCallsSessionO
   const cleanupMedia = React.useCallback(() => {
     emitCallPresence(false);
     clearRingTimer();
+    ringtoneStopRef.current?.();
+    ringtoneStopRef.current = null;
     try {
       peerRef.current?.destroy();
     } catch {
@@ -212,14 +260,18 @@ export function useCallsSession({ displayName, currentUserId }: UseCallsSessionO
         connectedAtMs: null,
       };
       setIncoming(p);
-      if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "granted") {
-        try {
-          new Notification("Incoming call", {
-            body: `${p.fromName} — ${p.kind === "video" ? "Video" : "Audio"}`,
-            tag: `call-${p.roomId}`,
-          });
-        } catch {
-          /* ignore */
+      if (typeof window !== "undefined") {
+        ringtoneStopRef.current?.();
+        ringtoneStopRef.current = startRingtone();
+        if ("Notification" in window && Notification.permission === "granted") {
+          try {
+            new Notification("Incoming call", {
+              body: `${p.fromName} — ${p.kind === "video" ? "Video" : "Audio"}`,
+              tag: `call-${p.roomId}`,
+            });
+          } catch {
+            /* ignore */
+          }
         }
       }
     });
@@ -246,6 +298,16 @@ export function useCallsSession({ displayName, currentUserId }: UseCallsSessionO
         flushCallLog();
         cleanupMedia();
       }
+    });
+
+    // When socket disconnects mid-call, clean up stale state
+    socket.on("disconnect", () => {
+      if (phaseRef.current !== "idle") {
+        flushCallLog();
+        cleanupMedia();
+      }
+      ringtoneStopRef.current?.();
+      ringtoneStopRef.current = null;
     });
 
     return () => {
@@ -340,15 +402,28 @@ export function useCallsSession({ displayName, currentUserId }: UseCallsSessionO
         socket.emit("signal", { roomId, data, toUserId: inv.fromUserId });
       });
       peer.on("stream", (s: MediaStream) => {
+        clearRingTimer();
         setRemoteStream(s);
+        setPhase("in_call");
+        phaseRef.current = "in_call";
         markCallConnected();
       });
       peer.on("error", (err: Error) => setError(err?.message ?? "Call error"));
       peerRef.current = peer;
       setIncoming(null);
-      setPhase("in_call");
-      phaseRef.current = "in_call";
+      // Show "calling" (connecting) UI while WebRTC negotiates
+      setPhase("calling");
+      phaseRef.current = "calling";
       flushPending();
+      // 30s connection timeout on callee side
+      clearRingTimer();
+      ringTimerRef.current = setTimeout(() => {
+        if (phaseRef.current !== "calling" || roomRef.current !== roomId) return;
+        setError("Could not connect — check network or try again.");
+        if (socket.connected) socket.emit("end", { roomId, toUserId: inv.fromUserId });
+        flushCallLog();
+        cleanupMedia();
+      }, 30_000);
     },
     [flushPending, markCallConnected],
   );

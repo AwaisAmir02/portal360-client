@@ -29,6 +29,7 @@ import {
   parseDatetimeLocalToIso,
 } from "@/lib/comm-datetime";
 import { COMM_META } from "@/lib/comm-activity-meta";
+import { useAiAssistantChatMutation } from "@/hooks/use-ai-assistant";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 type TeamMember = {
@@ -253,6 +254,28 @@ export function ChatWorkspaceView({
     [selectedEntityId, createTimelineItem],
   );
 
+  // ── AI reply suggestions ────────────────────────────────────────────────
+  const aiChat = useAiAssistantChatMutation();
+
+  const handleAiReply = React.useCallback(
+    async (context: string): Promise<string[]> => {
+      const result = await aiChat.mutateAsync({
+        message: `Suggest 4 short reply options for this conversation. Return only the suggestions, one per line, no numbering:\n\n${context}`,
+        pageKey: "communication_center_chat",
+        entityId: selectedEntityId ?? undefined,
+        roomKey: activeRoomKey,
+      });
+      if (result.suggestions?.length) return result.suggestions.slice(0, 4);
+      // Parse answer as newline-separated suggestions fallback
+      return result.answer
+        .split("\n")
+        .map((s) => s.replace(/^[-•*]\s*/, "").trim())
+        .filter(Boolean)
+        .slice(0, 4);
+    },
+    [aiChat, selectedEntityId, activeRoomKey],
+  );
+
   // ── Schedule from chat ──────────────────────────────────────────────────
   const handleScheduleFromChat = React.useCallback(
     async (atLocal: string, body: string) => {
@@ -451,6 +474,7 @@ export function ChatWorkspaceView({
               ? handleCreateReminder
               : undefined
           }
+          onAiReply={handleAiReply}
         />
       </div>
 

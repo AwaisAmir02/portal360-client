@@ -53,6 +53,7 @@ import { GlobalTopLoader } from "@/components/common/GlobalTopLoader";
 import { PostLoginWelcomeOverlay } from "@/components/portal/PostLoginWelcomeOverlay";
 import { WorkspaceUsageChip } from "@/components/portal/WorkspaceUsageChip";
 import { CallOverlay } from "@/components/calls/CallOverlay";
+import { InAppNotificationBanner } from "@/components/notifications/InAppNotificationBanner";
 import { CallUiProvider } from "@/contexts/call-ui-context";
 import { useCallsSession } from "@/hooks/use-calls-session";
 import { derivePortalLabels, portalSessionQueryKey, usePortalSession } from "@/hooks/use-portal-session";
@@ -244,6 +245,7 @@ export function PortalAppShell({
     setNotificationsEnabled,
     socketStatus,
     socketError,
+    last: lastNotif,
   } = useNotificationInbox();
 
   const [notifPanelOpen, setNotifPanelOpen] = React.useState(false);
@@ -583,6 +585,7 @@ export function PortalAppShell({
     <CallUiProvider value={{ startCall: calls.startCall }}>
       <div suppressHydrationWarning className="min-h-screen bg-gradient-to-br from-background via-muted/35 to-muted/60 text-foreground dark:from-black dark:via-neutral-950 dark:to-neutral-900">
         <GlobalTopLoader />
+        <InAppNotificationBanner last={lastNotif ?? null} />
         <PostLoginWelcomeOverlay visible={sessionReady && pathname === "/dashboard"} />
         {/* Mobile nav drawer */}
         {mobileNavOpen && (

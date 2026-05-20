@@ -314,9 +314,11 @@ interface EmailListProps {
   view: EmailView;
   selectedMessageId: string | null;
   onSelectMessage: (id: string) => void;
+  clientEmails?: string[];
+  clientLabel?: string;
 }
 
-export function EmailList({ view, selectedMessageId, onSelectMessage }: EmailListProps) {
+export function EmailList({ view, selectedMessageId, onSelectMessage, clientEmails, clientLabel }: EmailListProps) {
   const [page, setPage] = React.useState(1);
   const [checkedIds, setCheckedIds] = React.useState<Set<string>>(new Set());
   const [sortBy, setSortBy] = React.useState<"receivedAt" | "fromAddress" | "subject">(
@@ -351,9 +353,19 @@ export function EmailList({ view, selectedMessageId, onSelectMessage }: EmailLis
     setCheckedIds(new Set());
   }, [view]);
 
-  const messages = Array.isArray(data?.data) ? data.data : [];
+  const rawMessages = Array.isArray(data?.data) ? data.data : [];
   const totalPages = data?.totalPages ?? 1;
   const unreadCount = data?.unreadCount ?? 0;
+
+  const messages = React.useMemo(() => {
+    if (!clientEmails || clientEmails.length === 0) return rawMessages;
+    const normalised = clientEmails.map((e) => e.toLowerCase().trim());
+    return rawMessages.filter(
+      (m) =>
+        normalised.includes(m.fromAddress.toLowerCase()) ||
+        m.toAddresses.some((t) => normalised.includes(t.toLowerCase())),
+    );
+  }, [rawMessages, clientEmails]);
 
   function toggleCheck(id: string, val: boolean) {
     setCheckedIds((prev) => {
@@ -368,6 +380,9 @@ export function EmailList({ view, selectedMessageId, onSelectMessage }: EmailLis
     if (val) setCheckedIds(new Set(messages.map((m) => m.id)));
     else setCheckedIds(new Set());
   }
+
+  // Reset page when client filter changes
+  React.useEffect(() => { setPage(1); }, [clientEmails]);
 
   const viewLabel = React.useMemo(() => {
     if (view.type === "folder") {
@@ -452,6 +467,16 @@ export function EmailList({ view, selectedMessageId, onSelectMessage }: EmailLis
           />
         )}
       </div>
+
+      {/* Client filter banner */}
+      {clientEmails && clientEmails.length > 0 && (
+        <div className="flex shrink-0 items-center gap-2 border-b border-amber-200/60 bg-amber-50/60 px-4 py-1.5 dark:border-amber-900/40 dark:bg-amber-950/20">
+          <span className="size-1.5 rounded-full bg-amber-500 shrink-0" />
+          <span className="flex-1 truncate text-[11px] text-amber-700 dark:text-amber-300">
+            Filtered by{clientLabel ? ` "${clientLabel}"` : " client"} · {messages.length} email{messages.length !== 1 ? "s" : ""}
+          </span>
+        </div>
+      )}
 
       {/* Email rows */}
       <div className="flex-1 overflow-y-auto">

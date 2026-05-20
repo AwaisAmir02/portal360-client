@@ -12,11 +12,13 @@ import {
   ChevronRight,
   ExternalLink,
   Eye,
+  EyeOff,
   Loader2,
   Plus,
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   getClientRecord,
   linkClientRecordContact,
@@ -25,7 +27,9 @@ import {
   unlinkClientRecordContact,
   unlinkClientRecordEntity,
 } from "@/lib/crm/api";
-import { useCrmDirectoryContacts, useCrmEntities, useCrmHierarchy } from "@/hooks/crm/use-crm";
+import { useCrmDirectoryContacts, useCrmEntities, useCrmHierarchy, useCrmMutations } from "@/hooks/crm/use-crm";
+import { useCustomFields } from "@/hooks/crm/use-custom-fields";
+import type { CrmCustomFieldDef } from "@/hooks/crm/use-custom-fields";
 import { useCreateWorksheetMutation } from "@/hooks/use-create-worksheet";
 import { useWorksheetsListQuery, type WorksheetRow } from "@/hooks/use-worksheets-list";
 import type { CrmClientRecordV2Row, CrmEntityV2ListRow } from "@/lib/crm/types";
@@ -43,6 +47,158 @@ import { CrmStatGrid } from "@/components/crm/CrmStatGrid";
 import { VerifimeClientKycCard } from "@/components/crm/verifime/VerifimeClientKycCard";
 
 type TreeNode = { id: string; entityName: string; children?: TreeNode[] };
+
+function ProtectedFieldValueDisplay({
+  field,
+  rawValue,
+}: {
+  field: CrmCustomFieldDef;
+  rawValue: string | number | boolean | null | undefined;
+}) {
+  const [isRevealed, setIsRevealed] = useState(false);
+  const [showChallenge, setShowChallenge] = useState(false);
+  const [password, setPassword] = useState("");
+  const [unlockError, setUnlockError] = useState("");
+  const [revealedValue, setRevealedValue] = useState<string | null>(null);
+  const { revealProtectedField } = useCrmMutations();
+
+  const handleReveal = () => {
+    if (isRevealed) {
+      setIsRevealed(false);
+      setRevealedValue(null);
+      return;
+    }
+    setShowChallenge(true);
+    setUnlockError("");
+  };
+
+  const handleUnlock = () => {
+    if (!password.trim()) return;
+    setUnlockError("");
+    revealProtectedField.mutate(
+      { attachTo: field.attachTo, fieldKey: field.name, password },
+      {
+        onSuccess: (res) => {
+          const data = res as { allowed?: boolean; value?: string } | null;
+          if (data?.allowed === true) {
+            setRevealedValue(data.value ?? String(rawValue ?? ""));
+            setIsRevealed(true);
+            setShowChallenge(false);
+            setPassword("");
+            setTimeout(() => { setIsRevealed(false); setRevealedValue(null); }, 30000);
+          } else {
+            setUnlockError("Incorrect password.");
+          }
+        },
+        onError: () => setUnlockError("Incorrect password."),
+      },
+    );
+  };
+
+  const displayValue = isRevealed
+    ? (revealedValue ?? String(rawValue ?? ""))
+    : "••••••••";
+
+  return (
+    <div>
+      <div className="flex items-center gap-2">
+        <span className={cn("text-sm font-medium", isRevealed ? "text-foreground" : "text-muted-foreground tracking-widest")}>
+          {displayValue}
+        </span>
+        <button
+          type="button"
+          onClick={handleReveal}
+          title={isRevealed ? "Hide value" : "Reveal value"}
+          className="flex items-center gap-1 rounded-lg border border-border/60 bg-muted/30 px-2 py-0.5 text-[11px] font-semibold text-muted-foreground transition hover:border-indigo-500/40 hover:text-indigo-600 dark:border-white/10"
+        >
+          {isRevealed ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
+          {isRevealed ? "Hide" : "Reveal"}
+        </button>
+      </div>
+      {showChallenge && (
+        <div className="mt-2 rounded-xl border border-border/60 bg-muted/25 p-3 dark:border-white/10">
+          <p className="mb-2 text-xs text-muted-foreground">Enter the field password to reveal this value</p>
+          <div className="flex gap-2">
+            <Input
+              type="password"
+              value={password}
+              onChange={(e) => { setPassword(e.target.value); setUnlockError(""); }}
+              placeholder="Field password"
+              className="h-8 flex-1 rounded-xl border-border/60 text-xs dark:border-white/10"
+              autoComplete="current-password"
+              onKeyDown={(e) => { if (e.key === "Enter") handleUnlock(); }}
+            />
+            <button
+              type="button"
+              onClick={handleUnlock}
+              disabled={!password.trim() || revealProtectedField.isPending}
+              className="h-8 rounded-xl bg-indigo-600 px-3 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
+            >
+              {revealProtectedField.isPending ? "…" : "Unlock"}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setShowChallenge(false); setPassword(""); setUnlockError(""); }}
+              className="h-8 rounded-xl border border-border/60 px-2 text-xs text-muted-foreground transition hover:text-foreground dark:border-white/10"
+            >
+              Cancel
+            </button>
+          </div>
+          {unlockError && (
+            <p className="mt-1.5 text-xs font-semibold text-red-600 dark:text-red-400">{unlockError}</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ClientRecordFieldsDisplay({
+  fields,
+  record,
+}: {
+  fields: CrmCustomFieldDef[];
+  record: CrmClientRecordV2Row & Record<string, unknown>;
+}) {
+  const rawValues = (record.customFieldValues ?? []) as Array<{
+    fieldId: string;
+    valueString?: string;
+    valueNumber?: number;
+    valueBoolean?: boolean;
+  }>;
+  const valueByFieldId = new Map(rawValues.map((v) => [v.fieldId, v]));
+  const fieldsWithValues = fields.filter((f) => valueByFieldId.has(f.id));
+  if (fieldsWithValues.length === 0) return null;
+
+  return (
+    <div className="rounded-xl border border-border/60 bg-background/50 p-4 dark:border-white/10">
+      <p className="mb-3 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">
+        Protected &amp; Custom Fields
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {fieldsWithValues.map((f) => {
+          const v = valueByFieldId.get(f.id);
+          const rawValue = v?.valueString ?? v?.valueNumber ?? v?.valueBoolean ?? null;
+          return (
+            <div key={f.id}>
+              <p className="mb-1 flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                {f.isMasked && <Lock className="size-3 text-indigo-600 dark:text-indigo-400" />}
+                {f.label}
+              </p>
+              {f.isMasked ? (
+                <ProtectedFieldValueDisplay field={f} rawValue={rawValue} />
+              ) : (
+                <span className="text-sm font-medium text-foreground">
+                  {String(rawValue ?? "")}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 function iconForEntityType(t?: string | null) {
   if (!t) return "🏢";
@@ -143,6 +299,7 @@ export function ClientRecordManager({
   const entityById = useMemo(() => new Map(entities.map((e) => [e.id, e])), [entities]);
   const getType = (id: string) => entityTypeById.get(id) ?? null;
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const { fields: clientRecordFields } = useCustomFields("CLIENT_RECORD");
 
   const { data: directoryContacts } = useCrmDirectoryContacts(true);
   const contactOptions = useMemo(() => {
@@ -306,8 +463,14 @@ export function ClientRecordManager({
   const toggle = (id: string) =>
     setExpanded((prev) => {
       const n = new Set(prev);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
+      if (n.has(id)) {
+        n.delete(id);
+      } else {
+        n.add(id);
+        if (!detail[id]) {
+          void getClientRecord(id).then((res) => setDetail((m) => ({ ...m, [id]: res.record as any })));
+        }
+      }
       return n;
     });
 
@@ -575,6 +738,12 @@ export function ClientRecordManager({
                                   <p className="text-xs text-muted-foreground">No primary entity set for this client.</p>
                                 )}
                               </div>
+                              {recordDetail && clientRecordFields.length > 0 && (
+                                <ClientRecordFieldsDisplay
+                                  fields={clientRecordFields}
+                                  record={recordDetail as CrmClientRecordV2Row & Record<string, unknown>}
+                                />
+                              )}
                               <VerifimeClientKycCard
                                 clientRecordId={r.id}
                                 clientName={r.clientName}

@@ -118,3 +118,15 @@ export async function exportChatCsv(roomKey = "general"): Promise<void> {
   a.click();
   URL.revokeObjectURL(a.href);
 }
+
+export async function exportChatPdf(roomKey = "general"): Promise<void> {
+  const url = `/api/chat/export/pdf?roomKey=${encodeURIComponent(roomKey)}`;
+  const res = await fetch(url, { credentials: "include" });
+  if (!res.ok) throw new Error("PDF export failed");
+  const blob = await res.blob();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `chat-${roomKey}-${Date.now()}.pdf`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}

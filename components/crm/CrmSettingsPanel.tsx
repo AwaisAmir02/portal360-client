@@ -21,6 +21,7 @@ import {
   ChevronDown,
   ChevronUp,
   Eye,
+  EyeOff,
   Filter,
   GitBranch,
   GripVertical,
@@ -193,22 +194,23 @@ export function CrmSettingsPanel({
   const { role } = derivePortalLabels(session);
   const isStaff = role === "USER" || role === "ADMIN";
 
-  const [settingsTab, setSettingsTab] = useState<"fields" | "filters" | "masked" | "pipeline">("fields");
+  const [settingsTab, setSettingsTab] = useState<"fields" | "protected" | "filters" | "pipeline">("fields");
   const { customFields, savedFilters } = useCrmSettings();
   const { data: hubPrefs } = useCrmHubPreferences();
 
   const {
     createCustomField,
     createSavedFilter,
-    upsertProtectedFieldPolicy,
-    revealProtectedField,
     patchHubPreferences,
+    upsertProtectedFieldPolicy,
   } = useCrmMutations();
 
   const customFieldsRows = (customFields.data ?? []) as Array<{
     id: string;
+    name: string;
     label: string;
     attachTo: string;
+    isMasked?: boolean;
   }>;
 
   const savedFilterRows = (savedFilters.data ?? []) as Array<{
@@ -232,9 +234,12 @@ export function CrmSettingsPanel({
   const [fieldType, setFieldType] = useState<"TEXT" | "NUMBER" | "DROPDOWN" | "BOOLEAN">("TEXT");
   const [fieldMarkSensitive, setFieldMarkSensitive] = useState(false);
 
-  const [protectedFieldKey, setProtectedFieldKey] = useState("tfn");
-  const [protectedAttachTo, setProtectedAttachTo] = useState<"ENTITY" | "CONTACT">("ENTITY");
-  const [revealPassword, setRevealPassword] = useState("");
+  const [protLabel, setProtLabel] = useState("");
+  const [protAttachTo, setProtAttachTo] = useState<"ENTITY" | "CONTACT" | "LEAD" | "CLIENT_RECORD">("CLIENT_RECORD");
+  const [protType, setProtType] = useState<"TEXT" | "NUMBER" | "DROPDOWN">("TEXT");
+  const [protPassword, setProtPassword] = useState("");
+  const [showProtPassword, setShowProtPassword] = useState(false);
+  const [protBusy, setProtBusy] = useState(false);
 
   const [toast, setToast] = useState<string | null>(null);
 
@@ -323,6 +328,12 @@ export function CrmSettingsPanel({
         icon: SlidersHorizontal,
       },
       {
+        id: "protected" as const,
+        label: "Protected fields",
+        desc: "Client record fields locked behind a password — values stay hidden until staff enter the correct key.",
+        icon: ShieldCheck,
+      },
+      {
         id: "filters" as const,
         label: "Saved filters",
         desc: "Create reusable presets for CRM entity lists.",
@@ -330,20 +341,14 @@ export function CrmSettingsPanel({
       },
       ...(isStaff
         ? [
-            {
-              id: "pipeline" as const,
-              label: "Lead pipeline",
-              desc: "Control Kanban board stage order and labels across your firm.",
-              icon: GitBranch,
-            },
-          ]
+          {
+            id: "pipeline" as const,
+            label: "Lead pipeline",
+            desc: "Control Kanban board stage order and labels across your firm.",
+            icon: GitBranch,
+          },
+        ]
         : []),
-      {
-        id: "masked" as const,
-        label: "Protected fields",
-        desc: "Mask sensitive fields like TFN, bank details, and director IDs.",
-        icon: Lock,
-      },
     ],
     [isStaff],
   );
@@ -539,6 +544,181 @@ export function CrmSettingsPanel({
         </div>
       ) : null}
 
+      {settingsTab === "protected" ? (
+        <div className="space-y-6">
+          <SettingsBlock
+            title="Create protected field"
+            description="Add a field to any CRM module that is locked behind a password. Staff must enter the correct key to view the stored value."
+            icon={ShieldCheck}
+          >
+            <div className="grid gap-4 lg:grid-cols-12 lg:items-end">
+              <div className="space-y-2 lg:col-span-4">
+                <Label htmlFor="prot-cf-label" className="text-xs font-semibold text-muted-foreground">
+                  Field label
+                </Label>
+                <Input
+                  id="prot-cf-label"
+                  value={protLabel}
+                  onChange={(e) => setProtLabel(e.target.value)}
+                  className="h-11 rounded-xl"
+                  placeholder="e.g. Tax File Number"
+                />
+              </div>
+
+              <div className="space-y-2 lg:col-span-2">
+                <Label htmlFor="prot-cf-attach" className="text-xs font-semibold text-muted-foreground">
+                  Module
+                </Label>
+                <SelectField
+                  id="prot-cf-attach"
+                  className="h-11 rounded-xl"
+                  value={protAttachTo}
+                  onChange={(e) => setProtAttachTo(e.target.value as typeof protAttachTo)}
+                >
+                  <option value="ENTITY">Entity</option>
+                  <option value="CONTACT">Contact</option>
+                  <option value="LEAD">Lead</option>
+                  <option value="CLIENT_RECORD">Client record</option>
+                </SelectField>
+              </div>
+
+              <div className="space-y-2 lg:col-span-2">
+                <Label htmlFor="prot-cf-type" className="text-xs font-semibold text-muted-foreground">
+                  Type
+                </Label>
+                <SelectField
+                  id="prot-cf-type"
+                  className="h-11 rounded-xl"
+                  value={protType}
+                  onChange={(e) => setProtType(e.target.value as typeof protType)}
+                >
+                  <option value="TEXT">Text</option>
+                  <option value="NUMBER">Number</option>
+                  <option value="DROPDOWN">Dropdown</option>
+                </SelectField>
+              </div>
+
+              <div className="space-y-2 lg:col-span-2">
+                <Label htmlFor="prot-cf-password" className="text-xs font-semibold text-muted-foreground">
+                  Field password
+                </Label>
+                <div className="relative flex items-center">
+                  <Input
+                    id="prot-cf-password"
+                    type={showProtPassword ? "text" : "password"}
+                    value={protPassword}
+                    onChange={(e) => setProtPassword(e.target.value)}
+                    className="h-11 rounded-xl pr-10"
+                    placeholder="Set password"
+                    autoComplete="new-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowProtPassword((v) => !v)}
+                    className="absolute right-3 text-muted-foreground/50 hover:text-indigo-600 transition"
+                  >
+                    {showProtPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="lg:col-span-2">
+                <Button
+                  className="h-11 w-full rounded-xl bg-indigo-600 hover:bg-indigo-700"
+                  disabled={protLabel.trim().length < 2 || protPassword.trim().length < 4 || protBusy}
+                  onClick={() => {
+                    const name = protLabel.toLowerCase().replace(/\s+/g, "_");
+                    setProtBusy(true);
+                    createCustomField.mutate(
+                      {
+                        attachTo: protAttachTo,
+                        name,
+                        label: protLabel,
+                        type: protType,
+                        isMasked: true,
+                      },
+                      {
+                        onSuccess: (result) => {
+                          const fieldKey = (result as { name?: string } | null)?.name ?? name;
+                          upsertProtectedFieldPolicy.mutate(
+                            { fieldKey, attachTo: protAttachTo, password: protPassword },
+                            {
+                              onSuccess: () => {
+                                setToast("Protected field created.");
+                                setProtLabel("");
+                                setProtPassword("");
+                                setShowProtPassword(false);
+                                setProtAttachTo("CLIENT_RECORD");
+                                setTimeout(() => setToast(null), 1800);
+                                setProtBusy(false);
+                              },
+                              onError: () => {
+                                setToast("Field created but password could not be saved.");
+                                setTimeout(() => setToast(null), 2500);
+                                setProtBusy(false);
+                              },
+                            },
+                          );
+                        },
+                        onError: () => {
+                          setToast("Could not create protected field.");
+                          setTimeout(() => setToast(null), 2200);
+                          setProtBusy(false);
+                        },
+                      },
+                    );
+                  }}
+                >
+                  <Lock className="mr-2 size-4" />
+                  {protBusy ? "Creating…" : "Add field"}
+                </Button>
+              </div>
+            </div>
+
+            <p className="mt-4 text-xs text-muted-foreground leading-relaxed rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 dark:border-amber-500/15">
+              The password you set here is required whenever staff want to view this field&apos;s value on a client record. Store it securely — it cannot be recovered if lost.
+            </p>
+          </SettingsBlock>
+
+          <SettingsBlock
+            title="Your protected fields"
+            description="Client record fields that are hidden behind a password."
+            icon={Lock}
+          >
+            {customFieldsRows.filter((f) => f.isMasked).length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-border/70 px-4 py-10 text-center dark:border-white/10">
+                <p className="text-sm font-semibold text-foreground">No protected fields yet</p>
+                <p className="mt-1 text-sm text-muted-foreground">Create your first protected field above.</p>
+              </div>
+            ) : (
+              <div className="overflow-hidden rounded-2xl border border-border/60 dark:border-white/10">
+                <ul className="divide-y divide-border/50 dark:divide-white/10">
+                  {customFieldsRows.filter((f) => f.isMasked).map((f) => (
+                    <li
+                      key={f.id}
+                      className="flex flex-wrap items-center justify-between gap-3 bg-card/40 px-4 py-3"
+                    >
+                      <div className="flex items-center gap-2">
+                        <Lock className="size-3.5 text-indigo-600 dark:text-indigo-400" />
+                        <span className="text-sm font-bold text-foreground">{f.label}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-full border border-indigo-500/20 bg-indigo-500/10 px-3 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                          {attachToLabel(f.attachTo)}
+                        </span>
+                        <span className="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                          Password protected
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </SettingsBlock>
+        </div>
+      ) : null}
+
       {settingsTab === "filters" ? (
         <SettingsBlock
           title="Saved filters"
@@ -680,107 +860,6 @@ export function CrmSettingsPanel({
         </SettingsBlock>
       ) : null}
 
-      {settingsTab === "masked" ? (
-        <SettingsBlock
-          title="Protected fields"
-          description="Require password confirmation before sensitive CRM values are revealed."
-          icon={Lock}
-        >
-          <div className="mb-6 flex gap-3 rounded-2xl border border-amber-500/20 bg-amber-500/[0.07] px-4 py-4 text-sm dark:bg-amber-950/25">
-            <ShieldCheck className="mt-0.5 size-5 shrink-0 text-amber-700 dark:text-amber-400" />
-            <p className="text-xs leading-6 text-muted-foreground">
-              Built-in columns only. Entity examples:{" "}
-              <code className="rounded bg-background/80 px-1.5 py-0.5 font-mono text-[11px]">tfn</code>,{" "}
-              <code className="rounded bg-background/80 px-1.5 py-0.5 font-mono text-[11px]">accountNumber</code>.
-              Contact example:{" "}
-              <code className="rounded bg-background/80 px-1.5 py-0.5 font-mono text-[11px]">din</code>.
-            </p>
-          </div>
-
-          <div className="grid gap-5 lg:grid-cols-2">
-            <div className="rounded-2xl border border-border/60 bg-card/60 p-5 dark:border-white/10">
-              <h4 className="mb-4 text-sm font-bold text-foreground">Protection rule</h4>
-
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label className="text-xs font-semibold text-muted-foreground">Record type</Label>
-                  <SelectField
-                    value={protectedAttachTo}
-                    onChange={(e) => setProtectedAttachTo(e.target.value as "ENTITY" | "CONTACT")}
-                    className="h-11 rounded-xl"
-                  >
-                    <option value="ENTITY">Entity</option>
-                    <option value="CONTACT">Contact</option>
-                  </SelectField>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="crm-protect-key" className="text-xs font-semibold text-muted-foreground">
-                    Field key
-                  </Label>
-                  <Input
-                    id="crm-protect-key"
-                    value={protectedFieldKey}
-                    onChange={(e) => setProtectedFieldKey(e.target.value)}
-                    placeholder="tfn"
-                    className="h-11 rounded-xl font-mono text-sm"
-                  />
-                </div>
-
-                <Button
-                  className="h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700"
-                  disabled={upsertProtectedFieldPolicy.isPending}
-                  onClick={() =>
-                    upsertProtectedFieldPolicy.mutate({
-                      attachTo: protectedAttachTo,
-                      fieldKey: protectedFieldKey,
-                      isProtected: true,
-                      requirePassword: true,
-                    })
-                  }
-                >
-                  <Lock className="mr-2 size-4" />
-                  {upsertProtectedFieldPolicy.isPending ? "Saving…" : "Require password"}
-                </Button>
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-border/60 bg-card/60 p-5 dark:border-white/10">
-              <h4 className="mb-4 text-sm font-bold text-foreground">Reveal value once</h4>
-
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label className="text-xs font-semibold text-muted-foreground">Your login password</Label>
-                  <Input
-                    value={revealPassword}
-                    onChange={(e) => setRevealPassword(e.target.value)}
-                    type="password"
-                    autoComplete="current-password"
-                    placeholder="Enter password"
-                    className="h-11 rounded-xl"
-                  />
-                </div>
-
-                <Button
-                  variant="outline"
-                  className="h-11 rounded-xl"
-                  disabled={revealPassword.trim().length === 0 || revealProtectedField.isPending}
-                  onClick={() =>
-                    revealProtectedField.mutate({
-                      attachTo: protectedAttachTo,
-                      fieldKey: protectedFieldKey,
-                      password: revealPassword,
-                    })
-                  }
-                >
-                  <Eye className="mr-2 size-4" />
-                  {revealProtectedField.isPending ? "Checking…" : "Reveal"}
-                </Button>
-              </div>
-            </div>
-          </div>
-        </SettingsBlock>
-      ) : null}
     </>
   );
 

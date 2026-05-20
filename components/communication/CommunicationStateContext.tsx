@@ -10,6 +10,7 @@ type CommunicationState = {
   selectedEmailId: string | null;
   selectedAccountId: string | null;
   selectedSharedMailboxId: string | null;
+  selectedMailboxScope: "all" | "accounts" | "shared";
   emailFolder: EmailFolder;
   emailSearch: string;
   composeOpen: boolean;
@@ -21,6 +22,7 @@ type CommunicationStateContextValue = CommunicationState & {
   setSelectedEmailId: (id: string | null) => void;
   setSelectedAccountId: (id: string | null) => void;
   setSelectedSharedMailboxId: (id: string | null) => void;
+  setSelectedMailboxScope: (scope: "all" | "accounts" | "shared") => void;
   setEmailFolder: (folder: EmailFolder) => void;
   setEmailSearch: (value: string) => void;
   setComposeOpen: (open: boolean) => void;
@@ -49,13 +51,23 @@ export function CommunicationStateProvider({
   const [selectedSharedMailboxId, setSelectedSharedMailboxId] = React.useState<string | null>(
     null,
   );
+  const [selectedMailboxScope, setSelectedMailboxScope] = React.useState<
+    "all" | "accounts" | "shared"
+  >("all");
   const [emailFolder, setEmailFolder] = React.useState<EmailFolder>("INBOX");
   const [emailSearch, setEmailSearch] = React.useState("");
   const [composeOpen, setComposeOpen] = React.useState(false);
 
   React.useEffect(() => {
     setSelectedEmailId(null);
-  }, [selectedClientId, selectedAccountId, selectedSharedMailboxId, emailFolder, emailSearch]);
+  }, [
+    selectedClientId,
+    selectedAccountId,
+    selectedSharedMailboxId,
+    selectedMailboxScope,
+    emailFolder,
+    emailSearch,
+  ]);
 
   const value = React.useMemo(
     () => ({
@@ -64,6 +76,7 @@ export function CommunicationStateProvider({
       selectedEmailId,
       selectedAccountId,
       selectedSharedMailboxId,
+      selectedMailboxScope,
       emailFolder,
       emailSearch,
       composeOpen,
@@ -72,6 +85,7 @@ export function CommunicationStateProvider({
       setSelectedEmailId,
       setSelectedAccountId,
       setSelectedSharedMailboxId,
+      setSelectedMailboxScope,
       setEmailFolder,
       setEmailSearch,
       setComposeOpen,
@@ -82,6 +96,7 @@ export function CommunicationStateProvider({
       selectedEmailId,
       selectedAccountId,
       selectedSharedMailboxId,
+      selectedMailboxScope,
       emailFolder,
       emailSearch,
       composeOpen,

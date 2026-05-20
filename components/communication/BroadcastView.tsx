@@ -8,15 +8,17 @@ import {
   useSendBroadcastMutation,
   useCancelBroadcastMutation,
   useDeleteBroadcastMutation,
+  type BroadcastChannel,
   type BroadcastRow,
-  type BroadcastRecipientInput,
 } from "@/hooks/use-broadcast";
-import { useEmailTemplatesQuery } from "@/hooks/email-center/use-email-center";
+import {
+  useEmailAccountsQuery,
+  useEmailTemplatesQuery,
+} from "@/hooks/email-center/use-email-center";
 import type { CrmEntityV2ListRow } from "@/lib/crm/types";
 import { collectEntityEmails } from "@/lib/crm/entity-email";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import {
   Send,
   Plus,
@@ -32,6 +34,8 @@ import {
   Search,
   ChevronDown,
   FileText,
+  MessageSquare,
+  AtSign,
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -247,6 +251,7 @@ function CreateBroadcastModal({
   clients: CrmEntityV2ListRow[];
   onClose: () => void;
 }) {
+  const [channel, setChannel] = React.useState<BroadcastChannel>("EMAIL");
   const [subject, setSubject] = React.useState("");
   const [bodyHtml, setBodyHtml] = React.useState("");
   const [scheduledAt, setScheduledAt] = React.useState("");
@@ -254,16 +259,42 @@ function CreateBroadcastModal({
   const [recipients, setRecipients] = React.useState<RecipientEntry[]>([]);
   const [showAddAll, setShowAddAll] = React.useState(false);
   const { data: templates = [] } = useEmailTemplatesQuery();
+  const { data: accounts = [] } = useEmailAccountsQuery();
   const [showTemplates, setShowTemplates] = React.useState(false);
+  const sendableAccounts = React.useMemo(
+    () => accounts.filter((account) => account.status === "ACTIVE" && account.canSend),
+    [accounts],
+  );
+  const [accountId, setAccountId] = React.useState("");
 
   const create = useCreateBroadcastMutation();
   const sendMutation = useSendBroadcastMutation();
 
+  React.useEffect(() => {
+    if (channel !== "EMAIL") return;
+    if (
+      accountId &&
+      sendableAccounts.some((account) => account.id === accountId)
+    ) {
+      return;
+    }
+    const preferred =
+      sendableAccounts.find((account) => account.isDefault) ?? sendableAccounts[0];
+    setAccountId(preferred?.id ?? "");
+  }, [accountId, channel, sendableAccounts]);
+
   const handleSubmit = async () => {
-    if (!subject.trim() || !bodyHtml.trim() || recipients.length === 0) return;
+    if (!bodyHtml.trim() || recipients.length === 0) return;
+    if (channel === "EMAIL" && (!subject.trim() || !accountId)) return;
     const dto: Parameters<typeof create.mutateAsync>[0] = {
-      subject: subject.trim(),
+      channel,
+      ...(channel === "EMAIL"
+        ? { subject: subject.trim(), accountId }
+        : subject.trim()
+          ? { subject: subject.trim() }
+          : {}),
       bodyHtml: bodyHtml.trim(),
+      bodyText: bodyHtml.trim(),
       scheduledAt: !sendNow && scheduledAt ? new Date(scheduledAt).toISOString() : undefined,
       recipients: recipients.map((r) => ({ entityId: r.entityId, email: r.email, name: r.name })),
     };
@@ -283,11 +314,58 @@ function CreateBroadcastModal({
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="text-lg font-semibold text-foreground">New broadcast</h2>
-            <p className="text-sm text-muted-foreground">Send one email to multiple clients at once.</p>
+            <p className="text-sm text-muted-foreground">
+              Send one email or one message draft to multiple clients at once.
+            </p>
           </div>
           <button type="button" onClick={onClose} className="rounded-xl p-1.5 hover:bg-muted">
             <X className="size-4 text-muted-foreground" />
           </button>
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-2">
+          {([
+            {
+              value: "EMAIL" as const,
+              label: "Broadcast email",
+              description: "Send from a connected mailbox and choose which email account is used.",
+              icon: Mail,
+            },
+            {
+              value: "MESSAGE" as const,
+              label: "Broadcast message",
+              description: "Prepare a short message-style broadcast without a sending mailbox.",
+              icon: MessageSquare,
+            },
+          ] as const).map((option) => {
+            const Icon = option.icon;
+            const active = channel === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => setChannel(option.value)}
+                className={cn(
+                  "rounded-2xl border px-4 py-3 text-left transition",
+                  active
+                    ? "border-primary/30 bg-primary/10 text-foreground"
+                    : "border-border/60 bg-background hover:border-primary/20 hover:bg-primary/5",
+                )}
+              >
+                <div className="flex items-start gap-3">
+                  <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <Icon className="size-4" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold">{option.label}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {option.description}
+                    </p>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
         </div>
 
         {/* Recipients */}
@@ -317,21 +395,72 @@ function CreateBroadcastModal({
           )}
         </div>
 
-        {/* Subject */}
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Subject</label>
-          <Input
-            placeholder="Email subject"
-            value={subject}
-            onChange={(e) => setSubject(e.target.value)}
-            className="h-11 rounded-xl"
-          />
-        </div>
+        {channel === "EMAIL" ? (
+          <>
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                From mailbox
+              </label>
+              <div className="rounded-2xl border border-border/60 bg-muted/15 p-3">
+                {sendableAccounts.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    No send-enabled mailbox available. Connect or enable send access first.
+                  </p>
+                ) : (
+                  <div className="grid gap-2">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <AtSign className="size-3.5" />
+                      Choose which email account this broadcast should send from.
+                    </div>
+                    <select
+                      value={accountId}
+                      onChange={(event) => setAccountId(event.target.value)}
+                      className="h-11 rounded-xl border border-border/60 bg-background px-3 text-sm outline-none"
+                    >
+                      {sendableAccounts.map((account) => (
+                        <option key={account.id} value={account.id}>
+                          {(account.displayName || account.emailAddress) +
+                            (account.sharedMailboxId ? " · Shared" : "")}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Subject
+              </label>
+              <Input
+                placeholder="Email subject"
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                className="h-11 rounded-xl"
+              />
+            </div>
+          </>
+        ) : (
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Message title
+            </label>
+            <Input
+              placeholder="Optional short title"
+              value={subject}
+              onChange={(e) => setSubject(e.target.value)}
+              className="h-11 rounded-xl"
+            />
+          </div>
+        )}
 
         {/* Body + templates */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Email body</label>
+            <label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              {channel === "EMAIL" ? "Email body" : "Broadcast message"}
+            </label>
             <div className="relative">
               <button
                 type="button"
@@ -363,7 +492,11 @@ function CreateBroadcastModal({
           <textarea
             rows={8}
             className="w-full resize-y rounded-xl border border-border/60 bg-background px-4 py-3 text-sm outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10"
-            placeholder="Write your email here…"
+            placeholder={
+              channel === "EMAIL"
+                ? "Write your email here…"
+                : "Write the message you want to broadcast…"
+            }
             value={bodyHtml}
             onChange={(e) => setBodyHtml(e.target.value)}
           />
@@ -398,16 +531,19 @@ function CreateBroadcastModal({
             onClick={handleSubmit}
             disabled={
               isPending ||
-              !subject.trim() ||
               !bodyHtml.trim() ||
               recipients.length === 0 ||
+              (channel === "EMAIL" && (!subject.trim() || !accountId)) ||
               (!sendNow && !scheduledAt)
             }
           >
             {isPending ? (
               <Loader2 className="size-4 animate-spin" />
             ) : sendNow ? (
-              <><Send className="size-4 mr-2" />Send broadcast</>
+              <>
+                <Send className="size-4 mr-2" />
+                {channel === "EMAIL" ? "Send broadcast" : "Send message"}
+              </>
             ) : (
               <><Calendar className="size-4 mr-2" />Schedule</>
             )}
@@ -439,6 +575,9 @@ function BroadcastCard({ broadcast }: { broadcast: BroadcastRow }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <p className="truncate font-semibold text-foreground">{broadcast.subject}</p>
+            <span className="rounded-full border border-border/60 bg-muted/30 px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+              {broadcast.channel === "EMAIL" ? "Email" : "Message"}
+            </span>
             <span className={cn("flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-semibold", STATUS_STYLES[broadcast.status])}>
               <StatusIcon className={cn("size-3", broadcast.status === "SENDING" && "animate-spin")} />
               {broadcast.status}
@@ -446,6 +585,9 @@ function BroadcastCard({ broadcast }: { broadcast: BroadcastRow }) {
           </div>
           <p className="mt-1 text-xs text-muted-foreground">
             {broadcast.recipients.length} recipient{broadcast.recipients.length !== 1 ? "s" : ""}
+            {broadcast.channel === "EMAIL" && broadcast.emailAccount?.emailAddress
+              ? ` · From ${broadcast.emailAccount.displayName || broadcast.emailAccount.emailAddress}`
+              : ""}
             {broadcast.status === "SENT" && ` · ${sentCount} delivered`}
             {broadcast.scheduledAt && broadcast.status === "SCHEDULED" && ` · Scheduled: ${format(new Date(broadcast.scheduledAt), "PPp")}`}
             {broadcast.sentAt && ` · Sent: ${format(new Date(broadcast.sentAt), "PPp")}`}
@@ -511,7 +653,9 @@ export function BroadcastView({ clients }: BroadcastViewProps) {
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
         <div>
           <h2 className="text-lg font-semibold text-foreground">Broadcast</h2>
-          <p className="text-sm text-muted-foreground">Send mass emails to selected clients.</p>
+          <p className="text-sm text-muted-foreground">
+            Send mass emails or message-style broadcasts to selected clients.
+          </p>
         </div>
         <Button
           className="h-9 rounded-xl bg-primary text-white hover:bg-primary/90"

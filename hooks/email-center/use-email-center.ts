@@ -25,6 +25,8 @@ export type EmailSyncTimeframe =
   | "LAST_3_YEARS"
   | "CUSTOM";
 
+export type EmailMailboxScope = "all" | "accounts" | "shared";
+
 export type EmailAccountRow = {
   id: string;
   userId: string;
@@ -328,6 +330,7 @@ export function useConnectEmailAccountMutation() {
       accessToken: string;
       refreshToken?: string;
       isDefault?: boolean;
+      sharedMailboxId?: string;
       syncTimeframe?: EmailSyncTimeframe;
       syncFromDate?: string;
       saveAttachments?: boolean;
@@ -362,6 +365,34 @@ export function useDisconnectEmailAccountMutation() {
   });
 }
 
+export function useUpdateEmailAccountMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      accountId,
+      data,
+    }: {
+      accountId: string;
+      data: Partial<{
+        displayName: string;
+        sharedMailboxId: string;
+        isDefault: boolean;
+        syncTimeframe: EmailSyncTimeframe;
+        syncFromDate: string;
+        saveAttachments: boolean;
+        orgVisible: boolean;
+        orgVisibleClientMapped: boolean;
+        allowOrgSend: boolean;
+      }>;
+    }) => apiPatch(`/api/email-center/accounts/${accountId}`, data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: emailCenterQK.accounts() });
+      qc.invalidateQueries({ queryKey: ["email-center", "messages"] });
+      qc.invalidateQueries({ queryKey: emailCenterQK.unreadCounts() });
+    },
+  });
+}
+
 export function useSyncAccountMutation() {
   const qc = useQueryClient();
   return useMutation({
@@ -391,6 +422,7 @@ export function useEmailMessagesQuery(params: {
   folder?: EmailFolder;
   accountId?: string;
   sharedMailboxId?: string;
+  mailboxScope?: EmailMailboxScope;
   tagId?: string;
   q?: string;
   from?: string;
@@ -408,6 +440,9 @@ export function useEmailMessagesQuery(params: {
       if (params.folder) sp.set("folder", params.folder);
       if (params.accountId) sp.set("accountId", params.accountId);
       if (params.sharedMailboxId) sp.set("sharedMailboxId", params.sharedMailboxId);
+      if (params.mailboxScope && params.mailboxScope !== "all") {
+        sp.set("mailboxScope", params.mailboxScope);
+      }
       if (params.tagId) sp.set("tagId", params.tagId);
       if (params.q) sp.set("q", params.q);
       if (params.from) sp.set("from", params.from);
@@ -945,4 +980,3 @@ export function useAiDraftEmailMutation() {
       apiPost<{ draft: string }>("/api/email-center/ai/draft", body),
   });
 }
-

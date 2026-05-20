@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { DateTimePicker } from "@/components/ui/date-time-picker";
 import { cn } from "@/lib/utils";
 import type { ChatMessageRow, PostChatMessageInput } from "@/hooks/use-chat-messages";
-import { exportChatCsv } from "@/hooks/use-chat-messages";
+import { exportChatCsv, exportChatPdf } from "@/hooks/use-chat-messages";
 import {
   getChatPlainBody,
   parseChatMessageBody,
@@ -33,6 +33,7 @@ import {
   Reply,
   Send,
   Smile,
+  Sparkles,
   Square,
   Clock,
   Download,
@@ -45,6 +46,7 @@ import {
   WifiOff,
   Palette,
   FileDown,
+  FileText,
   MoreHorizontal,
   Bell,
 } from "lucide-react";
@@ -169,6 +171,8 @@ export type TeamChatPanelProps = {
   onStartVideoCall?: () => void;
   /** Callback when user sets a reminder on a message */
   onCreateReminder?: (messageId: string, messagePreview: string) => void;
+  /** AI reply suggestions: pass recent chat context, receive suggestion strings */
+  onAiReply?: (context: string) => Promise<string[]>;
   /** Kept for backward-compatible callers; the shell now positions the assistant outside the composer. */
   reserveAssistantSpace?: boolean;
 };
@@ -192,6 +196,7 @@ export function TeamChatPanel({
   onStartAudioCall,
   onStartVideoCall,
   onCreateReminder,
+  onAiReply,
 }: TeamChatPanelProps) {
   const { resolvedTheme } = useTheme();
 
@@ -212,6 +217,37 @@ export function TeamChatPanel({
   const [messageMenuId, setMessageMenuId] = React.useState<string | null>(null);
   const messageMenuRef = React.useRef<HTMLDivElement>(null);
 
+  // ── AI suggestions ──────────────────────────────────────────────────────
+  const [aiSuggestions, setAiSuggestions] = React.useState<string[]>([]);
+  const [aiLoading, setAiLoading] = React.useState(false);
+
+  async function fetchAiSuggestions() {
+    if (!onAiReply || aiLoading) return;
+    setAiLoading(true);
+    setAiSuggestions([]);
+    try {
+      const lastMessages = messages
+        .slice(-6)
+        .map((m) => getChatPlainBody(m.body).trim())
+        .filter(Boolean)
+        .join("\n");
+      if (!lastMessages.trim()) {
+        addToast({ title: "No messages to generate suggestions from", color: "default" });
+        return;
+      }
+      const suggestions = await onAiReply(lastMessages);
+      if (!suggestions.length) {
+        addToast({ title: "AI returned no suggestions", color: "default" });
+        return;
+      }
+      setAiSuggestions(suggestions.slice(0, 4));
+    } catch {
+      addToast({ title: "AI suggestions failed", description: "Could not reach AI. Check configuration.", color: "danger" });
+    } finally {
+      setAiLoading(false);
+    }
+  }
+
   // ── Bubble colour ───────────────────────────────────────────────────────
   const [bubbleColorKey, setBubbleColorKey] = React.useState<BubbleColorKey>(
     () => {
@@ -226,6 +262,7 @@ export function TeamChatPanel({
 
   // ── Export ──────────────────────────────────────────────────────────────
   const [exportBusy, setExportBusy] = React.useState(false);
+  const [exportPdfBusy, setExportPdfBusy] = React.useState(false);
 
   // ── Recording ───────────────────────────────────────────────────────────
   const [recording, setRecording] = React.useState(false);
@@ -605,6 +642,22 @@ export function TeamChatPanel({
     }
   };
 
+  const handleExportPdf = async () => {
+    if (exportPdfBusy) return;
+    setExportPdfBusy(true);
+    try {
+      await exportChatPdf(roomKey);
+    } catch {
+      addToast({
+        title: "PDF export failed",
+        description: "Could not export chat as PDF. Please try again.",
+        color: "danger",
+      });
+    } finally {
+      setExportPdfBusy(false);
+    }
+  };
+
   // ── Derived ─────────────────────────────────────────────────────────────
   const scheduleTargetLabel = scheduleClientLabel.trim() || "Selected client";
   const ws = workspaceLabel?.trim();
@@ -741,6 +794,21 @@ export function TeamChatPanel({
                   <Loader2 className="size-3.5 animate-spin" />
                 ) : (
                   <FileDown className="size-3.5" />
+                )}
+              </button>
+
+              {/* Export PDF */}
+              <button
+                type="button"
+                onClick={() => void handleExportPdf()}
+                disabled={exportPdfBusy}
+                className="flex size-8 items-center justify-center rounded-md border border-border/60 bg-background text-muted-foreground transition hover:bg-muted hover:text-foreground disabled:opacity-50"
+                title="Export chat as PDF"
+              >
+                {exportPdfBusy ? (
+                  <Loader2 className="size-3.5 animate-spin" />
+                ) : (
+                  <FileText className="size-3.5" />
                 )}
               </button>
 
@@ -1271,12 +1339,60 @@ export function TeamChatPanel({
                 </div>
               )}
 
-              {/* Input row */}
-                <div className="flex items-end gap-2">
-                {/* Tool buttons */}
-                <div className="flex shrink-0 items-center gap-0.5">
-                  {/* Hidden file inputs */}
-                  <input
+              {/* AI suggestion chips — above textarea */}
+              {aiSuggestions.length > 0 && (
+                <div className="mb-1.5 flex flex-wrap gap-1.5">
+                  {aiSuggestions.map((s, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => {
+                        setDraft(s);
+                        setAiSuggestions([]);
+                        textareaRef.current?.focus();
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-violet-300/50 bg-violet-50 px-2.5 py-1 text-xs text-violet-700 transition hover:bg-violet-100 dark:border-violet-700/40 dark:bg-violet-950/30 dark:text-violet-300 dark:hover:bg-violet-950/50"
+                    >
+                      <Sparkles className="size-3 shrink-0" />
+                      <span className="line-clamp-1 max-w-[200px] text-left">{s}</span>
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setAiSuggestions([])}
+                    className="rounded-lg p-1 text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="size-3" />
+                  </button>
+                </div>
+              )}
+
+              {/* Textarea — full width */}
+              <textarea
+                ref={textareaRef}
+                rows={2}
+                placeholder={
+                  scheduleOpen
+                    ? "Type the message you want to queue…"
+                    : replyToMessage
+                      ? "Write your reply…"
+                      : "Write a message…"
+                }
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                className="max-h-32 min-h-[46px] w-full resize-none rounded-lg border border-border/60 bg-background px-3 py-2.5 text-sm text-foreground shadow-sm outline-none placeholder:text-muted-foreground focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void submit();
+                  }
+                }}
+              />
+
+              {/* Bottom toolbar — tools left, send right */}
+              <div className="mt-1.5 flex items-center gap-0.5">
+                {/* Hidden file inputs */}
+                <input
                     ref={localFileInputRef}
                     type="file"
                     className="hidden"
@@ -1376,7 +1492,7 @@ export function TeamChatPanel({
                     type="button"
                     onClick={() => void startStopVoice()}
                     className={cn(
-                        "flex size-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground",
+                      "flex size-8 items-center justify-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground",
                       recording && "bg-red-500/15 text-red-400",
                     )}
                     title={recording ? "Stop recording" : "Record voice note"}
@@ -1414,74 +1530,66 @@ export function TeamChatPanel({
                   >
                     <Smile className="size-4" />
                   </button>
-                </div>
 
-                {/* Textarea */}
-                <div className="min-w-0 flex-1">
-                  <textarea
-                    ref={textareaRef}
-                    rows={2}
-                    placeholder={
-                      scheduleOpen
-                        ? "Type the message you want to queue…"
-                        : replyToMessage
-                          ? "Write your reply…"
-                          : "Write a message…"
-                    }
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    className="max-h-32 min-h-[46px] w-full resize-none rounded-lg border border-border/60 bg-background px-3 py-2.5 text-sm text-foreground shadow-sm outline-none placeholder:text-muted-foreground focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20"
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        void submit();
-                      }
-                    }}
-                  />
-                </div>
-
-                {/* Send button */}
-                <Button
-                  type="button"
-                  className={cn(
-                    "h-10 shrink-0 rounded-lg px-4 shadow-lg",
-                    currentColor.mine,
-                    "hover:opacity-90",
+                  {/* AI reply suggestions */}
+                  {onAiReply && (
+                    <button
+                      type="button"
+                      onClick={() => void fetchAiSuggestions()}
+                      disabled={aiLoading}
+                      className={cn(
+                        "flex size-8 items-center justify-center rounded-md transition hover:bg-muted",
+                        aiSuggestions.length > 0
+                          ? "bg-violet-500/10 text-violet-600 dark:text-violet-300"
+                          : "text-muted-foreground hover:text-foreground",
+                        aiLoading && "animate-pulse",
+                      )}
+                      title="AI reply suggestions"
+                    >
+                      {aiLoading ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        <Sparkles className="size-4" />
+                      )}
+                    </button>
                   )}
-                  disabled={
-                    scheduleOpen
-                      ? !draft.trim() || scheduleFromChatBusy || !chatScheduleAt
-                      : (!draft.trim() && fileCenterAttachments.length === 0) ||
-                        composerBusy
-                  }
-                  onClick={() => void submit()}
-                  title={scheduleOpen ? "Queue send" : "Send"}
-                >
-                  <span className="relative inline-flex items-center justify-center gap-1.5">
-                    {scheduleOpen ? (
-                      <>
-                        <Clock className="size-4" aria-hidden />
-                        <span className="hidden text-sm font-semibold sm:inline">
-                          Queue
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <Send
-                          className={cn("size-4", composerBusy && "opacity-40")}
-                          aria-hidden
-                        />
-                        {composerBusy && (
-                          <Loader2
-                            className="absolute size-3.5 animate-spin text-white/90"
-                            aria-hidden
-                          />
-                        )}
-                      </>
+
+                  <div className="flex-1" />
+
+                  {/* Send button */}
+                  <Button
+                    type="button"
+                    className={cn(
+                      "h-8 shrink-0 rounded-lg px-3 shadow-md",
+                      currentColor.mine,
+                      "hover:opacity-90",
                     )}
-                  </span>
-                </Button>
-              </div>
+                    disabled={
+                      scheduleOpen
+                        ? !draft.trim() || scheduleFromChatBusy || !chatScheduleAt
+                        : (!draft.trim() && fileCenterAttachments.length === 0) ||
+                          composerBusy
+                    }
+                    onClick={() => void submit()}
+                    title={scheduleOpen ? "Queue send" : "Send"}
+                  >
+                    <span className="relative inline-flex items-center justify-center gap-1.5">
+                      {scheduleOpen ? (
+                        <>
+                          <Clock className="size-3.5" aria-hidden />
+                          <span className="hidden text-xs font-semibold sm:inline">Queue</span>
+                        </>
+                      ) : (
+                        <>
+                          <Send className={cn("size-3.5", composerBusy && "opacity-40")} aria-hidden />
+                          {composerBusy && (
+                            <Loader2 className="absolute size-3 animate-spin text-white/90" aria-hidden />
+                          )}
+                        </>
+                      )}
+                    </span>
+                  </Button>
+                </div>
 
               {/* Hint */}
               <p className="mt-1.5 px-1 text-[10px] text-muted-foreground">

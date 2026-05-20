@@ -12,7 +12,7 @@ import {
   useCrmEntityBillingSummary,
 } from "@/hooks/crm/use-crm";
 import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
-import { useTasksListQuery } from "@/hooks/use-tasks-list";
+import { useTasksListItemsQuery } from "@/hooks/use-tasks-list";
 import { CrmVisualHierarchy } from "@/components/crm/CrmVisualHierarchy";
 import { EntityLodgementsView } from "@/components/crm/EntityLodgementsView";
 import { Button } from "@/components/ui/button";
@@ -422,7 +422,7 @@ export function EntityManagerV2Detail({ entityId }: { entityId: string }) {
   const { data: hierarchyApi } = useCrmHierarchy();
   const { data: billingSummary } = useCrmEntityBillingSummary(entityId);
   const { data: worksheets = [] } = useWorksheetsListQuery();
-  const { data: allTasks = [] } = useTasksListQuery();
+  const { data: allTasks = [] } = useTasksListItemsQuery();
 
   const detail = detailRaw as EntityDetailApiData | undefined;
   const allEntities = useMemo(() => entitiesData?.rows ?? [], [entitiesData]);
@@ -597,18 +597,18 @@ export function EntityManagerV2Detail({ entityId }: { entityId: string }) {
       {
         title: "BASIC INFORMATION",
         rows: [
-          ["Entity Name",   ...comparisonEntities.map((e) => e.entityName || "—")],
-          ["Entity Type",   ...comparisonEntities.map((e) => entityTypeLabel(e.entityType))],
-          ["Status",        ...comparisonEntities.map((e) => e.status)],
-          ["Email",         ...comparisonEntities.map((e) => e.email?.trim() || "—")],
+          ["Entity Name", ...comparisonEntities.map((e) => e.entityName || "—")],
+          ["Entity Type", ...comparisonEntities.map((e) => entityTypeLabel(e.entityType))],
+          ["Status", ...comparisonEntities.map((e) => e.status)],
+          ["Email", ...comparisonEntities.map((e) => e.email?.trim() || "—")],
         ],
       },
       {
         title: "FINANCIAL INFORMATION",
         rows: [
           ["Currency", ...comparisonEntities.map(() => `${currency} $`)],
-          ["ABN",      ...comparisonEntities.map((e) => e.abn?.trim() || "—")],
-          ["ACN",      ...comparisonEntities.map((e) => e.acn?.trim() || "—")],
+          ["ABN", ...comparisonEntities.map((e) => e.abn?.trim() || "—")],
+          ["ACN", ...comparisonEntities.map((e) => e.acn?.trim() || "—")],
         ],
       },
       {
@@ -620,8 +620,8 @@ export function EntityManagerV2Detail({ entityId }: { entityId: string }) {
       {
         title: "ACTIVITY INFORMATION",
         rows: [
-          ["Worksheets",   ...comparisonEntities.map((e) => String(e.worksheetCount))],
-          ["Total Tasks",  ...comparisonEntities.map((e) => String(e.taskCount))],
+          ["Worksheets", ...comparisonEntities.map((e) => String(e.worksheetCount))],
+          ["Total Tasks", ...comparisonEntities.map((e) => String(e.taskCount))],
           ["Created Date", ...comparisonEntities.map((e) =>
             e.id === entityId ? fmtDate(detail.createdAt) : "—")],
           ["Last Updated", ...comparisonEntities.map((e) =>
@@ -680,30 +680,30 @@ export function EntityManagerV2Detail({ entityId }: { entityId: string }) {
 
     const rows: string[][] = [
       // Basic
-      ["Entity Name",   ...comparisonEntities.map((e) => e.entityName || "—")],
-      ["Entity Type",   ...comparisonEntities.map((e) => entityTypeLabel(e.entityType))],
-      ["Status",        ...comparisonEntities.map((e) => e.status)],
-      ["Email",         ...comparisonEntities.map((e) => e.email?.trim() || "—")],
+      ["Entity Name", ...comparisonEntities.map((e) => e.entityName || "—")],
+      ["Entity Type", ...comparisonEntities.map((e) => entityTypeLabel(e.entityType))],
+      ["Status", ...comparisonEntities.map((e) => e.status)],
+      ["Email", ...comparisonEntities.map((e) => e.email?.trim() || "—")],
       // Financial
-      ["Currency",      ...comparisonEntities.map(() => `${currency} $`)],
-      ["ABN",           ...comparisonEntities.map((e) => e.abn?.trim() || "—")],
-      ["ACN",           ...comparisonEntities.map((e) => e.acn?.trim() || "—")],
+      ["Currency", ...comparisonEntities.map(() => `${currency} $`)],
+      ["ABN", ...comparisonEntities.map((e) => e.abn?.trim() || "—")],
+      ["ACN", ...comparisonEntities.map((e) => e.acn?.trim() || "—")],
       // Contacts
       ["Total Contacts", ...comparisonEntities.map((e) => String(e.contactCount))],
       // Activity
-      ["Worksheets",    ...comparisonEntities.map((e) => String(e.worksheetCount))],
-      ["Total Tasks",   ...comparisonEntities.map((e) => String(e.taskCount))],
-      ["Created Date",  ...comparisonEntities.map((e) =>
+      ["Worksheets", ...comparisonEntities.map((e) => String(e.worksheetCount))],
+      ["Total Tasks", ...comparisonEntities.map((e) => String(e.taskCount))],
+      ["Created Date", ...comparisonEntities.map((e) =>
         e.id === entityId ? fmtDate(detail.createdAt) : "—")],
-      ["Last Updated",  ...comparisonEntities.map((e) =>
+      ["Last Updated", ...comparisonEntities.map((e) =>
         e.id === entityId ? fmtDate(detail.updatedAt) : "—")],
-      ["Group",         ...comparisonEntities.map((e) => {
+      ["Group", ...comparisonEntities.map((e) => {
         const inGroup = e.id === entityId
           ? subsidiaries.length > 0 || Boolean(detail.parentEntityId)
           : Boolean(e.parentEntityId);
         return inGroup ? "Multi" : "Single";
       })],
-      ["Total Shares",  ...comparisonEntities.map((e) => {
+      ["Total Shares", ...comparisonEntities.map((e) => {
         if (e.id !== entityId) return "—";
         const total = (detail.ownerships ?? []).reduce((acc, o) => acc + (o.shares ?? 0), 0);
         return total > 0 ? String(total) : "—";
@@ -752,7 +752,7 @@ export function EntityManagerV2Detail({ entityId }: { entityId: string }) {
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
-    <div className=" relative min-h-screen overflow-hidden bg-background bg-[radial-gradient(circle_at_top,rgba(99,102,241,0.12),transparent_25%),radial-gradient(circle_at_bottom_right,rgba(168,85,247,0.10),transparent_30%)] ">
+    <div className=" relative min-h-screen overflow-hidden bg-gradient-to-b from-white/50 to-white/30 dark:from-slate-900/50 dark:to-slate-900/30">
 
       <>
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -763,18 +763,19 @@ export function EntityManagerV2Detail({ entityId }: { entityId: string }) {
 
 
           {/* ── Header card ── */}
-          <div className=" mb-6 overflow-hidden rounded-[32px] border border-white/10 bg-white/70 dark:bg-slate-900/60 backdrop-blur-2xl shadow-[0_8px_40px_rgba(0,0,0,0.08)] dark:shadow-[0_8px_40px_rgba(0,0,0,0.35)] ">
+          <div className=" mb-6 overflow-hidden rounded-[32px] border border-white/10 bg-white/70 dark:bg-slate-900/40 backdrop-blur-xl">
             {/* Title bar */}
-            <div className=" border-b border-white/10 bg-gradient-to-r from-indigo-500/[0.10] via-transparent to-violet-500/[0.08] px-6 py-5 backdrop-blur-xl ">
-              {/* Breadcrumb */}
+            <div className="border-b border-white/10 px-6 py-5 bg-white/40 dark:bg-slate-900/40 backdrop-blur-xl">
               <nav className="mb-3 flex items-center gap-1.5 text-[11px] text-muted-foreground">
                 <Link
                   href="/crm/entities"
-                  className="transition-colors hover:text-foreground"
+                  className="group flex items-center gap-2 rounded-xl border border-border/50 bg-muted/30 px-4 h-10 text-sm font-medium text-muted-foreground shadow-sm backdrop-blur-sm transition-all duration-200 hover:border-indigo-500/30 hover:bg-white dark:hover:bg-slate-900 hover:text-foreground hover:shadow-md"
                 >
-                  CRM
+                  <ArrowLeft className="size-4 text-muted-foreground/60 transition-colors group-hover:-translate-x-0.5 group-hover:text-indigo-500" />
+                  <span>CRM </span>
                 </Link>
-                <ChevronRight className="size-3 opacity-60" />
+                {/* </Link> */}
+                {/* <ChevronRight className="size-3 opacity-60" />
                 <Link
                   href="/crm/entities"
                   className="transition-colors hover:text-foreground"
@@ -782,7 +783,7 @@ export function EntityManagerV2Detail({ entityId }: { entityId: string }) {
                   Entities
                 </Link>
                 <ChevronRight className="size-3 opacity-60" />
-                <span className="font-medium text-foreground">{detail.entityName}</span>
+                <span className="font-medium text-foreground">{detail.entityName}</span> */}
               </nav>
 
               <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -794,9 +795,10 @@ export function EntityManagerV2Detail({ entityId }: { entityId: string }) {
                       className="mt-0.5 size-11 shrink-0 rounded-xl object-cover ring-2 ring-indigo-500/20 shadow-sm"
                     />
                   ) : (
-                    <div className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-sm font-bold text-white shadow-md shadow-indigo-500/20">
-                      {entityInitials(detail.entityName)}
-                    </div>
+                    // <div className="mt-0.5 flex size-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-sm font-bold text-white shadow-md shadow-indigo-500/20">
+                    //   {entityInitials(detail.entityName)}
+                    // </div>
+                    <></>
                   )}
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-widest text-indigo-600 dark:text-indigo-400">
@@ -1117,6 +1119,6 @@ export function EntityManagerV2Detail({ entityId }: { entityId: string }) {
         </div>
 
       </>
-    </div>
+    </div >
   );
 }

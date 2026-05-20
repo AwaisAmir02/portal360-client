@@ -33,6 +33,8 @@ import {
 import { cn } from "@/lib/utils";
 import { useCrmMutations } from "@/hooks/crm/use-crm";
 import { useCrmEntities } from "@/hooks/crm/use-crm";
+import { useCustomFields, customValuesToArray } from "@/hooks/crm/use-custom-fields";
+import { CustomFieldInjector } from "@/components/crm/CustomFieldInjector";
 import { apiGet, apiErrorMessage } from "@/lib/api-client";
 import {
   fetchEntityInvite,
@@ -239,6 +241,9 @@ export function AddEntityWizard(props: {
     }
     return rows;
   }, [clientRecordOptions]);
+
+  const [entityCustomValues, setEntityCustomValues] = useState<Record<string, unknown>>({});
+  const { fields: entityCustomFields } = useCustomFields("ENTITY");
 
   const { createEntityWizard, sendPortalInvite, createStandaloneContact } = useCrmMutations();
   const { data: entitiesData } = useCrmEntities(undefined, { enabled: !isPublicInvite });
@@ -614,11 +619,22 @@ export function AddEntityWizard(props: {
       return true;
     });
 
-  const buildPayload = (values: EntityFormValues, contactRows: Contact[]): AddEntityWizardPayload => {
+  const buildPayload = (
+    values: EntityFormValues,
+    contactRows: Contact[],
+    customValues?: Record<string, unknown>,
+  ): AddEntityWizardPayload => {
     const complete = filterCompleteContacts(contactRows);
     const sanitizedContacts = complete.map((c) => normalizeContactForApi(c));
+    const cfv =
+      customValues && entityCustomFields.length
+        ? customValuesToArray(customValues, entityCustomFields)
+        : undefined;
     return {
-      entity: buildEntityPayloadFromForm(values),
+      entity: {
+        ...buildEntityPayloadFromForm(values),
+        ...(cfv?.length ? { customFieldValues: cfv } : {}),
+      },
       contacts: sanitizedContacts,
       ownerships: ownershipRowsForApi(ownerships, sanitizedContacts.length),
     };
@@ -636,7 +652,7 @@ export function AddEntityWizard(props: {
       const [primaryVals] = slotsOrdered.splice(primarySlotIndex, 1);
       if (primaryVals) slotsOrdered.unshift(primaryVals);
     }
-    const payloads: AddEntityWizardPayload[] = slotsOrdered.map((slotValues) => buildPayload(slotValues, contacts));
+    const payloads: AddEntityWizardPayload[] = slotsOrdered.map((slotValues) => buildPayload(slotValues, contacts, entityCustomValues));
 
     try {
       if (isPublicInvite) {
@@ -2005,6 +2021,16 @@ export function AddEntityWizard(props: {
           </details>
           </>
           ) : null}
+
+          {entityCustomFields.length > 0 && (
+            <div className="rounded-2xl border border-border/60 bg-muted/20 p-4 dark:border-white/10 dark:bg-white/[0.03]">
+              <CustomFieldInjector
+                fields={entityCustomFields}
+                values={entityCustomValues}
+                onChange={(k, v) => setEntityCustomValues((prev) => ({ ...prev, [k]: v }))}
+              />
+            </div>
+          )}
         </div>
       </div>
     )}

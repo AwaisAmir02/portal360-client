@@ -17,6 +17,7 @@ import {
   FolderOpen,
   HardDrive,
   Link2,
+  Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -55,6 +56,7 @@ interface ComposeModalProps {
   accounts: EmailAccountRow[];
   mode?: "new" | "reply" | "replyAll" | "forward" | "draft";
   sourceMessageId?: string;
+  prefillBody?: string;
   onClose: () => void;
 }
 
@@ -119,6 +121,7 @@ export function ComposeModal({
   accounts,
   mode = "new",
   sourceMessageId,
+  prefillBody,
   onClose,
 }: ComposeModalProps) {
   const sendEmail = useSendEmailMutation();
@@ -233,7 +236,12 @@ export function ComposeModal({
           ? sourceMessage.subject
           : `Re: ${sourceMessage.subject}`,
       );
-      if (composerRef.current) composerRef.current.innerHTML = quotedBlock;
+      if (composerRef.current) {
+        const prefill = prefillBody
+          ? `<p>${prefillBody.replace(/\n/g, "<br/>")}</p>`
+          : "";
+        composerRef.current.innerHTML = prefill + quotedBlock;
+      }
     } else if (mode === "replyAll") {
       const replyAllRecipients = [
         sourceMessage.fromAddress,
@@ -781,34 +789,32 @@ export function ComposeModal({
               <div className="mx-0.5 h-4 w-px bg-border/60" />
 
               {/* Templates */}
-              {templates.length > 0 && (
-                <Dropdown>
-                  <DropdownTrigger>
-                    <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs">
-                      <FileText className="size-3.5" />
-                      Template
-                    </Button>
-                  </DropdownTrigger>
-                  <DropdownMenu
-                    aria-label="Templates"
-                    onAction={(key) => applyTemplate(key as string)}
-                  >
-                    {templates.map((t) => (
-                      <DropdownItem key={t.id}>{t.name}</DropdownItem>
-                    ))}
-                  </DropdownMenu>
-                </Dropdown>
-              )}
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 gap-1.5 px-2 text-xs"
-                onClick={handleCreateTemplate}
-                disabled={createTemplate.isPending}
-              >
-                <Save className="size-3.5" />
-                {createTemplate.isPending ? "Saving template…" : "Save template"}
-              </Button>
+              <Dropdown>
+                <DropdownTrigger>
+                  <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-xs">
+                    <FileText className="size-3.5" />
+                    Templates
+                    <ChevronDown className="size-3" />
+                  </Button>
+                </DropdownTrigger>
+                <DropdownMenu
+                  aria-label="Templates"
+                  onAction={(key) => {
+                    if (key === "__new__") { handleCreateTemplate(); return; }
+                    applyTemplate(key as string);
+                  }}
+                >
+                  {[
+                    ...(templates.length === 0
+                      ? [<DropdownItem key="__empty__" isReadOnly className="text-muted-foreground opacity-60">No templates yet</DropdownItem>]
+                      : templates.map((t) => <DropdownItem key={t.id}>{t.name}</DropdownItem>)
+                    ),
+                    <DropdownItem key="__new__" className="text-[#6366F1]">
+                      <span className="flex items-center gap-1.5"><Plus className="size-3.5" /> Save current as template</span>
+                    </DropdownItem>,
+                  ]}
+                </DropdownMenu>
+              </Dropdown>
 
               {/* Signatures */}
               {signatures.length > 0 && (

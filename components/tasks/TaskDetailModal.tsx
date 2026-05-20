@@ -3494,7 +3494,8 @@ function SyncTab({ task, detail }: { task: PortalTask; detail: TaskDetailApi | u
   const [lodge, setLodge] = React.useState(false);
   const [selectedLodgementId, setSelectedLodgementId] = React.useState("");
 
-  const { data: lodgements = [], isLoading: lodgementsLoading } = useLodgementsQuery(true);
+  const { data: lodgementsResult, isLoading: lodgementsLoading } = useLodgementsQuery({ enabled: true });
+  const lodgements = lodgementsResult?.data ?? [];
 
   const [recurringEvery, setRecurringEvery] = React.useState(1);
   const [recurringFrequency, setRecurringFrequency] = React.useState<"days" | "weeks" | "months" | "years">("days");
@@ -3803,7 +3804,7 @@ function SyncTab({ task, detail }: { task: PortalTask; detail: TaskDetailApi | u
                 <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Select lodgement</p>
                 {lodgementsLoading ? (
                   <p className="text-xs text-muted-foreground">Loading lodgements…</p>
-                ) : !lodgements || lodgements.length === 0 ? (
+                ) : lodgements.length === 0 ? (
                   <p className="text-xs text-muted-foreground">No lodgements available</p>
                 ) : (
                   <LodgementSelector

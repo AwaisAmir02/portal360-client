@@ -45,8 +45,10 @@ export function CommunicationWorkspaceShell({
   const {
     selectedAccountId,
     selectedSharedMailboxId,
+    selectedMailboxScope,
     setSelectedAccountId,
     setSelectedSharedMailboxId,
+    setSelectedMailboxScope,
     setSelectedClientId,
     setSelectedEmailId,
   } = useCommunicationState();
@@ -62,6 +64,7 @@ export function CommunicationWorkspaceShell({
         selectedClientId={selectedClientId}
         selectedAccountId={selectedAccountId}
         selectedSharedMailboxId={selectedSharedMailboxId}
+        selectedMailboxScope={selectedMailboxScope}
         search={clientSearch}
         isLoading={clientsLoading}
         favoriteClientIds={favoriteClientIds}
@@ -75,6 +78,15 @@ export function CommunicationWorkspaceShell({
         onSelectAccount={(id) => {
           setSelectedAccountId(id);
           setSelectedSharedMailboxId(null);
+          setSelectedMailboxScope("accounts");
+          setSelectedClientId(null);
+          setSelectedEmailId(null);
+          onSelectClient(null);
+        }}
+        onSelectMailboxScope={(scope) => {
+          setSelectedMailboxScope(scope);
+          setSelectedAccountId(null);
+          setSelectedSharedMailboxId(null);
           setSelectedClientId(null);
           setSelectedEmailId(null);
           onSelectClient(null);
@@ -82,6 +94,7 @@ export function CommunicationWorkspaceShell({
         onSelectSharedMailbox={(id) => {
           setSelectedSharedMailboxId(id);
           setSelectedAccountId(null);
+          setSelectedMailboxScope("shared");
           setSelectedClientId(null);
           setSelectedEmailId(null);
           onSelectClient(null);
@@ -90,12 +103,13 @@ export function CommunicationWorkspaceShell({
           setSelectedClientId(id);
           setSelectedAccountId(null);
           setSelectedSharedMailboxId(null);
+          setSelectedMailboxScope("all");
           setSelectedEmailId(null);
           onSelectClient(id);
         }}
       />
 
-      <div className="h-full min-w-0 flex-1">{children}</div>
+      <div className="flex h-full min-h-0 min-w-0 flex-1 overflow-hidden">{children}</div>
 
       {showAccountSetup ? (
         <AccountSetupModal onClose={() => setShowAccountSetup(false)} />

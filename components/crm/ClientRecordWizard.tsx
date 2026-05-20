@@ -66,6 +66,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ImageUpload } from "@/components/ui/image-upload";
+import { useCustomFields, customValuesToArray } from "@/hooks/crm/use-custom-fields";
+import { CustomFieldInjector } from "@/components/crm/CustomFieldInjector";
 
 const clientStatusOptions = ["Active", "Inactive", "On Hold", "Ceased", "Archived"] as const;
 const preferredChannelOptions = ["Email", "Phone", "Post", "Portal"] as const;
@@ -322,6 +324,7 @@ export function ClientRecordWizard(props: {
   const [createdClientId, setCreatedClientId] = useState<string | null>(null);
   const [createEntityOpen, setCreateEntityOpen] = useState(false);
   const [limitReached, setLimitReached] = useState(false);
+  const [customFieldValues, setCustomFieldValues] = useState<Record<string, unknown>>({});
   const router = useRouter();
   const qc = useQueryClient();
 
@@ -375,6 +378,7 @@ export function ClientRecordWizard(props: {
   }, [directoryContacts, editRecord]);
 
   const { createStandaloneContact } = useCrmMutations();
+  const { fields: clientRecordFields } = useCustomFields("CLIENT_RECORD");
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema) as unknown as Resolver<FormValues>,
@@ -452,6 +456,8 @@ export function ClientRecordWizard(props: {
           }
         }
         const payload = buildPayload(values as ManualValues, primaryContactId);
+        const cfValsEdit = customValuesToArray(customFieldValues, clientRecordFields);
+        if (cfValsEdit.length) payload.customFieldValues = cfValsEdit;
         await updateClientRecord(props.editRecordId, payload);
         showToast({ type: "success", text: "Client record updated." });
         void qc.invalidateQueries({ queryKey: ["crm", "client-records"] });
@@ -521,6 +527,8 @@ export function ClientRecordWizard(props: {
       const payload = buildPayload(values, primaryContactId, {
         selfServeInvite: isClientSelfServe,
       });
+      const cfValues = customValuesToArray(customFieldValues, clientRecordFields);
+      if (cfValues.length) payload.customFieldValues = cfValues;
       if (props.inviteToken) {
         await submitClientRecordInvite(props.inviteToken, payload);
         showToast({ type: "success", text: "Thank you — your profile was submitted." }, 6000);
@@ -1231,6 +1239,15 @@ export function ClientRecordWizard(props: {
               exit={{ opacity: 0, x: -20 }}
               className="space-y-4"
             >
+              {clientRecordFields.length > 0 && (
+                <div className="rounded-xl border border-border/60 bg-card p-4 shadow-sm dark:border-white/10 dark:bg-neutral-950/60">
+                  <CustomFieldInjector
+                    fields={clientRecordFields}
+                    values={customFieldValues}
+                    onChange={(key, value) => setCustomFieldValues((prev) => ({ ...prev, [key]: value }))}
+                  />
+                </div>
+              )}
               <details className="group rounded-xl border border-border/60 bg-card shadow-sm open:ring-1 open:ring-indigo-500/15 dark:border-white/10 dark:bg-neutral-950/60">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
                   <span className="flex items-center gap-2">

@@ -6,6 +6,9 @@ import {
   AlertCircle,
   CheckCircle2,
   ExternalLink,
+  FolderOpen,
+  ShieldCheck,
+  Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,7 +26,11 @@ import {
   useCreateSharedMailboxMutation,
   useEmailAccountsQuery,
   useDisconnectEmailAccountMutation,
+  useSharedMailboxesQuery,
+  useUpdateEmailAccountMutation,
+  type EmailAccountRow,
   type EmailSyncTimeframe,
+  type SharedMailboxRow,
 } from "@/hooks/email-center/use-email-center";
 import { apiErrorMessage, apiGet } from "@/lib/api-client";
 import { GOOGLE_WEB_CLIENT_ID } from "@/lib/google-auth";
@@ -39,6 +46,11 @@ interface AccountSetupModalProps {
 
 type Provider = "GMAIL" | "OUTLOOK" | "IMAP";
 
+type SharedMailboxConnectTarget = Pick<
+  SharedMailboxRow,
+  "id" | "name" | "emailAddress" | "_count"
+>;
+
 const SYNC_TIMEFRAMES: Array<{ value: EmailSyncTimeframe; label: string }> = [
   { value: "FULL", label: "Full Mailbox" },
   { value: "LAST_12_MONTHS", label: "Last 12 Months" },
@@ -46,6 +58,32 @@ const SYNC_TIMEFRAMES: Array<{ value: EmailSyncTimeframe; label: string }> = [
   { value: "LAST_3_YEARS", label: "Last 3 Years" },
   { value: "CUSTOM", label: "Custom Date" },
 ];
+
+const OUTLOOK_IMPORTED_FOLDERS = [
+  "Inbox",
+  "Sent",
+  "Archive",
+  "Junk",
+  "Deleted",
+];
+
+const PROVIDER_PERMISSION_COPY: Record<Provider, string[]> = {
+  GMAIL: [
+    "Read synced inbox and sent email",
+    "Send email from your mailbox",
+    "Read your account email address",
+  ],
+  OUTLOOK: [
+    "Read mailbox and send email",
+    "Read Microsoft profile email",
+    "Import Outlook system folders",
+  ],
+  IMAP: [
+    "Read mailbox via IMAP/SMTP credentials",
+    "Use app password for provider auth",
+    "Control visibility and send permissions here",
+  ],
+};
 
 const PROVIDER_CONFIG: {
   id: Provider;
@@ -86,11 +124,13 @@ const PROVIDER_CONFIG: {
 
 export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
   const { data: accounts = [] } = useEmailAccountsQuery();
+  const { data: sharedMailboxes = [] } = useSharedMailboxesQuery();
   const { data: crmList } = useCrmEntities(undefined, { pageSize: 100 });
   const { data: teamMembers = [] } = useTeamMembersQuery();
   const connectMutation = useConnectEmailAccountMutation();
   const createSharedMailbox = useCreateSharedMailboxMutation();
   const disconnectMutation = useDisconnectEmailAccountMutation();
+  const updateAccountMutation = useUpdateEmailAccountMutation();
 
   const [setupType, setSetupType] = React.useState<"personal" | "shared">("personal");
   const [step, setStep] = React.useState<"choose" | "imap">("choose");
@@ -100,6 +140,7 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
   const [imapEmail, setImapEmail] = React.useState("");
   const [imapPassword, setImapPassword] = React.useState("");
   const [imapName, setImapName] = React.useState("");
+  const [sharedMailboxLinkId, setSharedMailboxLinkId] = React.useState("");
   const [syncTimeframe, setSyncTimeframe] =
     React.useState<EmailSyncTimeframe>("LAST_12_MONTHS");
   const [syncFromDate, setSyncFromDate] = React.useState("");
@@ -153,7 +194,10 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
     return true;
   }
 
-  async function handleOAuthConnect(provider: "GMAIL" | "OUTLOOK") {
+  async function handleOAuthConnect(
+    provider: "GMAIL" | "OUTLOOK",
+    sharedMailboxIdOverride?: string,
+  ) {
     if (!validateSettings()) return;
     setConnecting(provider);
     try {
@@ -173,6 +217,10 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
         String(settingsPayload.orgVisibleClientMapped),
       );
       params.set("allowOrgSend", String(settingsPayload.allowOrgSend));
+      const targetSharedMailboxId = sharedMailboxIdOverride ?? sharedMailboxLinkId;
+      if (targetSharedMailboxId) {
+        params.set("sharedMailboxId", targetSharedMailboxId);
+      }
       const res = await apiGet<
         ApiSuccessEnvelope<{
           url: string;
@@ -222,7 +270,7 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
     }
   }
 
-  function handleImapConnect() {
+  function handleImapConnect(sharedMailboxIdOverride?: string) {
     if (!validateSettings()) return;
     if (!imapEmail || !imapPassword) {
       addToast({ title: "Enter email and password", color: "danger" });
@@ -234,6 +282,9 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
         emailAddress: imapEmail,
         displayName: imapName || imapEmail,
         accessToken: imapPassword,
+        ...((sharedMailboxIdOverride ?? sharedMailboxLinkId)
+          ? { sharedMailboxId: sharedMailboxIdOverride ?? sharedMailboxLinkId }
+          : {}),
         ...settingsPayload,
       },
       {
@@ -243,11 +294,36 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
           setImapEmail("");
           setImapPassword("");
           setImapName("");
+          setSharedMailboxLinkId("");
+          setSetupType("personal");
         },
         onError: () =>
           addToast({ title: "Failed to connect IMAP", color: "danger" }),
       },
     );
+  }
+
+  function openSharedMailboxConnection(
+    mailbox: SharedMailboxConnectTarget,
+    provider?: Provider,
+  ) {
+    setSetupType("personal");
+    setSharedMailboxLinkId(mailbox.id);
+    if (provider === "IMAP") {
+      setStep("imap");
+      return;
+    }
+    setStep("choose");
+    addToast({
+      title: `Connect ${mailbox.name}`,
+      description: provider
+        ? `Finish ${provider === "GMAIL" ? "Gmail" : "Outlook"} connection for ${mailbox.emailAddress}.`
+        : `Choose Gmail, Outlook, or IMAP for ${mailbox.emailAddress}.`,
+      color: "primary",
+    });
+    if (provider === "GMAIL" || provider === "OUTLOOK") {
+      void handleOAuthConnect(provider, mailbox.id);
+    }
   }
 
   function handleCreateSharedMailbox(closeModal: () => void) {
@@ -279,7 +355,7 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
         defaultTaskPriority,
       },
       {
-        onSuccess: (data) => {
+        onSuccess: (createdMailbox) => {
           addToast({ title: "Shared mailbox created successfully!", color: "success" });
           setSharedName("");
           setSharedEmail("");
@@ -289,9 +365,21 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
           setAutoCreateTasks(false);
           setDefaultAssigneeIds([]);
           setDefaultDueDays("3");
+          const mailbox = createdMailbox as SharedMailboxConnectTarget | undefined;
+          if (mailbox?.id) {
+            setSharedMailboxLinkId(mailbox.id);
+            setSetupType("personal");
+            setStep("choose");
+            addToast({
+              title: "Now connect the mailbox provider",
+              description: `Choose Gmail, Outlook, or IMAP for ${mailbox.emailAddress}.`,
+              color: "primary",
+            });
+            return;
+          }
           setTimeout(() => closeModal(), 500);
         },
-        onError: (error) => {
+        onError: () => {
           addToast({
             title: "Failed to create shared mailbox",
             color: "danger",
@@ -385,6 +473,8 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
                   onDefaultTaskStatusChange={setDefaultTaskStatus}
                   defaultTaskPriority={defaultTaskPriority}
                   onDefaultTaskPriorityChange={setDefaultTaskPriority}
+                  sharedMailboxes={sharedMailboxes}
+                  onConnectSharedMailbox={openSharedMailboxConnection}
                 />
               )}
 
@@ -424,26 +514,43 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
                                 <p className="mt-0.5 text-xs text-muted-foreground">
                                   {p.description}
                                 </p>
+                                <div className="mt-2 flex flex-wrap gap-1.5">
+                                  {PROVIDER_PERMISSION_COPY[p.id].map((line) => (
+                                    <span
+                                      key={line}
+                                      className="rounded-full border border-border/60 bg-muted/30 px-2 py-0.5 text-[10px] text-muted-foreground"
+                                    >
+                                      {line}
+                                    </span>
+                                  ))}
+                                </div>
                               </div>
                               <ExternalLink className="size-4 shrink-0 text-muted-foreground" />
                             </button>
                           ))}
                         </div>
                       </div>
-                      <MailboxSettings
-                        syncTimeframe={syncTimeframe}
-                        onSyncTimeframeChange={setSyncTimeframe}
-                        syncFromDate={syncFromDate}
-                        onSyncFromDateChange={setSyncFromDate}
-                        saveAttachments={saveAttachments}
-                        onSaveAttachmentsChange={setSaveAttachments}
-                        orgVisible={orgVisible}
-                        onOrgVisibleChange={setOrgVisible}
-                        orgVisibleClientMapped={orgVisibleClientMapped}
-                        onOrgVisibleClientMappedChange={setOrgVisibleClientMapped}
-                        allowOrgSend={allowOrgSend}
-                        onAllowOrgSendChange={setAllowOrgSend}
-                      />
+                      <div className="space-y-4">
+                        <MailboxLinkSettings
+                          sharedMailboxes={sharedMailboxes}
+                          value={sharedMailboxLinkId}
+                          onChange={setSharedMailboxLinkId}
+                        />
+                        <MailboxSettings
+                          syncTimeframe={syncTimeframe}
+                          onSyncTimeframeChange={setSyncTimeframe}
+                          syncFromDate={syncFromDate}
+                          onSyncFromDateChange={setSyncFromDate}
+                          saveAttachments={saveAttachments}
+                          onSaveAttachmentsChange={setSaveAttachments}
+                          orgVisible={orgVisible}
+                          onOrgVisibleChange={setOrgVisible}
+                          orgVisibleClientMapped={orgVisibleClientMapped}
+                          onOrgVisibleClientMappedChange={setOrgVisibleClientMapped}
+                          allowOrgSend={allowOrgSend}
+                          onAllowOrgSendChange={setAllowOrgSend}
+                        />
+                      </div>
                     </div>
                   )}
 
@@ -490,20 +597,27 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
                           </div>
                         </div>
                       </div>
-                      <MailboxSettings
-                        syncTimeframe={syncTimeframe}
-                        onSyncTimeframeChange={setSyncTimeframe}
-                        syncFromDate={syncFromDate}
-                        onSyncFromDateChange={setSyncFromDate}
-                        saveAttachments={saveAttachments}
-                        onSaveAttachmentsChange={setSaveAttachments}
-                        orgVisible={orgVisible}
-                        onOrgVisibleChange={setOrgVisible}
-                        orgVisibleClientMapped={orgVisibleClientMapped}
-                        onOrgVisibleClientMappedChange={setOrgVisibleClientMapped}
-                        allowOrgSend={allowOrgSend}
-                        onAllowOrgSendChange={setAllowOrgSend}
-                      />
+                      <div className="space-y-4">
+                        <MailboxLinkSettings
+                          sharedMailboxes={sharedMailboxes}
+                          value={sharedMailboxLinkId}
+                          onChange={setSharedMailboxLinkId}
+                        />
+                        <MailboxSettings
+                          syncTimeframe={syncTimeframe}
+                          onSyncTimeframeChange={setSyncTimeframe}
+                          syncFromDate={syncFromDate}
+                          onSyncFromDateChange={setSyncFromDate}
+                          saveAttachments={saveAttachments}
+                          onSaveAttachmentsChange={setSaveAttachments}
+                          orgVisible={orgVisible}
+                          onOrgVisibleChange={setOrgVisible}
+                          orgVisibleClientMapped={orgVisibleClientMapped}
+                          onOrgVisibleClientMappedChange={setOrgVisibleClientMapped}
+                          allowOrgSend={allowOrgSend}
+                          onAllowOrgSendChange={setAllowOrgSend}
+                        />
+                      </div>
                     </div>
                   )}
                   {accounts.length > 0 && (
@@ -511,65 +625,49 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
                       <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                         Connected accounts
                       </p>
-                      {/* {console.log(accounts, "acaccountsaccountscounts")} */}
-                      <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="grid gap-3">
                         {accounts.map((acc) => (
-                          <div
+                          <ConnectedAccountEditor
                             key={acc.id}
-                            className="flex items-center gap-3 rounded-xl border border-border/60 bg-background px-3 py-2.5"
-                          >
-                            <ProviderBadge provider={acc.provider} />
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-sm font-medium">
-                                {acc.displayName ?? acc.emailAddress}
-                              </p>
-                              <p className="truncate text-xs text-muted-foreground">
-                                {acc.emailAddress}
-                              </p>
-                              <ProviderTag provider={acc.provider} />
-                            </div>
-                            {acc.status === "ACTIVE" ? (
-                              <CheckCircle2 className="size-4 shrink-0 text-emerald-500" />
-                            ) : (
-                              <AlertCircle className="size-4 shrink-0 text-red-500" />
-                            )}
-                            {pendingRemoveId === acc.id ? (
-                              <div className="flex items-center gap-1">
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-7 text-xs text-red-500 hover:bg-red-50 hover:text-red-600"
-                                  disabled={disconnectMutation.isPending}
-                                  onClick={() => {
-                                    disconnectMutation.mutate(acc.id, {
-                                      onSuccess: () => setPendingRemoveId(null),
-                                      onError: () => setPendingRemoveId(null),
-                                    });
-                                  }}
-                                >
-                                  {disconnectMutation.isPending ? "Removing…" : "Confirm"}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  className="h-7 text-xs text-muted-foreground"
-                                  disabled={disconnectMutation.isPending}
-                                  onClick={() => setPendingRemoveId(null)}
-                                >
-                                  Cancel
-                                </Button>
-                              </div>
-                            ) : (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-7 text-xs text-red-500 hover:text-red-600"
-                                onClick={() => setPendingRemoveId(acc.id)}
-                              >
-                                Remove
-                              </Button>
-                            )}
-                          </div>
+                            account={acc}
+                            sharedMailboxes={sharedMailboxes}
+                            busy={
+                              updateAccountMutation.isPending ||
+                              disconnectMutation.isPending
+                            }
+                            onSave={(data) =>
+                              updateAccountMutation.mutate(
+                                { accountId: acc.id, data },
+                                {
+                                  onSuccess: () =>
+                                    addToast({
+                                      title: "Mailbox updated",
+                                      color: "success",
+                                    }),
+                                  onError: (error) =>
+                                    addToast({
+                                      title: "Failed to update mailbox",
+                                      description: apiErrorMessage(error),
+                                      color: "danger",
+                                    }),
+                                },
+                              )
+                            }
+                            onRemove={() =>
+                              disconnectMutation.mutate(acc.id, {
+                                onSuccess: () =>
+                                  addToast({
+                                    title: "Mailbox removed",
+                                    color: "success",
+                                  }),
+                                onError: () =>
+                                  addToast({
+                                    title: "Failed to remove mailbox",
+                                    color: "danger",
+                                  }),
+                              })
+                            }
+                          />
                         ))}
                       </div>
                     </div>
@@ -593,7 +691,7 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
               {setupType === "personal" && step === "imap" && (
                 <Button
                   className="bg-[#6366F1] text-white hover:bg-[#4F52D9]"
-                  onClick={handleImapConnect}
+                  onClick={() => handleImapConnect()}
                   disabled={connectMutation.isPending}
                 >
                   {connectMutation.isPending ? "Connecting…" : "Connect IMAP"}
@@ -604,6 +702,238 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
         )}
       </ModalContent>
     </Modal>
+  );
+}
+
+function MailboxLinkSettings({
+  sharedMailboxes,
+  value,
+  onChange,
+}: {
+  sharedMailboxes: SharedMailboxRow[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="rounded-2xl border border-border/70 bg-background p-4">
+      <div className="flex items-start gap-3">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <Users className="size-4" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-foreground">
+            Shared mailbox link
+          </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Optional. Link this Gmail, Outlook, or IMAP connection to a shared
+            inbox so the team can work from one mailbox.
+          </p>
+        </div>
+      </div>
+      <select
+        className="mt-3 h-10 w-full rounded-xl border border-border/60 bg-background px-3 text-sm outline-none"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="">Keep as personal mailbox</option>
+        {sharedMailboxes.map((mailbox) => (
+          <option key={mailbox.id} value={mailbox.id}>
+            {mailbox.name} · {mailbox.emailAddress}
+          </option>
+        ))}
+      </select>
+      <div className="mt-3 grid gap-2 text-[11px] text-muted-foreground">
+        <div className="flex items-center gap-2">
+          <ShieldCheck className="size-3.5 shrink-0 text-emerald-500" />
+          OAuth permission is requested from the user before connection.
+        </div>
+        <div className="flex items-center gap-2">
+          <FolderOpen className="size-3.5 shrink-0 text-sky-500" />
+          Outlook imports these folders: {OUTLOOK_IMPORTED_FOLDERS.join(", ")}.
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ConnectedAccountEditor({
+  account,
+  sharedMailboxes,
+  busy,
+  onSave,
+  onRemove,
+}: {
+  account: EmailAccountRow;
+  sharedMailboxes: SharedMailboxRow[];
+  busy?: boolean;
+  onSave: (data: {
+    displayName: string;
+    sharedMailboxId: string;
+    isDefault: boolean;
+    syncTimeframe: EmailSyncTimeframe;
+    syncFromDate?: string;
+    saveAttachments: boolean;
+    orgVisible: boolean;
+    orgVisibleClientMapped: boolean;
+    allowOrgSend: boolean;
+  }) => void;
+  onRemove: () => void;
+}) {
+  const [displayName, setDisplayName] = React.useState(
+    account.displayName ?? account.emailAddress,
+  );
+  const [sharedMailboxId, setSharedMailboxId] = React.useState(
+    account.sharedMailboxId ?? "",
+  );
+  const [visibility, setVisibility] = React.useState<
+    "private" | "mapped" | "org"
+  >(
+    account.orgVisible
+      ? "org"
+      : account.orgVisibleClientMapped
+        ? "mapped"
+        : "private",
+  );
+  const [allowOrgSend, setAllowOrgSend] = React.useState(account.allowOrgSend);
+  const [isDefault, setIsDefault] = React.useState(account.isDefault);
+  const linkedMailbox = sharedMailboxes.find((mailbox) => mailbox.id === sharedMailboxId);
+
+  React.useEffect(() => {
+    setDisplayName(account.displayName ?? account.emailAddress);
+    setSharedMailboxId(account.sharedMailboxId ?? "");
+    setVisibility(
+      account.orgVisible
+        ? "org"
+        : account.orgVisibleClientMapped
+          ? "mapped"
+          : "private",
+    );
+    setAllowOrgSend(account.allowOrgSend);
+    setIsDefault(account.isDefault);
+  }, [account]);
+
+  return (
+    <div className="rounded-2xl border border-border/60 bg-background p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <ProviderBadge provider={account.provider} />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-foreground">
+              {account.emailAddress}
+            </p>
+            <p className="truncate text-xs text-muted-foreground">
+              {linkedMailbox
+                ? `Linked to ${linkedMailbox.name}`
+                : "Personal mailbox"}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          {account.status === "ACTIVE" ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+              <CheckCircle2 className="size-3.5" />
+              Active
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-full bg-red-500/10 px-2 py-1 text-[10px] font-semibold text-red-700 dark:text-red-300">
+              <AlertCircle className="size-3.5" />
+              {account.status}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-3 md:grid-cols-2">
+        <label className="space-y-1.5 text-xs">
+          <span className="font-medium text-muted-foreground">Display name</span>
+          <Input
+            value={displayName}
+            onChange={(event) => setDisplayName(event.target.value)}
+          />
+        </label>
+        <label className="space-y-1.5 text-xs">
+          <span className="font-medium text-muted-foreground">Shared mailbox</span>
+          <select
+            className="h-10 w-full rounded-xl border border-border/60 bg-background px-3 text-sm outline-none"
+            value={sharedMailboxId}
+            onChange={(event) => setSharedMailboxId(event.target.value)}
+          >
+            <option value="">No shared mailbox</option>
+            {sharedMailboxes.map((mailbox) => (
+              <option key={mailbox.id} value={mailbox.id}>
+                {mailbox.name} · {mailbox.emailAddress}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="space-y-1.5 text-xs">
+          <span className="font-medium text-muted-foreground">Visibility</span>
+          <select
+            className="h-10 w-full rounded-xl border border-border/60 bg-background px-3 text-sm outline-none"
+            value={visibility}
+            onChange={(event) =>
+              setVisibility(event.target.value as "private" | "mapped" | "org")
+            }
+          >
+            <option value="private">Private</option>
+            <option value="mapped">Client-mapped only</option>
+            <option value="org">Visible to whole org</option>
+          </select>
+        </label>
+        <div className="grid gap-2 text-xs">
+          <BooleanChoice
+            label="Allow organisation send"
+            value={allowOrgSend}
+            onChange={setAllowOrgSend}
+          />
+          <BooleanChoice
+            label="Make this default mailbox"
+            value={isDefault}
+            onChange={setIsDefault}
+          />
+        </div>
+      </div>
+
+      {account.provider === "OUTLOOK" ? (
+        <div className="mt-3 rounded-xl border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-[11px] text-sky-800 dark:text-sky-300">
+          Outlook folders imported: {OUTLOOK_IMPORTED_FOLDERS.join(", ")}.
+        </div>
+      ) : null}
+
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          className="text-red-600 hover:text-red-700"
+          onClick={onRemove}
+          disabled={busy}
+        >
+          Remove
+        </Button>
+        <Button
+          size="sm"
+          className="bg-[#6366F1] text-white hover:bg-[#4F52D9]"
+          onClick={() =>
+            onSave({
+              displayName,
+              sharedMailboxId,
+              isDefault,
+              syncTimeframe: account.syncTimeframe,
+              ...(account.syncTimeframe === "CUSTOM" && account.syncFromDate
+                ? { syncFromDate: account.syncFromDate }
+                : {}),
+              saveAttachments: account.saveAttachments,
+              orgVisible: visibility === "org",
+              orgVisibleClientMapped: visibility === "mapped",
+              allowOrgSend,
+            })
+          }
+          disabled={busy}
+        >
+          Save changes
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -634,6 +964,8 @@ function SharedMailboxSettings({
   onDefaultTaskStatusChange,
   defaultTaskPriority,
   onDefaultTaskPriorityChange,
+  sharedMailboxes,
+  onConnectSharedMailbox,
 }: {
   name: string;
   onNameChange: (value: string) => void;
@@ -661,6 +993,11 @@ function SharedMailboxSettings({
   onDefaultTaskStatusChange: (value: "TODO" | "IN_PROGRESS" | "REVIEW" | "COMPLETED") => void;
   defaultTaskPriority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
   onDefaultTaskPriorityChange: (value: "LOW" | "MEDIUM" | "HIGH" | "URGENT") => void;
+  sharedMailboxes: SharedMailboxRow[];
+  onConnectSharedMailbox: (
+    mailbox: SharedMailboxConnectTarget,
+    provider?: Provider,
+  ) => void;
 }) {
   function toggleAssignee(id: string) {
     onDefaultAssigneeIdsChange(
@@ -840,7 +1177,11 @@ function SharedMailboxSettings({
                   <select
                     className="h-10.5 rounded-xl border bg-background px-3 text-sm outline-none"
                     value={defaultBillingType}
-                    onChange={(e) => onDefaultBillingTypeChange(e.target.value as any)}
+                    onChange={(e) =>
+                      onDefaultBillingTypeChange(
+                        e.target.value as "TIME_BASED" | "VALUE_BASED",
+                      )
+                    }
                   >
                     <option value="TIME_BASED">Time-based</option>
                     <option value="VALUE_BASED">Value-based</option>
@@ -896,6 +1237,71 @@ function SharedMailboxSettings({
       }
 
       {/* Info Footer */}
+      {sharedMailboxes.length > 0 ? (
+        <div className="space-y-3 rounded-xl border border-border/50 bg-background p-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-foreground">
+                Connect provider to shared mailbox
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Shared inbox record banane ke baad usko direct Gmail, Outlook, ya IMAP
+                connection ke sath attach karo.
+              </p>
+            </div>
+          </div>
+          <div className="grid gap-3">
+            {sharedMailboxes.map((mailbox) => (
+              <div
+                key={mailbox.id}
+                className="rounded-xl border border-border/60 bg-muted/20 p-3"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-foreground">
+                      {mailbox.name}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {mailbox.emailAddress}
+                    </p>
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      {mailbox._count.accounts} connected account
+                      {mailbox._count.accounts === 1 ? "" : "s"}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => onConnectSharedMailbox(mailbox, "GMAIL")}
+                    >
+                      Connect Gmail
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => onConnectSharedMailbox(mailbox, "OUTLOOK")}
+                    >
+                      Connect Outlook
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => onConnectSharedMailbox(mailbox, "IMAP")}
+                    >
+                      Connect IMAP
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
       <div className="flex items-start gap-2 rounded-lg bg-muted/30 p-3 text-xs text-muted-foreground border border-border/40">
         <div className="mt-0.5">ℹ️</div>
         <p>

@@ -35,6 +35,7 @@ type ClientSidebarProps = {
   selectedClientId: string | null;
   selectedAccountId?: string | null;
   selectedSharedMailboxId?: string | null;
+  selectedMailboxScope?: "all" | "accounts" | "shared";
   search: string;
   isLoading?: boolean;
   favoriteClientIds?: string[];
@@ -44,6 +45,7 @@ type ClientSidebarProps = {
   onSelectClient: (id: string | null) => void;
   onSelectAccount?: (id: string | null) => void;
   onSelectSharedMailbox?: (id: string | null) => void;
+  onSelectMailboxScope?: (scope: "all" | "accounts" | "shared") => void;
   onAddAccount?: () => void;
   onToggleFavoriteClient?: (id: string) => void;
   onFavoriteReorder?: (orderedIds: string[]) => void;
@@ -57,6 +59,7 @@ export function ClientSidebar({
   selectedClientId,
   selectedAccountId = null,
   selectedSharedMailboxId = null,
+  selectedMailboxScope = "all",
   search,
   isLoading,
   favoriteClientIds = [],
@@ -66,6 +69,7 @@ export function ClientSidebar({
   onSelectClient,
   onSelectAccount,
   onSelectSharedMailbox,
+  onSelectMailboxScope,
   onAddAccount,
   onToggleFavoriteClient,
   onFavoriteReorder,
@@ -122,7 +126,10 @@ export function ClientSidebar({
           }}
           className={cn(
             "flex h-9 w-full items-center gap-2 rounded-lg px-2 text-sm font-medium transition",
-            !selectedClientId && !selectedAccountId && !selectedSharedMailboxId
+            !selectedClientId &&
+              !selectedAccountId &&
+              !selectedSharedMailboxId &&
+              selectedMailboxScope === "all"
               ? "bg-primary/10 text-foreground ring-1 ring-primary/15"
               : "text-muted-foreground hover:bg-background hover:text-foreground",
           )}
@@ -147,6 +154,36 @@ export function ClientSidebar({
           ) : null}
         </div>
         <div className="mt-2 space-y-1">
+          {accounts.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                onSelectMailboxScope?.("accounts");
+                onSelectAccount?.(null);
+                onSelectSharedMailbox?.(null);
+                onSelectClient(null);
+              }}
+              className={cn(
+                "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition",
+                selectedMailboxScope === "accounts" &&
+                  !selectedAccountId &&
+                  !selectedSharedMailboxId &&
+                  !selectedClientId
+                  ? "bg-primary/10 text-foreground ring-1 ring-primary/15"
+                  : "text-muted-foreground hover:bg-background hover:text-foreground",
+              )}
+            >
+              <Inbox className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">
+                  All personal accounts
+                </span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  View every connected user mailbox
+                </span>
+              </span>
+            </button>
+          ) : null}
           {accounts.length === 0 ? (
             <button
               type="button"
@@ -164,6 +201,7 @@ export function ClientSidebar({
                   key={account.id}
                   type="button"
                   onClick={() => {
+                    onSelectMailboxScope?.("accounts");
                     onSelectAccount?.(account.id);
                     onSelectClient(null);
                   }}
@@ -193,6 +231,36 @@ export function ClientSidebar({
       <div className="border-b border-border/70 p-3">
         <SidebarHeading>Shared Inbox</SidebarHeading>
         <div className="mt-2 space-y-1">
+          {sharedMailboxes.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                onSelectMailboxScope?.("shared");
+                onSelectSharedMailbox?.(null);
+                onSelectAccount?.(null);
+                onSelectClient(null);
+              }}
+              className={cn(
+                "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition",
+                selectedMailboxScope === "shared" &&
+                  !selectedSharedMailboxId &&
+                  !selectedAccountId &&
+                  !selectedClientId
+                  ? "bg-primary/10 text-foreground ring-1 ring-primary/15"
+                  : "text-muted-foreground hover:bg-background hover:text-foreground",
+              )}
+            >
+              <Share2 className="size-4 shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">
+                  All shared inboxes
+                </span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  View every shared team mailbox
+                </span>
+              </span>
+            </button>
+          ) : null}
           {sharedMailboxes.length === 0 ? (
             <p className="px-2 py-1 text-xs text-muted-foreground">
               No shared inboxes
@@ -203,6 +271,7 @@ export function ClientSidebar({
                 key={mailbox.id}
                 type="button"
                 onClick={() => {
+                  onSelectMailboxScope?.("shared");
                   onSelectSharedMailbox?.(mailbox.id);
                   onSelectClient(null);
                   onSelectAccount?.(null);

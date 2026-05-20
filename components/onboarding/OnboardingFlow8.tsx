@@ -50,6 +50,10 @@ import { SocialOAuthButton } from "@/components/auth/SocialOAuthButton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { GooglePlacesAddressInput } from "@/components/onboarding/GooglePlacesAddressInput";
 import { SignupOtpInput } from "@/components/onboarding/SignupOtpInput";
+import { GetStartedPlanCard } from "@/components/pricing/get-started-plan-card";
+import { PerUserInfoBanner } from "@/components/pricing/PerUserInfoBanner";
+import { PricingPillarsSection } from "@/components/pricing/PricingPillarsSection";
+import { TeamSizeSlider } from "@/components/pricing/TeamSizeSlider";
 import { cn } from "@/lib/utils";
 
 /* ─── Types ──────────────────────────────────────────────────── */
@@ -278,17 +282,6 @@ function worksheetsLabel(plan: Plan | null) {
   return "Flexible";
 }
 
-function normalizeIncludedFeatureLabel(feature: string): string {
-  const trimmed = feature.trim();
-  if (!trimmed) return "";
-  const withoutStatus = trimmed
-    .replace(/\s*:\s*yes\s*$/i, "")
-    .replace(/\s*:\s*ok(?:ay)?\s*$/i, "")
-    .replace(/\s*:\s*coming\s*soon\s*$/i, "");
-  if (/^signatures?\b/i.test(withoutStatus)) return "Signatures";
-  return withoutStatus.trim();
-}
-
 /* ─── Main component ─────────────────────────────────────────── */
 export function OnboardingFlow8() {
   const queryClient = useQueryClient();
@@ -330,7 +323,6 @@ export function OnboardingFlow8() {
   /* ── Billing cycle ───────────────────────────────────── */
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
   const [requestedUsers, setRequestedUsers] = useState(5);
-  const sliderPercent = ((requestedUsers - 1) / (30 - 1)) * 100;
 
   /* ── Plans ───────────────────────────────────────────── */
   const plansQuery = useQuery({
@@ -366,12 +358,6 @@ export function OnboardingFlow8() {
   const recommendedPlan = useMemo(
     () => pickRecommendedPlan(displayPlans, requestedUsers),
     [displayPlans, requestedUsers],
-  );
-
-  /** "Most popular" is a fixed marketing label — always Professional, regardless of slider. */
-  const popularPlan = useMemo(
-    () => displayPlans.find((p) => p.family === "professional") ?? null,
-    [displayPlans],
   );
 
   const existingWorkspace = useMemo(() => {
@@ -472,10 +458,22 @@ export function OnboardingFlow8() {
     setSelectedPlanId(resolved);
   };
 
-  const handleContinueRecommended = () => {
-    if (!recommendedPlan?.id) return;
-    handleSelectPlan(recommendedPlan.id);
+  const applyUsersForPlan = (plan: Plan) => {
+    if (plan.userLimitMax === null) {
+      setRequestedUsers(30);
+      return;
+    }
+    if (typeof plan.userLimitMax === "number") {
+      setRequestedUsers(plan.userLimitMax);
+      return;
+    }
+    if (typeof plan.userLimitMin === "number") {
+      setRequestedUsers(plan.userLimitMin);
+    }
   };
+
+  const requestedUsersDisplay =
+    selectedPlan?.userLimitMax === null ? "Unlimited" : String(requestedUsers);
 
   const displayPrice = useMemo(() => {
     if (!selectedPlan) return null;
@@ -1131,111 +1129,63 @@ export function OnboardingFlow8() {
               className="space-y-5"
             >
               <SurfaceCard className="border-primary/20 bg-gradient-to-b from-primary/5 via-card/95 to-card/90">
-                <div className="grid gap-5">
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                   <div className="min-w-0">
-                    <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                      <div>
-                        <h1 className="text-2xl font-bold tracking-tight text-foreground">
-                          Choose your plan
-                        </h1>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                          Adjust seats and compare plans side-by-side.
-                        </p>
-                      </div>
-
-                      <div className="inline-flex items-center rounded-full border border-border/70 bg-background/85 p-1 text-sm shadow-sm">
-                        {(["monthly", "annual"] as const).map((c) => (
-                          <button
-                            key={c}
-                            type="button"
-                            onClick={() => setBillingCycle(c)}
-                            className={cn(
-                              "relative rounded-full px-4 py-2 font-semibold transition-all duration-200",
-                              billingCycle === c
-                                ? "bg-primary text-primary-foreground shadow-sm"
-                                : "text-muted-foreground hover:text-foreground",
-                            )}
-                          >
-                            {c === "monthly" ? "Monthly" : "Yearly"}
-                            {c === "annual" ? (
-                              <span
-                                className={cn(
-                                  "ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider",
-                                  billingCycle === c
-                                    ? "bg-primary-foreground/20 text-primary-foreground"
-                                    : "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
-                                )}
-                              >
-                                Save 2 months
-                              </span>
-                            ) : null}
-                          </button>
-                        ))}
-                      </div>
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
+                      One platform. Six pillars.
                     </div>
-
-                    <div className="mt-4 rounded-2xl border border-border/70 bg-background/70 px-5 py-3.5 shadow-sm">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-semibold text-foreground">Seats: {requestedUsers}</p>
-                        <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-                          Recommended: {recommendedPlan?.name ?? "—"}
-                        </div>
-                      </div>
-                      <div className="mt-3 px-1">
-                        <input
-                          type="range"
-                          min={1}
-                          max={30}
-                          step={1}
-                          value={requestedUsers}
-                          onChange={(e) => {
-                            sliderSyncSkipRef.current = false;
-                            setRequestedUsers(Number(e.target.value));
-                          }}
-                          style={{
-                          background: `linear-gradient(to right, hsl(var(--primary)) 0%, hsl(var(--primary)) ${sliderPercent}%, hsl(var(--muted-foreground) / 0.38) ${sliderPercent}%, hsl(var(--muted-foreground) / 0.38) 100%)`,
-                          }}
-                        className="h-4 w-full cursor-pointer appearance-none rounded-full border border-foreground/15 shadow-inner accent-primary focus-visible:outline-none"
-                          aria-label="Team size"
-                        />
-                        <div className="mt-2 flex justify-between text-[10px] font-semibold text-muted-foreground">
-                          <span>1</span>
-                          <span>5</span>
-                          <span>15</span>
-                          <span>30+</span>
-                        </div>
-                      </div>
-                    </div>
+                    <h1 className="mt-2 text-2xl font-bold tracking-tight text-foreground">
+                      Choose your plan
+                    </h1>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Plans differ in allowances, not features.
+                    </p>
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <StatTile label="Seats" value={`${requestedUsers}`} hint="Selected" compact />
-                    <StatTile label="Plan" value={recommendedPlan?.name ?? "Loading…"} hint="Best fit" compact />
-                    <StatTile
-                      label="Trial"
-                      value={recommendedPlan?.trialDays ? `${recommendedPlan.trialDays} days` : "No trial"}
-                      hint={recommendedPlan?.trialDays ? "Free trial" : undefined}
-                      className={recommendedPlan?.trialDays ? "border-emerald-500/25 bg-emerald-500/5" : undefined}
-                      compact
-                    />
+                  <div className="inline-flex items-center rounded-full border border-border/70 bg-background/85 p-1 text-sm shadow-sm">
+                    {(["monthly", "annual"] as const).map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setBillingCycle(c)}
+                        className={cn(
+                          "relative rounded-full px-4 py-2 font-semibold transition-all duration-200",
+                          billingCycle === c
+                            ? "bg-primary text-primary-foreground shadow-sm"
+                            : "text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        {c === "monthly" ? "Monthly" : "Yearly"}
+                        {c === "annual" ? (
+                          <span
+                            className={cn(
+                              "ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider",
+                              billingCycle === c
+                                ? "bg-primary-foreground/20 text-primary-foreground"
+                                : "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
+                            )}
+                          >
+                            Save 2 months
+                          </span>
+                        ) : null}
+                      </button>
+                    ))}
                   </div>
                 </div>
               </SurfaceCard>
 
-              {/* Per-user pricing clarity banner */}
-              <div className="flex items-start gap-2.5 rounded-2xl border border-primary/25 bg-primary/5 px-4 py-3 text-xs">
-                <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-                  <Users className="size-3.5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold text-foreground">
-                    Per-user pricing: add seats, allowances scale with your team.
-                  </p>
-                  <p className="mt-0.5 leading-snug text-muted-foreground">
-                    Contacts, storage and credits are per user. Plan max seats decides the tier.
-                  </p>
-                </div>
-              </div>
+              <PricingPillarsSection showHeader={false} />
+              <PerUserInfoBanner />
+              <TeamSizeSlider
+                value={requestedUsers}
+                onChange={(next) => {
+                  sliderSyncSkipRef.current = false;
+                  setRequestedUsers(next);
+                }}
+                rightPrimary={`${requestedUsersDisplay} ${
+                  selectedPlan?.userLimitMax === null ? "users" : requestedUsers === 1 ? "user" : "users"
+                }`}
+              />
 
               {plansQuery.isLoading ? (
                 <div className="flex items-center gap-3 py-10 text-sm text-muted-foreground">
@@ -1253,372 +1203,44 @@ export function OnboardingFlow8() {
               ) : (
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                   {displayPlans.map((plan) => {
-                    const isDiscovery = plan.family === "discovery";
-                    const monthly =
-                      typeof plan.monthlyPrice === "number" ? plan.monthlyPrice : null;
-                    const annual =
-                      typeof plan.annualPrice === "number" ? plan.annualPrice : null;
-                    const headlineAmount =
-                      billingCycle === "annual"
-                        ? annual ?? (monthly !== null ? monthly * 10 : null)
-                        : monthly;
-                    const headlinePeriod = billingCycle === "annual" ? "yr" : "mo";
-                    // Show price as "$X /user/period" (or just "$X" for Discovery's flat $1)
-                    const priceMain =
-                      headlineAmount !== null ? `$${headlineAmount}` : plan.price ?? "—";
-                    const priceSuffix = isDiscovery
-                      ? headlineAmount !== null
-                        ? `/${headlinePeriod}`
-                        : ""
-                      : headlineAmount !== null
-                        ? `/user/${headlinePeriod}`
-                        : "";
-
-                    // Effective number of users on this plan tier for the current slider position
-                    const effectiveUsers = (() => {
-                      if (typeof plan.userLimitMax === "number") {
-                        return Math.min(requestedUsers, plan.userLimitMax);
-                      }
-                      return requestedUsers; // unlimited tier
-                    })();
-
-                    // Total cost for the chosen team size on this plan
-                    const teamTotal =
-                      headlineAmount !== null && !isDiscovery
-                        ? headlineAmount * effectiveUsers
-                        : headlineAmount; // Discovery is a flat $1, no multiplier
-
-                    // Annual saving vs paying monthly × 12
-                    const annualSavingPct =
-                      monthly !== null && annual !== null && monthly > 0
-                        ? Math.round((1 - annual / (monthly * 12)) * 100)
-                        : 0;
-
                     const isSelected = plan.id === selectedPlanId;
-                    const isPopular = popularPlan?.id === plan.id;
-                    const isRecommended = recommendedPlan?.id === plan.id;
+                    const isMostPopular = plan.mostPopular === true || plan.family === "starter";
                     const supportsUsers = planSupportsUserCount(plan, requestedUsers);
-                    const integrations = plan.includedIntegrations ?? ["Xero"];
-                    const statusLabel = isSelected ? "Selected" : isRecommended ? "Best fit" : null;
-                    const seatsLabel = userCapacityLabel(plan);
-                    const seatsCount = seatsLabel.match(/\d+/)?.[0];
-                    const seatsIsUnlimited = seatsLabel.toLowerCase().startsWith("unlimited");
-                    const seatsValue = seatsIsUnlimited ? "Unlimited" : (seatsCount ?? seatsLabel);
+                    const disabled = false;
+
+                    const label = disabled
+                      ? `Use ${recommendedPlan?.name ?? "a larger plan"}`
+                      : isSelected
+                        ? "Selected, continue"
+                        : "Select plan";
 
                     return (
-                      <motion.div
+                      <GetStartedPlanCard
                         key={plan.id}
-                        onClick={() => {
-                          if (!supportsUsers) return;
+                        plan={plan}
+                        billingCycle={billingCycle}
+                        mostPopular={isMostPopular}
+                        selected={isSelected}
+                        disabled={disabled}
+                        requestedUsers={requestedUsers}
+                        ctaLabel={supportsUsers ? label : "Select plan"}
+                        onSelect={() => {
                           selectPlanOnly(plan.id);
+                          applyUsersForPlan(plan);
                         }}
-                        onKeyDown={(e) => {
-                          if (!supportsUsers) return;
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
+                        onCtaClick={() => {
+                          if (!isSelected) {
                             selectPlanOnly(plan.id);
+                            applyUsersForPlan(plan);
+                            return;
                           }
+                          handleSelectPlan(plan.id);
                         }}
-                        whileHover={supportsUsers ? { y: -4 } : undefined}
-                        whileTap={supportsUsers ? { scale: 0.985 } : undefined}
-                        transition={{ duration: 0.18 }}
-                        className={cn(
-                          "group relative flex h-full flex-col overflow-visible rounded-[1.9rem] border p-6 text-left transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
-                          !supportsUsers && "cursor-not-allowed opacity-55",
-                          isSelected
-                            ? "border-primary bg-primary text-primary-foreground shadow-[0_28px_80px_-38px_rgba(15,23,42,0.55)]"
-                            : isPopular
-                              ? "border-primary/50 bg-primary/5 shadow-[0_28px_80px_-42px_rgba(59,130,246,0.35)]"
-                              : "border-border/70 bg-card/95 shadow-sm hover:border-primary/30 hover:shadow-md",
-                        )}
-                        role="button"
-                        tabIndex={supportsUsers ? 0 : -1}
-                      >
-                        {isPopular && !isSelected ? (
-                          <div className="pointer-events-none absolute left-1/2 top-0 z-10 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-primary-foreground shadow-md">
-                            Most popular
-                          </div>
-                        ) : null}
-                        <div
-                          className={cn(
-                            "pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b opacity-80",
-                            isSelected
-                              ? "from-primary-foreground/10 to-transparent"
-                              : isPopular
-                                ? "from-primary/10 to-transparent"
-                                : "from-muted/40 to-transparent",
-                          )}
-                        />
-                        <div className="flex items-start justify-between gap-3">
-                          {statusLabel ? (
-                            <span
-                              className={cn(
-                                "rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.2em]",
-                                isSelected
-                                  ? "bg-primary-foreground/10 text-primary-foreground/80"
-                                  : "bg-foreground text-background",
-                              )}
-                            >
-                              {statusLabel}
-                            </span>
-                          ) : null}
-                        </div>
-
-                        <div className="relative mt-6">
-                          <p className={cn("text-xl font-bold", isSelected ? "text-primary-foreground" : "text-foreground")}>
-                            {plan.name}
-                          </p>
-                          <p
-                            className={cn(
-                              "mt-2 min-h-12 text-sm leading-6",
-                              isSelected ? "text-primary-foreground/75" : "text-muted-foreground",
-                            )}
-                          >
-                            {plan.description}
-                          </p>
-                        </div>
-
-                        <div className="mt-4 flex flex-wrap items-center gap-1.5">
-                          <span
-                            className={cn(
-                              "inline-flex items-center rounded-full border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] whitespace-nowrap",
-                              isSelected
-                                ? "border-primary-foreground/20 bg-primary-foreground/10 text-primary-foreground/85"
-                                : "border-border/70 bg-background/70 text-muted-foreground",
-                            )}
-                          >
-                            Seats: {seatsValue}
-                          </span>
-                          {plan.trialDays ? (
-                            <span
-                              className={cn(
-                                "inline-flex items-center rounded-full border px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] whitespace-nowrap",
-                                isSelected
-                                  ? "border-primary-foreground/25 bg-primary-foreground/10 text-primary-foreground/90"
-                                  : "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-                              )}
-                            >
-                              {plan.trialDays}-day trial
-                            </span>
-                          ) : null}
-                        </div>
-
-                        <div className="mt-6">
-                          <div className="flex items-end gap-1">
-                            <span className={cn("text-4xl font-bold tracking-tight", isSelected ? "text-primary-foreground" : "text-foreground")}>
-                              {priceMain}
-                            </span>
-                            <span className={cn("mb-1 text-xs", isSelected ? "text-primary-foreground/70" : "text-muted-foreground")}>
-                              {priceSuffix}
-                            </span>
-                          </div>
-
-                          {/* Total cost line — multiplies per-user price × effective team size */}
-                          {!isDiscovery && headlineAmount !== null ? (
-                            <p
-                              className={cn(
-                                "mt-2 text-xs font-medium",
-                                isSelected ? "text-primary-foreground/90" : "text-foreground",
-                              )}
-                            >
-                              {effectiveUsers} user{effectiveUsers === 1 ? "" : "s"} ={" "}
-                              <span className="font-bold">
-                                ${teamTotal?.toLocaleString() ?? "—"}
-                              </span>
-                              /{headlinePeriod} total
-                              {effectiveUsers < requestedUsers ? (
-                                <span
-                                  className={cn(
-                                    "ml-1 text-[10px] font-normal",
-                                    isSelected ? "text-primary-foreground/70" : "text-muted-foreground",
-                                  )}
-                                >
-                                  (plan caps at {plan.userLimitMax})
-                                </span>
-                              ) : null}
-                            </p>
-                          ) : null}
-
-                          {/* Annual saving callout */}
-                          {billingCycle === "annual" && annualSavingPct > 0 && !isDiscovery ? (
-                            <p
-                              className={cn(
-                                "mt-1 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                                isSelected
-                                  ? "bg-primary-foreground/15 text-primary-foreground"
-                                  : "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300",
-                              )}
-                            >
-                              Save {annualSavingPct}% vs monthly
-                            </p>
-                          ) : null}
-
-                          <p className={cn("mt-2 text-xs", isSelected ? "text-primary-foreground/75" : "text-muted-foreground")}>
-                            {plan.trialDays
-                              ? `${plan.trialDays}-day trial, then ${billingCycle === "annual" ? "annual" : "monthly"} auto billing`
-                              : "Starts billing immediately"}
-                          </p>
-                        </div>
-
-                        <div className="mt-5 grid grid-cols-2 gap-2">
-                          <div
-                            className={cn(
-                              "min-h-[84px] rounded-xl px-4 py-3",
-                              isSelected
-                                ? "bg-primary-foreground/8"
-                                : "bg-muted/50",
-                            )}
-                          >
-                            <div className="grid grid-cols-[14px_1fr] gap-x-1.5">
-                              <Files className="mt-0.5 size-3.5" />
-                              <div className="min-w-0">
-                                <p className={cn("text-[10px] font-semibold uppercase tracking-[0.2em]", isSelected ? "text-primary-foreground/80" : "text-muted-foreground")}>
-                                  Worksheets
-                                </p>
-                                <p className={cn("mt-2 truncate text-base font-semibold leading-none", isSelected ? "text-primary-foreground" : "text-foreground")}>
-                                  {worksheetsLabel(plan)}
-                                </p>
-                              </div>
-                            </div>
-                          </div>
-                          <div
-                            className={cn(
-                              "min-h-[84px] rounded-xl px-4 py-3",
-                              isSelected
-                                ? "bg-primary-foreground/8"
-                                : "bg-muted/50",
-                            )}
-                          >
-                            <div className="grid grid-cols-[14px_1fr] gap-x-1.5">
-                              <Users className="mt-0.5 size-3.5" />
-                              <div className="min-w-0">
-                                <p className={cn("text-[10px] font-semibold uppercase tracking-[0.2em]", isSelected ? "text-primary-foreground/80" : "text-muted-foreground")}>
-                                  Seats
-                                </p>
-                                <p className={cn("mt-2 text-base font-semibold leading-none whitespace-nowrap", isSelected ? "text-primary-foreground" : "text-foreground")}>
-                                  {seatsValue}
-                                </p>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="mt-6">
-                          <p
-                            className={cn(
-                              "text-[11px] font-semibold uppercase tracking-[0.2em]",
-                              isSelected ? "text-primary-foreground/70" : "text-muted-foreground",
-                            )}
-                          >
-                            What&apos;s included per user
-                          </p>
-                          <div className="mt-3 space-y-2">
-                            {(plan.features ?? [])
-                              .map(normalizeIncludedFeatureLabel)
-                              .filter((v): v is string => Boolean(v))
-                              .slice(0, 4)
-                              .map((feature) => (
-                              <div key={feature} className="flex items-start gap-2.5">
-                                <div
-                                  className={cn(
-                                    "mt-0.5 flex h-5 w-5 items-center justify-center rounded-full",
-                                    isSelected ? "bg-primary-foreground/10" : "bg-muted",
-                                  )}
-                                >
-                                  <Check
-                                    className={cn(
-                                      "size-3",
-                                      isSelected ? "text-primary-foreground" : "text-foreground",
-                                    )}
-                                    strokeWidth={3}
-                                  />
-                                </div>
-                                <span
-                                  className={cn(
-                                    "text-sm",
-                                    isSelected ? "text-primary-foreground/82" : "text-muted-foreground",
-                                  )}
-                                >
-                                  {feature}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-
-                        <p
-                          className={cn(
-                            "mt-5 rounded-xl px-3 py-2.5 text-xs leading-relaxed",
-                            isSelected
-                              ? "bg-primary-foreground/10 text-primary-foreground/85"
-                              : "bg-muted/50 text-muted-foreground",
-                          )}
-                        >
-                          {worksheetsLabel(plan)} worksheets · {userCapacityLabel(plan)} ·{" "}
-                          {integrations.join(", ")}
-                          {plan.xpmAddonPriceMonthly
-                            ? ` · XPM from $${plan.xpmAddonPriceMonthly}/mo`
-                            : ""}
-                        </p>
-
-                        <div className="mt-4 flex flex-wrap gap-2 pb-3">
-                          {integrations.map((item) => (
-                            <span
-                              key={item}
-                              className={cn(
-                                "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium",
-                                isSelected
-                                  ? "bg-primary-foreground/10 text-primary-foreground/75"
-                                  : "bg-muted text-muted-foreground",
-                              )}
-                            >
-                              <PlugZap className="size-3" />
-                              {item}
-                            </span>
-                          ))}
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (!supportsUsers) return;
-                            handleSelectPlan(plan.id);
-                          }}
-                          disabled={!supportsUsers}
-                          className={cn(
-                            "mt-auto flex h-12 w-full items-center justify-center rounded-2xl px-4 text-center text-sm font-semibold transition-all duration-200 disabled:pointer-events-none disabled:opacity-60",
-                            isSelected
-                              ? "bg-primary-foreground text-primary"
-                              : supportsUsers
-                                ? "bg-primary text-primary-foreground"
-                                : "bg-muted text-foreground",
-                          )}
-                        >
-                          {isSelected
-                            ? "Selected, continue"
-                            : supportsUsers
-                              ? "Select plan"
-                              : `Use ${recommendedPlan?.name ?? "a larger plan"}`}
-                        </button>
-                      </motion.div>
+                      />
                     );
                   })}
                 </div>
               )}
-
-              {recommendedPlan ? (
-                <div className="sticky bottom-2 z-10 flex justify-center pt-4">
-                  <button
-                    type="button"
-                    onClick={handleContinueRecommended}
-                    className="inline-flex items-center gap-2 rounded-2xl bg-primary px-8 py-3.5 text-sm font-bold text-primary-foreground shadow-lg shadow-primary/25 transition hover:bg-primary/90"
-                  >
-                    Continue with {recommendedPlan.name} ({requestedUsers} users)
-                    <ArrowRight className="size-4" />
-                  </button>
-                </div>
-              ) : null}
 
             </motion.div>
           )}

@@ -1,18 +1,23 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
 
 import { GetStartedPlanCard } from "@/components/pricing/get-started-plan-card";
+import { PerUserInfoBanner } from "@/components/pricing/PerUserInfoBanner";
+import { PlanAccessTable } from "@/components/pricing/PlanAccessTable";
+import { PricingPillarsSection } from "@/components/pricing/PricingPillarsSection";
+import { TeamSizeSlider } from "@/components/pricing/TeamSizeSlider";
 import { apiErrorMessage, apiGet } from "@/lib/api-client";
 import {
   getDisplayPlans,
   pickRecommendedPlan,
   planSupportsUsers,
+  userCapacityLabel,
 } from "@/lib/plan-display";
 import { marketingRoutes } from "@/lib/marketing-routes";
 import type { Plan } from "@/lib/plans";
-import { normalizePlans } from "@/lib/plans";
+import { normalizePlans, resolvePlanIdForBillingCycle } from "@/lib/plans";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
@@ -32,7 +37,6 @@ export function PricingSection() {
   });
 
   const [requestedUsers, setRequestedUsers] = useState(5);
-  const sliderPercent = ((requestedUsers - 1) / (30 - 1)) * 100;
 
   const displayPlans = useMemo(
     () => getDisplayPlans(data ?? [], billingCycle),
@@ -43,6 +47,50 @@ export function PricingSection() {
     () => pickRecommendedPlan(displayPlans, requestedUsers),
     [displayPlans, requestedUsers],
   );
+
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
+  const selectedPlan = useMemo(
+    () => displayPlans.find((p) => p.id === selectedPlanId) ?? null,
+    [displayPlans, selectedPlanId],
+  );
+
+  const requestedUsersDisplay = useMemo(() => {
+    if (selectedPlan?.userLimitMax === null) return "Unlimited";
+    return String(requestedUsers);
+  }, [requestedUsers, selectedPlan?.userLimitMax]);
+
+  useEffect(() => {
+    if (!displayPlans.length) return;
+    if (!selectedPlanId) {
+      const starter = displayPlans.find((p) => (p.family ?? "").toLowerCase() === "starter");
+      setSelectedPlanId(starter?.id ?? displayPlans[0]!.id);
+      return;
+    }
+  }, [displayPlans, selectedPlanId]);
+
+  useEffect(() => {
+    if (!selectedPlanId || !data?.length) return;
+    const resolved = resolvePlanIdForBillingCycle(data, selectedPlanId, billingCycle);
+    if (resolved !== selectedPlanId) setSelectedPlanId(resolved);
+  }, [billingCycle, data, selectedPlanId]);
+
+  useEffect(() => {
+    if (!selectedPlan) return;
+    if (!planSupportsUsers(selectedPlan, requestedUsers)) {
+      setSelectedPlanId(recommendedPlan?.id ?? selectedPlan.id);
+    }
+  }, [recommendedPlan?.id, requestedUsers, selectedPlan]);
+
+  const selectPlan = (plan: Plan) => {
+    setSelectedPlanId(plan.id);
+    if (typeof plan.userLimitMax === "number") {
+      setRequestedUsers(plan.userLimitMax);
+      return;
+    }
+    if (plan.userLimitMax === null) {
+      setRequestedUsers(30);
+    }
+  };
 
   if (isLoading) {
     return (
@@ -176,58 +224,17 @@ export function PricingSection() {
           </div>
         </div>
 
-        <div className="mx-auto mt-10 w-full max-w-5xl rounded-3xl border border-border/60 bg-gradient-to-b from-muted/35 via-background to-background px-6 py-4 shadow-sm sm:px-8">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-sm font-semibold text-foreground">Team size</p>
-              <p className="mt-1 text-sm text-muted-foreground">Move the slider to see the best plan for your users.</p>
-            </div>
-            <div className="inline-flex w-fit items-center justify-center rounded-full bg-primary/10 px-4 py-2 text-sm font-semibold text-primary">
-              Seats: {requestedUsers}
-            </div>
-          </div>
-
-          <div className="mt-3 px-1">
-            <input
-              id="team-size"
-              type="range"
-              min={1}
-              max={30}
-              step={1}
-              value={requestedUsers}
-              onChange={(e) => setRequestedUsers(Number(e.target.value))}
-              style={{
-                background: `linear-gradient(to right, hsl(var(--primary)) 0%, hsl(var(--primary)) ${sliderPercent}%, hsl(var(--muted)) ${sliderPercent}%, hsl(var(--muted)) 100%)`,
-              }}
-              className="h-3.5 w-full cursor-pointer appearance-none rounded-full border border-border/60 accent-primary shadow-inner focus-visible:outline-none"
-            />
-            <div className="mt-2 flex justify-between text-[10px] font-semibold text-muted-foreground">
-              <span>1</span>
-              <span>5</span>
-              <span>15</span>
-              <span>30+</span>
-            </div>
-          </div>
-          {recommendedPlan ? (
-            <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div className="inline-flex items-center gap-2 rounded-2xl bg-foreground px-4 py-2 text-sm font-semibold text-background shadow-sm">
-                <CheckCircle2 className="size-4" />
-                <span className="whitespace-nowrap">Recommended</span>
-                <span className="mx-1 h-4 w-px bg-white/20" />
-                <span className="truncate">{recommendedPlan.name}</span>
-              </div>
-              <Button
-                variant="secondary"
-                className="h-10 rounded-2xl"
-                onClick={() => {
-                  const el = document.getElementById("pricing-plans");
-                  el?.scrollIntoView({ behavior: "smooth", block: "start" });
-                }}
-              >
-                View plans
-              </Button>
-            </div>
-          ) : null}
+        <div className="mx-auto mt-10 w-full max-w-5xl space-y-6">
+          <PricingPillarsSection />
+          <PerUserInfoBanner />
+          <TeamSizeSlider
+            value={requestedUsers}
+            onChange={setRequestedUsers}
+            rightPrimary={`${requestedUsersDisplay} ${
+              selectedPlan?.userLimitMax === null ? "users" : requestedUsers === 1 ? "user" : "users"
+            }`}
+            rightSecondary={selectedPlan ? userCapacityLabel(selectedPlan) : undefined}
+          />
         </div>
 
         <div id="pricing-plans" className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -236,13 +243,17 @@ export function PricingSection() {
               key={plan.id}
               plan={plan}
               billingCycle={billingCycle}
-              isRecommended={recommendedPlan?.id === plan.id}
-              supportsUsers={planSupportsUsers(plan, requestedUsers)}
+              mostPopular={plan.mostPopular === true || plan.family === "starter"}
+              selected={selectedPlanId === plan.id}
+              disabled={false}
               requestedUsers={requestedUsers}
+              onSelect={() => selectPlan(plan)}
               href={`${marketingRoutes.getStarted}?plan=${encodeURIComponent(plan.id)}`}
             />
           ))}
         </div>
+
+        <PlanAccessTable plans={displayPlans} />
 
         {/* ── Bottom help strip ── */}
         <div className="mt-10 flex flex-col items-center justify-between gap-4 rounded-2xl border border-border bg-muted/40 px-6 py-5 sm:flex-row">

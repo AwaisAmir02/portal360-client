@@ -2,53 +2,46 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { Check, Files, PlugZap, Users } from "lucide-react";
-
 import {
-  formatPlanPrice,
-  userCapacityLabel,
-  worksheetsLabel,
-} from "@/lib/plan-display";
+  ArrowUpRight,
+  Crown,
+  FlaskConical,
+  Rocket,
+  UsersRound,
+} from "lucide-react";
+
+import { formatPlanPrice } from "@/lib/plan-display";
 import type { Plan } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 
 export type GetStartedPlanCardProps = {
   plan: Plan;
   billingCycle: "monthly" | "annual";
-  isRecommended?: boolean;
-  supportsUsers?: boolean;
+  mostPopular?: boolean;
+  selected?: boolean;
+  disabled?: boolean;
   requestedUsers?: number;
-  href: string;
+  href?: string;
+  ctaLabel?: string;
+  onSelect?: () => void;
+  onCtaClick?: () => void;
 };
 
 export function GetStartedPlanCard({
   plan,
   billingCycle,
-  isRecommended = false,
-  supportsUsers = true,
+  mostPopular = false,
+  selected = false,
+  disabled = false,
   requestedUsers,
   href,
+  ctaLabel,
+  onSelect,
+  onCtaClick,
 }: GetStartedPlanCardProps) {
   const { amount, period } = formatPlanPrice(plan, billingCycle);
-  const integrations = plan.includedIntegrations ?? ["Xero"];
-  const seatsLabel = userCapacityLabel(plan);
-  const seatsCount = seatsLabel.match(/\d+/)?.[0];
-  const seatsIsUnlimited = seatsLabel.toLowerCase().startsWith("unlimited");
-  const seatsDisplay = seatsIsUnlimited ? "Unlimited" : (seatsCount ?? seatsLabel);
-  const seatsBadge = seatsIsUnlimited
-    ? "UNLIMITED"
-    : seatsCount
-      ? `${seatsCount} SEATS`
-      : seatsLabel;
-  const seatsValueClass = seatsIsUnlimited ? "text-xs sm:text-sm" : "text-sm sm:text-base";
   const isDiscovery = plan.family === "discovery";
-  const isPopular = plan.mostPopular === true || plan.family === "professional";
-  const statusLabel = isRecommended ? "Best fit" : null;
-  const priceSuffix = period
-    ? isDiscovery
-      ? period
-      : period.replace(/^\/?/, "/user/")
-    : undefined;
+  const priceSuffix = period ? period.replace(/^\/?/, "/user/") : undefined;
   const headlineAmount =
     billingCycle === "annual" ? (typeof plan.annualPrice === "number" ? plan.annualPrice : null)
     : (typeof plan.monthlyPrice === "number" ? plan.monthlyPrice : null);
@@ -59,12 +52,8 @@ export function GetStartedPlanCard({
         : requestedUsers
       : null;
   const teamTotal =
-    headlineAmount !== null && effectiveUsers !== null && !isDiscovery
+    headlineAmount !== null && effectiveUsers !== null
       ? headlineAmount * effectiveUsers
-      : null;
-  const trialChipLabel =
-    typeof plan.trialDays === "number" && plan.trialDays > 0
-      ? `${plan.trialDays}d trial`
       : null;
 
   const normalizeIncludedFeatureLabel = (feature: string): string => {
@@ -77,189 +66,377 @@ export function GetStartedPlanCard({
     if (/^signatures?\b/i.test(withoutStatus)) return "Signatures";
     return withoutStatus.trim();
   };
-  const includedFeatures = (plan.features ?? [])
-    .map(normalizeIncludedFeatureLabel)
-    .filter(Boolean)
-    .slice(0, 5);
+
+  const planFamilyLabel = (() => {
+    const base = (plan.family ?? plan.name ?? "Plan").toString().trim();
+    if (!base) return "PLAN";
+    return base.toUpperCase();
+  })();
+
+  const icon = (() => {
+    if ((plan.family ?? "").toLowerCase() === "discovery") return FlaskConical;
+    if ((plan.family ?? "").toLowerCase() === "starter") return Rocket;
+    if ((plan.family ?? "").toLowerCase() === "professional") return UsersRound;
+    if ((plan.family ?? "").toLowerCase() === "advanced") return Crown;
+    return UsersRound;
+  })();
+
+  const seatCapLabel = (() => {
+    const max = plan.userLimitMax;
+    if (max === null) return "Unlimited users";
+    if (typeof max === "number") {
+      if (max === 1) return "1 user max";
+      return `Up to ${max} users`;
+    }
+    return "Flexible users";
+  })();
+
+  const allowTotalsHeader = (() => {
+    const n = typeof effectiveUsers === "number" && effectiveUsers > 0 ? effectiveUsers : 1;
+    if (n === 1) return "WHAT 1 USER GETS";
+    return `WHAT ${n} USERS GET`;
+  })();
+
+  const parseCount = (raw: string) => {
+    const s = raw.trim();
+    if (!s) return null;
+    if (/unlimited/i.test(s)) return { kind: "unlimited" as const };
+    if (/^(no|none|0)\b/i.test(s)) return { kind: "none" as const };
+    const cleaned = s.replace(/,/g, "").replace(/\/\s*user\b/gi, "").replace(/\bper\s+user\b/gi, "");
+    const m = cleaned.match(/(\d+(?:\.\d+)?)\s*(k|m|gb|tb)?\b/i);
+    if (!m) return null;
+    const base = Number(m[1]);
+    if (!Number.isFinite(base)) return null;
+    const suffix = (m[2] ?? "").toLowerCase();
+    if (suffix === "k") return { kind: "number" as const, value: Math.round(base * 1000), unit: "" };
+    if (suffix === "m") return { kind: "number" as const, value: Math.round(base * 1_000_000), unit: "" };
+    if (suffix === "gb") return { kind: "number" as const, value: base, unit: "GB" };
+    if (suffix === "tb") return { kind: "number" as const, value: base, unit: "TB" };
+    return { kind: "number" as const, value: base, unit: "" };
+  };
+
+  const formatCount = (value: number, unit?: string) => {
+    const u = unit?.trim() ? ` ${unit}` : "";
+    if (Number.isInteger(value)) return `${value.toLocaleString()}${u}`;
+    return `${value}${u}`;
+  };
+
+  const getFeatureValue = (keys: RegExp[]) => {
+    const list = plan.features ?? [];
+    const hit =
+      list.find((f) => keys.some((k) => k.test(f))) ??
+      list.find((f) => keys.some((k) => k.test(normalizeIncludedFeatureLabel(f))));
+    if (!hit) return null;
+    const text = normalizeIncludedFeatureLabel(hit);
+    const colon = text.indexOf(":");
+    if (colon >= 0) return text.slice(colon + 1).trim();
+    return text;
+  };
+
+  const scaleNumber = (parsed: ReturnType<typeof parseCount>, factor: number) => {
+    if (!parsed) return null;
+    if (parsed.kind === "unlimited" || parsed.kind === "none") return parsed;
+    return { ...parsed, value: parsed.value * factor };
+  };
+
+  const usersForTotals = typeof effectiveUsers === "number" && effectiveUsers > 0 ? effectiveUsers : 1;
+
+  const clientsTotal = (() => {
+    const perUser = plan.clientsLimit;
+    if (perUser === null) return "Unlimited clients";
+    if (typeof perUser === "number") {
+      if (perUser <= 0) return "No clients";
+      return `${formatCount(perUser * usersForTotals)} clients`;
+    }
+    const raw = getFeatureValue([/\bclients?\b/i]);
+    if (!raw) return null;
+    const parsed = parseCount(raw);
+    if (!parsed) return null;
+    if (parsed.kind === "none") return "No clients";
+    if (parsed.kind === "unlimited") return "Unlimited clients";
+    const total = scaleNumber(parsed, usersForTotals);
+    if (!total || total.kind !== "number") return null;
+    return `${formatCount(total.value)} clients`;
+  })();
+
+  const contactsTotal = (() => {
+    const perUser = plan.contactsLimit;
+    if (perUser === null) return "Unlimited contacts";
+    if (typeof perUser === "number") {
+      if (perUser <= 0) return "No contacts";
+      return `${formatCount(perUser * usersForTotals)} contacts`;
+    }
+    const raw = getFeatureValue([/\bcontacts?\b/i]);
+    if (!raw) return null;
+    const parsed = parseCount(raw);
+    if (!parsed) return null;
+    if (parsed.kind === "none") return "No contacts";
+    if (parsed.kind === "unlimited") return "Unlimited contacts";
+    const total = scaleNumber(parsed, usersForTotals);
+    if (!total || total.kind !== "number") return null;
+    return `${formatCount(total.value)} contacts`;
+  })();
+
+  const mailboxesTotal = (() => {
+    const perUser = plan.mailboxesLimit;
+    if (perUser === null) return "Unlimited mailboxes";
+    if (typeof perUser === "number") {
+      if (perUser <= 0) return "No mailboxes";
+      const n = perUser * usersForTotals;
+      return `${formatCount(n)} mailbox${n === 1 ? "" : "es"}`;
+    }
+    const raw = getFeatureValue([/\bmailboxes?\b/i, /\bmailbox\b/i]);
+    if (!raw) return null;
+    const parsed = parseCount(raw);
+    if (!parsed) return null;
+    if (parsed.kind === "none") return "No mailboxes";
+    if (parsed.kind === "unlimited") return "Unlimited mailboxes";
+    const total = scaleNumber(parsed, usersForTotals);
+    if (!total || total.kind !== "number") return null;
+    const n = total.value;
+    return `${formatCount(n)} mailbox${n === 1 ? "" : "es"}`;
+  })();
+
+  const storageTotal = (() => {
+    const perUser = plan.storageGbLimit;
+    if (perUser === null) return "Unlimited storage";
+    if (typeof perUser === "number") {
+      if (perUser <= 0) return "No storage";
+      return `${formatCount(perUser * usersForTotals, "GB")} storage`;
+    }
+    const raw = getFeatureValue([/\bstorage\b/i]);
+    if (!raw) return null;
+    const parsed = parseCount(raw);
+    if (!parsed) return null;
+    if (parsed.kind === "none") return "No storage";
+    if (parsed.kind === "unlimited") return "Unlimited storage";
+    const total = scaleNumber(parsed, usersForTotals);
+    if (!total || total.kind !== "number") return null;
+    return `${formatCount(total.value, total.unit)} storage`;
+  })();
+
+  const aiCreditsTotal = (() => {
+    const perUser = plan.aiCreditsLimit;
+    if (perUser === null) return "Unlimited AI credits";
+    if (typeof perUser === "number") {
+      if (perUser <= 0) return "No AI credits";
+      return `${formatCount(perUser * usersForTotals)} AI credits`;
+    }
+    const raw = getFeatureValue([/\bai\b/i, /\bcredits?\b/i]);
+    if (!raw) return null;
+    const parsed = parseCount(raw);
+    if (!parsed) return null;
+    if (parsed.kind === "none") return "No AI credits";
+    if (parsed.kind === "unlimited") return "Unlimited AI credits";
+    const total = scaleNumber(parsed, usersForTotals);
+    if (!total || total.kind !== "number") return null;
+    return `${formatCount(total.value)} AI credits`;
+  })();
+
+  const portalSeats = (() => {
+    const perUser = plan.portalSeatsLimit;
+    if (perUser === null) return "Unlimited portal seats";
+    if (typeof perUser === "number") {
+      if (perUser <= 0) return "No portal seats";
+      const n = perUser * usersForTotals;
+      return `${formatCount(n)} portal seat${n === 1 ? "" : "s"}`;
+    }
+    const raw = getFeatureValue([/\bportal\s+seats?\b/i, /\bseats?\b/i]);
+    if (!raw) return null;
+    const parsed = parseCount(raw);
+    if (!parsed) return null;
+    if (parsed.kind === "none") return "No portal seats";
+    if (parsed.kind === "unlimited") return "Unlimited portal seats";
+    if (parsed.kind !== "number") return null;
+    const n = parsed.value;
+    return `${formatCount(n)} portal seat${n === 1 ? "" : "s"}`;
+  })();
+
+  const allowanceLines = [
+    clientsTotal,
+    contactsTotal,
+    mailboxesTotal,
+    portalSeats,
+    storageTotal,
+    aiCreditsTotal,
+  ].filter((v): v is string => Boolean(v));
+
+  const fallbackAllowanceLines =
+    allowanceLines.length > 0
+      ? allowanceLines
+      : (plan.features ?? [])
+          .map(normalizeIncludedFeatureLabel)
+          .filter(Boolean)
+          .slice(0, 5);
+
+  const ctaText =
+    ctaLabel ??
+    (isDiscovery
+      ? "Try for $1"
+      : typeof plan.trialDays === "number" && plan.trialDays > 0
+        ? `Start ${plan.trialDays}-day free trial`
+        : "Get started");
+
+  const hasDiscount =
+    typeof plan.discountPercentage === "number" && Number.isFinite(plan.discountPercentage) && plan.discountPercentage > 0;
+  const oldPrice =
+    hasDiscount && headlineAmount !== null
+      ? Math.round(headlineAmount / (1 - plan.discountPercentage! / 100))
+      : null;
 
   return (
-    <motion.div className="h-full" whileHover={{ y: -4 }} transition={{ duration: 0.18 }}>
-      <Link
-        href={href}
+    <motion.div
+      className={cn("h-full", disabled && "pointer-events-none opacity-60")}
+      whileHover={!disabled ? { y: -4 } : undefined}
+      transition={{ duration: 0.18 }}
+    >
+      <div
         className={cn(
-          "group relative flex h-full flex-col overflow-visible rounded-[1.9rem] border p-6 text-left transition-all duration-200",
-          isRecommended
-            ? "border-primary/50 bg-gradient-to-b from-primary/25 via-indigo-500/10 to-background shadow-[0_32px_90px_-46px_rgba(59,130,246,0.6)] ring-1 ring-primary/25"
-            : "border-border/70 bg-gradient-to-b from-card via-card to-muted/20 shadow-sm hover:border-primary/30 hover:shadow-md",
+          "relative flex h-full flex-col overflow-visible rounded-2xl border px-6 pb-5 pt-6 shadow-sm transition-all duration-200",
+          selected
+            ? "border-blue-600 bg-gradient-to-b from-blue-500/10 via-background to-background shadow-[0_26px_70px_-48px_rgba(37,99,235,0.55)] ring-2 ring-blue-500/25"
+            : mostPopular
+              ? "border-blue-500/60 bg-card"
+              : "border-border/70 hover:border-blue-500/40 hover:shadow-md",
+          onSelect && !disabled && "cursor-pointer",
         )}
+        role={onSelect ? "button" : undefined}
+        tabIndex={onSelect && !disabled ? 0 : undefined}
+        onClick={() => {
+          if (!onSelect || disabled) return;
+          onSelect();
+        }}
+        onKeyDown={(e) => {
+          if (!onSelect || disabled) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onSelect();
+          }
+        }}
       >
-        {isPopular && !isRecommended ? (
-          <div className="pointer-events-none absolute left-1/2 top-0 z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-primary px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-primary-foreground shadow-md">
+        {mostPopular ? (
+          <div className="pointer-events-none absolute left-1/2 top-0 z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-blue-500 bg-blue-50 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-blue-700">
             Most popular
           </div>
         ) : null}
-        <div
-          className={cn(
-            "pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b opacity-80",
-            isRecommended ? "from-primary/10 to-transparent" : "from-muted/40 to-transparent",
-          )}
-        />
-        <div className="flex items-start justify-between gap-2">
-          {statusLabel ? (
-            <span className="inline-flex h-7 shrink-0 items-center rounded-full bg-foreground px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-background whitespace-nowrap">
-              {statusLabel}
-            </span>
-          ) : null}
-        </div>
 
-        <div className="relative mt-6">
-          <p className="text-xl font-bold text-foreground">{plan.name}</p>
-          <p className="mt-2 min-h-14 text-sm leading-6 text-muted-foreground">{plan.description}</p>
-        </div>
-
-        <div className="mt-4 flex flex-nowrap items-center gap-1.5">
-          <span
-            className={cn(
-              "inline-flex items-center rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.18em] whitespace-nowrap",
-              isRecommended
-                ? "border-primary/25 bg-primary/10 text-primary"
-                : "border-border/70 bg-background/70 text-muted-foreground",
-            )}
-          >
-            Seats: {seatsDisplay}
+        <div className="flex items-center gap-2">
+          {(() => {
+            const Icon = icon;
+            return <Icon className="size-4 text-foreground" />;
+          })()}
+          <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">
+            {planFamilyLabel}
           </span>
-          {trialChipLabel ? (
-            <span
-              className={cn(
-                "inline-flex items-center rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.18em] whitespace-nowrap",
-                isRecommended
-                  ? "border-primary/25 bg-primary/10 text-primary"
-                  : "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-              )}
-            >
-              {trialChipLabel}
-            </span>
-          ) : null}
         </div>
 
-        <div className="mt-6">
-          <div className="flex items-end gap-1">
-            <span className="text-4xl font-bold tracking-tight text-foreground">{amount}</span>
-            {priceSuffix ? (
-              <span className="mb-1 text-xs text-muted-foreground">{priceSuffix}</span>
+        <div className="mt-2">
+          <h3 className="text-lg font-semibold text-foreground">{plan.name ?? "Plan"}</h3>
+          <p className="mt-1 min-h-10 text-sm text-muted-foreground">
+            {plan.description ?? " "}
+          </p>
+        </div>
+
+        <div className="mt-4">
+          <div className="flex items-end gap-2">
+            <div className="flex items-end gap-1">
+              <span className="text-4xl font-bold tracking-tight text-foreground">{amount}</span>
+              {priceSuffix ? (
+                <span className="mb-1 text-xs text-muted-foreground">{priceSuffix}</span>
+              ) : null}
+            </div>
+            {oldPrice !== null ? (
+              <span className="mb-1 text-sm text-muted-foreground line-through">${oldPrice}</span>
             ) : null}
           </div>
-          {teamTotal !== null && effectiveUsers !== null ? (
-            <p className="mt-2 text-xs font-medium text-foreground">
-              {effectiveUsers} user{effectiveUsers === 1 ? "" : "s"} ={" "}
-              <span className="font-bold">${teamTotal.toLocaleString()}</span>
-              {billingCycle === "annual" ? "/yr" : "/mo"} total
-            </p>
-          ) : null}
-          <p className="mt-2 text-xs text-muted-foreground">
-            {plan.trialDays
-              ? `${plan.trialDays}-day trial, then monthly auto billing`
-              : "Starts billing immediately"}
-          </p>
-        </div>
 
-        <div className="mt-5 grid grid-cols-2 gap-2">
-          <div className="min-h-[84px] rounded-xl bg-muted/50 px-4 py-4">
-            <div className="grid grid-cols-[14px_1fr] gap-x-1">
-              <Files className="mt-0.5 size-3.5" />
-              <div className="min-w-0">
-                <p className="text-[10px] font-semibold text-foreground">Worksheets</p>
-                <p className="mt-2 max-w-full truncate text-sm font-semibold leading-none sm:text-base">
-                  {worksheetsLabel(plan)}
-                </p>
-              </div>
-            </div>
-          </div>
-          <div className="min-h-[84px] rounded-xl bg-muted/50 px-4 py-4">
-            <div className="grid grid-cols-[14px_1fr] gap-x-1">
-              <Users className="mt-0.5 size-3.5" />
-              <div className="min-w-0">
-                <p className="text-[10px] font-semibold text-foreground">Seats</p>
-                <p
-                  className={cn(
-                    "mt-2 text-left font-semibold leading-tight",
-                    "whitespace-nowrap",
-                    seatsValueClass,
-                  )}
-                >
-                  {seatsDisplay}
-                </p>
-              </div>
-            </div>
+          <div className="mt-2 text-sm text-muted-foreground">
+            <span className="whitespace-nowrap">{seatCapLabel}</span>
+            {teamTotal !== null ? (
+              <>
+                <span className="mx-2">·</span>
+                <span className="whitespace-nowrap">
+                  ${teamTotal.toLocaleString()}/{billingCycle === "annual" ? "yr" : "mo"} total
+                </span>
+              </>
+            ) : null}
           </div>
         </div>
 
-        <div className="mt-6">
+        <div className="mt-5 rounded-xl bg-muted/50 px-4 py-4">
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-            What&apos;s included per user
+            {allowTotalsHeader}
           </p>
-          <div className="mt-3 space-y-2">
-            {includedFeatures.map((feature) => (
-              <div key={feature} className="flex items-start gap-2.5">
-                <div className="mt-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-muted">
-                  <Check className="size-3 text-foreground" strokeWidth={3} />
-                </div>
-                <span className="text-sm text-muted-foreground">{feature}</span>
+          <div className="mt-3 space-y-1.5">
+            {fallbackAllowanceLines.slice(0, 5).map((line) => (
+              <div key={line} className="text-sm font-semibold text-foreground">
+                {line}
               </div>
             ))}
           </div>
         </div>
 
-        <div className="mt-6">
+        <div className="mt-5">
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-            Added details
+            {isDiscovery
+              ? "PILLARS INCLUDED"
+              : (plan.family ?? "").toLowerCase() === "advanced"
+                ? "ALL 6 PILLARS, NO CEILINGS"
+                : (plan.family ?? "").toLowerCase() === "professional"
+                  ? "ALL 6 PILLARS + EXTRAS"
+                  : "ALL 6 PILLARS UNLOCKED"}
           </p>
-          <div className="mt-3 space-y-2">
-            {[
-              `${plan.xeroFiles ?? "Flexible"} Xero files`,
-              `${plan.myobFiles ?? "Flexible"} MYOB files`,
-              `${plan.quickbooksFiles ?? "Flexible"} QuickBooks files`,
-              `${plan.signatureAllowance ?? "Standard"} signatures`,
-              plan.xpmAddonPriceMonthly
-                ? `XPM add-on available ($${plan.xpmAddonPriceMonthly}/mo)`
-                : "XPM add-on available",
-              `${integrations.join(", ")} integrations`,
-            ].map((item) => (
-              <div key={item} className="flex items-start gap-2.5">
-                <div className="mt-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-muted">
-                  <Check className="size-3 text-foreground" strokeWidth={3} />
-                </div>
-                <span className="text-sm text-muted-foreground">{item}</span>
-              </div>
-            ))}
-          </div>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {isDiscovery
+              ? "Start simple, upgrade anytime."
+              : (plan.family ?? "").toLowerCase() === "advanced"
+                ? "Unlimited limits for larger practices."
+                : (plan.family ?? "").toLowerCase() === "professional"
+                  ? "More allowances, more throughput."
+                  : "Everything you need to get moving fast."}
+          </p>
         </div>
 
-        <div className="mt-4 flex flex-wrap gap-2 pb-3">
-          {integrations.map((item) => (
-            <span
-              key={item}
-              className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-[11px] font-medium text-muted-foreground"
+        <div className="mt-auto pt-6">
+          {href ? (
+            <Link
+              href={href}
+              onClick={(e) => e.stopPropagation()}
+              className={cn(
+                "flex h-12 w-full items-center justify-center rounded-xl border px-4 text-sm font-semibold transition-all duration-200",
+                selected
+                  ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-600/90"
+                  : mostPopular
+                    ? "border-blue-500/50 bg-blue-50 text-blue-700 hover:bg-blue-50/70 dark:bg-blue-500/10 dark:text-blue-200"
+                    : "border-border/70 bg-background text-foreground hover:border-blue-500/40",
+              )}
             >
-              <PlugZap className="size-3" />
-              {item}
-            </span>
-          ))}
-        </div>
-
-        <div
-          className={cn(
-            "mt-auto flex h-12 items-center justify-center rounded-2xl px-4 pt-0 text-center text-sm font-semibold transition-all duration-200",
-            supportsUsers
-              ? isRecommended
-                ? "bg-gradient-to-r from-primary to-indigo-500 text-primary-foreground shadow-sm shadow-primary/20"
-                : "bg-primary text-primary-foreground"
-              : "bg-muted text-foreground",
+              <span className="whitespace-nowrap">{ctaText}</span>
+              <ArrowUpRight className="ml-1.5 size-4" />
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onCtaClick?.();
+              }}
+              disabled={disabled}
+              className={cn(
+                "flex h-12 w-full items-center justify-center rounded-xl border px-4 text-sm font-semibold transition-all duration-200 disabled:opacity-60",
+                selected
+                  ? "border-blue-600 bg-blue-600 text-white hover:bg-blue-600/90"
+                  : mostPopular
+                    ? "border-blue-500/50 bg-blue-50 text-blue-700 hover:bg-blue-50/70 dark:bg-blue-500/10 dark:text-blue-200"
+                    : "border-border/70 bg-background text-foreground hover:border-blue-500/40",
+              )}
+            >
+              <span className="whitespace-nowrap">{ctaText}</span>
+              <ArrowUpRight className="ml-1.5 size-4" />
+            </button>
           )}
-        >
-          {supportsUsers ? "Get started" : "Still available"}
         </div>
-      </Link>
+      </div>
     </motion.div>
   );
 }

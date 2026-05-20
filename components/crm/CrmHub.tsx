@@ -172,6 +172,7 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
   const [viewingClientRecordId, setViewingClientRecordId] = useState<string | null>(null);
   const [editingClientRecordId, setEditingClientRecordId] = useState<string | null>(null);
   const [addEntityForClientRecordId, setAddEntityForClientRecordId] = useState<string | null>(null);
+  const [lastCreatedEntityJustCreated, setLastCreatedEntityJustCreated] = useState(false);
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const entityIdFromUrl = searchParams.get("entity");
@@ -263,12 +264,14 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
   const closeClientWorkspace = () => {
     setViewingClientRecordId(null);
     setSelectedEntityId(null);
+    setLastCreatedEntityJustCreated(false);
   };
 
   const closeEntityDetail = () => {
     setViewingClientRecordId(null);
     setViewingEntityId(null);
     setSelectedEntityId(null);
+    setLastCreatedEntityJustCreated(false);
     const next = new URLSearchParams(searchParams.toString());
     next.delete("entity");
     const q = next.toString();
@@ -1131,6 +1134,7 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
             {activeClientRecordPayload?.record?.primaryEntityId?.trim() ? (
               <EntityDetailWorkspace
                 scopedClientRecordId={viewingClientRecordId ?? null}
+                justCreated={lastCreatedEntityJustCreated}
                 onEditContact={(id) => {
                   setEditContactEntityContextId(selectedEntityId);
                   setEditContactId(id);
@@ -1175,6 +1179,7 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
           </div>
           <div className="flex-1 overflow-hidden bg-background">
             <EntityDetailWorkspace
+                justCreated={lastCreatedEntityJustCreated}
                 onEditContact={(id) => {
                   setEditContactEntityContextId(selectedEntityId);
                   setEditContactId(id);
@@ -1223,6 +1228,7 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
         <EntityManager
           allowAddEntity={isStaff}
           onViewEntity={(id) => openEntityDetail(id)}
+          onCreated={() => setLastCreatedEntityJustCreated(true)}
           linkedClientRecordId={clientFilterForEntitiesTab}
           onClearLinkedClientFilter={() => {
             const next = new URLSearchParams(searchParams.toString());
@@ -2012,6 +2018,7 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
               void queryClient.invalidateQueries({ queryKey: ["crm", "client-records"] });
               void queryClient.invalidateQueries({ queryKey: ["crm", "client-record", addEntityForClientRecordId] });
               void refetchEntities();
+              setLastCreatedEntityJustCreated(true);
             }}
           />
         ) : null}

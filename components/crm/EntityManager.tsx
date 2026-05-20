@@ -92,6 +92,7 @@ export function EntityManager(props: {
   /** When set (e.g. `?client=` on Entities tab), only list entities linked to this client record. */
   linkedClientRecordId?: string | null;
   onClearLinkedClientFilter?: () => void;
+  onCreated?: () => void;
 }) {
   const queryClient = useQueryClient();
   const { viewMode, setViewMode, setSelectedEntityId } = useCrmStore();
@@ -759,6 +760,7 @@ export function EntityManager(props: {
             void refetch();
             void queryClient.invalidateQueries({ queryKey: ["crm", "client-records"] });
             void queryClient.invalidateQueries({ queryKey: ["crm", "client-record", linkedClientRecordId] });
+            props.onCreated?.();
           }}
         />
       </CrmModalShell>

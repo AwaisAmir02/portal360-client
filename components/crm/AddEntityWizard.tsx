@@ -42,6 +42,7 @@ import {
   sendEntityInvite,
   submitEntityInvite,
 } from "@/lib/crm/api";
+import { fetchEntityComplianceLodgements } from "@/lib/compliance/api";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
@@ -706,6 +707,12 @@ export function AddEntityWizard(props: {
         }
       }
 
+      let lodgementCount = 0;
+      if (lastEntityId) {
+        const lodgementsRes = await fetchEntityComplianceLodgements(lastEntityId).catch(() => null);
+        lodgementCount = lodgementsRes?.length ?? 0;
+      }
+
       // New client group so the Clients panel lists this household (same tenant DB)
       if (
         !isPublicInvite &&
@@ -730,6 +737,7 @@ export function AddEntityWizard(props: {
             }
           }
           void qc.invalidateQueries({ queryKey: ["crm", "client-records"] });
+          void qc.invalidateQueries({ queryKey: ["compliance"] });
           void qc.invalidateQueries({ queryKey: ["crm", "client-records-list"] });
           void qc.invalidateQueries({ queryKey: ["crm", "hierarchy"] });
         } catch (e) {
@@ -750,16 +758,16 @@ export function AddEntityWizard(props: {
         n > 1
           ? {
               title: "Entities saved",
-              description: `${n} entities were added to your workspace.`,
+              description: `${n} entities saved with compliance lodgements auto-tracked.`,
             }
           : keepOpen
             ? {
                 title: "Entity saved",
-                description: "You can add another entity below.",
+                description: `Entity saved — ${lodgementCount} lodgements tracked. Add the next one.`,
               }
             : {
                 title: "Entity saved",
-                description: "The entity was added to your workspace.",
+                description: `Entity saved. ${lodgementCount} compliance lodgement${lodgementCount !== 1 ? 's' : ''} auto-tracked.`,
               },
       );
       clearLocalDraft();

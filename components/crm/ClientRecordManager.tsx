@@ -15,8 +15,10 @@ import {
   Loader2,
   Plus,
   Users,
+  LayoutGrid,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ClientWorkspaceView } from "./ClientWorkspaceView";
 import {
   getClientRecord,
   linkClientRecordContact,
@@ -143,6 +145,7 @@ export function ClientRecordManager({
   const entityById = useMemo(() => new Map(entities.map((e) => [e.id, e])), [entities]);
   const getType = (id: string) => entityTypeById.get(id) ?? null;
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [openWorkspaceClientId, setOpenWorkspaceClientId] = useState<string | null>(null);
 
   const { data: directoryContacts } = useCrmDirectoryContacts(true);
   const contactOptions = useMemo(() => {
@@ -513,6 +516,16 @@ export function ClientRecordManager({
                           </Button>
                           <Button
                             size="sm"
+                            variant="default"
+                            className="h-7 gap-1 px-2 text-[11px] font-bold bg-violet-600 hover:bg-violet-700 text-white"
+                            type="button"
+                            onClick={() => setOpenWorkspaceClientId(r.id)}
+                          >
+                            <LayoutGrid className="size-3" />
+                            Entity Manager
+                          </Button>
+                          <Button
+                            size="sm"
                             variant="outline"
                             className="h-7 gap-1 px-2 text-[11px] font-bold border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/30 dark:text-indigo-300"
                             onClick={() => {
@@ -765,6 +778,15 @@ export function ClientRecordManager({
           );
         })()}
       </CrmModalShell>
+      {openWorkspaceClientId && (
+        <div className="fixed inset-0 z-[200] bg-background overflow-auto">
+          <ClientWorkspaceView
+            clientRecordId={openWorkspaceClientId}
+            onClose={() => setOpenWorkspaceClientId(null)}
+            onEditClient={onEditClientRecord ? () => onEditClientRecord(openWorkspaceClientId) : undefined}
+          />
+        </div>
+      )}
     </>
   );
 }

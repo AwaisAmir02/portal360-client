@@ -1939,7 +1939,7 @@ export function UserFileCenterView({
               <p className="text-sm text-neutral-500">Select a folder.</p>
             )}
 
-            <div className="mt-6 flex justify-end pt-4">
+            {/* <div className="mt-6 flex justify-end pt-4">
               <Button
                 variant="ghost"
                 size="sm"
@@ -1948,7 +1948,7 @@ export function UserFileCenterView({
               >
                 <RefreshCw className="size-3.5" /> Sync
               </Button>
-            </div>
+            </div> */}
           </div>
         </section>
 
@@ -2138,7 +2138,7 @@ export function UserFileCenterView({
                           </div>
                           {u.status === "uploading" && (
                             <div className="h-1 w-full overflow-hidden rounded-full bg-indigo-100 dark:bg-indigo-500/20">
-                              <div className="h-full w-1/2 animate-pulse rounded-full bg-indigo-500" />
+                              <div className="h-full animate-[progress_1.2s_ease-in-out_infinite] rounded-full bg-indigo-500" style={{ width: "60%" }} />
                             </div>
                           )}
                           {u.status === "error" && u.error ? (
@@ -2150,33 +2150,56 @@ export function UserFileCenterView({
                   ) : null}
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-4 pt-1">
                   <p className="text-xs text-muted-foreground">
                     Add a Drive, OneDrive, S3, or signed URL without uploading a copy.
                   </p>
-                  <Input
-                    className="h-10 rounded-xl"
-                    placeholder="https://drive.google.com/…"
-                    value={linkUrl}
-                    onChange={(e) => { setLinkUrl(e.target.value); if (linkErr) setLinkErr(null); }}
-                    onKeyDown={(e) => { if (e.key === "Enter") void addHostedLink(); }}
-                    autoFocus
-                  />
-                  <Input
-                    className="h-10 rounded-xl"
-                    placeholder="Display name (optional)"
-                    value={linkLabel}
-                    onChange={(e) => setLinkLabel(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter") void addHostedLink(); }}
-                  />
+
+                  {/* 1. URL Field Container */}
+                  <div className="space-y-1.5 text-left">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
+                      File URL <span className="text-red-500">*</span>
+                    </label>
+                    <Input
+                      className="h-10 rounded-xl"
+                      placeholder="https://drive.google.com/…"
+                      value={linkUrl}
+                      disabled={createLinkedFile?.isPending}
+                      onChange={(e) => {
+                        setLinkUrl(e.target.value);
+                        if (linkErr) setLinkErr(null);
+                      }}
+                      onKeyDown={(e) => { if (e.key === "Enter") void addHostedLink(); }}
+                      autoFocus
+                    />
+                  </div>
+
+                  {/* 2. Display Name Field Container */}
+                  <div className="space-y-1.5 text-left">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
+                      Display name <span className="font-normal text-slate-400">(optional)</span>
+                    </label>
+                    <Input
+                      className="h-10 rounded-xl"
+                      placeholder="e.g., Project Proposal"
+                      value={linkLabel}
+                      disabled={createLinkedFile?.isPending}
+                      onChange={(e) => setLinkLabel(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") void addHostedLink(); }}
+                    />
+                  </div>
+
+                  {/* Error Message */}
                   {linkErr ? <p className="text-xs text-red-500">{linkErr}</p> : null}
+
+                  {/* Submit Button */}
                   <Button
                     type="button"
-                    className="w-full gap-2 rounded-xl bg-indigo-600 text-white hover:bg-indigo-500"
-                    disabled={createLinkedFile.isPending || !linkUrl.trim()}
+                    className="w-full gap-2 rounded-xl bg-indigo-600 text-white hover:bg-indigo-500 mt-2"
+                    disabled={createLinkedFile?.isPending || !linkUrl.trim()}
                     onClick={() => void addHostedLink()}
                   >
-                    {createLinkedFile.isPending ? (
+                    {createLinkedFile?.isPending ? (
                       <Loader2 className="size-4 animate-spin" />
                     ) : (
                       <>
@@ -2547,10 +2570,10 @@ function FolderRow({
           onDropOn(folder.id);
         }}
         className={cn(
-          "group flex w-full items-center gap-0.5 rounded-xl py-1 pr-1 transition-all duration-150",
+          "group flex w-full items-center mb-2 rounded-xl py-1 pr-1 transition-all duration-150  border shadow-sm gap-0.5",
           active
             ? "bg-indigo-500/10 ring-1 ring-indigo-500/20"
-            : "hover:bg-white/80 dark:hover:bg-white/5",
+            : "hover:bg-white/80 dark:hover:bg-white/5 ring-indigo-100/20",
         )}
         style={{ paddingLeft: 10 + depth * 14 }}
       >
@@ -2576,6 +2599,7 @@ function FolderRow({
                   ? "text-indigo-900 dark:text-indigo-100"
                   : "text-neutral-800 dark:text-neutral-200",
               )}
+               title={folder.name}
             >
               {folder.name}
             </span>

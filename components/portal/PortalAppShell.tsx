@@ -585,7 +585,7 @@ export function PortalAppShell({
     <CallUiProvider value={{ startCall: calls.startCall }}>
       <div suppressHydrationWarning className="min-h-screen bg-gradient-to-br from-background via-muted/35 to-muted/60 text-foreground dark:from-black dark:via-neutral-950 dark:to-neutral-900">
         <GlobalTopLoader />
-        <InAppNotificationBanner last={lastNotif ?? null} />
+        {/* <InAppNotificationBanner last={lastNotif ?? null} /> */}
         <PostLoginWelcomeOverlay visible={sessionReady && pathname === "/dashboard"} />
         {/* Mobile nav drawer */}
         {mobileNavOpen && (

@@ -11,6 +11,8 @@ import {
   Users,
   X,
   Zap,
+  DollarSign,
+  Briefcase
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
@@ -210,6 +212,26 @@ export function TaskTemplatePopover({ taskId, taskSubtasks }: Props) {
 
   const isSaving = createMut.isPending || updateMut.isPending;
 
+  const getPriorityStyles = (priority: string) => {
+    switch (priority?.toUpperCase()) {
+      case "HIGH":
+        return "bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/20";
+      case "MEDIUM":
+        return "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20";
+      case "LOW":
+        return "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20";
+      default:
+        return "bg-neutral-500/10 text-neutral-700 dark:text-neutral-400 border-neutral-500/20";
+    }
+  };
+
+  // Helper for initials
+  const getUserInitials = (firstName?: string, lastName?: string) => {
+    const f = firstName?.[0] ?? "";
+    const l = lastName?.[0] ?? "";
+    return (f + l).toUpperCase() || "?";
+  };
+
   // ─────────────────────────────────────────────────────────────────────────
 
   return (
@@ -223,13 +245,13 @@ export function TaskTemplatePopover({ taskId, taskSubtasks }: Props) {
         onClick={() => setOpen(true)}
       >
         <Layers className="size-3.5" />
-        Task Template
+        Available Templates
       </Button>
 
       {/* ── Dialog ─────────────────────────────────────────────────────── */}
       {open && (
         <div
-          className="fixed inset-0 z-[300] flex items-center justify-center p-4"
+          className="fixed inset-0 z-300 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="task-template-dialog-title"
@@ -243,10 +265,10 @@ export function TaskTemplatePopover({ taskId, taskSubtasks }: Props) {
           />
 
           {/* Panel */}
-          <div className="relative z-10 flex w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border/60 bg-card shadow-2xl dark:border-white/10 dark:bg-neutral-900">
+          <div className="relative z-10 flex w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-border/60 bg-card shadow-2xl dark:border-white/10 dark:bg-neutral-900">
 
             {/* ── Dialog header ── */}
-            <div className="flex shrink-0 items-center justify-between border-b border-border/60 bg-gradient-to-b from-violet-500/5 to-transparent px-5 py-4">
+            <div className="flex shrink-0 items-center justify-between border-b border-border/60 bg-linear-to-b from-violet-500/5 to-transparent px-5 py-4">
               <div>
                 <h2
                   id="task-template-dialog-title"
@@ -339,130 +361,184 @@ export function TaskTemplatePopover({ taskId, taskSubtasks }: Props) {
                     </Button>
                   </div>
                 ) : (
-                  <table className="w-full text-sm">
+                  <table className="w-full text-sm border-collapse">
                     <thead>
-                      <tr className="border-b border-border/60 bg-muted/40">
-                        <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                      <tr className="border-b border-border/60 bg-muted/30 dark:bg-neutral-900/40">
+                        <th className="w-12 px-4 py-3 text-left text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
                           #
                         </th>
-                        <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                          Template Name
+                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
+                          Template Info
                         </th>
-                        <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                          Task Title
+                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
+                          Task Details
                         </th>
-                        <th className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                          Info
+                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
+                          Priority
                         </th>
-                        <th className="px-4 py-2.5 text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                        <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
+                          Assignees & Metrics
+                        </th>
+                        <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
                           Actions
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border/40">
-                      {templates.map((tpl, idx) => (
-                        <tr
-                          key={tpl.id}
-                          className={cn(
-                            "group transition-colors hover:bg-muted/30",
-                            appliedId === tpl.id && "bg-emerald-500/5",
-                          )}
-                        >
-                          {/* # */}
-                          <td className="w-10 px-4 py-3 text-xs text-muted-foreground">
-                            {appliedId === tpl.id ? (
-                              <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                            ) : (
-                              idx + 1
+                    <tbody className="divide-y divide-border/40 dark:divide-white/5">
+                      {templates.map((tpl: any, idx: number) => {
+                        const isApplied = appliedId === tpl.id;
+                        const isDeleting = deleteMut?.isPending && deleteMut?.variables === tpl.id;
+
+                        return (
+                          <tr
+                            key={tpl.id}
+                            className={cn(
+                              "group transition-colors hover:bg-muted/20 dark:hover:bg-neutral-900/30",
+                              isApplied && "bg-emerald-500/[0.03] dark:bg-emerald-500/[0.02]",
                             )}
-                          </td>
-
-                          {/* Name */}
-                          <td className="px-4 py-3">
-                            <p className="font-medium text-foreground">{tpl.name}</p>
-                            {tpl.billingMode && (
-                              <span className="mt-0.5 inline-block rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                                {tpl.billingMode}
-                              </span>
-                            )}
-                          </td>
-
-                          {/* Title */}
-                          <td className="max-w-[200px] px-4 py-3">
-                            <p className="truncate text-foreground/80">{tpl.title || "—"}</p>
-                            {tpl.description && (
-                              <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                                {tpl.description}
-                              </p>
-                            )}
-                          </td>
-
-                          {/* Info badges */}
-                          <td className="px-4 py-3">
-                            <div className="flex flex-wrap gap-1.5">
-                              {tpl.assignees.length > 0 && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-blue-500/10 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:text-blue-300">
-                                  <Users className="size-3" />
-                                  {tpl.assignees.length}
-                                </span>
+                          >
+                            {/* # / Success Indicator */}
+                            <td className="px-4 py-3.5 text-xs font-medium text-muted-foreground tabular-nums">
+                              {isApplied ? (
+                                <div className="flex size-5 items-center justify-center rounded-full bg-emerald-500/10">
+                                  <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" strokeWidth={2.5} />
+                                </div>
+                              ) : (
+                                idx + 1
                               )}
-                              {tpl.subtasks.length > 0 && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:text-violet-300">
-                                  <Layers className="size-3" />
-                                  {tpl.subtasks.length}
-                                </span>
-                              )}
-                              {tpl.assignees.length === 0 && tpl.subtasks.length === 0 && (
-                                <span className="text-xs text-muted-foreground/60">—</span>
-                              )}
-                            </div>
-                          </td>
+                            </td>
 
-                          {/* Actions */}
-                          <td className="px-4 py-3">
-                            <div className="flex items-center justify-end gap-1">
-                              {/* Apply */}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setApplyError(null);
-                                  setConfirmApply(tpl);
-                                }}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-violet-700 active:scale-95"
-                                title="Apply template to this task"
-                              >
-                                <Zap className="size-3.5" />
-                                Apply
-                              </button>
+                            {/* Template Name & Billing Info */}
+                            <td className="px-4 py-3.5">
+                              <div className="space-y-1">
+                                <p className="font-semibold text-foreground leading-snug group-hover:text-[#6366F1] transition-colors">
+                                  {tpl.name}
+                                </p>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {tpl.billingMode && (
+                                    <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground capitalize border border-border/40 dark:border-white/5">
+                                      <Briefcase className="size-2.5" />
+                                      {tpl.billingMode === "NO_BILLING" ? "No Billing" : tpl.billingMode.toLowerCase()}
+                                    </span>
+                                  )}
+                                  {tpl.billingRate && (
+                                    <span className="inline-flex items-center gap-0.5 rounded-md bg-emerald-500/5 px-2 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400 border border-emerald-500/10">
+                                      <DollarSign className="size-2.5" />
+                                      {tpl.billingRate}/hr
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
 
-                              {/* Edit */}
-                              <button
-                                type="button"
-                                onClick={() => openEditTemplate(tpl)}
-                                className="flex size-7 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                                title="Edit template"
-                              >
-                                <Pencil className="size-3.5" />
-                              </button>
-
-                              {/* Delete */}
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(tpl.id)}
-                                disabled={deleteMut.isPending && deleteMut.variables === tpl.id}
-                                className="flex size-7 items-center justify-center rounded-lg text-muted-foreground transition hover:bg-red-500/10 hover:text-red-600 disabled:opacity-50 dark:hover:text-red-400"
-                                title="Delete template"
-                              >
-                                {deleteMut.isPending && deleteMut.variables === tpl.id ? (
-                                  <Loader2 className="size-3.5 animate-spin" />
+                            {/* Task Title & Description */}
+                            <td className="max-w-[240px] px-4 py-3.5">
+                              <div className="space-y-0.5">
+                                <p className="truncate font-medium text-foreground/90">{tpl.title || "—"}</p>
+                                {tpl.description ? (
+                                  <p className="truncate text-xs text-muted-foreground/80" title={tpl.description}>
+                                    {tpl.description}
+                                  </p>
                                 ) : (
-                                  <Trash2 className="size-3.5" />
+                                  <p className="text-xs italic text-muted-foreground/40">No description</p>
                                 )}
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
+                              </div>
+                            </td>
+
+                            {/* Priority Pill */}
+                            <td className="px-4 py-3.5">
+                              <span className={cn(
+                                "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide",
+                                getPriorityStyles(tpl.priority)
+                              )}>
+                                <span className="size-1.5 rounded-full bg-current" />
+                                {tpl.priority || "NORMAL"}
+                              </span>
+                            </td>
+
+                            {/* Assignees Avatars & Subtasks Info */}
+                            <td className="px-4 py-3.5">
+                              <div className="flex items-center gap-4">
+                                {/* Assignees Stack */}
+                                {tpl.assignees?.length > 0 ? (
+                                  <div className="flex items-center">
+                                    <div className="flex -space-x-2 overflow-hidden">
+                                      {tpl.assignees.slice(0, 3).map((assignee: any) => (
+                                        <div
+                                          key={assignee.userId}
+                                          className="inline-flex size-6 shrink-0 items-center justify-center rounded-full border border-background bg-neutral-100 text-[10px] font-bold text-neutral-600 dark:border-neutral-900 dark:bg-neutral-800 dark:text-neutral-300"
+                                          title={`${assignee.user?.firstName} ${assignee.user?.lastName}`}
+                                        >
+                                          {getUserInitials(assignee.user?.firstName, assignee.user?.lastName)}
+                                        </div>
+                                      ))}
+                                    </div>
+                                    {tpl.assignees.length > 3 && (
+                                      <span className="ml-1.5 text-xs font-medium text-muted-foreground">
+                                        +{tpl.assignees.length - 3}
+                                      </span>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span className="text-xs text-muted-foreground/40 italic">Unassigned</span>
+                                )}
+
+                                {/* Subtasks Count Indicator */}
+                                {tpl.subtasks?.length > 0 ? (
+                                  <span className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                                    <Layers className="size-3.5 text-violet-500/80" />
+                                    <span className="tabular-nums">{tpl.subtasks.length}</span> subtasks
+                                  </span>
+                                ) : null}
+                              </div>
+                            </td>
+
+                            {/* Table Actions */}
+                            <td className="px-4 py-3.5">
+                              <div className="flex items-center justify-end gap-1.5">
+                                {/* Apply Button */}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (setApplyError) setApplyError(null);
+                                    if (setConfirmApply) setConfirmApply(tpl);
+                                  }}
+                                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#6366F1] px-3 text-xs font-semibold text-white shadow-sm transition hover:bg-[#5558E3] active:scale-95 disabled:opacity-50"
+                                  title="Apply template to this task"
+                                >
+                                  <Zap className="size-3.5 fill-current" />
+                                  Apply
+                                </button>
+
+                                {/* Edit Button */}
+                                <button
+                                  type="button"
+                                  onClick={() => openEditTemplate?.(tpl)}
+                                  className="flex size-8 items-center justify-center rounded-lg border border-border/40 bg-background text-muted-foreground transition hover:bg-muted hover:text-foreground dark:border-white/5 dark:bg-neutral-900/50"
+                                  title="Edit template"
+                                >
+                                  <Pencil className="size-3.5" />
+                                </button>
+
+                                {/* Delete Button */}
+                                <button
+                                  type="button"
+                                  onClick={() => handleDelete?.(tpl.id)}
+                                  disabled={isDeleting}
+                                  className="flex size-8 items-center justify-center rounded-lg border border-border/40 bg-background text-muted-foreground transition hover:border-red-500/20 hover:bg-red-500/10 hover:text-red-600 disabled:opacity-50 dark:border-white/5 dark:bg-neutral-900/50 dark:hover:text-red-400"
+                                  title="Delete template"
+                                >
+                                  {isDeleting ? (
+                                    <Loader2 className="size-3.5 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="size-3.5" />
+                                  )}
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 )}

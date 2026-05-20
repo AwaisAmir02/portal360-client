@@ -61,6 +61,7 @@ import {
 import { cn } from "@/lib/utils";
 import { apiErrorMessage } from "@/lib/api-client";
 import { isPlanLimitError } from "@/lib/limit-errors";
+import { useTaskTemplatesQuery } from "@/hooks/use-task-templates";
 
 function filterTasks(
   tasks: PortalTask[],
@@ -176,10 +177,12 @@ export function TaskManagementView({
   const updateTask = useUpdateTaskMutation();
   const transitionTaskStatus = useTransitionTaskStatusMutation();
   const { data: customStatuses = [] } = useTaskStatusesQuery(showCreateForms);
-  const { data: checklistTemplates = [] } = useChecklistTemplatesQuery(showCreateForms);
+  // const { data: checklistTemplates = [] } = useChecklistTemplatesQuery(showCreateForms);
+  const { data: checklistTemplates = [] } = useTaskTemplatesQuery(showCreateForms);
   const { data: teamMembers = [], isLoading: teamLoading } = useTeamMembersQuery({
     enabled: showCreateForms,
   });
+
 
   // ── Worksheet create state ──
   const [newWsName, setNewWsName] = React.useState("");
@@ -229,11 +232,11 @@ export function TaskManagementView({
   const [toast, setToast] = React.useState<{ type: "success" | "error"; text: string } | null>(null);
 
   // Default due date to today when modal opens
-  React.useEffect(() => {
-    if (createTaskOpen && !newTaskDueDate) {
-      setNewTaskDueDate(new Date().toISOString().split("T")[0]);
-    }
-  }, [createTaskOpen, newTaskDueDate]);
+  // React.useEffect(() => {
+  //   if (createTaskOpen && !newTaskDueDate) {
+  //     setNewTaskDueDate(new Date().toISOString().split("T")[0]);
+  //   }
+  // }, [createTaskOpen, newTaskDueDate]);
 
   // Reset task form when modal closes
   const resetTaskForm = React.useCallback(() => {
@@ -339,11 +342,11 @@ export function TaskManagementView({
     ];
   }, [portalTasks, worksheets]);
 
-  React.useEffect(() => {
-    if (!newTaskWorksheetId && worksheets.length === 1) {
-      setNewTaskWorksheetId(worksheets[0].id);
-    }
-  }, [worksheets, newTaskWorksheetId]);
+  // React.useEffect(() => {
+  //   if (!newTaskWorksheetId && worksheets.length === 1) {
+  //     setNewTaskWorksheetId(worksheets[0].id);
+  //   }
+  // }, [worksheets, newTaskWorksheetId]);
 
   React.useEffect(() => {
     if (initialWorksheetFilter?.trim()) setWorkspace(initialWorksheetFilter.trim());
@@ -665,8 +668,8 @@ export function TaskManagementView({
                 disabled={wsLoading || worksheets.length === 0 || createTask.isPending}
                 onClick={() => {
                   if (!newTaskWorksheetId && worksheets.length > 0)
-                    setNewTaskWorksheetId(worksheets[0].id);
-                  setCreateTaskOpen(true);
+                    setCreateTaskOpen(true);
+                  // setNewTaskWorksheetId(worksheets[0].id);
                 }}
               >
                 Create task
@@ -706,7 +709,7 @@ export function TaskManagementView({
         )}
 
         {/* ── Worksheet view switcher ── */}
-        {panel === "tasks" && isWorksheetScoped && (
+        {/* {panel === "tasks" && isWorksheetScoped && (
           <div className="rounded-2xl border border-border/60 bg-card/70 p-3 dark:border-white/10 dark:bg-neutral-900/70">
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" className={worksheetViewTabClass(activeWorksheetView === "overview")} onClick={() => setWorksheetView("overview")}>Overview</button>
@@ -714,7 +717,7 @@ export function TaskManagementView({
               <button type="button" className={worksheetViewTabClass(activeWorksheetView === "gantt")} onClick={() => setWorksheetView("gantt")}>Gantt</button>
             </div>
           </div>
-        )}
+        )} */}
 
         {/* ══════════════════════════════════════════════════════
             CREATE WORKSHEET MODAL
@@ -898,19 +901,29 @@ export function TaskManagementView({
                 />
                 <p className="text-[11px] text-muted-foreground">Defaults to today if left blank.</p>
               </div>
-
               <div className="space-y-1.5">
                 <p className="text-sm font-medium text-foreground">Worksheet</p>
                 <select
                   className="h-10 w-full rounded-lg border border-border/60 bg-background px-3 text-sm text-foreground focus:border-[#6366F1] focus:outline-none dark:border-white/10 dark:bg-neutral-900"
-                  value={newTaskWorksheetId}
+                  value={newTaskWorksheetId || ""} // Ensure state is synced correctly
                   onChange={(e) => setNewTaskWorksheetId(e.target.value)}
                   disabled={wsLoading || worksheets.length === 0}
                 >
-                  {worksheets.length === 0
-                    ? <option value="">Create a worksheet first</option>
-                    : worksheets.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)
-                  }
+                  {worksheets.length === 0 ? (
+                    <option value="">Create a worksheet first</option>
+                  ) : (
+                    <>
+                      <option value="" disabled hidden={newTaskWorksheetId !== ""}>
+                        Select a worksheet...
+                      </option>
+
+                      {worksheets.map((w) => (
+                        <option key={w.id} value={w.id}>
+                          {w.name}
+                        </option>
+                      ))}
+                    </>
+                  )}
                 </select>
               </div>
             </div>
@@ -946,7 +959,29 @@ export function TaskManagementView({
               <select
                 className="h-10 w-full rounded-lg border border-border/60 bg-background px-3 text-sm text-foreground focus:border-[#6366F1] focus:outline-none dark:border-white/10 dark:bg-neutral-900"
                 value={newTaskChecklistTemplateId}
-                onChange={(e) => setNewTaskChecklistTemplateId(e.target.value)}
+                onChange={(e) => {
+                  const templateId = e.target.value;
+                  setNewTaskChecklistTemplateId(templateId);
+
+                  // 1. Agar koi template select hua hai to use array se dhoondo
+                  if (templateId) {
+                    const selectedTemplate = checklistTemplates.find((t) => t.id === templateId);
+
+                    if (selectedTemplate) {
+                      // 2. Modal ki fields ko template ke data se auto-fill karo
+                      setNewTaskTitle(selectedTemplate.title || selectedTemplate.name || "");
+                      setNewTaskDescription(selectedTemplate.description || "");
+
+                      // Assignees ki userIds nikal kar state me set karo
+                      if (selectedTemplate.assignees && selectedTemplate.assignees.length > 0) {
+                        const assigneeIds = selectedTemplate.assignees.map((a: any) => a.userId);
+                        setNewTaskAssigneeIds(assigneeIds);
+                      } else {
+                        setNewTaskAssigneeIds([]);
+                      }
+                    }
+                  }
+                }}
               >
                 <option value="">None</option>
                 {checklistTemplates.map((t) => (
@@ -1257,8 +1292,8 @@ export function TaskManagementView({
       {toast ? (
         <div
           className={`fixed bottom-4 right-4 z-[250] rounded-xl border px-4 py-3 text-sm font-medium shadow-lg ${toast.type === "success"
-              ? "border-emerald-500/30 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300"
-              : "border-red-500/30 bg-red-50 text-red-700 dark:bg-red-950/80 dark:text-red-300"
+            ? "border-emerald-500/30 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300"
+            : "border-red-500/30 bg-red-50 text-red-700 dark:bg-red-950/80 dark:text-red-300"
             }`}
         >
           {toast.text}

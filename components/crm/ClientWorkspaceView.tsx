@@ -36,6 +36,7 @@ import {
   Landmark,
   MapPin,
   Loader2,
+  Network,
 } from "lucide-react";
 
 import { getClientRecord, fetchEntityDetail } from "@/lib/crm/api";
@@ -49,6 +50,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { CrmModalShell } from "./modals/CrmModalShell";
 import { AddEntityWizard } from "./AddEntityWizard";
+import { generateClientWorkspaceReport } from "@/lib/crm/client-report-generator";
+import { HierarchyView } from "./HierarchyView";
+import { EntitiesDirectoryTable } from "./EntitiesDirectoryTable";
 
 interface ClientWorkspaceViewProps {
   clientRecordId: string;
@@ -62,10 +66,23 @@ export function ClientWorkspaceView({
   onEditClient,
 }: ClientWorkspaceViewProps) {
   const queryClient = useQueryClient();
-  const [topTab, setTopTab] = useState<"overview" | "entities" | "compliance">("overview");
+  const [topTab, setTopTab] = useState<"overview" | "entities" | "compliance" | "hierarchy">("overview");
   const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [entitySubTab, setEntitySubTab] = useState<"details" | "contacts" | "ownership" | "compliance">("details");
   const [addEntityOpen, setAddEntityOpen] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+
+  const handleExportReport = async () => {
+    if (isExporting || !clientRecord) return;
+    setIsExporting(true);
+    try {
+      await generateClientWorkspaceReport(clientRecord, entities, clientLodgements, overviewStats);
+    } catch (err) {
+      console.error("Failed to export workspace report:", err);
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   // 1. Fetch Client Record
   const { data: clientData, isLoading: clientLoading } = useQuery({
@@ -208,6 +225,21 @@ export function ClientWorkspaceView({
               Edit Client
             </Button>
           )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-7 text-xs font-bold border-indigo-200 text-indigo-700 hover:bg-indigo-50 px-3 rounded-lg gap-1.5 shrink-0"
+            onClick={handleExportReport}
+            disabled={isExporting}
+          >
+            {isExporting ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <FileText className="size-3.5" />
+            )}
+            {isExporting ? "Exporting..." : "Export Report"}
+          </Button>
         </div>
 
         {/* Tab switcher: [Overview] [Entities] [Compliance Summary] */}
@@ -216,6 +248,7 @@ export function ClientWorkspaceView({
             { id: "overview", label: "Overview", icon: LayoutGrid },
             { id: "entities", label: "Entities", icon: Building2 },
             { id: "compliance", label: "Compliance Summary", icon: FileCheck2 },
+            { id: "hierarchy", label: "Hierarchy View", icon: Network },
           ].map((tab) => {
             const active = topTab === tab.id;
             const Icon = tab.icon;
@@ -360,95 +393,31 @@ export function ClientWorkspaceView({
                     ))}
                   </div>
 
-                  {/* Row 2: Entity Cards Grid */}
+                  {/* Row 2: Entity Professional Directory Table */}
                   <div className="space-y-3">
-                    <h3 className="text-sm font-bold text-foreground">Entity Summary Directory</h3>
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                      {entities.map((e: any) => {
-                        const entityLodgements = allLodgements.filter((l) => l.entityId === e.id);
-                        const overdueCount = entityLodgements.filter((l) => isLodgementOverdue(l.dueDate, l.lodgedAt)).length;
-                        const directors = (e.contacts || []).filter((c: any) => c.role?.toLowerCase() === "director");
-                        return (
-                          <Card
-                            key={e.id}
-                            className="rounded-2xl border border-border/60 bg-card shadow-sm hover:border-indigo-500/30 hover:shadow-md transition-all flex flex-col"
-                          >
-                            <CardContent className="p-5 flex-1 flex flex-col">
-                              {/* Header */}
-                              <div className="flex justify-between items-start gap-2">
-                                <div className="min-w-0">
-                                  <h4 className="font-bold text-foreground truncate flex items-center gap-1.5">
-                                    🏢 {e.entityName}
-                                  </h4>
-                                  <p className="text-[10px] text-muted-foreground mt-0.5 uppercase tracking-wider">
-                                    {(e.entityType || "").replace(/_/g, " ")} {e.acn ? `· ACN: ${e.acn}` : ""}
-                                  </p>
-                                </div>
-                                <span className={cn(
-                                  "rounded-full px-2 py-0.5 text-[9px] font-bold uppercase",
-                                  e.status === "ACTIVE"
-                                    ? "bg-emerald-50 text-emerald-700 border border-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-300"
-                                    : "bg-zinc-100 text-zinc-600 border border-zinc-200 dark:bg-zinc-800"
-                                )}>
-                                  {e.status}
-                                </span>
-                              </div>
-
-                              <div className="border-t border-border/40 my-3" />
-
-                              {/* Details */}
-                              <div className="space-y-1.5 text-xs text-muted-foreground flex-1">
-                                <div className="flex items-center gap-2">
-                                  <Mail className="size-3.5 text-indigo-500 shrink-0" />
-                                  <span className="truncate">{e.email || "No email"}</span>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  <Users className="size-3.5 text-indigo-500 shrink-0" />
-                                  <span>Contacts: {e.contacts?.length || 0}</span>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  <FileCheck2 className="size-3.5 text-indigo-500 shrink-0" />
-                                  <span>
-                                    Lodgements: {entityLodgements.length}{" "}
-                                    {overdueCount > 0 && (
-                                      <span className="text-red-500 font-bold">({overdueCount} overdue)</span>
-                                    )}
-                                  </span>
-                                </div>
-
-                                {/* Directors */}
-                                {directors.length > 0 && (
-                                  <>
-                                    <div className="border-t border-border/40 my-2 pt-2" />
-                                    <div className="space-y-1">
-                                      {directors.slice(0, 2).map((d: any) => (
-                                        <p key={d.id} className="text-[11px] font-semibold text-muted-foreground truncate">
-                                          👔 Director: {d.firstName} {d.lastName}
-                                        </p>
-                                      ))}
-                                    </div>
-                                  </>
-                                )}
-                              </div>
-
-                              <div className="border-t border-border/40 my-3" />
-
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="w-full h-8 rounded-xl text-xs font-bold border-indigo-200 text-indigo-700 hover:bg-indigo-50"
-                                onClick={() => {
-                                  setSelectedEntityId(e.id);
-                                  setTopTab("entities");
-                                }}
-                              >
-                                View Details <span className="ml-1">→</span>
-                              </Button>
-                            </CardContent>
-                          </Card>
-                        );
-                      })}
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-bold text-foreground">Entity Summary Directory</h3>
                     </div>
+                    <EntitiesDirectoryTable
+                      entities={entities as any}
+                      allLodgements={allLodgements}
+                      isLodgementOverdue={isLodgementOverdue}
+                      onViewDetails={(id) => {
+                        setSelectedEntityId(id);
+                        setTopTab("entities");
+                        setEntitySubTab("details");
+                      }}
+                      onOpenHierarchy={(id) => {
+                        setSelectedEntityId(id);
+                        setTopTab("hierarchy");
+                      }}
+                      onEditDetails={(id) => {
+                        setSelectedEntityId(id);
+                        setTopTab("entities");
+                        setEntitySubTab("details");
+                      }}
+                      onAddEntityClick={() => setAddEntityOpen(true)}
+                    />
                   </div>
                 </div>
               )}
@@ -858,6 +827,21 @@ export function ClientWorkspaceView({
                       );
                     })}
                   </div>
+                </div>
+              )}
+
+              {/* TOP TAB: HIERARCHY VIEW */}
+              {topTab === "hierarchy" && clientRecord && (
+                <div className="flex-1 flex flex-col h-full space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-sm font-bold text-foreground">Visual Organization Tree</h3>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        Interactive hierarchy mapping for {clientRecord.clientName} and its connected structures.
+                      </p>
+                    </div>
+                  </div>
+                  <HierarchyView clientRecord={clientRecord as any} entities={entities as any} />
                 </div>
               )}
 

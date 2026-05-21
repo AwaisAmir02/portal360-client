@@ -293,9 +293,10 @@ export function EntityManager(props: {
   }
 
   return (
-    <div className="flex min-h-0 flex-col bg-gradient-to-b from-slate-50/90  via-background to-indigo-50/20 dark:from-slate-950 dark:via-slate-950 dark:to-indigo-950/20">
-      <div className="flex flex-col gap-5 border-b border-border/50 bg-card/90 px-5 pb-6 pt-5 shadow-sm rounded-2xl backdrop-blur-sm dark:bg-slate-900/85 sm:px-6 sm:pt-6">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex min-h-0 flex-col">
+      {/* <div className="flex flex-col gap-5 border-b border-border/50 bg-card/90 px-5 pb-6 pt-5 shadow-sm rounded-2xl backdrop-blur-sm dark:bg-slate-900/85 sm:px-6 sm:pt-6"> */}
+      <div className="flex flex-col gap-5 pb-6 pt-5">
+        {/* <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
               CRM · Entities
@@ -320,7 +321,7 @@ export function EntityManager(props: {
               )}
             </p>
           </div>
-        </div>
+        </div> */}
         <CrmStatGrid items={entityStatItems} />
         {linkedClientRecordId && linkedClientPayload?.record ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-500/25 bg-indigo-500/[0.06] px-4 py-3 text-sm dark:bg-indigo-500/[0.08]">
@@ -342,7 +343,8 @@ export function EntityManager(props: {
             ) : null}
           </div>
         ) : null}
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between px-5 pb-6 pt-5 shadow-sm rounded-2xl backdrop-blur-sm dark:bg-slate-900/85 sm:px-6 sm:pt-6">
+          {/* <div className="crm-contacts-toolbar"> */}
           <div className="flex flex-1 flex-wrap items-center gap-4">
             <CrmSearchBar
               value={search}
@@ -424,7 +426,7 @@ export function EntityManager(props: {
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto p-4 sm:p-6">
+      <div className="flex-1 overflow-auto py-4">
 
 
         {viewMode === "table" ? (

@@ -484,7 +484,9 @@ export function TaskManagementView({
       ? "kanban"
       : activeWorksheetView === "list"
         ? "list"
-        : "grid"
+        : activeWorksheetView === "gantt"
+          ? "ganttchart"
+          : "grid"
     : view;
   const toolbarActiveStandardView: TaskViewMode | null =
     isWorksheetScoped &&
@@ -1205,6 +1207,10 @@ export function TaskManagementView({
                   ) : resolvedTaskView === "list" ? (
                     <motion.div key="list" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
                       <TaskListView tasks={filtered} onOpenTask={setModalTask} />
+                    </motion.div>
+                  ) : resolvedTaskView === "ganttchart" ? (
+                    <motion.div key="timeline" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
+                      <TaskTimelineView tasks={filtered} onOpenTask={setModalTask} />
                     </motion.div>
                   ) : (
                     <motion.div key="kanban" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="space-y-2">

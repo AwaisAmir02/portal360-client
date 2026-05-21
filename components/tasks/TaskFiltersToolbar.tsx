@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { BarChart2, CalendarRange, ChevronDown, Columns3, Filter, LayoutGrid, List, Loader2, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 
-export type TaskViewMode = "grid" | "list" | "kanban";
+export type TaskViewMode = "grid" | "list" | "ganttchart" | "kanban";
 
 type Props = {
   query: string;

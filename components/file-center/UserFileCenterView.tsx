@@ -1054,7 +1054,7 @@ export function UserFileCenterView({
               className="h-12 gap-2 rounded-2xl border-slate-200 bg-white px-5 shadow-sm"
               onClick={() => void refetch()}
             >
-              <RefreshCw className="size-4" /> Resync
+              <RefreshCw className="size-4" /> Refresh
             </Button>
           </div>
         </div>
@@ -1113,6 +1113,106 @@ export function UserFileCenterView({
       </div>
       <div className="grid min-h-[calc(100vh-9rem)] bg-slate-50 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)_280px] dark:bg-neutral-950">
         <aside className="flex min-h-0 flex-col border-r border-slate-200 bg-white dark:border-white/10 dark:bg-neutral-950">
+
+          <div className="mt-4 px-2">
+            <button
+              type="button"
+              onClick={() => setShowComposer(true)}
+              className="flex h-11 w-full items-center justify-between rounded-2xl bg-indigo-600 px-4 text-left text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 transition-all duration-150 hover:bg-indigo-500 active:scale-[0.99]"
+            >
+              <span className="flex items-center gap-2">
+                <FolderInput className="size-4 opacity-90" />
+                New folder
+              </span>
+              <Plus className="size-4" />
+            </button>
+
+            <AnimatePresence>
+              {false && showComposer ? (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="mt-3 space-y-3 overflow-hidden rounded-xl bg-white p-3 shadow-md ring-1 ring-slate-200 dark:bg-neutral-900/90 dark:ring-neutral-800"
+                >
+                  <div>
+                    <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-neutral-500">
+                      Accent
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {Object.keys(COLOR_THEME).map((c) => (
+                        <button
+                          key={c}
+                          type="button"
+                          title={c}
+                          className={cn(
+                            "size-7 rounded-lg border-2 transition-all duration-150",
+                            theme(c).chip,
+                            newColor === c
+                              ? cn(
+                                "ring-2 ring-offset-2 ring-offset-white dark:ring-offset-neutral-900",
+                                theme(c).ring,
+                              )
+                              : "opacity-90 hover:opacity-100",
+                          )}
+                          onClick={() => setNewColor(c)}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <Input
+                    className="h-9 rounded-lg"
+                    placeholder="Tags (optional, comma separated)"
+                    value={newTags}
+                    onChange={(e) => setNewTags(e.target.value)}
+                  />
+                  <div className="flex gap-2">
+                    <Input
+                      className="h-9 flex-1 rounded-lg"
+                      placeholder="Folder name"
+                      value={newFolderName}
+                      onChange={(e) => setNewFolderName(e.target.value)}
+                    />
+                    <Button
+                      className="h-9 shrink-0 rounded-lg bg-indigo-600 px-4 text-white"
+                      disabled={!newFolderName.trim() || createFolder.isPending}
+                      onClick={() => {
+                        void createFolder
+                          .mutateAsync({
+                            name: newFolderName.trim(),
+                            parentId: selectedId,
+                            colorKey: newColor,
+                            tags: newTags
+                              .split(/[,;]/)
+                              .map((t) => t.trim())
+                              .filter(Boolean),
+                          })
+                          .then(() => {
+                            setNewFolderName("");
+                            setNewTags("");
+                            setShowComposer(false);
+                          });
+                      }}
+                    >
+                      {createFolder.isPending ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : (
+                        "Create"
+                      )}
+                    </Button>
+                  </div>
+                  <p className="text-[11px] text-neutral-500">
+                    Creates inside{" "}
+                    <span className="font-medium text-neutral-700 dark:text-neutral-300">
+                      {selectedFolder?.name ?? "root"}
+                    </span>
+                  </p>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
+          </div>
+
+
           <div className="px-4 py-4">
             <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-neutral-500">
               Folders
@@ -1175,103 +1275,7 @@ export function UserFileCenterView({
                 ))}
             </div>
 
-            <div className="mt-20 px-2">
-              <button
-                type="button"
-                onClick={() => setShowComposer(true)}
-                className="flex h-11 w-full items-center justify-between rounded-2xl bg-indigo-600 px-4 text-left text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 transition-all duration-150 hover:bg-indigo-500 active:scale-[0.99]"
-              >
-                <span className="flex items-center gap-2">
-                  <FolderInput className="size-4 opacity-90" />
-                  New folder
-                </span>
-                <Plus className="size-4" />
-              </button>
-
-              <AnimatePresence>
-                {false && showComposer ? (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="mt-3 space-y-3 overflow-hidden rounded-xl bg-white p-3 shadow-md ring-1 ring-slate-200 dark:bg-neutral-900/90 dark:ring-neutral-800"
-                  >
-                    <div>
-                      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wide text-neutral-500">
-                        Accent
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {Object.keys(COLOR_THEME).map((c) => (
-                          <button
-                            key={c}
-                            type="button"
-                            title={c}
-                            className={cn(
-                              "size-7 rounded-lg border-2 transition-all duration-150",
-                              theme(c).chip,
-                              newColor === c
-                                ? cn(
-                                  "ring-2 ring-offset-2 ring-offset-white dark:ring-offset-neutral-900",
-                                  theme(c).ring,
-                                )
-                                : "opacity-90 hover:opacity-100",
-                            )}
-                            onClick={() => setNewColor(c)}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                    <Input
-                      className="h-9 rounded-lg"
-                      placeholder="Tags (optional, comma separated)"
-                      value={newTags}
-                      onChange={(e) => setNewTags(e.target.value)}
-                    />
-                    <div className="flex gap-2">
-                      <Input
-                        className="h-9 flex-1 rounded-lg"
-                        placeholder="Folder name"
-                        value={newFolderName}
-                        onChange={(e) => setNewFolderName(e.target.value)}
-                      />
-                      <Button
-                        className="h-9 shrink-0 rounded-lg bg-indigo-600 px-4 text-white"
-                        disabled={!newFolderName.trim() || createFolder.isPending}
-                        onClick={() => {
-                          void createFolder
-                            .mutateAsync({
-                              name: newFolderName.trim(),
-                              parentId: selectedId,
-                              colorKey: newColor,
-                              tags: newTags
-                                .split(/[,;]/)
-                                .map((t) => t.trim())
-                                .filter(Boolean),
-                            })
-                            .then(() => {
-                              setNewFolderName("");
-                              setNewTags("");
-                              setShowComposer(false);
-                            });
-                        }}
-                      >
-                        {createFolder.isPending ? (
-                          <Loader2 className="size-4 animate-spin" />
-                        ) : (
-                          "Create"
-                        )}
-                      </Button>
-                    </div>
-                    <p className="text-[11px] text-neutral-500">
-                      Creates inside{" "}
-                      <span className="font-medium text-neutral-700 dark:text-neutral-300">
-                        {selectedFolder?.name ?? "root"}
-                      </span>
-                    </p>
-                  </motion.div>
-                ) : null}
-              </AnimatePresence>
-            </div>
+          
           </div>
         </aside>
 
@@ -2599,7 +2603,7 @@ function FolderRow({
                   ? "text-indigo-900 dark:text-indigo-100"
                   : "text-neutral-800 dark:text-neutral-200",
               )}
-               title={folder.name}
+              title={folder.name}
             >
               {folder.name}
             </span>

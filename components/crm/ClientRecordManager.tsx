@@ -15,6 +15,7 @@ import {
   EyeOff,
   Loader2,
   Plus,
+  UserRoundPlus,
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -283,11 +284,13 @@ export function ClientRecordManager({
   onOpenEntityDetail,
   onOpenClientWorkspace,
   onEditClientRecord,
+  onAddClientRecord,
 }: {
   filterByRecordId?: string;
   onOpenEntityDetail?: (id: string) => void;
   onOpenClientWorkspace?: (recordId: string) => void;
   onEditClientRecord?: (recordId: string) => void;
+  onAddClientRecord?: () => void;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -510,21 +513,28 @@ export function ClientRecordManager({
             </p>
           </div>
         </div>
-
-        {!filterByRecordId ? (
-          <div className="mb-4 max-w-xl">
-            <CrmSearchBar
-              value={clientSearch}
-              onChange={setClientSearch}
-              placeholder="Search clients by name or client #…"
-              aria-label="Search clients"
-            />
-          </div>
-        ) : null}
-
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          {!filterByRecordId ? (
+            <div className="mb-4 max-w-xl">
+              <CrmSearchBar
+                value={clientSearch}
+                onChange={setClientSearch}
+                placeholder="Search clients by name or client #…"
+                aria-label="Search clients"
+              />
+            </div>
+          ) : null}
+          <Button
+            type="button"
+            className="h-11 gap-2 rounded-xl bg-indigo-600 px-6 font-bold text-white shadow-lg shadow-indigo-500/20 hover:bg-indigo-700"
+            onClick={() => onAddClientRecord?.()}>
+            <UserRoundPlus className="size-3" />
+            Add Client
+          </Button>
+        </div>
         {clientRecords.length === 0 && standaloneEntities.length > 0 ? (
           <div className="mt-3 space-y-3">
-            <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.06] p-4 text-sm dark:bg-amber-500/[0.08]">
+            <div className="rounded-xl border border-amber-500/25 bg-amber-500/6 p-4 text-sm dark:bg-amber-500/8">
               <p className="font-medium text-foreground">Legal entities exist, but no client record yet</p>
               <p className="mt-1.5 text-muted-foreground leading-relaxed">
                 You already have <strong className="text-foreground">entities</strong> in CRM. Use{" "}

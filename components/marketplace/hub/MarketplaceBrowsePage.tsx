@@ -437,14 +437,14 @@ export function MarketplaceBrowsePage() {
                   seeMoreHref="/marketplace"
                 />
 
-                {COMPLIANCE.length > 0 && (
+                {/* {COMPLIANCE.length > 0 && (
                   <SectionRow
                     title="Compliance"
                     apps={COMPLIANCE}
                     connectedIds={connectedIds}
                     seeMoreHref="/marketplace"
                   />
-                )}
+                )} */}
 
                 <SectionRow
                   title="Getting attention today"

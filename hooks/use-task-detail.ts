@@ -146,6 +146,8 @@ export type TaskDetailApi = {
   lodgementId?: string | null;
   isRecurring?: boolean;
   recurrenceRule?: unknown;
+  seriesId?: string | null;
+  occurrenceDate?: string | null;
   customStatusId?: string | null;
   customStatus?: {
     id: string;

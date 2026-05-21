@@ -55,6 +55,7 @@ import {
 import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
 import { qk } from "@/lib/query-keys";
+import { RRule } from "rrule";
 import { canReceiveTaskAssignment } from "@/lib/task-assignees";
 import { formatBytes } from "@/lib/format-bytes";
 import {
@@ -3424,6 +3425,7 @@ function SyncTab({ task, detail }: { task: PortalTask; detail: TaskDetailApi | u
   const [lodgementUpdateSuccess, setLodgementUpdateSuccess] = React.useState(false);
   const [isUpdatingRecurrence, setIsUpdatingRecurrence] = React.useState(false);
   const [isUpdatingLodgement, setIsUpdatingLodgement] = React.useState(false);
+  const [recurrenceUpdateMode, setRecurrenceUpdateMode] = React.useState<"single" | "future">("single");
 
   const updateRecurrenceMut = useUpdateTaskRecurrenceMutation();
 
@@ -3468,24 +3470,47 @@ function SyncTab({ task, detail }: { task: PortalTask; detail: TaskDetailApi | u
   const handleUpdateRecurrence = async () => {
     if (!task?.id || isUpdatingRecurrence) return;
     const effectiveStartDate = recurringStartDate || new Date().toISOString().split('T')[0];
+    
+    let rruleString = "";
+    if (recur) {
+      const freqMap: Record<string, any> = {
+        days: RRule.DAILY,
+        weeks: RRule.WEEKLY,
+        months: RRule.MONTHLY,
+        years: RRule.YEARLY,
+      };
+
+      const rule = new RRule({
+        freq: freqMap[recurringFrequency],
+        interval: recurringEvery,
+        dtstart: new Date(effectiveStartDate),
+        count: endCondition === "after_occurrences" ? occurrences : undefined,
+        until: endCondition === "by_date" && endDate ? new Date(endDate) : undefined,
+      });
+      rruleString = rule.toString();
+    }
+
     setIsUpdatingRecurrence(true);
     try {
       await updateRecurrenceMut.mutateAsync({
         taskId: task.id,
         isRecurring: recur,
         recurrenceRule: recur ? {
+          rrule: rruleString,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          // Keep legacy fields for backward compatibility if needed by other systems
           frequency:
             recurringFrequency === "days" ? "daily" :
               recurringFrequency === "weeks" ? "weekly" :
                 recurringFrequency === "months" ? "monthly" : "yearly",
           interval: recurringEvery,
           startDate: effectiveStartDate,
-          createNewTask: createNewTaskOnRecur,
-          updateStatusTo: updateStatusTo ? recurringStatus : undefined,
           endCondition,
           ...(endCondition === "after_occurrences" ? { remaining: occurrences } : {}),
           ...(endDate ? { endDate } : {}),
         } : null,
+        // Pass the update mode if this task is already in a series
+        ...(detail?.seriesId ? { recurrenceUpdateMode } : {}),
       });
       setUpdateSuccess(true);
       setTimeout(() => setUpdateSuccess(false), 3000);
@@ -3657,6 +3682,36 @@ function SyncTab({ task, detail }: { task: PortalTask; detail: TaskDetailApi | u
                   </div>
                 )}
               </div>
+
+              {detail?.seriesId && (
+                <div className="space-y-2 border-t border-border/50 pt-4 dark:border-white/10">
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Update Mode</p>
+                  <div className="flex gap-4">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input 
+                        type="radio" 
+                        name="updateMode" 
+                        value="single" 
+                        checked={recurrenceUpdateMode === "single"} 
+                        onChange={() => setRecurrenceUpdateMode("single")} 
+                        className="size-4 accent-[#6366F1]" 
+                      />
+                      <span className="text-sm">This occurrence only</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input 
+                        type="radio" 
+                        name="updateMode" 
+                        value="future" 
+                        checked={recurrenceUpdateMode === "future"} 
+                        onChange={() => setRecurrenceUpdateMode("future")} 
+                        className="size-4 accent-[#6366F1]" 
+                      />
+                      <span className="text-sm">This and all future</span>
+                    </label>
+                  </div>
+                </div>
+              )}
 
               <div className="rounded-lg border border-[#6366F1]/20 bg-[#6366F1]/5 px-3 py-2">
                 <div className="flex items-center gap-2 text-xs font-medium text-[#6366F1]">

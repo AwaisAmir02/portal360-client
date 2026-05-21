@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Loader2 } from "lucide-react";
 import { useIntegrationsQuery } from "@/hooks/use-integrations-catalog";
 import { useQBVendorsQuery } from "@/hooks/use-quickbooks";
+import { TableSkeleton } from "@/components/marketplace/TableSkeleton";
 
 function formatMoney(amount?: number, currency?: string) {
   if (amount == null || Number.isNaN(amount)) return "—";
@@ -26,14 +27,20 @@ export default function QBVendorsPage() {
   const connected = Boolean(qbConn);
 
   const [page, setPage] = React.useState(1);
-  const [search, setSearch] = React.useState("");
+  const [searchInput, setSearchInput] = React.useState("");
+  const [debouncedSearch, setDebouncedSearch] = React.useState("");
   const pageSize = 50;
 
   React.useEffect(() => {
-    setPage(1);
-  }, [search]);
+    const t = window.setTimeout(() => setDebouncedSearch(searchInput.trim()), 350);
+    return () => window.clearTimeout(t);
+  }, [searchInput]);
 
-  const q = useQBVendorsQuery({ page, pageSize, q: search, enabled: connected });
+  React.useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch]);
+
+  const q = useQBVendorsQuery({ page, pageSize, q: debouncedSearch, enabled: connected });
   const total = q.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -41,8 +48,8 @@ export default function QBVendorsPage() {
     <div className="space-y-4">
       <div className="rounded-xl border border-border/60 bg-muted/10 p-3">
         <Input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
           placeholder="Search vendors (name, email)"
           className="max-w-md"
         />
@@ -60,10 +67,7 @@ export default function QBVendorsPage() {
         </div>
 
         {q.isLoading ? (
-          <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-muted/20 px-4 py-10 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" />
-            Loading vendors…
-          </div>
+          <TableSkeleton columns={5} />
         ) : q.isError ? (
           <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
             Could not load vendors. Run a sync from the QuickBooks overview.
@@ -71,7 +75,7 @@ export default function QBVendorsPage() {
         ) : (q.data?.items ?? []).length === 0 ? (
           <div className="rounded-xl border border-dashed border-border/70 px-4 py-10 text-center text-sm text-muted-foreground">
             {connected
-              ? search.trim()
+              ? debouncedSearch.trim()
                 ? "No vendors match this search."
                 : "No vendors synced yet. Run a sync from the QuickBooks overview."
               : "Connect QuickBooks first, then run a sync."}

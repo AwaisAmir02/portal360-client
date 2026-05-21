@@ -41,17 +41,24 @@ export default function MarketplaceXpmTasksPage() {
 
   // Pre-populate search from ?job= URL param (drill-down from jobs page)
   const [page, setPage] = React.useState(1);
-  const [search, setSearch] = React.useState(() => searchParams.get("job") ?? "");
+  const [searchInput, setSearchInput] = React.useState(() => searchParams.get("job") ?? "");
+  const [debouncedSearch, setDebouncedSearch] = React.useState(() => searchParams.get("job") ?? "");
+
+  React.useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(searchInput.trim()), 350);
+    return () => window.clearTimeout(t);
+  }, [searchInput]);
 
   React.useEffect(() => {
     setPage(1);
-  }, [search]);
+  }, [debouncedSearch]);
 
-  const q = useXpmTasksQuery({ page, pageSize: 50, q: search, enabled: connected });
+  const q = useXpmTasksQuery({ page, pageSize: 50, q: debouncedSearch, enabled: connected });
   const push = useXpmPushEntityMutation("task");
 
   const clearFilter = () => {
-    setSearch("");
+    setSearchInput("");
+    setDebouncedSearch("");
     router.replace("/marketplace/xpm/tasks");
   };
 
@@ -60,12 +67,12 @@ export default function MarketplaceXpmTasksPage() {
       <div className="rounded-xl border border-border/60 bg-muted/10 p-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="relative max-w-md w-full">
           <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search tasks or job name…"
             className="max-w-md pr-8"
           />
-          {search && (
+          {searchInput && (
             <button
               onClick={clearFilter}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
@@ -84,12 +91,12 @@ export default function MarketplaceXpmTasksPage() {
           error={push.error}
           disabled={!connected}
           buttonClassName="bg-[#D97706] text-white hover:bg-[#B45309]"
-          lastSyncAt={status?.lastSync}
+          lastSyncAt={status?.lastSyncAt || status?.lastSync}
         />
       </div>
-      {search && (
+      {debouncedSearch && (
         <p className="text-xs text-muted-foreground px-1">
-          Filtering by job: <span className="font-medium text-foreground">&ldquo;{search}&rdquo;</span>
+          Filtering by job: <span className="font-medium text-foreground">&ldquo;{debouncedSearch}&rdquo;</span>
           {" — "}
           <button className="text-primary hover:underline" onClick={clearFilter}>
             Clear

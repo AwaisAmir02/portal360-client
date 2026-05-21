@@ -266,10 +266,10 @@ export default function MarketplaceXpmOverviewPage() {
             Last Sync
           </p>
           <p className="mt-2 text-lg font-semibold text-foreground">
-            {statusLoading ? "…" : status?.lastSync ? new Date(status.lastSync).toLocaleDateString("en-AU", { timeZone: "Australia/Sydney" }) : "—"}
+            {statusLoading ? "…" : (status?.lastSyncAt || status?.lastSync) ? new Date((status.lastSyncAt || status.lastSync)!).toLocaleDateString("en-AU", { timeZone: "Australia/Sydney" }) : "—"}
           </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            {status?.lastSync ? new Date(status.lastSync).toLocaleTimeString("en-AU", { timeZone: "Australia/Sydney", hour: "2-digit", minute: "2-digit", hour12: true }) : "No sync yet"}
+            {(status?.lastSyncAt || status?.lastSync) ? new Date((status.lastSyncAt || status.lastSync)!).toLocaleTimeString("en-AU", { timeZone: "Australia/Sydney", hour: "2-digit", minute: "2-digit", hour12: true }) : "No sync yet"}
           </p>
         </div>
         <div className="rounded-2xl border border-border/60 bg-card p-4 shadow-sm">

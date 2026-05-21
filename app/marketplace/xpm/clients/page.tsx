@@ -57,21 +57,27 @@ export default function MarketplaceXpmClientsPage() {
   const connected = Boolean(status?.connected);
 
   const [page, setPage] = React.useState(1);
-  const [search, setSearch] = React.useState("");
+  const [searchInput, setSearchInput] = React.useState("");
+  const [debouncedSearch, setDebouncedSearch] = React.useState("");
 
-  const q = useXpmClientsQuery({ page, pageSize: 50, q: search, enabled: connected });
+  React.useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(searchInput.trim()), 350);
+    return () => window.clearTimeout(t);
+  }, [searchInput]);
+
+  const q = useXpmClientsQuery({ page, pageSize: 50, q: debouncedSearch, enabled: connected });
   const push = useXpmPushEntityMutation("client");
 
   React.useEffect(() => {
     setPage(1);
-  }, [search]);
+  }, [debouncedSearch]);
 
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-border/60 bg-muted/10 p-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <Input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
           placeholder="Search clients…"
           className="max-w-md"
         />
@@ -84,7 +90,7 @@ export default function MarketplaceXpmClientsPage() {
           error={push.error}
           disabled={!connected}
           buttonClassName="bg-[#D97706] text-white hover:bg-[#B45309]"
-          lastSyncAt={status?.lastSync}
+          lastSyncAt={status?.lastSyncAt || status?.lastSync}
         />
       </div>
       <XpmDataTable

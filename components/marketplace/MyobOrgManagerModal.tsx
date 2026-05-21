@@ -3,6 +3,7 @@
 import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MarketplaceProviderLogo } from "@/components/marketplace/MarketplaceProviderLogo";
+import { MarketplaceModalHeader } from "@/components/marketplace/MarketplaceModalHeader";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -513,36 +514,31 @@ export function MyobOrgManagerModal({ open, onClose }: MyobOrgManagerModalProps)
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="w-full max-w-xl sm:max-w-2xl gap-0 p-0 overflow-hidden rounded-2xl">
+      <DialogContent className="w-full max-w-xl sm:max-w-2xl gap-0 p-0 overflow-hidden rounded-2xl" showCloseButton={false}>
 
         {/* ── Header ── */}
-        <div className="flex items-center justify-between gap-3 px-6 py-5 border-b border-border/60">
-          <div className="flex items-center gap-3">
-            <MarketplaceProviderLogo id="MYOB" size={38} />
-            <div>
-              <DialogTitle className="text-[15px] font-semibold text-foreground leading-tight">
-                MYOB organisations
-              </DialogTitle>
-              <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                Manage which MYOB company files are active in Portal&nbsp;360.
-              </DialogDescription>
-            </div>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={addLoading}
-            onClick={() => void handleAddOrg()}
-            className="shrink-0 gap-1.5 rounded-lg border-[#6A1B9A]/40 text-[#6A1B9A] hover:bg-[#6A1B9A]/8 hover:border-[#6A1B9A]/60 disabled:opacity-50"
-          >
-            {addLoading ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <Plus className="size-3.5" />
-            )}
-            Add organisation
-          </Button>
-        </div>
+        <MarketplaceModalHeader
+          providerId="MYOB"
+          title="MYOB organisations"
+          description="Manage which MYOB company files are active in Portal 360."
+          onClose={onClose}
+          actionButton={
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={addLoading}
+              onClick={() => void handleAddOrg()}
+              className="shrink-0 gap-1.5 rounded-lg border-[#6A1B9A]/40 text-[#6A1B9A] hover:bg-[#6A1B9A]/8 hover:border-[#6A1B9A]/60 disabled:opacity-50"
+            >
+              {addLoading ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Plus className="size-3.5" />
+              )}
+              Add organisation
+            </Button>
+          }
+        />
 
         {/* ── Info message or errors ── */}
         {errorMsg && (

@@ -13,6 +13,7 @@ import {
   useQBPushEntityMutation,
 } from "@/hooks/use-quickbooks";
 import { SyncPushButton } from "@/components/marketplace/SyncPushButton";
+import { TableSkeleton } from "@/components/marketplace/TableSkeleton";
 import type { QBInvoice } from "@/hooks/use-quickbooks";
 import { apiErrorMessage } from "@/lib/api-client";
 import { SelectField } from "@/components/ui/select-field";
@@ -36,7 +37,8 @@ export default function QBInvoicesPage() {
   const connected = Boolean(qbConn);
 
   const [page, setPage] = React.useState(1);
-  const [search, setSearch] = React.useState("");
+  const [searchInput, setSearchInput] = React.useState("");
+  const [debouncedSearch, setDebouncedSearch] = React.useState("");
   const [selectedInvoice, setSelectedInvoice] = React.useState<QBInvoice | null>(null);
   const pageSize = 50;
 
@@ -50,8 +52,13 @@ export default function QBInvoicesPage() {
   const pushInvoices = useQBPushEntityMutation("invoice");
 
   React.useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(searchInput.trim()), 350);
+    return () => window.clearTimeout(t);
+  }, [searchInput]);
+
+  React.useEffect(() => {
     setPage(1);
-  }, [search]);
+  }, [debouncedSearch]);
 
   React.useEffect(() => {
     if (!selectedInvoice) return;
@@ -60,7 +67,7 @@ export default function QBInvoicesPage() {
     return () => { document.body.style.overflow = prev; };
   }, [selectedInvoice]);
 
-  const q = useQBInvoicesQuery({ page, pageSize, q: search, enabled: connected });
+  const q = useQBInvoicesQuery({ page, pageSize, q: debouncedSearch, enabled: connected });
   const contactsQ = useQBContactsQuery({ page: 1, pageSize: 100, enabled: connected });
 
   const total = q.data?.total ?? 0;
@@ -134,8 +141,8 @@ export default function QBInvoicesPage() {
 
       <div className="rounded-xl border border-border/60 bg-muted/10 p-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <Input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
           placeholder="Search invoices (number, customer, status)"
           className="max-w-md"
         />
@@ -161,10 +168,7 @@ export default function QBInvoicesPage() {
         </div>
 
         {q.isLoading ? (
-          <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-muted/20 px-4 py-10 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" />
-            Loading invoices…
-          </div>
+          <TableSkeleton columns={8} />
         ) : q.isError ? (
           <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
             Could not load invoices. Run a sync from the QuickBooks overview.
@@ -172,7 +176,7 @@ export default function QBInvoicesPage() {
         ) : (q.data?.items ?? []).length === 0 ? (
           <div className="rounded-xl border border-dashed border-border/70 px-4 py-10 text-center text-sm text-muted-foreground">
             {connected
-              ? search.trim()
+              ? debouncedSearch.trim()
                 ? "No invoices match this search."
                 : "No invoices synced yet. Run a sync from the QuickBooks overview."
               : "Connect QuickBooks first, then run a sync."}

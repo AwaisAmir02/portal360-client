@@ -1126,8 +1126,8 @@ export function CommunicationCenterProView() {
               </CardDescription>
             </div>
           </CardHeader>
-          <CardContent className="space-y-4 pb-5">
-            <div className="grid gap-3 sm:grid-cols-2">
+          <CardContent className="space-y-3 pb-4">
+            <div className="grid gap-2 sm:grid-cols-2">
               <div className="rounded-2xl border border-border/60 bg-muted/30 p-3">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Saved notes</p>
                 <p className="mt-2 text-2xl font-semibold text-foreground">{visibleNotes.length}</p>
@@ -1137,7 +1137,7 @@ export function CommunicationCenterProView() {
                 <p className="mt-2 text-sm font-medium text-foreground">{recording ? "Recording live" : "Ready"}</p>
               </div>
             </div>
-            <div className="space-y-3">
+            <div className="space-y-2">
               <div className="space-y-1.5">
                 <p className="text-xs font-medium text-muted-foreground">Type</p>
                 <div className="flex gap-1.5">
@@ -1234,7 +1234,7 @@ export function CommunicationCenterProView() {
               />
               <textarea
                 placeholder="Write the note here..."
-                className="min-h-[190px] w-full resize-none rounded-2xl border border-border/60 bg-background px-4 py-3 text-sm outline-none transition focus:border-[#6366F1]/50 focus:ring-2 focus:ring-[#6366F1]/10 disabled:opacity-50"
+                className="min-h-[160px] w-full resize-none rounded-2xl border border-border/60 bg-background px-4 py-3 text-sm outline-none transition focus:border-[#6366F1]/50 focus:ring-2 focus:ring-[#6366F1]/10 disabled:opacity-50"
                 value={noteBody}
                 onChange={(e) => setNoteBody(e.target.value)}
                 disabled={!selectedEntityId}

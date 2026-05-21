@@ -603,25 +603,35 @@ export function CommunicationCenterProView() {
     const tagsToSave = noteTagInput.trim()
       ? [...noteTags, noteTagInput.trim()]
       : noteTags;
-    void createTimelineItem.mutateAsync({
-      entityId: selectedEntityId,
-      type: "NOTE",
-      title: noteTitle.trim(),
-      notes: bodyText,
-      content: bodyText,
-      happenedAt: new Date().toISOString(),
-      metadata: {
-        noteType,
-        priority: notePriority,
-        tags: tagsToSave,
-        mark: noteMark.trim() || undefined,
-      },
-    });
-    setNoteTitle("");
-    setNoteBody("");
-    setNoteTags([]);
-    setNoteTagInput("");
-    setNoteMark("");
+    void createTimelineItem
+      .mutateAsync({
+        entityId: selectedEntityId,
+        type: "NOTE",
+        title: noteTitle.trim(),
+        notes: bodyText,
+        content: bodyText,
+        happenedAt: new Date().toISOString(),
+        metadata: {
+          noteType,
+          priority: notePriority,
+          tags: tagsToSave,
+          mark: noteMark.trim() || undefined,
+        },
+      })
+      .then(() => {
+        setNoteTitle("");
+        setNoteBody("");
+        setNoteTags([]);
+        setNoteTagInput("");
+        setNoteMark("");
+      })
+      .catch(() => {
+        addToast({
+          title: "Unable to save note",
+          description: "Network issue detected. Please check your connection and try again.",
+          color: "danger",
+        });
+      });
   };
 
   function convertNoteToTask(note: { id: string; title: string; body: string }) {

@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Blocks, ClipboardList, HardDrive, Loader2, Shield, Trash2, Upload, User, Users } from "lucide-react";
+import { Bell, Blocks, Briefcase, CheckSquare, ClipboardList, HardDrive, Layers, Loader2, Plus, Shield, Trash2, Upload, User, Users, X, Zap } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie } from "recharts";
 import { Palette, Sun, Moon, Eye } from "lucide-react";
 import { useTheme } from "next-themes";
@@ -45,6 +45,7 @@ import {
   setFontPreference,
   type AppFontKey,
 } from "@/lib/font-preference";
+import { addToast } from "@heroui/react";
 
 const TABS = [
   { id: "usage", label: "Usage & plan", icon: HardDrive },
@@ -1589,7 +1590,7 @@ function AppearancePanel() {
                     </span>
                   ) : null}
                 </div>
-                <div className="mt-3 rounded-xl border border-border/50 bg-card/70 p-3 text-sm text-foreground dark:border-white/10 dark:bg-white/[0.03] dark:text-white">
+                <div className="mt-3 rounded-xl border border-border/50 bg-card/70 p-3 text-sm text-foreground dark:border-white/10 dark:bg-white/3 dark:text-white">
                   <p className="font-medium">{option.preview}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
                     ABC xyz 123 · quick brown fox
@@ -1734,7 +1735,7 @@ function TasksTemplatesPanel() {
         </div>
       </div>
 
-      <div id="task-templates" className="scroll-mt-24 rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
+      {/* <div id="task-templates" className="scroll-mt-24 rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
         <h3 className="text-sm font-semibold text-foreground dark:text-white">Your templates</h3>
         {isLoading ? (
           <p className="mt-3 text-sm text-muted-foreground">Loading…</p>
@@ -1760,12 +1761,13 @@ function TasksTemplatesPanel() {
             ))}
           </ul>
         )}
-      </div>
+      </div> */}
 
       <TaskTemplatesSettingsSection />
     </section>
   );
 }
+
 
 function TaskTemplatesSettingsSection() {
   const { data: checklistRows = [] } = useChecklistTemplatesQuery(true);
@@ -1774,105 +1776,297 @@ function TaskTemplatesSettingsSection() {
   const updateMut = useUpdateTaskTemplateMutation();
   const deleteMut = useDeleteTaskTemplateMutation();
 
+  // Existing states
   const [name, setName] = React.useState("");
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
   const [checklistId, setChecklistId] = React.useState("");
 
+  // New Required Form Fields
+  const [assigneeIds, setAssigneeIds] = React.useState<string[]>([]);
+  const [billingMode, setBillingMode] = React.useState("");
+  const [priority, setPriority] = React.useState<"LOW" | "MEDIUM" | "HIGH" | "">("");
+  const [subtasks, setSubtasks] = React.useState<string[]>([]);
+  const [newSubtaskText, setNewSubtaskText] = React.useState("");
+  const [isExpanded, setIsExpanded] = React.useState(false);
+
+
+  // Handler to safely push a local subtask item
+  const handleAddSubtask = () => {
+    if (newSubtaskText.trim()) {
+      setSubtasks([...subtasks, newSubtaskText.trim()]);
+      setNewSubtaskText("");
+    }
+  };
+
   return (
-    <>
-      <div className="rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
-        <h2 className="text-lg font-semibold text-foreground dark:text-white">Task templates</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Preset title and description for common tasks. Optionally link a checklist template — new tasks inherit it when
-          you pick this preset.
-        </p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <label className="space-y-1.5">
-            <span className="text-xs font-medium">Preset name</span>
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Client onboarding" />
-          </label>
-          <label className="space-y-1.5">
-            <span className="text-xs font-medium">Default task title</span>
-            <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Task title when applied" />
-          </label>
+    <div className="space-y-6 max-w-5xl">
+      {/* SECTION 1: CREATE TASK TEMPLATE FORM CONTAINER */}
+      <div className="rounded-2xl border border-border/60 bg-card/70 p-6 backdrop-blur-sm dark:border-white/10 dark:bg-neutral-900/70 shadow-sm">
+        {/* Header Block */}
+        <div className="border-b border-border/40 pb-4 dark:border-white/5">
+          <h2 className="text-lg font-semibold tracking-tight text-foreground dark:text-white flex items-center gap-2">
+            <Layers className="size-5 text-[#6366F1]" /> Task Templates
+          </h2>
+          <p className="mt-1 text-xs text-muted-foreground/90 leading-relaxed">
+            Preset title and description for common tasks. Optionally link a checklist template — new tasks inherit it when you pick this preset.
+          </p>
         </div>
-        <label className="mt-3 block space-y-1.5">
-          <span className="text-xs font-medium">Default description (optional)</span>
-          <textarea
-            className="min-h-[72px] w-full rounded-lg border border-border/60 bg-background px-3 py-2 text-sm dark:border-white/10"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </label>
-        <label className="mt-3 block space-y-1.5">
-          <span className="text-xs font-medium">Checklist template (optional)</span>
-          <select
-            className="h-10 w-full max-w-md rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
-            value={checklistId}
-            onChange={(e) => setChecklistId(e.target.value)}
+
+        <div className="mt-6 space-y-5">
+          {/* Row 1: Preset Name & Default Title */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-bold  tracking-wider text-muted-foreground">Preset Name</span>
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Client onboarding"
+                className="h-10 rounded-xl border-border/80 bg-background/50 focus-visible:ring-indigo-500"
+              />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-bold  tracking-wider text-muted-foreground">Default Task Title</span>
+              <Input
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Task title when applied"
+                className="h-10 rounded-xl border-border/80 bg-background/50 focus-visible:ring-indigo-500"
+              />
+            </label>
+          </div>
+
+          {/* Row 2: Default Description */}
+          <label className="block flex flex-col gap-1.5">
+            <span className="text-[11px] font-bold  tracking-wider text-muted-foreground">Default Description (Optional)</span>
+            <textarea
+              className="min-h-[90px] w-full rounded-xl border border-border/80 bg-background/50 px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 dark:border-white/10 dark:bg-background/30"
+              placeholder="Provide operational guidelines or assignment rules for this preset template..."
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </label>
+
+          {/* Row 3: Priority & Billing Mode Dropdowns */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-bold  tracking-wider text-muted-foreground flex items-center gap-1">
+                <Zap className="size-3 text-amber-500" /> Default Priority
+              </span>
+              <select
+                className="h-10 w-full rounded-xl border border-border/80 bg-background/50 px-3 text-sm outline-none focus:border-indigo-500 dark:border-white/10 dark:bg-neutral-900"
+                value={priority}
+                onChange={(e) => setPriority(e.target.value as "" | "LOW" | "MEDIUM" | "HIGH")}
+              >
+                <option value="">Select Priority</option>
+                <option value="HIGH">High</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="LOW">Low</option>
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-bold  tracking-wider text-muted-foreground flex items-center gap-1">
+                <Briefcase className="size-3 text-indigo-500" /> Billing Mode
+              </span>
+              <select
+                className="h-10 w-full rounded-xl border border-border/80 bg-background/50 px-3 text-sm outline-none focus:border-indigo-500 dark:border-white/10 dark:bg-neutral-900"
+                value={billingMode}
+                onChange={(e) => setBillingMode(e.target.value)}
+              >
+                <option value="">Select billing type</option>
+                <option value="fixed">Fixed Rate</option>
+                <option value="hourly">Hourly Billing</option>
+                <option value="non_billable">Non-Billable</option>
+              </select>
+            </label>
+          </div>
+
+          {/* Row 4: Checklist Option */}
+          <label className="block flex flex-col gap-1.5">
+            <span className="text-[11px] font-bold  tracking-wider text-muted-foreground">Checklist Template (Optional)</span>
+            <select
+              className="h-10 w-full max-w-md rounded-xl border border-border/80 bg-background/50 px-3 text-sm outline-none focus:border-indigo-500 dark:border-white/10 dark:bg-neutral-900"
+              value={checklistId}
+              onChange={(e) => setChecklistId(e.target.value)}
+            >
+              <option value="">None Linked</option>
+              {checklistRows.map((c: any) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {/* Row 5: Dynamic Blueprint Subtasks Field Addition Panel */}
+          <div className="flex flex-col gap-2 rounded-xl border border-dashed border-border/80 p-4 bg-muted/20 dark:border-white/5">
+            <span className="text-[11px] font-bold  tracking-wider text-muted-foreground flex items-center gap-1">
+              <CheckSquare className="size-3 text-emerald-500" /> Structural Subtasks Blueprint
+            </span>
+
+            <div className="flex gap-2">
+              <Input
+                value={newSubtaskText}
+                onChange={(e) => setNewSubtaskText(e.target.value)}
+                placeholder="Press add or hit enter to include subtask step..."
+                className="h-9 rounded-lg bg-background"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddSubtask();
+                  }
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 rounded-lg px-3 text-xs gap-1 border-slate-200 shadow-sm"
+                onClick={handleAddSubtask}
+              >
+                <Plus className="size-3" /> Add
+              </Button>
+            </div>
+
+            {/* Displaying Real-time Added Subtask Rows */}
+            {subtasks.length > 0 && (
+              <div className="mt-2 flex flex-col gap-1.5 max-h-[160px] overflow-y-auto pr-1">
+                {subtasks.map((st, index) => (
+                  <div
+                    key={index}
+                    className="flex items-center justify-between rounded-lg bg-background px-3 py-1.5 border border-border/50 text-xs animate-in fade-in-50 duration-150"
+                  >
+                    <span className="text-foreground/90 font-medium truncate max-w-[90%]">
+                      {index + 1}. {st}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSubtasks(subtasks.filter((_, i) => i !== index))}
+                      className="text-muted-foreground hover:text-destructive transition-colors p-0.5"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Action Controls Footer */}
+        <div className="mt-6 flex flex-col gap-2 border-t border-border/40 pt-4 dark:border-white/5">
+          <Button
+            type="button"
+            className="w-full sm:w-auto self-start rounded-xl bg-[#6366F1] px-5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#5558E3] disabled:opacity-50"
+            disabled={name.trim().length < 1 || title.trim().length < 2 || createMut.isPending}
+            onClick={() => {
+              void createMut
+                .mutateAsync({
+                  name: name.trim(),
+                  title: title.trim(),
+                  description: description.trim(),
+                  billingMode: billingMode,
+                  assigneeIds: assigneeIds,
+                  priority: priority === "" ? undefined : priority,
+                  subtasks: subtasks.map((st, index) => ({
+                    title: st,
+                    priority: undefined,
+                    orderIndex: index,
+                  })),
+                  ...(checklistId.trim() ? { checklistTemplateId: checklistId.trim() } : {}),
+                })
+                .then(() => {
+                  addToast({ title: "Task template created successfully!", color: "success" });
+                  setName("");
+                  setTitle("");
+                  setDescription("");
+                  setChecklistId("");
+                  setPriority("");
+                  setBillingMode("");
+                  setAssigneeIds([]);
+                  setSubtasks([]);
+                });
+            }}
           >
-            <option value="">None</option>
-            {checklistRows.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button
-          type="button"
-          className="mt-3 rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
-          disabled={name.trim().length < 1 || title.trim().length < 2 || createMut.isPending}
-          onClick={() => {
-            void createMut
-              .mutateAsync({
-                name: name.trim(),
-                title: title.trim(),
-                ...(description.trim() ? { description: description.trim() } : {}),
-                ...(checklistId.trim() ? { checklistTemplateId: checklistId.trim() } : {}),
-              })
-              .then(() => {
-                setName("");
-                setTitle("");
-                setDescription("");
-                setChecklistId("");
-              });
-          }}
-        >
-          {createMut.isPending ? "Saving…" : "Save task template"}
-        </Button>
-        {createMut.isError ? (
-          <p className="mt-2 text-sm text-destructive">{(createMut.error as Error)?.message ?? "Could not save."}</p>
-        ) : null}
+            {createMut.isPending ? "Saving Template…" : "Save Task Template"}
+          </Button>
+
+          {createMut.isError ? (
+            <p className="mt-2 text-xs font-medium text-destructive">
+              {(createMut.error as Error)?.message ?? "Could not save template configuration."}
+            </p>
+          ) : null}
+        </div>
       </div>
 
-      <div className="rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
-        <h3 className="text-sm font-semibold text-foreground dark:text-white">Your task templates</h3>
-        {isLoading ? (
-          <p className="mt-3 text-sm text-muted-foreground">Loading…</p>
-        ) : taskRows.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">No task templates yet.</p>
-        ) : (
-          <ul className="mt-3 space-y-3">
-            {taskRows.map((r) => (
-              <TaskTemplateEditRow
-                key={r.id}
-                row={{ ...r, description: r.description ?? null, checklistTemplateId: r.checklistTemplateId ?? null }}
-                checklistOptions={checklistRows}
-                onUpdate={(id, patch) => void updateMut.mutateAsync({ id, patch })}
-                onDelete={(id) => void deleteMut.mutateAsync(id)}
-                busy={updateMut.isPending || deleteMut.isPending}
-              />
-            ))}
-          </ul>
-        )}
+
+      {/* SECTION 2: SAVED CONFIGURATIONS TRACK VIEW */}
+      <div className="rounded-2xl border border-border/60 bg-card/70 p-6 dark:border-white/10 dark:bg-neutral-900/70 shadow-sm">
+        {/* Header Block */}
+        <div className="flex items-center justify-between border-b border-border/40 pb-3 dark:border-white/5">
+          <div>
+            <h3 className="text-sm font-bold  tracking-wider text-foreground dark:text-white">
+              Your Saved Task Templates
+            </h3>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Click on any template row or edit button to expand details.
+            </p>
+          </div>
+
+          <span className="rounded-full bg-[#6366F1]/10 px-2.5 py-1 text-xs font-semibold text-[#6366F1] dark:bg-[#6366F1]/20">
+            {taskRows.length} Active
+          </span>
+        </div>
+
+        {/* Dynamic Records Grid & List Stack */}
+        {/* SECTION 2: SAVED CONFIGURATIONS TRACK VIEW */}
+        <div className="rounded-2xl border border-border/60 bg-card/70 p-6 dark:border-white/10 dark:bg-neutral-900/70 shadow-sm">
+          {/* Header Block */}
+          <div className="flex items-center justify-between border-b border-border/40 pb-3 dark:border-white/5">
+            <div>
+              <h3 className="text-sm font-bold tracking-wider text-foreground dark:text-white">
+                Your Saved Task Templates
+              </h3>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                Click on any template row or edit button to expand details.
+              </p>
+            </div>
+            <span className="rounded-full bg-[#6366F1]/10 px-2.5 py-1 text-xs font-semibold text-[#6366F1] dark:bg-[#6366F1]/20">
+              {taskRows.length} Active
+            </span>
+          </div>
+
+          {/* Dynamic Records Grid & List Stack */}
+          {isLoading ? (
+            <div className="mt-4 flex items-center justify-center py-10 text-sm text-muted-foreground font-medium animate-pulse">
+              Syncing data records…
+            </div>
+          ) : taskRows.length === 0 ? (
+            <div className="mt-4 border border-dashed border-border/60 rounded-xl p-8 text-center text-sm text-muted-foreground font-medium bg-slate-50/40 dark:bg-neutral-900/20">
+              No active task templates configurations detected.
+            </div>
+          ) : (
+            <div className="mt-4 divide-y divide-border/40 dark:divide-white/5 overflow-hidden rounded-xl border border-border/50 bg-background/30 shadow-2xs">
+              {taskRows.map((r: any) => (
+                <TemplateIsolatedRow
+                  key={r.id}
+                  template={r}
+                  checklistRows={checklistRows}
+                  updateMut={updateMut}
+                  deleteMut={deleteMut}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
-    </>
+    </div>
   );
 }
 
-function TaskTemplateEditRow({
+
+
+export function TaskTemplateEditRow({
   row,
   checklistOptions,
   onUpdate,
@@ -1884,151 +2078,311 @@ function TaskTemplateEditRow({
     name: string;
     title: string;
     description: string | null;
+    priority: string;
+    billingMode: string;
+    billingRate: number | null;
     checklistTemplateId: string | null;
+    assignees?: any[];
+    assigneeIds?: string[];
+    subtasks?: any[];
   };
   checklistOptions: Array<{ id: string; name: string }>;
-  onUpdate: (id: string, patch: Record<string, string | undefined>) => void;
+  onUpdate: (id: string, patch: Record<string, any>) => void;
   onDelete: (id: string) => void;
   busy: boolean;
 }) {
+  // 1. All JSON Fields Hook States Configured
   const [editName, setEditName] = React.useState(row.name);
   const [editTitle, setEditTitle] = React.useState(row.title);
   const [editDesc, setEditDesc] = React.useState(row.description ?? "");
+  const [editPriority, setEditPriority] = React.useState(row.priority ?? "");
+  const [editBillingMode, setEditBillingMode] = React.useState(row.billingMode ?? "");
+  const [editBillingRate, setEditBillingRate] = React.useState(row.billingRate?.toString() ?? "");
   const [editCl, setEditCl] = React.useState(row.checklistTemplateId ?? "");
 
+  // 2. Continuous State Syncing
   React.useEffect(() => {
     setEditName(row.name);
     setEditTitle(row.title);
     setEditDesc(row.description ?? "");
+    setEditPriority(row.priority ?? "");
+    setEditBillingMode(row.billingMode ?? "");
+    setEditBillingRate(row.billingRate?.toString() ?? "");
     setEditCl(row.checklistTemplateId ?? "");
   }, [row]);
 
   return (
-    <li className="rounded-xl border border-border/50 bg-muted/15 p-3 dark:border-white/10">
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Input value={editName} onChange={(e) => setEditName(e.target.value)} disabled={busy} placeholder="Name" />
-        <Input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} disabled={busy} placeholder="Title" />
+    <div className="space-y-4 rounded-xl border border-border/50 bg-muted/5 p-4 dark:border-white/10">
+      {/* Field Set 1: Core Identification */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="flex flex-col gap-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Preset Name</span>
+          <Input
+            value={editName}
+            onChange={(e) => setEditName(e.target.value)}
+            disabled={busy}
+            placeholder="e.g., Standard Retail Flow"
+            className="h-9 rounded-xl border-border/80 text-xs focus-visible:ring-indigo-500"
+          />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Default Task Title</span>
+          <Input
+            value={editTitle}
+            onChange={(e) => setEditTitle(e.target.value)}
+            disabled={busy}
+            placeholder="e.g., Restock Store Inventory"
+            className="h-9 rounded-xl border-border/80 text-xs focus-visible:ring-indigo-500"
+          />
+        </label>
       </div>
-      <textarea
-        className="mt-2 min-h-[64px] w-full rounded-lg border border-border/60 bg-background px-3 py-2 text-sm dark:border-white/10"
-        value={editDesc}
-        onChange={(e) => setEditDesc(e.target.value)}
-        disabled={busy}
-        placeholder="Description"
-      />
-      <select
-        className="mt-2 h-9 w-full max-w-md rounded-md border border-input bg-background px-2 text-sm dark:border-white/10"
-        value={editCl}
-        onChange={(e) => setEditCl(e.target.value)}
-        disabled={busy}
-      >
-        <option value="">No checklist template</option>
-        {checklistOptions.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}
-          </option>
-        ))}
-      </select>
-      <div className="mt-2 flex flex-wrap gap-2">
+
+      {/* Field Set 2: Blueprint Parameters */}
+      <div className="grid gap-3 sm:grid-cols-3">
+        {/* Priority Dropdown */}
+        <label className="flex flex-col gap-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Priority System</span>
+          <select
+            className="h-9 w-full rounded-xl border border-border/80 bg-background px-2.5 text-xs outline-none focus:border-indigo-500 dark:border-white/10 dark:bg-neutral-900"
+            value={editPriority}
+            onChange={(e) => setEditPriority(e.target.value)}
+            disabled={busy}
+          >
+            <option value="">No priority level</option>
+            <option value="LOW">Low Level</option>
+            <option value="MEDIUM">Medium Level</option>
+            <option value="HIGH">High Level</option>
+            <option value="URGENT">Urgent Level</option>
+          </select>
+        </label>
+
+        {/* Billing Mode Dropdown */}
+        <label className="flex flex-col gap-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Billing Strategy</span>
+          <select
+            className="h-9 w-full rounded-xl border border-border/80 bg-background px-2.5 text-xs outline-none focus:border-indigo-500 dark:border-white/10 dark:bg-neutral-900"
+            value={editBillingMode}
+            onChange={(e) => setEditBillingMode(e.target.value)}
+            disabled={busy}
+          >
+            <option value="">No tracking mode</option>
+            <option value="fixed">Fixed Flat Rate</option>
+            <option value="hourly">Hourly Rate Basis</option>
+          </select>
+        </label>
+
+        {/* Billing Rate Input */}
+        <label className="flex flex-col gap-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Financial Rate ($)</span>
+          <Input
+            type="number"
+            value={editBillingRate}
+            onChange={(e) => setEditBillingRate(e.target.value)}
+            disabled={busy}
+            placeholder="0.00"
+            className="h-9 rounded-xl border-border/80 text-xs focus-visible:ring-indigo-500"
+          />
+        </label>
+      </div>
+
+      {/* Field Set 3: Description Blueprints */}
+      <label className="flex flex-col gap-1">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Default Narrative Description</span>
+        <textarea
+          className="min-h-[64px] w-full rounded-xl border border-border/80 bg-background px-3 py-2 text-xs outline-none transition focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 dark:border-white/10 dark:bg-background/30"
+          value={editDesc}
+          onChange={(e) => setEditDesc(e.target.value)}
+          disabled={busy}
+          placeholder="Provide contextual blueprint description templates..."
+        />
+      </label>
+
+      {/* Field Set 4: Checklist Linkages */}
+      <label className="flex flex-col gap-1">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Linked Checklist Configuration</span>
+        <select
+          className="h-9 w-full rounded-xl border border-border/80 bg-background px-2.5 text-xs outline-none focus:border-indigo-500 dark:border-white/10 dark:bg-neutral-900"
+          value={editCl}
+          onChange={(e) => setEditCl(e.target.value)}
+          disabled={busy}
+        >
+          <option value="">No checklist structure linked</option>
+          {checklistOptions.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      {/* Embedded Metadata Counters Info Pill (Read Only Array states for current version) */}
+      {(row.subtasks?.length ? row.subtasks.length : 0) > 0 && (
+        <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground bg-muted/40 p-2.5 rounded-xl border border-border/30">
+          <span className="font-semibold text-foreground">Template Components:</span>
+          <span>• {(row.subtasks?.length ? row.subtasks.length : 0)} Embedded Subtasks</span>
+          <span>• {(row.assignees?.length ? row.assignees.length : 0)} Pre-assigned Agents</span>
+        </div>
+      )}
+
+      {/* Form Interaction Controls */}
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/40 pt-3 dark:border-white/5">
         <Button
           type="button"
           size="sm"
-          className="rounded-lg bg-[#6366F1] text-white"
+          className="rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3] text-xs font-semibold px-4 h-8"
           disabled={busy || editName.trim().length < 1 || editTitle.trim().length < 2}
           onClick={() =>
             onUpdate(row.id, {
               name: editName.trim(),
               title: editTitle.trim(),
-              description: editDesc.trim(),
-              checklistTemplateId: editCl.trim() || "",
+              description: editDesc.trim() || null,
+              priority: editPriority || null,
+              billingMode: editBillingMode || null,
+              billingRate: editBillingRate.trim() ? parseFloat(editBillingRate) : null,
+              checklistTemplateId: editCl.trim() || null,
             })
           }
         >
-          Save
+          {busy ? "Saving Records…" : "Save Template Changes"}
         </Button>
         <Button
           type="button"
           size="sm"
           variant="outline"
-          className="rounded-lg text-destructive"
+          className="rounded-xl text-destructive border-destructive/20 hover:bg-destructive/5 text-xs font-semibold px-4 h-8"
           disabled={busy}
           onClick={() => onDelete(row.id)}
         >
           Delete
         </Button>
       </div>
-    </li>
+    </div>
   );
 }
 
-function TemplateRow({
-  row,
-  onRename,
-  onSaveLines,
-  onDelete,
-  busy,
-}: {
-  row: { id: string; name: string; items: unknown };
-  onRename: (id: string, name: string) => void;
-  onSaveLines: (id: string, text: string) => void;
-  onDelete: (id: string) => void;
-  busy: boolean;
-}) {
-  const [editName, setEditName] = React.useState(row.name);
-  const [editLines, setEditLines] = React.useState(() => templateItemsAsStrings(row.items).join("\n"));
+// UPDATED ISOLATED ROW WITH ALL METADATA FIELDS VISIBLE
+function TemplateIsolatedRow({ template, checklistRows, updateMut, deleteMut }: any) {
+  const [isExpanded, setIsExpanded] = React.useState(false);
 
-  React.useEffect(() => {
-    setEditName(row.name);
-    setEditLines(templateItemsAsStrings(row.items).join("\n"));
-  }, [row]);
+  // Formatting date string nicely
+  const formattedDate = template?.createdAt
+    ? new Date(template.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    : null;
 
   return (
-    <li className="rounded-xl border border-border/50 bg-muted/15 p-3 dark:border-white/10">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <Input
-          className="max-w-md"
-          value={editName}
-          onChange={(e) => setEditName(e.target.value)}
-          disabled={busy}
-        />
-        <div className="flex gap-2">
+    <div className="transition-all duration-200 hover:bg-slate-50/50 dark:hover:bg-neutral-800/20 p-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          className="flex-1 cursor-pointer select-none space-y-1.5"
+          onClick={() => setIsExpanded(!isExpanded)}
+        >
+          {/* Row 1: Name and Priority Badges */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-semibold text-foreground tracking-tight hover:text-[#6366F1] transition-colors">
+              {template?.name || "Untitled Template"}
+            </span>
+
+            {/* Priority Badge */}
+            {template?.priority && (
+              <span className={`rounded-md px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase ${template.priority === "HIGH" || template.priority === "URGENT"
+                ? "bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400"
+                : "bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400"
+                }`}>
+                {template.priority}
+              </span>
+            )}
+
+            {/* Billing Mode & Rate Badges */}
+            {template?.billingMode && (
+              <span className="rounded-md bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase">
+                {template.billingMode} {template.billingRate ? `($${template.billingRate})` : ""}
+              </span>
+            )}
+
+            {/* Embedded Arrays Counters */}
+            {template?.subtasks && template.subtasks.length > 0 && (
+              <span className="rounded-md bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                {template.subtasks.length} Subtasks
+              </span>
+            )}
+
+            {template?.assignees && template.assignees.length > 0 && (
+              <span className="rounded-md bg-purple-50 dark:bg-purple-950/40 px-2 py-0.5 text-[10px] font-bold text-purple-600 dark:text-purple-400">
+                {template.assignees.length} Assignees
+              </span>
+            )}
+          </div>
+
+          {/* Row 2: Secondary Descriptions / Core Mapped Strings */}
+          <div className="flex flex-col gap-1 text-xs text-muted-foreground sm:flex-row sm:items-center sm:gap-4">
+            {template?.title && (
+              <p className="line-clamp-1">
+                <span className="font-medium text-foreground/60">Task Title:</span> {template.title}
+              </p>
+            )}
+            {template?.description && (
+              <p className="line-clamp-1 hidden md:block">
+                <span className="font-medium text-foreground/60">Desc:</span> {template.description}
+              </p>
+            )}
+            {formattedDate && (
+              <p className="text-[11px] whitespace-nowrap opacity-80 sm:ml-auto">
+                Created: {formattedDate}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Right Actions Block */}
+        <div className="flex items-center gap-2 self-end sm:self-center">
           <Button
             type="button"
-            size="sm"
-            variant="outline"
-            className="rounded-lg"
-            disabled={busy || editName.trim() === row.name.trim()}
-            onClick={() => onRename(row.id, editName.trim())}
+            variant="ghost"
+            className="h-8 px-2.5 text-xs text-[#6366F1] hover:text-[#5558E3] hover:bg-indigo-50 dark:hover:bg-indigo-950/30 rounded-lg font-medium"
+            onClick={() => setIsExpanded(!isExpanded)}
           >
-            Rename
+            {isExpanded ? "Close" : "Edit template"}
           </Button>
+
           <Button
             type="button"
-            size="sm"
-            variant="outline"
-            className="rounded-lg text-destructive hover:bg-destructive/10"
-            disabled={busy}
-            onClick={() => onDelete(row.id)}
+            variant="ghost"
+            disabled={updateMut?.isPending || deleteMut?.isPending}
+            onClick={() => void deleteMut.mutateAsync(template.id)}
+            className="size-8 rounded-lg text-muted-foreground/80 hover:text-destructive hover:bg-destructive/10 transition-colors p-0"
           >
-            Delete
+            <Trash2 className="size-4" />
           </Button>
         </div>
       </div>
-      <textarea
-        className="mt-2 min-h-[88px] w-full rounded-lg border border-border/60 bg-background px-3 py-2 text-sm dark:border-white/10"
-        value={editLines}
-        onChange={(e) => setEditLines(e.target.value)}
-        disabled={busy}
-      />
-      <Button
-        type="button"
-        size="sm"
-        className="mt-2 rounded-lg bg-[#6366F1] text-white hover:bg-[#5558E3]"
-        disabled={busy}
-        onClick={() => onSaveLines(row.id, editLines)}
-      >
-        Update lines
-      </Button>
-    </li>
+
+      {isExpanded && (
+        <div className="mt-4 border-t border-border/40 pt-4 animate-in slide-in-from-top-2 duration-200 dark:border-white/5">
+          <TaskTemplateEditRow
+            row={{
+              id: template.id,
+              name: template.name,
+              title: template.title,
+              description: template.description ?? null,
+              priority: template.priority ?? "",
+              billingMode: template.billingMode ?? "",
+              billingRate: template.billingRate ?? null,
+              checklistTemplateId: template.checklistTemplateId ?? null,
+              assignees: template.assignees ?? [],
+              assigneeIds: template.assigneeIds ?? [],
+              subtasks: template.subtasks ?? []
+            }}
+            checklistOptions={checklistRows}
+            onUpdate={async (id: string, patch: any) => {
+              await updateMut.mutateAsync({ id, patch });
+              setIsExpanded(false);
+            }}
+            onDelete={(id: string) => void deleteMut.mutateAsync(id)}
+            busy={updateMut.isPending || deleteMut.isPending}
+          />
+        </div>
+      )}
+    </div>
   );
 }
+

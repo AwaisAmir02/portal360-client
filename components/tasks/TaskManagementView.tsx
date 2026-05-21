@@ -62,6 +62,7 @@ import { cn } from "@/lib/utils";
 import { apiErrorMessage } from "@/lib/api-client";
 import { isPlanLimitError } from "@/lib/limit-errors";
 import { useTaskTemplatesQuery } from "@/hooks/use-task-templates";
+import { TaskGanttChart } from "./TaskGanttChart";
 
 function filterTasks(
   tasks: PortalTask[],
@@ -1210,7 +1211,7 @@ export function TaskManagementView({
                     </motion.div>
                   ) : resolvedTaskView === "ganttchart" ? (
                     <motion.div key="timeline" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
-                      <TaskTimelineView tasks={filtered} onOpenTask={setModalTask} />
+                      <TaskGanttChart tasks={filtered} onOpenTask={setModalTask} />
                     </motion.div>
                   ) : (
                     <motion.div key="kanban" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="space-y-2">

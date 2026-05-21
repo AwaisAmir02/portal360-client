@@ -33,6 +33,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Tags,
+  Trash2,
   X,
 } from "lucide-react";
 
@@ -201,6 +202,7 @@ export function CrmSettingsPanel({
   const {
     createCustomField,
     createSavedFilter,
+    deleteCustomField,
     patchHubPreferences,
     upsertProtectedFieldPolicy,
   } = useCrmMutations();
@@ -233,6 +235,8 @@ export function CrmSettingsPanel({
   const [attachTo, setAttachTo] = useState<"ENTITY" | "CONTACT" | "LEAD" | "CLIENT_RECORD">("ENTITY");
   const [fieldType, setFieldType] = useState<"TEXT" | "NUMBER" | "DROPDOWN" | "BOOLEAN">("TEXT");
   const [fieldMarkSensitive, setFieldMarkSensitive] = useState(false);
+  const [dropdownOptions, setDropdownOptions] = useState<string[]>([]);
+  const [dropdownOptionDraft, setDropdownOptionDraft] = useState("");
 
   const [protLabel, setProtLabel] = useState("");
   const [protAttachTo, setProtAttachTo] = useState<"ENTITY" | "CONTACT" | "LEAD" | "CLIENT_RECORD">("CLIENT_RECORD");
@@ -240,6 +244,7 @@ export function CrmSettingsPanel({
   const [protPassword, setProtPassword] = useState("");
   const [showProtPassword, setShowProtPassword] = useState(false);
   const [protBusy, setProtBusy] = useState(false);
+  const [fieldToDelete, setFieldToDelete] = useState<{ id: string; label: string } | null>(null);
 
   const [toast, setToast] = useState<string | null>(null);
 
@@ -413,19 +418,24 @@ export function CrmSettingsPanel({
                   id="crm-cf-type"
                   className="h-11 rounded-xl"
                   value={fieldType}
-                  onChange={(e) => setFieldType(e.target.value as typeof fieldType)}
+                  onChange={(e) => {
+                    setFieldType(e.target.value as typeof fieldType);
+                    if (e.target.value !== "DROPDOWN") {
+                      setDropdownOptions([]);
+                      setDropdownOptionDraft("");
+                    }
+                  }}
                 >
                   <option value="TEXT">Text</option>
                   <option value="NUMBER">Number</option>
                   <option value="DROPDOWN">Dropdown</option>
-                  <option value="BOOLEAN">Boolean</option>
                 </SelectField>
               </div>
 
               <div className="lg:col-span-2">
                 <Button
                   className="h-11 w-full rounded-xl bg-indigo-600 hover:bg-indigo-700"
-                  disabled={label.trim().length < 2 || createCustomField.isPending}
+                  disabled={label.trim().length < 2 || createCustomField.isPending || (fieldType === "DROPDOWN" && dropdownOptions.length === 0)}
                   onClick={() =>
                     createCustomField.mutate(
                       {
@@ -434,12 +444,15 @@ export function CrmSettingsPanel({
                         label,
                         type: fieldType,
                         isMasked: fieldMarkSensitive,
+                        ...(fieldType === "DROPDOWN" && { options: dropdownOptions }),
                       },
                       {
                         onSuccess: () => {
                           setToast("Custom field added.");
                           setLabel("");
                           setFieldMarkSensitive(false);
+                          setDropdownOptions([]);
+                          setDropdownOptionDraft("");
                           setTimeout(() => setToast(null), 1800);
                         },
                       },
@@ -452,7 +465,81 @@ export function CrmSettingsPanel({
               </div>
             </div>
 
-            <label className="mt-4 flex cursor-pointer items-center gap-2 rounded-xl border border-border/60 bg-muted/25 px-3 py-3 text-xs font-medium text-muted-foreground dark:border-white/10">
+            {fieldType === "DROPDOWN" && (
+              <div className="mt-6 rounded-2xl border border-border/60 bg-card/40 p-5 dark:border-white/10">
+                <div className="mb-4 flex items-start gap-3">
+                  <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-violet-500/10 text-violet-700 dark:text-violet-300">
+                    <Tags className="size-4" />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-bold text-foreground">Dropdown options</h4>
+                    <p className="mt-1 text-xs leading-5 text-muted-foreground">Add the options that will appear in this dropdown field.</p>
+                  </div>
+                </div>
+
+                <div className="mb-4 flex min-h-10 flex-wrap gap-2">
+                  {dropdownOptions.length === 0 ? (
+                    <span className="rounded-xl border border-dashed border-border/70 px-3 py-2 text-xs italic text-muted-foreground dark:border-white/10">
+                      No options — add below
+                    </span>
+                  ) : (
+                    dropdownOptions.map((opt) => (
+                      <span
+                        key={opt}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/20 bg-indigo-500/10 px-3 py-1.5 text-xs font-semibold text-indigo-800 dark:text-indigo-200"
+                      >
+                        {opt}
+                        <button
+                          type="button"
+                          className="rounded-full p-0.5 text-indigo-700/70 transition hover:bg-indigo-500/15 hover:text-indigo-900 dark:text-indigo-200/70 dark:hover:text-white"
+                          onClick={() => setDropdownOptions((prev) => prev.filter((x) => x !== opt))}
+                          aria-label={`Remove ${opt}`}
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </span>
+                    ))
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <Input
+                    value={dropdownOptionDraft}
+                    onChange={(e) => setDropdownOptionDraft(e.target.value)}
+                    placeholder="e.g. Premium"
+                    className="h-10 rounded-xl sm:max-w-[260px]"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        const v = dropdownOptionDraft.trim();
+                        if (v && !dropdownOptions.includes(v)) {
+                          setDropdownOptions((prev) => [...prev, v]);
+                          setDropdownOptionDraft("");
+                        }
+                      }
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="h-10 shrink-0 rounded-xl"
+                    onClick={() => {
+                      const v = dropdownOptionDraft.trim();
+                      if (v && !dropdownOptions.includes(v)) {
+                        setDropdownOptions((prev) => [...prev, v]);
+                        setDropdownOptionDraft("");
+                      }
+                    }}
+                  >
+                    <Plus className="mr-2 size-4" />
+                    Add option
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* <label className="mt-4 flex cursor-pointer items-center gap-2 rounded-xl border border-border/60 bg-muted/25 px-3 py-3 text-xs font-medium text-muted-foreground dark:border-white/10">
               <input
                 type="checkbox"
                 className="size-4 rounded border-border"
@@ -460,7 +547,7 @@ export function CrmSettingsPanel({
                 onChange={(e) => setFieldMarkSensitive(e.target.checked)}
               />
               Sensitive field — mask in UI where supported
-            </label>
+            </label> */}
           </SettingsBlock>
 
           <SettingsBlock
@@ -481,13 +568,101 @@ export function CrmSettingsPanel({
                       key={f.id}
                       className="flex flex-wrap items-center justify-between gap-3 bg-card/40 px-4 py-3"
                     >
-                      <span className="text-sm font-bold text-foreground">{f.label}</span>
-                      <span className="rounded-full border border-indigo-500/20 bg-indigo-500/10 px-3 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
-                        {attachToLabel(f.attachTo)}
-                      </span>
+                      <div className="flex flex-1 flex-col gap-1 min-w-0">
+                        <span className="text-sm font-bold text-foreground truncate">{f.label}</span>
+                        <span className="text-[11px] text-muted-foreground truncate">
+                          Field name: <code className="font-mono text-[10px]">{f.name}</code>
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="rounded-full border border-indigo-500/20 bg-indigo-500/10 px-3 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 whitespace-nowrap">
+                          {attachToLabel(f.attachTo)}
+                        </span>
+                        {/* <button
+                          type="button"
+                          onClick={() => {
+                            if (confirm(`Delete field "${f.label}"? This action cannot be undone.`)) {
+                              deleteCustomField.mutate(f.id, {
+                                onSuccess: () => {
+                                  setToast("Field deleted successfully.");
+                                  setTimeout(() => setToast(null), 1800);
+                                },
+                                onError: () => {
+                                  setToast("Failed to delete field.");
+                                  setTimeout(() => setToast(null), 2200);
+                                },
+                              });
+                            }
+                          }}
+                          disabled={deleteCustomField.isPending}
+                          className="flex h-9 w-9 items-center justify-center rounded-lg text-red-600/70 transition hover:bg-red-500/10 hover:text-red-700 disabled:opacity-50 dark:text-red-400/70 dark:hover:text-red-300"
+                          aria-label={`Delete field ${f.label}`}
+                          title="Delete this field"
+                        >
+                          <Trash2 className="size-4" />
+                        </button> */}
+
+                        <button
+                          type="button"
+                          onClick={() => setFieldToDelete({ id: f.id, label: f.label })}
+                          disabled={deleteCustomField.isPending}
+                          className="flex h-9 w-9 items-center justify-center rounded-lg text-red-600/70 transition hover:bg-red-500/10 hover:text-red-700 disabled:opacity-50 dark:text-red-400/70 dark:hover:text-red-300"
+                          aria-label={`Delete field ${f.label}`}
+                          title="Delete this field"
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
+                      </div>
                     </li>
                   ))}
                 </ul>
+              </div>
+            )}
+            {fieldToDelete && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 p-4 backdrop-blur-xs animate-in fade-in duration-200">
+                {/* Modal Box */}
+                <div className="w-full max-w-sm scale-in-95 rounded-2xl border border-border/80 bg-background p-5 shadow-xl transition-all dark:border-white/10 animate-in duration-200">
+                  <h3 className="text-sm font-bold text-foreground dark:text-white">
+                    Delete Custom Field?
+                  </h3>
+                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                    Are you sure you want to delete <span className="font-semibold text-foreground dark:text-white">"{fieldToDelete.label}"</span>? This action is permanent and cannot be undone.
+                  </p>
+
+                  {/* Action CTA Buttons */}
+                  <div className="mt-5 flex items-center justify-end gap-2 border-t border-border/40 pt-3 dark:border-white/5">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="h-8 rounded-lg px-3 text-xs font-medium text-muted-foreground hover:bg-muted/50"
+                      onClick={() => setFieldToDelete(null)}
+                      disabled={deleteCustomField.isPending}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      className="h-8 rounded-lg bg-destructive px-3 text-xs font-semibold text-destructive-foreground shadow-sm hover:bg-destructive/90 disabled:opacity-50"
+                      disabled={deleteCustomField.isPending}
+                      onClick={() => {
+                        deleteCustomField.mutate(fieldToDelete.id, {
+                          onSuccess: () => {
+                            setToast("Field deleted successfully.");
+                            setTimeout(() => setToast(null), 1800);
+                            setFieldToDelete(null); // Close modal on success
+                          },
+                          onError: () => {
+                            setToast("Failed to delete field.");
+                            setTimeout(() => setToast(null), 2200);
+                            setFieldToDelete(null);
+                          },
+                        });
+                      }}
+                    >
+                      {deleteCustomField.isPending ? "Deleting..." : "Delete Field"}
+                    </Button>
+                  </div>
+                </div>
               </div>
             )}
           </SettingsBlock>

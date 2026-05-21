@@ -1382,10 +1382,13 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                             </Button>
                           </div>
 
-                          <Button size="sm"
-                            className=" h-11 gap-2 rounded-xl bg-indigo-600 px-6 font-bold text-white shadow-lg shadow-indigo-500 /20 hover:bg-indigo-700"
+                       
+
+                          <Button
+                            type="button"
+                            className="h-11 gap-2 rounded-xl bg-indigo-600 px-6 font-bold text-white shadow-lg shadow-indigo-500/20 hover:bg-indigo-700"
                             onClick={() => { setOpenAddContact(true); setContactEntityId(entities[0]?.id ?? ""); }}>
-                            + Add Contact
+                            <Plus className="size-4" /> Add Contact
                           </Button>
                         </div>
                       </div>

@@ -374,6 +374,11 @@ export async function createCustomField(payload: Record<string, unknown>) {
   return unwrapApiData(res);
 }
 
+export async function deleteCustomField(id: string) {
+  const res = await apiDelete(`/api/crm-settings-v2/custom-fields/${encodeURIComponent(id)}`);
+  return unwrapApiData(res);
+}
+
 export async function fetchSavedFilters() {
   const res = await apiGet("/api/crm-settings-v2/saved-filters");
   return unwrapApiData(res);

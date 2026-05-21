@@ -90,7 +90,7 @@ export function VoiceNoteClip({
   return (
     <div
       className={cn(
-        "rounded-2xl border border-border/70 bg-card/90 p-3 shadow-sm dark:border-white/10",
+        "rounded-2xl border border-border/70 bg-card/70 p-3 shadow-sm dark:border-white/10",
         compact && "p-2.5",
       )}
     >

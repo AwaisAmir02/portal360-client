@@ -403,6 +403,14 @@ export function TeamChatPanel({
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, []);
 
+  React.useEffect(() => {
+    if (!scheduleOpen) return;
+    const id = window.setTimeout(() => {
+      scrollToLatest();
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [scheduleOpen, scrollToLatest]);
+
   const handleScroll = React.useCallback(() => {
     const nearBottom = isNearBottom();
     setShowJumpToLatest(!nearBottom);
@@ -860,7 +868,10 @@ export function TeamChatPanel({
           <div
             ref={scrollRef}
             onScroll={handleScroll}
-            className="h-full overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-6"
+            className={cn(
+              "h-full overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-6",
+              scheduleOpen && "pb-44",
+            )}
           >
             {isInitialLoading ? (
               <ChatSkeleton />

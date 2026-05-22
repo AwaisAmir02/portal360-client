@@ -106,6 +106,8 @@ function normalizeTaskDetail(raw: unknown): TaskDetailApi {
     timeEntries: (t.timeEntries as TaskDetailApi["timeEntries"]) ?? [],
     checklistItems: (t.checklistItems as TaskDetailApi["checklistItems"]) ?? [],
     subtasks: (t.subtasks as TaskDetailApi["subtasks"]) ?? [],
+    checklistTemplate: t.checklistTemplate as TaskDetailApi["checklistTemplate"],
+    subtaskTemplate: t.subtaskTemplate as TaskDetailApi["subtaskTemplate"],
   } as TaskDetailApi;
 }
 
@@ -139,6 +141,8 @@ export type TaskDetailApi = {
   timeEntries: TaskDetailTimeEntry[];
   checklistItems?: TaskDetailChecklistItem[];
   subtasks?: Subtask[];
+  checklistTemplate?: { id: string; name: string } | null;
+  subtaskTemplate?: { id: string; name: string } | null;
   billingMode?: string | null;
   isBillingFinalized?: boolean;
   billingFinalizedAt?: string | null;

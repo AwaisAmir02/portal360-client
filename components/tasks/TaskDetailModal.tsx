@@ -13,6 +13,7 @@ import type {
 import type { TaskModalTabId } from "@/components/tasks/task-modal-types";
 import {
   BookmarkPlus,
+  Bookmark,
   CheckSquare,
   Cloud,
   Copy,
@@ -1691,6 +1692,24 @@ function DetailsTab(props: {
 
       {/* ─── Property list ─── */}
       <div className="grid grid-cols-1 gap-x-8 gap-y-3 md:grid-cols-2">
+        {/* Templates Info (if any) */}
+        {(effectiveDetail.checklistTemplate || effectiveDetail.subtaskTemplate) && (
+          <div className="md:col-span-2 mb-2 flex flex-wrap gap-2">
+            {effectiveDetail.checklistTemplate && (
+              <div className="flex items-center gap-1.5 rounded-full bg-violet-500/10 px-3 py-1 text-[11px] font-medium text-violet-600 dark:text-violet-400">
+                <Bookmark className="size-3" />
+                Checklist: {effectiveDetail.checklistTemplate.name}
+              </div>
+            )}
+            {effectiveDetail.subtaskTemplate && (
+              <div className="flex items-center gap-1.5 rounded-full bg-[#6366F1]/10 px-3 py-1 text-[11px] font-medium text-[#6366F1]">
+                <Layers className="size-3" />
+                Subtasks: {effectiveDetail.subtaskTemplate.name}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Status */}
         <PropertyRow icon={CircleDot} label="Status">
           <div className="flex flex-col gap-1">

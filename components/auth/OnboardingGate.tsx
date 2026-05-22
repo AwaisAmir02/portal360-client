@@ -24,6 +24,8 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
     clientSnapshot,
     serverSnapshot,
   );
+
+
   const hasToken = useHasPortalSessionToken();
   const { data, isPending, isError, refetch, isFetching } = usePortalSession();
   const billingRefetchDoneRef = useRef(false);
@@ -52,6 +54,7 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
   }, [isPending, data, router, refetch]);
 
   useEffect(() => {
+
     if (isError) {
       router.replace("/sign-in");
     }

@@ -2950,10 +2950,12 @@ function FileCenterPickerModal({
   taskId,
   onClose,
   onAdded,
+  showToast,
 }: {
   taskId: string;
   onClose: () => void;
   onAdded: () => void;
+  showToast: (text: string, type: "success" | "error") => void;
 }) {
   const qc = useQueryClient();
   const [search, setSearch] = React.useState("");
@@ -3003,7 +3005,7 @@ function FileCenterPickerModal({
       void qc.invalidateQueries({ queryKey: ["tasks", "detail", taskId] });
       void qc.invalidateQueries({ queryKey: qk.tasks() });
       onAdded();
-      addToast({ title: "File Uploaded", color: "success" });
+      showToast('File attached successfully!', "success");
       onClose();
     } catch (err) {
       setAddError(apiErrorMessage(err));
@@ -3176,6 +3178,14 @@ function AttachmentsTab({
   const [showUploadModal, setShowUploadModal] = React.useState(false);
   const [showFileCenterModal, setShowFileCenterModal] = React.useState(false);
   const [dragOver, setDragOver] = React.useState(false);
+  const [toast, setToast] = React.useState<{ text: string; type: "success" | "error" } | null>(null);
+
+  const showToast = (text: string, type: "success" | "error") => {
+    setToast({ text, type });
+    setTimeout(() => {
+      setToast(null);
+    }, 4000); // 4 seconds baad toast khud hi gayab ho jayega
+  };
 
   const uploadMut = useMutation({
     mutationFn: async (file: File) => {
@@ -3191,8 +3201,14 @@ function AttachmentsTab({
       void qc.invalidateQueries({ queryKey: ["tasks", "detail", taskId] });
       void qc.invalidateQueries({ queryKey: qk.tasks() });
       setShowUploadModal(false);
+      showToast("File uploaded successfully!", "success");
     },
+    onError: (error) => {
+      showToast(apiErrorMessage(error) || "Failed to upload file", "error");
+    }
   });
+
+
 
   const onPick = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -3219,6 +3235,8 @@ function AttachmentsTab({
             taskId={taskId}
             onClose={() => setShowFileCenterModal(false)}
             onAdded={() => setShowFileCenterModal(false)}
+            showToast={showToast}
+
           />
         )}
       </AnimatePresence>
@@ -3272,7 +3290,7 @@ function AttachmentsTab({
         <div className="flex items-center gap-2 text-sm font-medium text-foreground dark:text-white">
           <span className="size-2 rounded-full bg-emerald-500" />
           {/* {taskTitle} */}
-           File Secure Folder
+          File Secure Folder
         </div>
         <div className="flex gap-2">
           <Button
@@ -3352,6 +3370,28 @@ function AttachmentsTab({
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+
+      {toast && (
+        <div className="fixed bottom-8 right-8 z-[300] animate-in fade-in slide-in-from-bottom-5 duration-300">
+          <div
+            className={cn(
+              "flex items-center gap-3 rounded-2xl border px-6 py-3.5 text-sm font-semibold shadow-2xl backdrop-blur-md transition-all",
+              toast.type === "success"
+                ? "bg-emerald-600/95 text-white border-emerald-500 shadow-emerald-500/20"
+                : "bg-destructive/95 text-white border-destructive/50 shadow-destructive/20"
+            )}
+          >
+            {toast.type === "success" ? (
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/20 text-xs font-bold">✓</span>
+            ) : (
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/20 text-xs font-bold">✕</span>
+            )}
+
+            <span>{toast.text}</span>
+          </div>
         </div>
       )}
     </div>

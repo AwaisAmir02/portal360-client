@@ -1382,7 +1382,7 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                             </Button>
                           </div>
 
-                       
+
 
                           <Button
                             type="button"
@@ -1395,7 +1395,7 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                     </div>
                     <div className="portal-table-wrap border-t border-border/40 pt-4 dark:border-white/10">
                       {selectedContactIds.length > 0 && (
-                        <div className="flex flex-col gap-2 pb-3">
+                        <div className="flex flex-col gap-2 pb-3 ml-3">
                           <p className="text-xs font-medium text-muted-foreground">
                             {selectedContactIds.length} contact(s) selected
                           </p>
@@ -1436,8 +1436,13 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                               <tbody>
                                 {visibleContacts.length === 0 ? (
                                   <tr>
-                                    <td className="py-10 text-center text-muted-foreground" colSpan={contactsTableColSpan}>
-                                      No contacts found.
+                                    <td
+                                      className="py-10 text-center text-sm font-medium text-muted-foreground"
+                                      colSpan={10}
+                                    >
+                                      <div className="flex flex-col items-center justify-center gap-1">
+                                        <span>No contacts found.</span>
+                                      </div>
                                     </td>
                                   </tr>
                                 ) : (

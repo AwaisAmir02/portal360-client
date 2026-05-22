@@ -1275,7 +1275,7 @@ export function UserFileCenterView({
                 ))}
             </div>
 
-          
+
           </div>
         </aside>
 
@@ -2159,7 +2159,21 @@ export function UserFileCenterView({
                     Add a Drive, OneDrive, S3, or signed URL without uploading a copy.
                   </p>
 
-                  {/* 1. URL Field Container */}
+                  {/* 1.  Diplay name*/}
+                  <div className="space-y-1.5 text-left">
+                    <label className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
+                      Display name
+                    </label>
+                    <Input
+                      className="h-10 rounded-xl"
+                      placeholder="e.g., Project Proposal"
+                      value={linkLabel}
+                      disabled={createLinkedFile?.isPending}
+                      onChange={(e) => setLinkLabel(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") void addHostedLink(); }}
+                    />
+                  </div>
+                  {/* 2. File URL Field Container */}
                   <div className="space-y-1.5 text-left">
                     <label className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
                       File URL <span className="text-red-500">*</span>
@@ -2175,21 +2189,6 @@ export function UserFileCenterView({
                       }}
                       onKeyDown={(e) => { if (e.key === "Enter") void addHostedLink(); }}
                       autoFocus
-                    />
-                  </div>
-
-                  {/* 2. Display Name Field Container */}
-                  <div className="space-y-1.5 text-left">
-                    <label className="text-xs font-semibold text-slate-700 dark:text-neutral-300">
-                      Display name <span className="font-normal text-slate-400">(optional)</span>
-                    </label>
-                    <Input
-                      className="h-10 rounded-xl"
-                      placeholder="e.g., Project Proposal"
-                      value={linkLabel}
-                      disabled={createLinkedFile?.isPending}
-                      onChange={(e) => setLinkLabel(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === "Enter") void addHostedLink(); }}
                     />
                   </div>
 

@@ -184,14 +184,22 @@ export function TaskGanttChart({ tasks, onOpenTask }: TaskTimelineViewProps) {
                       <span className="truncate text-xs font-bold text-slate-800 dark:text-slate-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
                         {task.title}
                       </span>
-                      <div className="mt-1 flex items-center gap-1.5 text-[10px] text-slate-400 font-medium">
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400 font-medium">
                         <span className="text-indigo-500 font-bold tracking-tight dark:text-indigo-400">
                           {task.code || "TSK-CODE"}
                         </span>
                         <span>•</span>
-                        <span className="truncate max-w-[130px] text-slate-500 dark:text-slate-400">
+                        <span className="truncate max-w-[120px] text-slate-500 dark:text-slate-400">
                           {typeof task.worksheet === "string" ? task.worksheet : "General Sheet"}
                         </span>
+                        {task.seriesId && (
+                          <>
+                            <span>•</span>
+                            <span className="rounded bg-indigo-500/10 px-1 py-0.5 text-[9px] font-bold text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400 border border-indigo-500/10">
+                              Recurring
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
 

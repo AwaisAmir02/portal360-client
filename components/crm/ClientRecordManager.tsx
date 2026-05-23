@@ -20,6 +20,8 @@ import {
   LayoutGrid,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { TagPill } from "@/components/tags/TagPill";
+import { useTags } from "@/hooks/use-tags";
 import { ClientWorkspaceView } from "./ClientWorkspaceView";
 import { Input } from "@/components/ui/input";
 import {
@@ -340,16 +342,27 @@ export function ClientRecordManager({
     : allClientRecords;
 
   const [clientSearch, setClientSearch] = useState("");
+  const { data: clientTags = [] } = useTags("CRM_CLIENT");
+  const [selectedFilterTagIds, setSelectedFilterTagIds] = useState<string[]>([]);
 
   const filteredClientRecords = useMemo(() => {
+    let result = clientRecords;
     const s = clientSearch.trim().toLowerCase();
-    if (!s) return clientRecords;
-    return clientRecords.filter(
-      (r) =>
-        r.clientName.toLowerCase().includes(s) ||
-        (r.clientNumber ?? "").toLowerCase().includes(s),
-    );
-  }, [clientRecords, clientSearch]);
+    if (s) {
+      result = result.filter(
+        (r) =>
+          r.clientName.toLowerCase().includes(s) ||
+          (r.clientNumber ?? "").toLowerCase().includes(s),
+      );
+    }
+    if (selectedFilterTagIds.length > 0) {
+      result = result.filter((r) => {
+        const recordTagIds = ((r as any).tags ?? []).map((t: any) => t.tagId || t.tag?.id).filter(Boolean);
+        return selectedFilterTagIds.every((id) => recordTagIds.includes(id));
+      });
+    }
+    return result;
+  }, [clientRecords, clientSearch, selectedFilterTagIds]);
 
   /** Legal entities not linked to any client record yet. */
   const standaloneEntities = useMemo(() => {
@@ -527,6 +540,44 @@ export function ClientRecordManager({
               />
             </div>
           ) : null}
+          {!filterByRecordId && clientTags.length > 0 && (
+            <div className="mb-4 w-full flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-3 dark:border-white/5">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">Filter by Tags:</span>
+              <div className="flex flex-wrap gap-1.5">
+                {clientTags.map((tag) => {
+                  const isSelected = selectedFilterTagIds.includes(tag.id);
+                  return (
+                    <button
+                      key={tag.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedFilterTagIds((prev) =>
+                          isSelected ? prev.filter((id) => id !== tag.id) : [...prev, tag.id]
+                        );
+                      }}
+                      className={cn(
+                        "transition-all duration-200",
+                        isSelected
+                          ? "scale-105 opacity-100 ring-2 ring-indigo-500/20"
+                          : "opacity-50 grayscale hover:opacity-100 hover:grayscale-0 hover:scale-102"
+                      )}
+                    >
+                      <TagPill name={tag.name} color={tag.color} className="font-bold text-[10px]" />
+                    </button>
+                  );
+                })}
+                {selectedFilterTagIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFilterTagIds([])}
+                    className="rounded-full bg-muted/65 hover:bg-muted text-muted-foreground px-2.5 py-0.5 text-[10px] font-bold transition hover:text-foreground"
+                  >
+                    Clear Filters
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
           <Button
             type="button"
             className="h-11 gap-2 rounded-xl bg-indigo-600 px-6 font-bold text-white shadow-lg shadow-indigo-500/20 hover:bg-indigo-700"
@@ -613,7 +664,16 @@ export function ClientRecordManager({
                               <Users className="size-4" />
                             </span>
                             <div className="min-w-0">
-                              <p className="truncate font-semibold text-foreground">{r.clientName}</p>
+                              <div className="flex items-center gap-2">
+                                <p className="truncate font-semibold text-foreground">{r.clientName}</p>
+                                {(r as any).tags && (r as any).tags.length > 0 && (
+                                  <div className="flex flex-wrap gap-1">
+                                    {(r as any).tags.map((t: any) => (
+                                      <TagPill key={t.tag.id} name={t.tag.name} color={t.tag.color} className="text-[9px] py-0 px-1.5 font-bold" />
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
                               <p className="truncate text-[11px] text-muted-foreground">{r.clientNumber || "No client #"}</p>
                             </div>
                           </div>

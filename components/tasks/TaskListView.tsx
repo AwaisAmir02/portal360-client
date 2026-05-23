@@ -12,6 +12,8 @@ import {
   Flag,
 } from "lucide-react";
 
+import { TagPill } from "@/components/tags/TagPill";
+
 const statusLabel: Record<PortalTask["status"], string> = {
   completed: "Completed",
   in_progress: "In Progress",
@@ -91,7 +93,8 @@ export function TaskListView({
                   delay: i * 0.04,
                   duration: 0.25,
                 }}
-                className="group border-b border-border/40 transition-all hover:bg-[#6366F1]/[0.03] dark:border-white/5"
+                className="group border-b border-border/40 transition-all hover:bg-[#6366F1]/[0.03] dark:border-white/5
+"
               >
                 {/* ID */}
                 <td className="px-6 py-4">
@@ -107,45 +110,65 @@ export function TaskListView({
                       {task.title}
                     </p>
 
-                    <p className="text-xs text-muted-foreground">
-                      Task details & workflow
-                    </p>
+                    {task.tags && task.tags.length > 0 ? (
+                      <div className="flex flex-wrap gap-1 py-0.5">
+                        {task.tags.map((t: any) => {
+                          const tag = t.tag;
+                          if (!tag) return null;
+                          return (
+                            <TagPill key={tag.id} name={tag.name} color={tag.color} className="text-[9px] font-bold px-1.5 py-0.5 rounded-md" />
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted-foreground">
+                        Task details & workflow
+                      </p>
+                    )}
                   </div>
                 </td>
 
                 {/* Status */}
                 <td className="px-6 py-4">
-                  <span
-                    className={cn(
-                      "inline-flex rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wide",
-                      !task.customStatus &&
-                      task.status === "completed" &&
-                      "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
-                      !task.customStatus &&
-                      task.status === "in_progress" &&
-                      "bg-blue-500/15 text-blue-700 dark:text-blue-400",
-                      !task.customStatus &&
-                      task.status === "pending" &&
-                      "bg-amber-500/15 text-amber-700 dark:text-amber-400",
-                      !task.customStatus &&
-                      task.status === "review" &&
-                      "bg-violet-500/15 text-violet-700 dark:text-violet-400",
-                      !task.customStatus &&
-                      task.status === "overdue" &&
-                      "bg-red-500/15 text-red-700 dark:text-red-400"
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={cn(
+                        "inline-flex rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wide",
+                        !task.customStatus &&
+                        task.status === "completed" &&
+                        "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+                        !task.customStatus &&
+                        task.status === "in_progress" &&
+                        "bg-blue-500/15 text-blue-700 dark:text-blue-400",
+                        !task.customStatus &&
+                        task.status === "pending" &&
+                        "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+                        !task.customStatus &&
+                        task.status === "review" &&
+                        "bg-violet-500/15 text-violet-700 dark:text-violet-400",
+                        !task.customStatus &&
+                        task.status === "overdue" &&
+                        "bg-red-500/15 text-red-700 dark:text-red-400"
+                      )}
+                      style={
+                        task.customStatus?.color
+                          ? {
+                            backgroundColor: `${task.customStatus.color}1A`,
+                            color: task.customStatus.color,
+                            boxShadow: `inset 0 0 0 1px ${task.customStatus.color}40`,
+                          }
+                          : undefined
+                      }
+                    >
+                      {task.customStatus?.name ?? statusLabel[task.status]}
+                    </span>
+
+                    {task.seriesId && (
+                      <span className="inline-flex rounded-full px-3 py-1 text-[10px] font-bold uppercase tracking-wide bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 border border-indigo-500/20">
+                        Recurring
+                      </span>
                     )}
-                    style={
-                      task.customStatus?.color
-                        ? {
-                          backgroundColor: `${task.customStatus.color}1A`,
-                          color: task.customStatus.color,
-                          boxShadow: `inset 0 0 0 1px ${task.customStatus.color}40`,
-                        }
-                        : undefined
-                    }
-                  >
-                    {task.customStatus?.name ?? statusLabel[task.status]}
-                  </span>
+                  </div>
                 </td>
 
                 {/* Priority */}

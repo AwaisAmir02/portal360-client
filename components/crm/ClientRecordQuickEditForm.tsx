@@ -10,6 +10,9 @@ import { apiErrorMessage } from "@/lib/api-client";
 import { updateClientRecord } from "@/lib/crm/api";
 import type { CrmClientRecordV2Row } from "@/lib/crm/types";
 import { DEFAULT_CLIENT_TYPES } from "@/lib/crm/options";
+import { TagDropdownSelector } from "@/components/tags/TagDropdownSelector";
+import { TagPill } from "@/components/tags/TagPill";
+import { useTags } from "@/hooks/use-tags";
 
 type Props = {
   record: CrmClientRecordV2Row;
@@ -25,6 +28,12 @@ export function ClientRecordQuickEditForm({ record, onSaved, onCancel }: Props) 
   const [clientNumber, setClientNumber] = useState(record.clientNumber ?? "");
   const [imageUrl, setImageUrl] = useState(String(record.profile?.imageUrl ?? ""));
   const [err, setErr] = useState<string | null>(null);
+
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>(() => {
+    return ((record as any).tags ?? []).map((t: any) => t.tagId || t.tag?.id).filter(Boolean);
+  });
+  const { data: allTags = [] } = useTags("CRM_CLIENT");
+  const selectedTags = allTags.filter((t) => selectedTagIds.includes(t.id));
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reset local edit draft when a different record is opened
@@ -104,6 +113,25 @@ export function ClientRecordQuickEditForm({ record, onSaved, onCancel }: Props) 
               </option>
             ))}
           </SelectField>
+        </div>
+        <div className="sm:col-span-2">
+          <label className="mb-1.5 block text-xs font-bold text-muted-foreground uppercase tracking-wide">Client Tags</label>
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-background/30 p-2 dark:border-white/10">
+            <TagDropdownSelector
+              recordId={record.id}
+              selectedTagIds={selectedTagIds}
+              onChange={setSelectedTagIds}
+              module="CRM_CLIENT"
+            />
+            {selectedTagIds.length === 0 && (
+              <span className="text-xs text-muted-foreground/60 italic ml-1">No tags assigned to this client.</span>
+            )}
+            <div className="flex flex-wrap gap-1.5 ml-2">
+              {selectedTags.map((tag) => (
+                <TagPill key={tag.id} name={tag.name} color={tag.color} />
+              ))}
+            </div>
+          </div>
         </div>
       </div>
       <p className="text-[11px] text-muted-foreground">

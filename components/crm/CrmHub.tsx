@@ -44,6 +44,8 @@ import { SelectField } from "@/components/ui/select-field";
 import { CrmSearchableSelect, type CrmSearchableOption } from "@/components/crm/CrmSearchableSelect";
 import { Badge } from "@/components/ui/badge";
 import { ConfirmDialog } from "@/components/common/AppDialog";
+import { TagPill } from "@/components/tags/TagPill";
+import { useTags } from "@/hooks/use-tags";
 import type { LucideIcon } from "lucide-react";
 import {
   Award,
@@ -123,6 +125,8 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
   const [openAddClientRecordModal, setOpenAddClientRecordModal] = useState(false);
   const [showImport, setShowImport] = useState<'crm_entities' | 'crm_contacts' | 'crm_leads' | null>(null);
   const [contactSearch, setContactSearch] = useState("");
+  const { data: contactTags = [] } = useTags("CRM_CONTACT");
+  const [selectedFilterTagIds, setSelectedFilterTagIds] = useState<string[]>([]);
   /** All | linked to entities | directory-only (staff) */
   const [contactScope, setContactScope] = useState<"ALL" | "ON_ENTITIES" | "DIRECTORY">("ALL");
   /** When scope is ON_ENTITIES, optional filter by entity name (empty = all linked). */
@@ -633,6 +637,12 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
       const hay = `${c.firstName ?? ""} ${c.lastName ?? ""} ${c.email ?? ""} ${c.entityName ?? ""} ${dirTag}`.toLowerCase();
       return hay.includes(q || "");
     });
+    if (selectedFilterTagIds.length > 0) {
+      rows = rows.filter((c) => {
+        const recordTagIds = ((c as any).tags ?? []).map((t: any) => t.tagId || t.tag?.id).filter(Boolean);
+        return selectedFilterTagIds.every((id) => recordTagIds.includes(id));
+      });
+    }
     const sorted = [...rows].sort((a, b) => {
       const nameA = `${a.firstName ?? ""} ${a.lastName ?? ""}`.trim();
       const nameB = `${b.firstName ?? ""} ${b.lastName ?? ""}`.trim();
@@ -641,7 +651,7 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
       return nameA.localeCompare(nameB);
     });
     return sorted;
-  }, [contacts, contactSearch, contactScope, contactEntityPick, contactSort]);
+  }, [contacts, contactSearch, contactScope, contactEntityPick, contactSort, selectedFilterTagIds]);
 
   const contactKanbanColumns = useMemo(() => {
     const full = [
@@ -1377,6 +1387,48 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                       </div>
                     </div>
                     <div className="portal-table-wrap border-t border-border/40 pt-4 dark:border-white/10">
+                      {contactTags.length > 0 && (
+                        <div className="mb-4 w-full flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-3 dark:border-white/5">
+                          <span className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">Filter by Tags:</span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {contactTags.map((tag: any) => {
+                              const isSelected = selectedFilterTagIds.includes(tag.id);
+                              return (
+                                <button
+                                  key={tag.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedFilterTagIds((prev) =>
+                                      isSelected ? prev.filter((id) => id !== tag.id) : [...prev, tag.id]
+                                    );
+                                    setTablePage(1);
+                                  }}
+                                  className={cn(
+                                    "transition-all duration-200",
+                                    isSelected
+                                      ? "scale-105 opacity-100 ring-2 ring-indigo-500/20"
+                                      : "opacity-50 grayscale hover:opacity-100 hover:grayscale-0 hover:scale-102"
+                                  )}
+                                >
+                                  <TagPill name={tag.name} color={tag.color} className="font-bold text-[10px]" />
+                                </button>
+                              );
+                            })}
+                            {selectedFilterTagIds.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedFilterTagIds([]);
+                                  setTablePage(1);
+                                }}
+                                className="rounded-full bg-muted/65 hover:bg-muted text-muted-foreground px-2.5 py-0.5 text-[10px] font-bold transition hover:text-foreground"
+                              >
+                                Clear Filters
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
                       {selectedContactIds.length > 0 && (
                         <div className="flex flex-col gap-2 pb-3 ml-3">
                           <p className="text-xs font-medium text-muted-foreground">
@@ -1454,7 +1506,16 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                                         />
                                       </td>
                                       <td className="font-medium text-foreground">
-                                        {`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "—"}
+                                        <div className="flex flex-col gap-1">
+                                          <span>{`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "—"}</span>
+                                          {(c as any).tags && (c as any).tags.length > 0 && (
+                                            <div className="flex flex-wrap gap-1">
+                                              {(c as any).tags.map((t: any) => (
+                                                <TagPill key={t.tag.id} name={t.tag.name} color={t.tag.color} className="text-[9px] py-0 px-1.5 font-bold" />
+                                              ))}
+                                            </div>
+                                          )}
+                                        </div>
                                       </td>
                                       <td className="max-w-[200px] truncate text-muted-foreground">{c.email ?? "—"}</td>
                                       {tc.phone ? <td className="text-muted-foreground">{c.phone ?? "—"}</td> : null}
@@ -1588,9 +1649,18 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                                       setEditContactId(c.id);
                                     }}
                                   >
-                                    <p className="line-clamp-2 font-semibold text-foreground">
-                                      {`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "—"}
-                                    </p>
+                                    <div className="flex flex-col gap-1.5">
+                                      <p className="line-clamp-2 font-semibold text-foreground">
+                                        {`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "—"}
+                                      </p>
+                                      {(c as any).tags && (c as any).tags.length > 0 && (
+                                        <div className="flex flex-wrap gap-1">
+                                          {(c as any).tags.map((t: any) => (
+                                            <TagPill key={t.tag.id} name={t.tag.name} color={t.tag.color} className="text-[9px] py-0 px-1.5 font-bold" />
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
                                     <p className="mt-1 truncate text-sm text-muted-foreground">{c.email ?? "—"}</p>
                                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                                       <Badge variant="outline" className="text-[10px] font-semibold">

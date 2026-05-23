@@ -71,6 +71,8 @@ function filterTasks(
   status: string,
   priority: string,
   scope: string,
+  recurring: string,
+  selectedTagIds: string[],
 ): PortalTask[] {
   const qq = q.trim().toLowerCase();
   return tasks.filter((t) => {
@@ -95,6 +97,13 @@ function filterTasks(
       (t.status === "completed" || t.daysOffset < 0 || t.daysOffset > 7)
     )
       return false;
+    if (recurring === "recurring" && !t.seriesId) return false;
+    if (recurring === "non_recurring" && t.seriesId) return false;
+    if (selectedTagIds.length > 0) {
+      const taskTagIds = (t.tags ?? []).map((tagRel: any) => tagRel.tagId || tagRel.tag?.id).filter(Boolean);
+      const hasAll = selectedTagIds.every((id) => taskTagIds.includes(id));
+      if (!hasAll) return false;
+    }
     return true;
   });
 }
@@ -215,6 +224,8 @@ export function TaskManagementView({
   const [filtersOpen, setFiltersOpen] = React.useState(true);
   const [workspace, setWorkspace] = React.useState("all");
   const [status, setStatus] = React.useState(initialStatus);
+  const [recurring, setRecurring] = React.useState("all");
+  const [selectedTagIds, setSelectedTagIds] = React.useState<string[]>([]);
   const [priority, setPriority] = React.useState("all");
   const [startDate, setStartDate] = React.useState<Date | null>(null);
   const [dueDate, setDueDate] = React.useState<Date | null>(null);
@@ -403,8 +414,8 @@ export function TaskManagementView({
   }, [initialScopeFilter]);
 
   const filtered = React.useMemo(
-    () => filterTasks(portalTasks, query, workspace, status, priority, scope),
-    [portalTasks, query, workspace, status, priority, scope],
+    () => filterTasks(portalTasks, query, workspace, status, priority, scope, recurring, selectedTagIds),
+    [portalTasks, query, workspace, status, priority, scope, recurring, selectedTagIds],
   );
 
   const kpisAll = React.useMemo(() => taskKpis(portalTasks), [portalTasks]);
@@ -489,29 +500,23 @@ export function TaskManagementView({
         ? "list"
         : activeWorksheetView === "gantt"
           ? "ganttchart"
-          : "grid"
+          : activeWorksheetView === "calendar"
+            ? "calendar"
+            : activeWorksheetView === "team"
+              ? "team"
+              : "grid"
     : view;
-  const toolbarActiveStandardView: TaskViewMode | null =
-    isWorksheetScoped &&
-      (activeWorksheetView === "calendar" ||
-        activeWorksheetView === "team" ||
-        activeWorksheetView === "gantt")
-      ? null
-      : resolvedTaskView;
+  const toolbarActiveStandardView: TaskViewMode | null = resolvedTaskView;
   const toolbarExtraViews = isWorksheetScoped
     ? worksheetExtraViews
       .filter((v): v is "calendar" | "team" => v === "calendar" || v === "team")
       .map((id) => ({ id, label: EXTRA_VIEW_OPTIONS.find((x) => x.id === id)?.label ?? id }))
     : [];
-  const toolbarActiveExtraViewId =
-    activeWorksheetView === "calendar" || activeWorksheetView === "team"
-      ? activeWorksheetView
-      : null;
+  const toolbarActiveExtraViewId = null;
   const isCustomWorksheetView =
-    isWorksheetScoped &&
-    (activeWorksheetView === "calendar" ||
-      activeWorksheetView === "team" ||
-      activeWorksheetView === "gantt");
+    resolvedTaskView === "calendar" ||
+    resolvedTaskView === "team" ||
+    resolvedTaskView === "ganttchart";
 
   React.useEffect(() => {
     if (!isWorksheetScoped) return;
@@ -585,6 +590,8 @@ export function TaskManagementView({
     setScope("all");
     setStartDate(null);
     setDueDate(null);
+    setRecurring("all");
+    setSelectedTagIds([]);
   };
 
   if (section === "automation") {
@@ -1067,6 +1074,9 @@ export function TaskManagementView({
                 if (!isWorksheetScoped) { setView(v); return; }
                 if (v === "kanban") { setWorksheetView("kanban"); return; }
                 if (v === "list") { setWorksheetView("list"); return; }
+                if (v === "calendar") { setWorksheetView("calendar"); return; }
+                if (v === "team") { setWorksheetView("team"); return; }
+                if (v === "ganttchart") { setWorksheetView("gantt"); return; }
                 setWorksheetView("grid");
               }}
               activeStandardView={toolbarActiveStandardView}
@@ -1089,9 +1099,13 @@ export function TaskManagementView({
               onAssigned={setAssigned}
               scope={scope}
               onScope={setScope}
+              recurring={recurring}
+              onRecurring={setRecurring}
               onClearFilters={handleClearFilters}
               statsOpen={statsOpen}
               onToggleStats={() => setStatsOpen((v) => !v)}
+              selectedTagIds={selectedTagIds}
+              onSelectedTagIdsChange={setSelectedTagIds}
               viewDropdownOptions={
                 isWorksheetScoped
                   ? EXTRA_VIEW_OPTIONS.map((opt) => ({
@@ -1185,16 +1199,12 @@ export function TaskManagementView({
               ) : (
                 /* Step 2: Render Views based on active view state */
                 <>
-                  {isWorksheetScoped && activeWorksheetView === "calendar" ? (
+                  {resolvedTaskView === "calendar" ? (
                     <motion.div key="calendar" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
                       <TaskCalendarView items={filteredWorksheetItems} onOpenTask={setModalTask} />
                     </motion.div>
-                  ) : isWorksheetScoped && activeWorksheetView === "team" ? (
+                  ) : resolvedTaskView === "team" ? (
                     <motion.div key="team" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
-                      <TaskTeamView items={filteredWorksheetItems} onOpenTask={setModalTask} />
-                    </motion.div>
-                  ) : isWorksheetScoped && activeWorksheetView === "gantt" ? (
-                    <motion.div key="gantt" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
                       <TaskTeamView items={filteredWorksheetItems} onOpenTask={setModalTask} />
                     </motion.div>
                   ) : resolvedTaskView === "grid" ? (

@@ -100,6 +100,7 @@ import { SubtasksSection } from "./SubtasksSection";
 import { BillingItemSelector } from "./BillingItemSelector";
 import { LodgementSelector } from "./LodgementSelector";
 import { TaskTemplatePopover } from "./TaskTemplatePopover";
+import { TagDropdownSelector } from "@/components/tags/TagDropdownSelector";
 import { addToast } from "@heroui/react";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -974,10 +975,10 @@ export function TaskDetailModal({
                       </div>
 
                       {/* Recurring Status Flag */}
-                      {detail?.isRecurring && (
+                      {(detail?.seriesId || task.seriesId) && (
                         <>
                           <span className="text-muted-foreground/40 text-xs">•</span>
-                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-600 dark:bg-amber-500/20 dark:text-amber-400">
+                          <span className="inline-flex items-center gap-1 rounded-md bg-indigo-500/10 px-2 py-0.5 text-[11px] font-medium text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400 border border-indigo-500/20">
                             <RefreshCw className="size-2.5 animate-[spin_4s_linear_infinite]" />
                             Recurring
                           </span>
@@ -1826,6 +1827,40 @@ function DetailsTab(props: {
           ) : (
             <span className="text-sm text-muted-foreground">None assigned</span>
           )}
+        </PropertyRow>
+
+        {/* Tags */}
+        <PropertyRow icon={BookmarkPlus} label="Tags" alignTop>
+          <div className="flex flex-col gap-1.5">
+            <TagDropdownSelector
+              module="TASK"
+              assignedTagIds={(effectiveDetail as any).tags?.map((t: any) => t.tagId) ?? []}
+              onAssign={(tagId) => {
+                apiPost("/api/tags/assign", {
+                  module: "TASK",
+                  recordId: task.id,
+                  tagId,
+                }).then(() => {
+                  void qc.invalidateQueries({ queryKey: ["tasks"] });
+                  void qc.invalidateQueries({ queryKey: ["tasks", "detail", task.id] });
+                  void qc.invalidateQueries({ queryKey: qk.tasks() });
+                  void qc.invalidateQueries({ queryKey: ["dashboard"] });
+                });
+              }}
+              onUnassign={(tagId) => {
+                apiPost("/api/tags/unassign", {
+                  module: "TASK",
+                  recordId: task.id,
+                  tagId,
+                }).then(() => {
+                  void qc.invalidateQueries({ queryKey: ["tasks"] });
+                  void qc.invalidateQueries({ queryKey: ["tasks", "detail", task.id] });
+                  void qc.invalidateQueries({ queryKey: qk.tasks() });
+                  void qc.invalidateQueries({ queryKey: ["dashboard"] });
+                });
+              }}
+            />
+          </div>
         </PropertyRow>
 
         {/* Track time */}

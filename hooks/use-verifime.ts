@@ -120,6 +120,8 @@ export type VerifimeOnboardingStatus = {
   consentGiven: boolean;
   paymentDone: boolean;
   isComplete: boolean;
+  isPaymentEnabled?: boolean;
+  connection?: any;
 };
 
 export type VerifimeProgramInfo = {
@@ -144,6 +146,7 @@ export type VerifimeConnectionDetail = {
     totalOrders: number;
     totalSpent: number;
     verifimeOrgCode: string | null;
+    onboardingStatus: string | null;
     riskMappings: {
       recommendedChecks: string[];
       otherChecks: string[];
@@ -431,13 +434,18 @@ export function useVerifimeOnboardingInitMutation() {
 export function useVerifimeUploadProgramMutation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (file: File) => {
+    mutationFn: async (payload: { programFile: File; certFile: File; idFile: File }) => {
       const form = new FormData();
-      form.append("file", file);
+      form.append("programFile", payload.programFile);
+      form.append("certFile", payload.certFile);
+      form.append("idFile", payload.idFile);
       const raw = await apiPostForm<ApiSuccessEnvelope<{ aiSummary: string; riskFactorsCount: number }>>("/api/verifime/onboarding/upload-program", form);
       return unwrapApiData(raw);
     },
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: verifimeQk.onboardingStatus }); },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: verifimeQk.onboardingStatus });
+      void qc.invalidateQueries({ queryKey: verifimeQk.program });
+    },
   });
 }
 
@@ -474,7 +482,7 @@ export function useVerifimeFinalizeMutation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      const raw = await apiPost<ApiSuccessEnvelope<{ activated: boolean; recommendedChecksCount: number }>, Record<string, never>>("/api/verifime/onboarding/finalize", {});
+      const raw = await apiPost<ApiSuccessEnvelope<{ activated?: boolean; recommendedChecksCount?: number; isActive?: boolean; status?: string; message?: string }>, Record<string, never>>("/api/verifime/onboarding/finalize", {});
       return unwrapApiData(raw);
     },
     onSuccess: () => {
@@ -524,6 +532,20 @@ export function useVerifimeDisconnectMutation() {
   return useMutation({
     mutationFn: async () => {
       const raw = await apiPost<ApiSuccessEnvelope<{ disconnected: boolean }>, Record<string, never>>("/api/verifime/disconnect", {});
+      return unwrapApiData(raw);
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: verifimeQk.connection });
+      void qc.invalidateQueries({ queryKey: verifimeQk.onboardingStatus });
+    },
+  });
+}
+
+export function useVerifimeConnectMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: { verifimeOrgCode: string }) => {
+      const raw = await apiPost<ApiSuccessEnvelope<{ activated: boolean }>, typeof payload>("/api/verifime/connect", payload);
       return unwrapApiData(raw);
     },
     onSuccess: () => {

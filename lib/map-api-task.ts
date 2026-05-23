@@ -86,6 +86,7 @@ export function mapApiTaskToPortal(t: ApiTaskRow): PortalTask {
     status,
     priority: mapPriority(t.priority),
     dueLabel,
+    dueDate: t.dueDate ?? null,
     worksheet: t.worksheet?.name ?? "Worksheet",
     createdDaysAgo,
     daysOffset,
@@ -97,5 +98,6 @@ export function mapApiTaskToPortal(t: ApiTaskRow): PortalTask {
     apiStatus: t.status,
     customStatusId: t.customStatusId ?? null,
     customStatus: t.customStatus ?? null,
+    tags: t.tags ?? [],
   };
 }

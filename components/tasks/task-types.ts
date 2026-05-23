@@ -16,6 +16,7 @@ export type PortalTask = {
   status: TaskStatus;
   priority: TaskPriority;
   dueLabel: string;
+  dueDate?: string | null;
   worksheet: string;
   createdDaysAgo: number;
   /** Positive = days until due; negative = overdue by that many days */
@@ -38,4 +39,12 @@ export type PortalTask = {
     awaitingClientApproval: boolean;
     awaitingInternalApproval: boolean;
   } | null;
+  tags?: Array<{
+    tagId: string;
+    tag?: {
+      id: string;
+      name: string;
+      color: string;
+    };
+  }>;
 };

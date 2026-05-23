@@ -7,6 +7,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { Building2, FileText, Landmark, MapPin, User, Plus, Upload } from "lucide-react";
 import { useCrmEntities, useCrmDirectoryContacts, useCrmEntityDetail } from "@/hooks/crm/use-crm";
 import { useCrmMutations } from "@/hooks/crm/use-crm";
+import { TagDropdownSelector } from "@/components/tags/TagDropdownSelector";
+import { TagPill } from "@/components/tags/TagPill";
+import { useTags } from "@/hooks/use-tags";
 import {
   Dialog,
   DialogContent,
@@ -203,6 +206,16 @@ export function EntityEditForm(props: {
   const [ownPct, setOwnPct] = useState("");
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
+
+  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  useEffect(() => {
+    if (detailRaw?.tags) {
+      setSelectedTagIds(detailRaw.tags.map((t: any) => t.tagId || t.tag?.id).filter(Boolean));
+    }
+  }, [detailRaw]);
+
+  const { data: allTags = [] } = useTags("CRM_ENTITY");
+  const selectedTags = allTags.filter((t) => selectedTagIds.includes(t.id));
 
   const entityTypeUpper = String(
     (detail as { entityType?: string } | undefined)?.entityType ??
@@ -413,6 +426,25 @@ export function EntityEditForm(props: {
                 {...form.register("notes")}
               />
             </label>
+            <div className="md:col-span-2 mt-2">
+              <span className="mb-1.5 block text-[11px] font-bold text-muted-foreground uppercase tracking-wide">Entity Tags</span>
+              <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-background/30 p-2 dark:border-white/10">
+                <TagDropdownSelector
+                  recordId={props.entityId}
+                  selectedTagIds={selectedTagIds}
+                  onChange={setSelectedTagIds}
+                  module="CRM_ENTITY"
+                />
+                {selectedTagIds.length === 0 && (
+                  <span className="text-xs text-muted-foreground/60 italic ml-1">No tags assigned to this entity.</span>
+                )}
+                <div className="flex flex-wrap gap-1.5 ml-2">
+                  {selectedTags.map((tag) => (
+                    <TagPill key={tag.id} name={tag.name} color={tag.color} />
+                  ))}
+                </div>
+              </div>
+            </div>
           </CardContent>
         </Card>
 

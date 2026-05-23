@@ -5,10 +5,12 @@ import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { BarChart2, CalendarRange, ChevronDown, Columns3, Filter, LayoutGrid, List, Loader2, Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import { BarChart2, CalendarRange, ChevronDown, Columns3, Filter, LayoutGrid, List, Loader2, Plus, Search, SlidersHorizontal, Users, X } from "lucide-react";
 import { useTaskStatusesQuery } from "@/hooks/use-task-statuses";
+import { useTags } from "@/hooks/use-tags";
+import { TagPill } from "@/components/tags/TagPill";
 
-export type TaskViewMode = "grid" | "list" | "ganttchart" | "kanban";
+export type TaskViewMode = "grid" | "list" | "ganttchart" | "kanban" | "calendar" | "team";
 
 function statusNameToValue(name: string): string {
   return name.toLowerCase().replace(/\s+/g, "_");
@@ -38,12 +40,16 @@ type Props = {
   onAssigned: (v: string) => void;
   scope: string;
   onScope: (v: string) => void;
+  recurring: string;
+  onRecurring: (v: string) => void;
   onClearFilters: () => void; // new filtter for clearing all filters at oncee
   statsOpen: boolean;
   onToggleStats: () => void;
   viewDropdownOptions?: Array<{ id: string; label: string; added: boolean }>;
   onAddView?: (id: string) => void;
   isViewSwitching?: boolean;
+  selectedTagIds?: string[];
+  onSelectedTagIdsChange?: (ids: string[]) => void;
   // startDate: Date | null;
   // onStartDateChange: (date: Date | null) => void;
   // dueDate: Date | null;
@@ -74,12 +80,16 @@ export function TaskFiltersToolbar(props: Props) {
     onAssigned,
     scope,
     onScope,
+    recurring,
+    onRecurring,
     onClearFilters,
     statsOpen,
     onToggleStats,
     viewDropdownOptions,
     onAddView,
     isViewSwitching = false,
+    selectedTagIds = [],
+    onSelectedTagIdsChange,
     // startDate,
     // onStartDateChange,
     // dueDate,
@@ -87,6 +97,7 @@ export function TaskFiltersToolbar(props: Props) {
   } = props;
   
   const { data: statuses, isLoading: statusesLoading } = useTaskStatusesQuery();
+  const { data: taskTags = [] } = useTags("TASK");
   const activeView = activeStandardView ?? view;
 
   const [viewMenuOpen, setViewMenuOpen] = React.useState(false);
@@ -107,7 +118,9 @@ export function TaskFiltersToolbar(props: Props) {
     priority !== "all" ||
     assigned !== "all" ||
     scope !== "all" ||
-    query !== "";
+    query !== "" ||
+    recurring !== "all" ||
+    selectedTagIds.length > 0;
   //  ||
   // !!startDate ||
   // !!dueDate;
@@ -212,6 +225,32 @@ export function TaskFiltersToolbar(props: Props) {
                   <Columns3 className="size-3.5" />
                   Kanban
                 </button>
+                <button
+                  type="button"
+                  onClick={() => onViewChange("calendar")}
+                  className={cn(
+                    "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition",
+                    activeView === "calendar"
+                      ? "bg-background text-foreground shadow-sm dark:bg-neutral-800"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <CalendarRange className="size-3.5" />
+                  Calendar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onViewChange("team")}
+                  className={cn(
+                    "inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition",
+                    activeView === "team"
+                      ? "bg-background text-foreground shadow-sm dark:bg-neutral-800"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <Users className="size-3.5" />
+                  Team
+                </button>
                 {extraViewOptions.map((opt) => (
                   <button
                     key={opt.id}
@@ -288,7 +327,7 @@ export function TaskFiltersToolbar(props: Props) {
 
       {
         filtersOpen ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5 items-end">
+          <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 items-end">
             <label className="flex flex-col gap-1 text-[13px]">
               <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                 <Filter className="size-3" /> Worksheet
@@ -367,8 +406,58 @@ export function TaskFiltersToolbar(props: Props) {
                 <option value="due_7d">Due in next 7 days</option>
               </SelectField>
             </label>
+            <label className="flex flex-col gap-1 text-[13px]">
+              <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                <Filter className="size-3" /> Recurring
+              </span>
+              <SelectField
+                className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
+                value={recurring}
+                onChange={(e) => onRecurring(e.target.value)}
+              >
+                <option value="all">All Tasks</option>
+                <option value="recurring">Recurring Only</option>
+                <option value="non_recurring">Non-Recurring Only</option>
+              </SelectField>
+            </label>
 
-            <div className="lg:col-span-5 flex justify-end">
+            {taskTags.length > 0 && (
+              <div className="md:col-span-3 lg:col-span-6 flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-2.5 dark:border-white/5">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                  <Filter className="size-3" /> Filter by Tags:
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {taskTags.map((tag) => {
+                    const isSelected = selectedTagIds.includes(tag.id);
+                    return (
+                      <button
+                        key={tag.id}
+                        type="button"
+                        onClick={() => {
+                          if (onSelectedTagIdsChange) {
+                            onSelectedTagIdsChange(
+                              isSelected
+                                ? selectedTagIds.filter((id) => id !== tag.id)
+                                : [...selectedTagIds, tag.id]
+                            );
+                          }
+                        }}
+                        className={cn(
+                          "transition-all duration-200",
+                          isSelected
+                            ? "scale-105 opacity-100 ring-2 ring-indigo-500/20"
+                            : "opacity-50 grayscale hover:opacity-100 hover:grayscale-0 hover:scale-102"
+                        )}
+                      >
+                        <TagPill name={tag.name} color={tag.color} className="font-bold text-[10px]" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="md:col-span-3 lg:col-span-6 flex justify-end">
               {hasActiveFilters && (
                 <Button
                   type="button"

@@ -4,6 +4,9 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
+import { TagDropdownSelector } from "@/components/tags/TagDropdownSelector";
+import { TagPill } from "@/components/tags/TagPill";
+import { useTags } from "@/hooks/use-tags";
 import {
   useAddCommunicationFolderMemberMutation,
   useCommunicationFolderDetailQuery,
@@ -85,6 +88,10 @@ export function CommunicationClientFilesView({
   const [selectedFolderId, setSelectedFolderId] = React.useState<string | null>(
     null,
   );
+  const { data: folderTags = [] } = useTags("FOLDER");
+  const { data: fileTags = [] } = useTags("FILE");
+  const [selectedFolderTagId, setSelectedFolderTagId] = React.useState<string | null>(null);
+  const [selectedFileTagId, setSelectedFileTagId] = React.useState<string | null>(null);
   const [shareMessage, setShareMessage] = React.useState<string | null>(null);
   const [sortField, setSortField] = React.useState<SortField>("date");
   const [sortDir, setSortDir] = React.useState<SortDir>("desc");
@@ -106,13 +113,21 @@ export function CommunicationClientFilesView({
 
   const filteredFolders = React.useMemo(() => {
     const term = search.trim().toLowerCase();
-    if (!term) return folders;
-    return folders.filter((folder) =>
-      [folder.name, folder.description ?? ""].some((value) =>
-        value.toLowerCase().includes(term),
-      ),
-    );
-  }, [folders, search]);
+    let result = folders;
+    if (term) {
+      result = result.filter((folder) =>
+        [folder.name, folder.description ?? ""].some((value) =>
+          value.toLowerCase().includes(term),
+        ),
+      );
+    }
+    if (selectedFolderTagId) {
+      result = result.filter((folder) =>
+        folder.tagsRelation?.some((tr) => tr.tagId === selectedFolderTagId),
+      );
+    }
+    return result;
+  }, [folders, search, selectedFolderTagId]);
 
   React.useEffect(() => {
     setSelectedFolderId((prev) => {
@@ -134,7 +149,13 @@ export function CommunicationClientFilesView({
   } = useCommunicationFolderFilesQuery(selectedFolderId);
 
   const recentFiles = React.useMemo(() => {
-    const sorted = [...files].sort((a, b) => {
+    let result = [...files];
+    if (selectedFileTagId) {
+      result = result.filter((file) =>
+        file.tagsRelation?.some((tr) => tr.tagId === selectedFileTagId),
+      );
+    }
+    const sorted = result.sort((a, b) => {
       let cmp = 0;
       if (sortField === "name") cmp = a.fileName.localeCompare(b.fileName);
       else if (sortField === "size") cmp = (a.sizeBytes ?? 0) - (b.sizeBytes ?? 0);
@@ -142,7 +163,7 @@ export function CommunicationClientFilesView({
       return sortDir === "asc" ? cmp : -cmp;
     });
     return sorted;
-  }, [files, sortField, sortDir]);
+  }, [files, sortField, sortDir, selectedFileTagId]);
 
   const toggleSort = (field: SortField) => {
     if (sortField === field) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
@@ -368,6 +389,42 @@ export function CommunicationClientFilesView({
               onChange={(event) => setSearch(event.target.value)}
             />
           </div>
+          {folderTags.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-1 pb-2 border-b border-border/40 dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => setSelectedFolderTagId(null)}
+                className={cn(
+                  "rounded-lg px-2 py-0.5 text-[10px] font-semibold border transition",
+                  !selectedFolderTagId
+                    ? "bg-foreground text-background border-transparent"
+                    : "bg-background/80 text-muted-foreground border-border/60 hover:bg-muted/70 dark:border-white/10 dark:bg-white/[0.04]"
+                )}
+              >
+                All
+              </button>
+              {folderTags.map((tag) => {
+                const isSelected = selectedFolderTagId === tag.id;
+                return (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    onClick={() => setSelectedFolderTagId(isSelected ? null : tag.id)}
+                    className={cn(
+                      "rounded-lg px-2 py-0.5 text-[10px] font-semibold border transition"
+                    )}
+                    style={{
+                      backgroundColor: isSelected ? tag.color : `${tag.color}15`,
+                      borderColor: isSelected ? tag.color : `${tag.color}35`,
+                      color: isSelected ? "#fff" : tag.color,
+                    }}
+                  >
+                    {tag.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <div className="mt-4 space-y-2">
             {filteredFolders.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border/60 px-4 py-10 text-center text-sm text-muted-foreground dark:border-white/10">
@@ -396,6 +453,18 @@ export function CommunicationClientFilesView({
                       <span className="block truncate text-sm font-semibold text-foreground">
                         {folder.name}
                       </span>
+                      {folder.tagsRelation && folder.tagsRelation.length > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {folder.tagsRelation.map(({ id, tag }) => (
+                            <TagPill
+                              key={id}
+                              name={tag.name}
+                              color={tag.color}
+                              className="text-[9px] px-1.5 py-0"
+                            />
+                          ))}
+                        </div>
+                      )}
                       <span className="mt-1 block line-clamp-2 text-xs text-muted-foreground">
                         {folder.description?.trim() || "Shared client files"}
                       </span>
@@ -414,9 +483,31 @@ export function CommunicationClientFilesView({
         <div className="rounded-3xl border border-border/60 bg-card/95 p-4 shadow-sm dark:border-white/10 dark:bg-neutral-950/70">
           <div className="flex flex-col gap-3 border-b border-border/60 pb-4 dark:border-white/10 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <p className="text-lg font-semibold tracking-tight text-foreground">
-                {selectedFolder?.name ?? "Recent files"}
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-lg font-semibold tracking-tight text-foreground">
+                  {selectedFolder?.name ?? "Recent files"}
+                </p>
+                {selectedFolder && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {selectedFolder.tagsRelation?.map(({ id, tag }) => (
+                      <TagPill key={id} name={tag.name} color={tag.color} className="text-[10px] px-1.5 py-0.5" />
+                    ))}
+                    {canManage && (
+                      <TagDropdownSelector
+                        module="FOLDER"
+                        recordId={selectedFolder.id}
+                        selectedTagIds={selectedFolder.tagsRelation?.map((t) => t.tagId) ?? []}
+                        trigger={
+                          <button className="flex h-5 items-center gap-1 rounded-full border border-dashed border-border/60 px-2 py-0 text-[10px] text-muted-foreground hover:bg-muted/70 dark:border-white/10 dark:hover:bg-white/[0.04]">
+                            <Plus className="h-3 w-3" />
+                            Tag folder
+                          </button>
+                        }
+                      />
+                    )}
+                  </div>
+                )}
+              </div>
               <p className="mt-1 text-sm text-muted-foreground">
                 {selectedFolder?.description?.trim() ||
                   "Open or share files from the selected client folder."}
@@ -456,7 +547,7 @@ export function CommunicationClientFilesView({
               <div className="rounded-2xl border border-dashed border-border/60 px-4 py-12 text-center text-sm text-muted-foreground dark:border-white/10">
                 Select a folder to view files.
               </div>
-            ) : recentFiles.length === 0 ? (
+            ) : files.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border/60 px-4 py-12 text-center dark:border-white/10">
                 <p className="text-sm font-medium text-foreground">
                   No files in this folder yet
@@ -467,47 +558,106 @@ export function CommunicationClientFilesView({
               </div>
             ) : (
               <>
-                {/* Sort controls */}
-                <div className="mb-3 flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span className="font-medium">Sort:</span>
-                  {(["name", "date", "size"] as SortField[]).map((f) => (
+                {fileTags.length > 0 && (
+                  <div className="mb-4 flex flex-wrap gap-1.5 pb-2 border-b border-border/40 dark:border-white/10">
                     <button
-                      key={f}
                       type="button"
-                      onClick={() => toggleSort(f)}
+                      onClick={() => setSelectedFileTagId(null)}
                       className={cn(
-                        "flex items-center gap-1 rounded-lg border px-2 py-1 capitalize transition",
-                        sortField === f
-                          ? "border-[#5468ff]/40 bg-[#5468ff]/10 font-semibold text-[#5468ff]"
-                          : "border-border/50 hover:bg-muted/60",
+                        "rounded-lg px-2 py-0.5 text-[10px] font-semibold border transition",
+                        !selectedFileTagId
+                          ? "bg-foreground text-background border-transparent"
+                          : "bg-background/80 text-muted-foreground border-border/60 hover:bg-muted/70 dark:border-white/10 dark:bg-white/[0.04]"
                       )}
                     >
-                      {f}
-                      {sortField === f && <ArrowUpDown className="size-3" />}
+                      All Files
                     </button>
-                  ))}
-                </div>
-                <div className="space-y-2">
-                  {recentFiles.map((file) => {
-                    const FileIcon = getFileIcon(file.fileName, file.mimeType);
-                    return (
-                      <div
-                        key={file.id}
-                        className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-background/75 px-4 py-3 transition hover:border-[#5468ff]/30 hover:bg-[#5468ff]/5 dark:border-white/10 dark:bg-white/[0.04] sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="flex min-w-0 items-start gap-3">
-                          <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[#5468ff]/12 text-[#8ea1ff]">
-                            <FileIcon className="size-5" />
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-foreground">
-                              {file.fileName}
-                            </p>
-                            <p className="mt-1 text-xs text-muted-foreground">
-                              {formatBytes(file.sizeBytes ?? 0)} · {new Date(file.updatedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
-                            </p>
-                          </div>
-                        </div>
+                    {fileTags.map((tag) => {
+                      const isSelected = selectedFileTagId === tag.id;
+                      return (
+                        <button
+                          key={tag.id}
+                          type="button"
+                          onClick={() => setSelectedFileTagId(isSelected ? null : tag.id)}
+                          className={cn(
+                            "rounded-lg px-2 py-0.5 text-[10px] font-semibold border transition"
+                          )}
+                          style={{
+                            backgroundColor: isSelected ? tag.color : `${tag.color}15`,
+                            borderColor: isSelected ? tag.color : `${tag.color}35`,
+                            color: isSelected ? "#fff" : tag.color,
+                          }}
+                        >
+                          {tag.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                {recentFiles.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-border/60 px-4 py-10 text-center text-sm text-muted-foreground dark:border-white/10">
+                    No files match this tag filter.
+                  </div>
+                ) : (
+                  <>
+                    <div className="mb-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <span className="font-medium">Sort:</span>
+                      {(["name", "date", "size"] as SortField[]).map((f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          onClick={() => toggleSort(f)}
+                          className={cn(
+                            "flex items-center gap-1 rounded-lg border px-2 py-1 capitalize transition",
+                            sortField === f
+                              ? "border-[#5468ff]/40 bg-[#5468ff]/10 font-semibold text-[#5468ff]"
+                              : "border-border/50 hover:bg-muted/60",
+                          )}
+                        >
+                          {f}
+                          {sortField === f && <ArrowUpDown className="size-3" />}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="space-y-2">
+                      {recentFiles.map((file) => {
+                        const FileIcon = getFileIcon(file.fileName, file.mimeType);
+                        return (
+                          <div
+                            key={file.id}
+                            className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-background/75 px-4 py-3 transition hover:border-[#5468ff]/30 hover:bg-[#5468ff]/5 dark:border-white/10 dark:bg-white/[0.04] sm:flex-row sm:items-center sm:justify-between"
+                          >
+                            <div className="flex min-w-0 items-start gap-3">
+                              <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-[#5468ff]/12 text-[#8ea1ff]">
+                                <FileIcon className="size-5" />
+                              </span>
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <p className="truncate text-sm font-semibold text-foreground">
+                                    {file.fileName}
+                                  </p>
+                                  {file.tagsRelation?.map(({ id, tag }) => (
+                                    <TagPill key={id} name={tag.name} color={tag.color} className="text-[9px] px-1.5 py-0" />
+                                  ))}
+                                  {canManage && (
+                                    <TagDropdownSelector
+                                      module="FILE"
+                                      recordId={file.id}
+                                      selectedTagIds={file.tagsRelation?.map((t) => t.tagId) ?? []}
+                                      trigger={
+                                        <button className="flex h-4 items-center gap-1 rounded-full border border-dashed border-border/60 px-1 py-0 text-[9px] text-muted-foreground hover:bg-muted/70 dark:border-white/10 dark:hover:bg-white/[0.04]">
+                                          <Plus className="h-2.5 w-2.5" />
+                                          Tag
+                                        </button>
+                                      }
+                                    />
+                                  )}
+                                </div>
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                  {formatBytes(file.sizeBytes ?? 0)} · {new Date(file.updatedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
+                                </p>
+                              </div>
+                            </div>
                         <div className="flex shrink-0 items-center gap-2">
                           <a
                             href={file.fileUrl}
@@ -543,6 +693,8 @@ export function CommunicationClientFilesView({
                 </div>
               </>
             )}
+          </>
+        )}
           </div>
         </div>
       </div>

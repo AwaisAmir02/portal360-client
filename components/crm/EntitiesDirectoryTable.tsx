@@ -20,6 +20,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { TagPill } from "@/components/tags/TagPill";
+import { useTags } from "@/hooks/use-tags";
 
 interface EntityRow {
   id: string;
@@ -71,15 +73,29 @@ export function EntitiesDirectoryTable({
     setCurrentPage(1);
   };
 
+  const { data: entityTags = [] } = useTags("CRM_ENTITY");
+  const [selectedFilterTagIds, setSelectedFilterTagIds] = useState<string[]>([]);
+
   // Filter & Search Logic
   const filteredEntities = useMemo(() => {
-    return entities.filter((e) => {
-      const matchName = e.entityName.toLowerCase().includes(searchTerm.toLowerCase());
-      const matchType = (e.entityType || "").toLowerCase().includes(searchTerm.toLowerCase());
-      const matchReg = (e.acn || e.abn || "").toLowerCase().includes(searchTerm.toLowerCase());
-      return matchName || matchType || matchReg;
-    });
-  }, [entities, searchTerm]);
+    let result = entities;
+    if (searchTerm.trim()) {
+      const query = searchTerm.toLowerCase();
+      result = result.filter((e) => {
+        const matchName = e.entityName.toLowerCase().includes(query);
+        const matchType = (e.entityType || "").toLowerCase().includes(query);
+        const matchReg = (e.acn || e.abn || "").toLowerCase().includes(query);
+        return matchName || matchType || matchReg;
+      });
+    }
+    if (selectedFilterTagIds.length > 0) {
+      result = result.filter((e) => {
+        const recordTagIds = (e.tags ?? []).map((t: any) => t.tagId || t.tag?.id).filter(Boolean);
+        return selectedFilterTagIds.every((id) => recordTagIds.includes(id));
+      });
+    }
+    return result;
+  }, [entities, searchTerm, selectedFilterTagIds]);
 
   // Sort Logic
   const sortedEntities = useMemo(() => {
@@ -154,6 +170,49 @@ export function EntitiesDirectoryTable({
         </Button>
       </div>
 
+      {entityTags.length > 0 && (
+        <div className="w-full flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-3 dark:border-white/5">
+          <span className="text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">Filter by Tags:</span>
+          <div className="flex flex-wrap gap-1.5">
+            {entityTags.map((tag) => {
+              const isSelected = selectedFilterTagIds.includes(tag.id);
+              return (
+                <button
+                  key={tag.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedFilterTagIds((prev) =>
+                      isSelected ? prev.filter((id) => id !== tag.id) : [...prev, tag.id]
+                    );
+                    setCurrentPage(1);
+                  }}
+                  className={cn(
+                    "transition-all duration-200",
+                    isSelected
+                      ? "scale-105 opacity-100 ring-2 ring-indigo-500/20"
+                      : "opacity-50 grayscale hover:opacity-100 hover:grayscale-0 hover:scale-102"
+                  )}
+                >
+                  <TagPill name={tag.name} color={tag.color} className="font-bold text-[10px]" />
+                </button>
+              );
+            })}
+            {selectedFilterTagIds.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedFilterTagIds([]);
+                  setCurrentPage(1);
+                }}
+                className="rounded-full bg-muted/65 hover:bg-muted text-muted-foreground px-2.5 py-0.5 text-[10px] font-bold transition hover:text-foreground"
+              >
+                Clear Filters
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Main Table Card Layout */}
       <div className="rounded-2xl border border-border/50 bg-card overflow-hidden shadow-sm">
         <div className="overflow-x-auto">
@@ -221,11 +280,20 @@ export function EntitiesDirectoryTable({
                     className="hover:bg-muted/10 transition-colors group cursor-pointer"
                     onClick={() => onViewDetails(e.id)}
                   >
-                    <td className="px-5 py-3 font-bold text-foreground max-w-[200px] truncate">
-                      <span className="flex items-center gap-2">
-                        <span className="text-base shrink-0">🏢</span>
-                        <span className="truncate">{e.entityName}</span>
-                      </span>
+                    <td className="px-5 py-3 font-bold text-foreground max-w-[220px]">
+                      <div className="flex flex-col gap-1">
+                        <span className="flex items-center gap-2">
+                          <span className="text-base shrink-0">🏢</span>
+                          <span className="truncate">{e.entityName}</span>
+                        </span>
+                        {e.tags && e.tags.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {e.tags.map((t: any) => (
+                              <TagPill key={t.tag.id} name={t.tag.name} color={t.tag.color} className="text-[9px] py-0 px-1.5 font-bold" />
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </td>
                     <td className="px-5 py-3 font-semibold text-muted-foreground uppercase tracking-wide text-[10px]">
                       {(e.entityType || "Company").replace(/_/g, " ")}

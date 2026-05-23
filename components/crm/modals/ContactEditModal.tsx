@@ -10,6 +10,9 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCrmDirectoryContacts, useCrmEntities, useCrmContactProfile, useCrmMutations } from "@/hooks/crm/use-crm";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
+import { TagDropdownSelector } from "@/components/tags/TagDropdownSelector";
+import { TagPill } from "@/components/tags/TagPill";
+import { useTags } from "@/hooks/use-tags";
 import { qk } from "@/lib/query-keys";
 import {
   Loader2, ShieldCheck, User2, MapPin, Briefcase, FileBadge,
@@ -89,6 +92,19 @@ export function ContactEditModal({ open, onClose, contactId, entityContextId }: 
   const [portalPasswordDraft, setPortalPasswordDraft] = React.useState("");
   const [hadPortalAccess, setHadPortalAccess] = React.useState(false);
   const [saveError, setSaveError] = React.useState<string | null>(null);
+
+  const [selectedTagIds, setSelectedTagIds] = React.useState<string[]>([]);
+  React.useEffect(() => {
+    const contactTags = (contact as any)?.tags;
+    if (contactTags) {
+      setSelectedTagIds(contactTags.map((t: any) => t.tagId || t.tag?.id).filter(Boolean));
+    } else {
+      setSelectedTagIds([]);
+    }
+  }, [contact]);
+
+  const { data: allTags = [] } = useTags("CRM_CONTACT");
+  const selectedTags = allTags.filter((t) => selectedTagIds.includes(t.id));
 
   React.useEffect(() => {
     if (contact) {
@@ -1025,6 +1041,25 @@ export function ContactEditModal({ open, onClose, contactId, entityContextId }: 
                   <div className="flex items-center gap-3 pt-2">
                     <Switch checked={formData.sensitivityFlag || false} onCheckedChange={(v) => handleChange("sensitivityFlag", v)} />
                     <Label className="text-amber-700 dark:text-amber-400">Sensitivity Flag</Label>
+                  </div>
+                  <div className="col-span-full space-y-1.5 pt-2">
+                    <Label className="flex items-center gap-1.5 font-bold uppercase tracking-wide text-xs">Contact Tags</Label>
+                    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-background/30 p-2 dark:border-white/10">
+                      <TagDropdownSelector
+                        recordId={contactId || undefined}
+                        selectedTagIds={selectedTagIds}
+                        onChange={setSelectedTagIds}
+                        module="CRM_CONTACT"
+                      />
+                      {selectedTagIds.length === 0 && (
+                        <span className="text-xs text-muted-foreground/60 italic ml-1">No tags assigned to this contact.</span>
+                      )}
+                      <div className="flex flex-wrap gap-1.5 ml-2">
+                        {selectedTags.map((tag) => (
+                          <TagPill key={tag.id} name={tag.name} color={tag.color} />
+                        ))}
+                      </div>
+                    </div>
                   </div>
                   <div className="col-span-full space-y-1.5 pt-2">
                     <Label>

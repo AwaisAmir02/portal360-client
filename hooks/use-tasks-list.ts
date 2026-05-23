@@ -53,6 +53,14 @@ export type ApiTaskRow = {
   /** Original date slot for this instance (new model) */
   occurrenceDate?: string | null;
   isMaterialized?: boolean | null;
+  tags?: Array<{
+    tagId: string;
+    tag?: {
+      id: string;
+      name: string;
+      color: string;
+    };
+  }>;
 };
 
 export type TasksListFilters = {
@@ -149,6 +157,7 @@ export function useUpdateTaskMutation() {
         dueDate: string;
         startDate: string;
         endDate: string;
+        assignedToIds: string[];
       }>;
     }) => {
       try {
@@ -158,7 +167,57 @@ export function useUpdateTaskMutation() {
         throw new Error(apiErrorMessage(e));
       }
     },
-    onSuccess: () => {
+    onMutate: async ({ id, patch }) => {
+      // Cancel any outgoing refetches for tasks so they don't overwrite our optimistic update
+      await qc.cancelQueries({ queryKey: ["tasks"] });
+
+      // Get all active task list queries and update them optimistically
+      const queries = qc.getQueriesData({ queryKey: ["tasks", "list"] });
+      const previousQueries: Array<[any, any]> = [];
+
+      for (const [queryKey, oldData] of queries) {
+        if (oldData) {
+          previousQueries.push([queryKey, oldData]);
+          qc.setQueryData(queryKey, (old: any) => {
+            if (!old) return old;
+            return {
+              ...old,
+              items: old.items?.map((item: any) => {
+                if (item.id === id) {
+                  // Resolve custom status if it's changing, otherwise just spread patch
+                  return { ...item, ...patch };
+                }
+                return item;
+              }) ?? [],
+            };
+          });
+        }
+      }
+
+      // Also update detail cache if any
+      const detailKey = ["tasks", "detail", id];
+      const previousDetail = qc.getQueryData(detailKey);
+      if (previousDetail) {
+        qc.setQueryData(detailKey, (old: any) => {
+          if (!old) return old;
+          return { ...old, ...patch };
+        });
+      }
+
+      return { previousQueries, previousDetail };
+    },
+    onError: (err, variables, context: any) => {
+      // Rollback to previous state on error
+      if (context?.previousQueries) {
+        for (const [queryKey, oldData] of context.previousQueries) {
+          qc.setQueryData(queryKey, oldData);
+        }
+      }
+      if (context?.previousDetail && variables) {
+        qc.setQueryData(["tasks", "detail", variables.id], context.previousDetail);
+      }
+    },
+    onSettled: () => {
       void qc.invalidateQueries({ queryKey: ["tasks"] });
       void qc.invalidateQueries({ queryKey: ["dashboard"] });
     },

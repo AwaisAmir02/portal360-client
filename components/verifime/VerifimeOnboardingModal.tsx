@@ -72,14 +72,22 @@ export function VerifimeOnboardingModal({ open, onClose }: Props) {
   const qc = useQueryClient();
   const [step, setStep] = React.useState<OnboardingStep>(1);
   const [programType, setProgramType] = React.useState<"existing" | "new" | null>(null);
-  const [uploadedFile, setUploadedFile] = React.useState<File | null>(null);
+  
+  // Three file upload states
+  const [programFile, setProgramFile] = React.useState<File | null>(null);
+  const [certFile, setCertFile] = React.useState<File | null>(null);
+  const [idFile, setIdFile] = React.useState<File | null>(null);
+  
   const [uploadResult, setUploadResult] = React.useState<{ aiSummary: string; riskFactorsCount: number } | null>(null);
   const [consent1, setConsent1] = React.useState(false);
   const [consent2, setConsent2] = React.useState(false);
-  const [finalizeResult, setFinalizeResult] = React.useState<{ recommendedChecksCount: number } | null>(null);
+  const [finalizeResult, setFinalizeResult] = React.useState<{ recommendedChecksCount?: number; isActive?: boolean } | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  // Three file input refs
+  const programInputRef = React.useRef<HTMLInputElement>(null);
+  const certInputRef = React.useRef<HTMLInputElement>(null);
+  const idInputRef = React.useRef<HTMLInputElement>(null);
 
   const statusQuery = useVerifimeOnboardingStatusQuery(open);
   const initMut = useVerifimeOnboardingInitMutation();
@@ -101,9 +109,19 @@ export function VerifimeOnboardingModal({ open, onClose }: Props) {
     hasResumed.current = true; 
 
     const s = statusQuery.data;
-    if (s.isComplete) { setStep("done"); return; }
+    if (s.connection?.onboardingStatus === "CONNECTED" || s.isComplete) {
+      setStep("done");
+      return;
+    }
     if (s.paymentDone) { setStep(5); return; }
-    if (s.consentGiven) { setStep(4); return; }
+    if (s.consentGiven) {
+      if (s.isPaymentEnabled === false) {
+        setStep(5);
+      } else {
+        setStep(4);
+      }
+      return;
+    }
     if (s.programUploaded) { setStep(3); return; }
     if (s.programType) {
       setProgramType(s.programType);
@@ -116,7 +134,9 @@ export function VerifimeOnboardingModal({ open, onClose }: Props) {
     if (!open) {
       setStep(1);
       setProgramType(null);
-      setUploadedFile(null);
+      setProgramFile(null);
+      setCertFile(null);
+      setIdFile(null);
       setUploadResult(null);
       setConsent1(false);
       setConsent2(false);
@@ -142,15 +162,18 @@ export function VerifimeOnboardingModal({ open, onClose }: Props) {
     }
   };
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = "";
-    setUploadedFile(file);
-    setUploadResult(null);
+  const handleUpload = async () => {
+    if (!programFile || !certFile || !idFile) {
+      setError("Please select all three required compliance files.");
+      return;
+    }
     setError(null);
     try {
-      const result = await uploadMut.mutateAsync(file);
+      const result = await uploadMut.mutateAsync({
+        programFile,
+        certFile,
+        idFile,
+      });
       setUploadResult(result);
     } catch (e) {
       setError(apiErrorMessage(e));
@@ -161,7 +184,13 @@ export function VerifimeOnboardingModal({ open, onClose }: Props) {
     setError(null);
     try {
       await consentMut.mutateAsync({ consents: ["verification_checks", "aml_ctf_terms"] });
-      setStep(4);
+      
+      // Conditionally bypass Step 4 if payment is disabled!
+      if (statusQuery.data?.isPaymentEnabled === false) {
+        setStep(5);
+      } else {
+        setStep(4);
+      }
     } catch (e) {
       setError(apiErrorMessage(e));
     }
@@ -200,7 +229,10 @@ export function VerifimeOnboardingModal({ open, onClose }: Props) {
     setError(null);
     try {
       const result = await finalizeMut.mutateAsync();
-      setFinalizeResult({ recommendedChecksCount: result.recommendedChecksCount });
+      setFinalizeResult({
+        recommendedChecksCount: result.recommendedChecksCount,
+        isActive: result.isActive,
+      });
       setStep("done");
       void qc.invalidateQueries({ queryKey: verifimeQk.connection });
     } catch (e) {
@@ -245,13 +277,23 @@ export function VerifimeOnboardingModal({ open, onClose }: Props) {
     if (step === "2a") return (
       <>
         <Button variant="outline" onClick={() => setStep(1)} className="gap-1"><ChevronLeft className="size-4" />Back</Button>
-        <Button
-          className="bg-emerald-600 text-white hover:bg-emerald-700 gap-2"
-          disabled={!uploadResult}
-          onClick={() => setStep(3)}
-        >
-          Continue to Consent <ChevronRight className="size-4" />
-        </Button>
+        {!uploadResult ? (
+          <Button
+            className="bg-emerald-600 text-white hover:bg-emerald-700 gap-2"
+            disabled={!programFile || !certFile || !idFile || uploadMut.isPending}
+            onClick={() => void handleUpload()}
+          >
+            {uploadMut.isPending ? <Loader2 className="size-4 animate-spin" /> : <Upload className="size-4" />}
+            Upload & Analyse Documents
+          </Button>
+        ) : (
+          <Button
+            className="bg-emerald-600 text-white hover:bg-emerald-700 gap-2"
+            onClick={() => setStep(3)}
+          >
+            Continue to Consent <ChevronRight className="size-4" />
+          </Button>
+        )}
       </>
     );
     if (step === "2b") return (
@@ -351,42 +393,155 @@ export function VerifimeOnboardingModal({ open, onClose }: Props) {
       {/* Step 2A: Upload Existing Program */}
       {step === "2a" && (
         <div className="space-y-4">
-          <div
-            className={cn(
-              "rounded-xl border-2 border-dashed p-6 text-center cursor-pointer transition-colors",
-              uploadMut.isPending ? "border-emerald-500/40 bg-emerald-500/5" :
-                uploadedFile ? "border-emerald-500/60 bg-emerald-500/8" :
-                  "border-border/60 hover:border-border"
-            )}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            {uploadMut.isPending ? (
-              <div className="flex flex-col items-center gap-2">
-                <Loader2 className="size-8 text-emerald-600 animate-spin" />
-                <p className="text-sm font-medium text-emerald-700">Analysing your document…</p>
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            VerifiMe requires three critical documents for compliance. Please select each file below:
+          </p>
+
+          <div className="space-y-3">
+            {/* 1. AML/CTF Compliance Program */}
+            <div className="space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                1. AML/CTF Compliance Program (Part A) <span className="text-red-500">*</span>
+              </span>
+              <div
+                className={cn(
+                  "rounded-xl border border-dashed p-3 flex items-center justify-between cursor-pointer transition-colors",
+                  programFile ? "border-emerald-500/50 bg-emerald-500/5" : "border-border/60 hover:border-border hover:bg-muted/10"
+                )}
+                onClick={() => programInputRef.current?.click()}
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <FileText className={cn("size-6 shrink-0", programFile ? "text-emerald-600" : "text-muted-foreground/40")} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-foreground truncate">
+                      {programFile ? programFile.name : "Select Compliance Program Document"}
+                    </p>
+                    <p className="text-[10px] text-muted-foreground">
+                      {programFile ? `${(programFile.size / 1024 / 1024).toFixed(2)} MB` : "PDF, DOC, DOCX, TXT — max 10MB"}
+                    </p>
+                  </div>
+                </div>
+                <Button size="xs" variant="outline" type="button" className="pointer-events-none text-xs px-2.5 h-7">
+                  {programFile ? "Change" : "Choose File"}
+                </Button>
               </div>
-            ) : uploadedFile ? (
-              <div className="flex flex-col items-center gap-2">
-                <FileText className="size-8 text-emerald-600" />
-                <p className="text-sm font-medium text-foreground">{uploadedFile.name}</p>
+              <input
+                ref={programInputRef}
+                type="file"
+                accept=".pdf,.doc,.docx,.txt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) {
+                    setProgramFile(f);
+                    setUploadResult(null);
+                    setError(null);
+                  }
+                  e.target.value = "";
+                }}
+              />
+            </div>
+
+            {/* 2. AUSTRAC Registration Certificate */}
+            <div className="space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                2. AUSTRAC Registration/Enrollment Certificate <span className="text-red-500">*</span>
+              </span>
+              <div
+                className={cn(
+                  "rounded-xl border border-dashed p-3 flex items-center justify-between cursor-pointer transition-colors",
+                  certFile ? "border-emerald-500/50 bg-emerald-500/5" : "border-border/60 hover:border-border hover:bg-muted/10"
+                )}
+                onClick={() => certInputRef.current?.click()}
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <FileText className={cn("size-6 shrink-0", certFile ? "text-emerald-600" : "text-muted-foreground/40")} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-foreground truncate">
+                      {certFile ? certFile.name : "Select Registration Certificate"}
+                    </p>
+                    <p className="text-[10px] text-muted-foreground">
+                      {certFile ? `${(certFile.size / 1024 / 1024).toFixed(2)} MB` : "PDF, PNG, JPG, JPEG — max 5MB"}
+                    </p>
+                  </div>
+                </div>
+                <Button size="xs" variant="outline" type="button" className="pointer-events-none text-xs px-2.5 h-7">
+                  {certFile ? "Change" : "Choose File"}
+                </Button>
               </div>
-            ) : (
-              <div className="flex flex-col items-center gap-2">
-                <Upload className="size-8 text-muted-foreground/50" />
-                <p className="text-sm font-medium text-foreground">Click to upload your program document</p>
-                <p className="text-xs text-muted-foreground">PDF, DOC, DOCX, TXT — max 10MB</p>
+              <input
+                ref={certInputRef}
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) {
+                    setCertFile(f);
+                    setUploadResult(null);
+                    setError(null);
+                  }
+                  e.target.value = "";
+                }}
+              />
+            </div>
+
+            {/* 3. Compliance Officer ID */}
+            <div className="space-y-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                3. Compliance Officer Identification (Passport/DL) <span className="text-red-500">*</span>
+              </span>
+              <div
+                className={cn(
+                  "rounded-xl border border-dashed p-3 flex items-center justify-between cursor-pointer transition-colors",
+                  idFile ? "border-emerald-500/50 bg-emerald-500/5" : "border-border/60 hover:border-border hover:bg-muted/10"
+                )}
+                onClick={() => idInputRef.current?.click()}
+              >
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <FileText className={cn("size-6 shrink-0", idFile ? "text-emerald-600" : "text-muted-foreground/40")} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-foreground truncate">
+                      {idFile ? idFile.name : "Select Compliance Officer ID"}
+                    </p>
+                    <p className="text-[10px] text-muted-foreground">
+                      {idFile ? `${(idFile.size / 1024 / 1024).toFixed(2)} MB` : "PDF, PNG, JPG, JPEG — max 5MB"}
+                    </p>
+                  </div>
+                </div>
+                <Button size="xs" variant="outline" type="button" className="pointer-events-none text-xs px-2.5 h-7">
+                  {idFile ? "Change" : "Choose File"}
+                </Button>
               </div>
-            )}
+              <input
+                ref={idInputRef}
+                type="file"
+                accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) {
+                    setIdFile(f);
+                    setUploadResult(null);
+                    setError(null);
+                  }
+                  e.target.value = "";
+                }}
+              />
+            </div>
           </div>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".pdf,.doc,.docx,.txt,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"
-            className="hidden"
-            onChange={(e) => void handleFileChange(e)}
-          />
+
+          {uploadMut.isPending && (
+            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 flex items-center gap-3">
+              <Loader2 className="size-5 text-emerald-600 animate-spin" />
+              <p className="text-xs font-medium text-emerald-800 dark:text-emerald-300">
+                AI service is extracting risk and compliance factors...
+              </p>
+            </div>
+          )}
+
           {uploadResult && (
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/8 p-4 space-y-2">
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/8 p-4 space-y-2 animate-in fade-in slide-in-from-bottom-2 duration-300">
               <p className="text-sm font-semibold text-emerald-800 dark:text-emerald-300">AI Analysis Complete</p>
               <p className="text-xs text-muted-foreground leading-relaxed">{uploadResult.aiSummary}</p>
               <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
@@ -530,21 +685,40 @@ export function VerifimeOnboardingModal({ open, onClose }: Props) {
 
       {/* Done */}
       {step === "done" && (
-        <div className="flex flex-col items-center text-center py-4 gap-4">
-          <div className="size-16 rounded-full bg-emerald-500/15 flex items-center justify-center">
-            <CheckCircle2 className="size-9 text-emerald-600" />
-          </div>
-          <div>
-            <p className="text-lg font-bold text-foreground">VerifiMe is now connected!</p>
-            {finalizeResult && (
-              <p className="text-sm text-muted-foreground mt-1">
-                {finalizeResult.recommendedChecksCount} recommended verification check{finalizeResult.recommendedChecksCount !== 1 ? "s" : ""} configured
+        <div className="flex flex-col items-center text-center py-4 gap-4 animate-in fade-in zoom-in-95 duration-300">
+          {finalizeResult?.isActive === false ? (
+            <>
+              <div className="size-16 rounded-full bg-amber-500/15 flex items-center justify-center">
+                <ShieldCheck className="size-9 text-amber-600" />
+              </div>
+              <div>
+                <p className="text-lg font-bold text-foreground">Application Submitted!</p>
+                <p className="text-sm text-muted-foreground mt-1.5 leading-relaxed">
+                  Your compliance documents have been submitted to the VerifiMe onboarding team.
+                </p>
+              </div>
+              <p className="text-xs text-muted-foreground max-w-xs leading-relaxed">
+                Once VerifiMe verifies your compliance setup, they will provide your **VerifiMe Client ID**. Enter this ID on the VerifiMe page to activate your dashboard.
               </p>
-            )}
-          </div>
-          <p className="text-sm text-muted-foreground max-w-xs">
-            Your AML/CTF compliance hub is active. You can now run verification checks directly from client records.
-          </p>
+            </>
+          ) : (
+            <>
+              <div className="size-16 rounded-full bg-emerald-500/15 flex items-center justify-center">
+                <CheckCircle2 className="size-9 text-emerald-600" />
+              </div>
+              <div>
+                <p className="text-lg font-bold text-foreground">VerifiMe is now connected!</p>
+                {finalizeResult && finalizeResult.recommendedChecksCount !== undefined && (
+                  <p className="text-sm text-muted-foreground mt-1">
+                    {finalizeResult.recommendedChecksCount} recommended verification check{finalizeResult.recommendedChecksCount !== 1 ? "s" : ""} configured
+                  </p>
+                )}
+              </div>
+              <p className="text-sm text-muted-foreground max-w-xs">
+                Your AML/CTF compliance hub is active. You can now run verification checks directly from client records.
+              </p>
+            </>
+          )}
         </div>
       )}
 

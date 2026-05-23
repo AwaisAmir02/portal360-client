@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, Blocks, ClipboardList, HardDrive, Loader2, Shield, Trash2, Upload, User, Users, Sparkles, Check, RotateCcw, CheckCircle2, Image as ImageIcon } from "lucide-react";
 import { Briefcase, CheckSquare, Layers, Plus, X, Zap } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie } from "recharts";
-import { Palette, Sun, Moon, Eye } from "lucide-react";
+import { Palette, Sun, Moon, Eye, Tag as TagIcon } from "lucide-react";
 import { useTheme } from "next-themes";
 
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,7 @@ import {
 import { derivePortalLabels, portalSessionQueryKey, usePortalSession } from "@/hooks/use-portal-session";
 import { TaskStatusManager } from "@/components/tasks/TaskStatusManager";
 import { CrmSettingsPanel } from "@/components/crm/CrmSettingsPanel";
+import { TagsPanel } from "@/components/settings/TagsPanel";
 import {
   FONT_OPTIONS,
   getStoredFontPreference,
@@ -58,6 +59,7 @@ const TABS = [
   { id: "integrations", label: "Integrations", icon: Blocks },
   { id: "crm", label: "CRM", icon: Users },
   { id: "tasks", label: "Templates", icon: ClipboardList },
+  { id: "tags", label: "Tags", icon: TagIcon },
 ] as const;
 
 export type SettingsTabId = (typeof TABS)[number]["id"];
@@ -99,6 +101,7 @@ export function SettingsHub() {
     integrations: "Connected products and marketplace access.",
     crm: "Custom fields, saved filters, lead pipeline, and protected sensitive fields.",
     tasks: "Reusable standards for tasks, including checklists and subtask presets.",
+    tags: "Centralized settings to create, search, and manage tags module-wise across CRM, Tasks, and Files.",
   };
 
   const setTab = (id: SettingsTabId) => {
@@ -192,6 +195,7 @@ export function SettingsHub() {
           {activeTab === "integrations" && !isClientPortalUser ? <IntegrationsPanel /> : null}
           {activeTab === "crm" && !isClientPortalUser ? <CrmPanel /> : null}
           {activeTab === "tasks" && !isClientPortalUser ? <TasksTemplatesPanel /> : null}
+          {activeTab === "tags" && !isClientPortalUser ? <TagsPanel /> : null}
         </div>
       </div>
     </div>
@@ -1844,18 +1848,56 @@ function BrandingPanel() {
                 </div>
               </div>
 
-              {/* Email Signature Preview */}
+              {/* Email Template Preview */}
               <div className="space-y-2">
-                <div className="p-4 rounded-xl border border-border/40 bg-[#6366F1]/5 dark:bg-[#6366F1]/10">
-                  <div className="flex items-center gap-2">
-                    <div className="size-5 rounded bg-white p-0.5 flex items-center justify-center border shadow-sm shrink-0">
-                      {currentLogo ? <img src={currentLogo} alt="Logo" className="max-w-full max-h-full object-contain" /> : <ImageIcon className="size-2 text-muted-foreground" />}
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground px-0.5">Email preview</p>
+                {/* Simulated email card */}
+                <div className="rounded-xl border border-border/40 overflow-hidden bg-[#e2e8f0] dark:bg-slate-700/40 p-2">
+                  <div className="rounded-lg border border-border/30 bg-white overflow-hidden shadow-sm">
+                    {/* Email header with logo */}
+                    <div className="px-4 py-3 border-b border-slate-100 flex flex-col items-center gap-1 bg-white text-center">
+                      {currentLogo ? (
+                        <img
+                          src={currentLogo}
+                          alt="Logo"
+                          className="max-h-6 max-w-[80px] object-contain"
+                        />
+                      ) : (
+                        <span className="text-[9px] font-bold tracking-widest uppercase text-[#4f46e5]">
+                          {tradingName || "Your Brand"}
+                        </span>
+                      )}
+                      <p className="text-[10px] font-bold text-slate-800 leading-tight">
+                        Welcome to Portal360
+                      </p>
                     </div>
-                    <p className="text-[11px] font-bold">Best regards,</p>
+                    {/* Email body */}
+                    <div className="px-4 py-2.5 space-y-1.5">
+                      <div className="h-1.5 w-4/5 rounded-full bg-slate-200" />
+                      <div className="h-1.5 w-full rounded-full bg-slate-100" />
+                      <div className="h-1.5 w-3/4 rounded-full bg-slate-100" />
+                      {/* CTA button */}
+                      <div className="pt-1.5">
+                        <div
+                          className="inline-block px-3 py-1 rounded-md text-[9px] font-bold text-white"
+                          style={{ background: "#4f46e5" }}
+                        >
+                          Get started →
+                        </div>
+                      </div>
+                    </div>
+                    {/* Email footer */}
+                    <div className="px-4 py-2 border-t border-slate-100 text-center">
+                      <p className="text-[8px] text-slate-400 leading-tight truncate">
+                        Sent by <span className="font-medium text-slate-500">{tradingName || "Your Brand"}</span> · Powered by Portal360
+                      </p>
+                    </div>
                   </div>
-                  <p className="mt-1 text-[11px] font-semibold">The {tradingName || "Brand"} Team</p>
-                  <p className="text-[10px] text-muted-foreground mt-1 italic">This is how your brand appears in email signatures</p>
                 </div>
+                <p className="text-[10px] text-muted-foreground italic px-0.5">
+                  Your logo and company name appear in all outgoing emails.
+                  Portal360 branding is used as fallback when branding is not set.
+                </p>
               </div>
 
               {/* Brand Status */}

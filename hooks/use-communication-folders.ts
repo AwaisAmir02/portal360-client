@@ -18,6 +18,19 @@ export type CommunicationFolderRow = {
     members?: number;
     files?: number;
   };
+  tagsRelation?: {
+    id: string;
+    folderId: string;
+    tagId: string;
+    tag: {
+      id: string;
+      clientId: string;
+      name: string;
+      color: string;
+      module: string;
+      description?: string | null;
+    };
+  }[];
 };
 
 export type CommunicationFolderMemberRow = {
@@ -52,6 +65,19 @@ export type CommunicationFileRow = {
   sizeBytes?: number | null;
   createdAt: string;
   updatedAt: string;
+  tagsRelation?: {
+    id: string;
+    fileId: string;
+    tagId: string;
+    tag: {
+      id: string;
+      clientId: string;
+      name: string;
+      color: string;
+      module: string;
+      description?: string | null;
+    };
+  }[];
 };
 
 async function fetchFolders(entityId?: string | null) {

@@ -603,25 +603,35 @@ export function CommunicationCenterProView() {
     const tagsToSave = noteTagInput.trim()
       ? [...noteTags, noteTagInput.trim()]
       : noteTags;
-    void createTimelineItem.mutateAsync({
-      entityId: selectedEntityId,
-      type: "NOTE",
-      title: noteTitle.trim(),
-      notes: bodyText,
-      content: bodyText,
-      happenedAt: new Date().toISOString(),
-      metadata: {
-        noteType,
-        priority: notePriority,
-        tags: tagsToSave,
-        mark: noteMark.trim() || undefined,
-      },
-    });
-    setNoteTitle("");
-    setNoteBody("");
-    setNoteTags([]);
-    setNoteTagInput("");
-    setNoteMark("");
+    void createTimelineItem
+      .mutateAsync({
+        entityId: selectedEntityId,
+        type: "NOTE",
+        title: noteTitle.trim(),
+        notes: bodyText,
+        content: bodyText,
+        happenedAt: new Date().toISOString(),
+        metadata: {
+          noteType,
+          priority: notePriority,
+          tags: tagsToSave,
+          mark: noteMark.trim() || undefined,
+        },
+      })
+      .then(() => {
+        setNoteTitle("");
+        setNoteBody("");
+        setNoteTags([]);
+        setNoteTagInput("");
+        setNoteMark("");
+      })
+      .catch(() => {
+        addToast({
+          title: "Unable to save note",
+          description: "Network issue detected. Please check your connection and try again.",
+          color: "danger",
+        });
+      });
   };
 
   function convertNoteToTask(note: { id: string; title: string; body: string }) {
@@ -1116,8 +1126,8 @@ export function CommunicationCenterProView() {
               </CardDescription>
             </div>
           </CardHeader>
-          <CardContent className="space-y-4 pb-5">
-            <div className="grid gap-3 sm:grid-cols-2">
+          <CardContent className="space-y-3 pb-4">
+            <div className="grid gap-2 sm:grid-cols-2">
               <div className="rounded-2xl border border-border/60 bg-muted/30 p-3">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Saved notes</p>
                 <p className="mt-2 text-2xl font-semibold text-foreground">{visibleNotes.length}</p>
@@ -1127,7 +1137,7 @@ export function CommunicationCenterProView() {
                 <p className="mt-2 text-sm font-medium text-foreground">{recording ? "Recording live" : "Ready"}</p>
               </div>
             </div>
-            <div className="space-y-3">
+            <div className="space-y-2">
               <div className="space-y-1.5">
                 <p className="text-xs font-medium text-muted-foreground">Type</p>
                 <div className="flex gap-1.5">
@@ -1224,7 +1234,7 @@ export function CommunicationCenterProView() {
               />
               <textarea
                 placeholder="Write the note here..."
-                className="min-h-[190px] w-full resize-none rounded-2xl border border-border/60 bg-background px-4 py-3 text-sm outline-none transition focus:border-[#6366F1]/50 focus:ring-2 focus:ring-[#6366F1]/10 disabled:opacity-50"
+                className="min-h-[160px] w-full resize-none rounded-2xl border border-border/60 bg-background px-4 py-3 text-sm outline-none transition focus:border-[#6366F1]/50 focus:ring-2 focus:ring-[#6366F1]/10 disabled:opacity-50"
                 value={noteBody}
                 onChange={(e) => setNoteBody(e.target.value)}
                 disabled={!selectedEntityId}
@@ -1289,82 +1299,106 @@ export function CommunicationCenterProView() {
               <p className="text-xs text-muted-foreground">Write a note or record a voice note from the left panel.</p>
             </div>
           ) : (
-            <div className="min-h-0 flex-1 overflow-y-auto divide-y divide-border/50">
-              {visibleNotes.map((n) => (
-                <div key={n.id} className="group px-5 py-4 transition hover:bg-muted/30">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="truncate text-sm font-semibold text-foreground">{n.title}</p>
-                        <span className={cn(
-                          "rounded-full px-2.5 py-1 text-[10px] font-semibold",
-                          n.voiceUrl ? "bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300" : "bg-muted text-muted-foreground",
-                        )}>
-                          {n.tag}
-                        </span>
-                        <span className={cn(
-                          "rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                          n.priority === "HIGH" ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"
-                            : n.priority === "LOW" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
-                            : "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400",
-                        )}>
-                          {n.priority === "HIGH" ? "High" : n.priority === "LOW" ? "Low" : "Medium"}
-                        </span>
-                        {n.tags.map((tag, i) => (
-                          <span key={i} className="rounded-full bg-[#6366F1]/10 px-2 py-0.5 text-[10px] font-medium text-[#6366F1]">
-                            {tag}
-                          </span>
-                        ))}
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+                {visibleNotes.map((n) => (
+                  <Card key={n.id} className="group relative flex min-h-0 flex-col rounded-2xl border-border/60 bg-card/95 shadow-sm transition hover:shadow-md hover:border-border/80 dark:hover:bg-card/98">
+                    <CardHeader className="space-y-3 border-b border-border/60 pb-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1 space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="truncate text-sm font-semibold text-foreground">{n.title}</h3>
+                            <span className="shrink-0 text-[11px] font-medium text-muted-foreground">{n.date}</span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge 
+                              variant="outline" 
+                              className={cn(
+                                "rounded-full px-2.5 py-0.5 text-[10px] font-semibold",
+                                n.voiceUrl ? "bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300 border-violet-200 dark:border-violet-800/50" : "bg-muted text-muted-foreground"
+                              )}
+                            >
+                              {n.tag}
+                            </Badge>
+                            <Badge 
+                              className={cn(
+                                "rounded-full px-2.5 py-0.5 text-[10px] font-semibold border-0",
+                                n.priority === "HIGH" ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"
+                                  : n.priority === "LOW" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400"
+                                  : "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"
+                              )}
+                            >
+                              {n.priority === "HIGH" ? "High" : n.priority === "LOW" ? "Low" : "Medium"}
+                            </Badge>
+                          </div>
+                        </div>
                       </div>
+                      
                       {n.mark && (
-                        <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-                          <Tag className="size-2.5 shrink-0" />
-                          {n.mark}
-                        </p>
+                        <div className="flex items-center gap-2 rounded-lg bg-muted/40 px-2.5 py-1.5 text-[11px] font-medium text-muted-foreground">
+                          <Tag className="size-3 shrink-0" />
+                          <span className="truncate">{n.mark}</span>
+                        </div>
                       )}
-                      <p className="mt-0.5 text-[11px] text-muted-foreground">{n.date}</p>
+
+                      {n.tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {n.tags.map((tag, i) => (
+                            <Badge key={i} variant="secondary" className="rounded-full bg-[#6366F1]/10 text-[#6366F1] border-0 px-2 py-0.5 text-[10px] font-medium hover:bg-[#6366F1]/20">
+                              {tag}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
+                    </CardHeader>
+
+                    <CardContent className="flex-1 space-y-3 py-3">
                       {n.voiceUrl ? (
-                        <div className="mt-3 max-w-xl">
+                        <div className="rounded-xl bg-muted/20 p-3">
                           <VoiceNoteClip url={n.voiceUrl} duration={n.voiceDuration} title={n.title} compact />
                         </div>
                       ) : (
-                        <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{n.body}</p>
+                        <div className="max-h-[120px] overflow-y-auto rounded-lg bg-muted/20 p-3">
+                          <p className="text-sm leading-relaxed text-muted-foreground whitespace-pre-wrap break-words">{n.body}</p>
+                        </div>
                       )}
-                    </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1">
-                      <button
-                        type="button"
-                        className="rounded-lg px-2 py-1 text-xs text-muted-foreground opacity-0 transition hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
-                        onClick={() => setPendingDelete({ kind: "note", id: n.id, summary: n.title })}
-                      >
-                        Delete
-                      </button>
+                    </CardContent>
+
+                    <div className="flex flex-wrap items-center justify-end gap-1 border-t border-border/60 px-3 py-2.5 opacity-0 transition-opacity group-hover:opacity-100">
                       {!n.voiceUrl && (
                         <>
                           <button
                             type="button"
-                            className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-muted-foreground opacity-0 transition hover:bg-emerald-50 hover:text-emerald-700 group-hover:opacity-100 dark:hover:bg-emerald-950/30 dark:hover:text-emerald-400"
+                            className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-emerald-700 transition hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/30"
                             onClick={() => convertNoteToTask(n)}
                             title="Convert to task"
                           >
-                            <CheckSquare className="size-3" />
+                            <CheckSquare className="size-3.5" />
                             Task
                           </button>
                           <button
                             type="button"
-                            className="flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-muted-foreground opacity-0 transition hover:bg-amber-50 hover:text-amber-700 group-hover:opacity-100 dark:hover:bg-amber-950/30 dark:hover:text-amber-400"
+                            className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-amber-700 transition hover:bg-amber-50 dark:text-amber-400 dark:hover:bg-amber-950/30"
                             onClick={() => convertNoteToReminder(n)}
                             title="Convert to reminder"
                           >
-                            <Bell className="size-3" />
+                            <Bell className="size-3.5" />
                             Remind
                           </button>
                         </>
                       )}
+                      <button
+                        type="button"
+                        className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-red-700 transition hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30"
+                        onClick={() => setPendingDelete({ kind: "note", id: n.id, summary: n.title })}
+                      >
+                        <Trash2 className="size-3.5" />
+                        Delete
+                      </button>
                     </div>
-                  </div>
-                </div>
-              ))}
+                  </Card>
+                ))}
+              </div>
             </div>
           )}
         </Card>

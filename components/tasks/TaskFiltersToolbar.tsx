@@ -6,8 +6,13 @@ import { SelectField } from "@/components/ui/select-field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { BarChart2, CalendarRange, ChevronDown, Columns3, Filter, LayoutGrid, List, Loader2, Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import { useTaskStatusesQuery } from "@/hooks/use-task-statuses";
 
 export type TaskViewMode = "grid" | "list" | "kanban";
+
+function statusNameToValue(name: string): string {
+  return name.toLowerCase().replace(/\s+/g, "_");
+}
 
 type Props = {
   query: string;
@@ -80,6 +85,8 @@ export function TaskFiltersToolbar(props: Props) {
     // dueDate,
     // onDueDateChange,
   } = props;
+  
+  const { data: statuses, isLoading: statusesLoading } = useTaskStatusesQuery();
   const activeView = activeStandardView ?? view;
 
   const [viewMenuOpen, setViewMenuOpen] = React.useState(false);
@@ -270,13 +277,14 @@ export function TaskFiltersToolbar(props: Props) {
                 className="h-9 px-2 text-xs font-medium shadow-sm dark:border-white/10 dark:bg-neutral-900"
                 value={status}
                 onChange={(e) => onStatus(e.target.value)}
+                disabled={statusesLoading}
               >
                 <option value="all">All statuses</option>
-                <option value="completed">Completed</option>
-                <option value="in_progress">In progress</option>
-                <option value="pending">Pending</option>
-                <option value="review">Review</option>
-                <option value="overdue">Overdue</option>
+                {(statuses ?? []).map((s) => (
+                  <option key={s.id} value={statusNameToValue(s.name)}>
+                    {s.name}
+                  </option>
+                ))}
               </SelectField>
             </label>
             <label className="flex flex-col gap-1 text-[13px]">

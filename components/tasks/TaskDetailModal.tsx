@@ -100,6 +100,7 @@ import { SubtasksSection } from "./SubtasksSection";
 import { BillingItemSelector } from "./BillingItemSelector";
 import { LodgementSelector } from "./LodgementSelector";
 import { TaskTemplatePopover } from "./TaskTemplatePopover";
+import { addToast } from "@heroui/react";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Tabs (icon rail removed — top tabs only)
@@ -588,6 +589,7 @@ export function TaskDetailModal({
   );
   const detail = detailQuery.data;
 
+
   // Checklist mutations
   const addChecklistMut = useAddChecklistItemMutation();
   const updateChecklistMut = useUpdateChecklistItemMutation();
@@ -632,6 +634,9 @@ export function TaskDetailModal({
   const [saveTemplateSuccess, setSaveTemplateSuccess] = React.useState(false);
 
   const mergedTaskTitle = task ? (detail?.title ?? task.title) : "";
+
+
+
   const startTimerMut = useStartTaskTimerMutation();
   const stopTimerMut = useStopTaskTimerMutation();
   const addCommentMut = useAddTaskCommentMutation();
@@ -947,39 +952,58 @@ export function TaskDetailModal({
               transition={{ type: "spring", damping: 26, stiffness: 320 }}
               onClick={(e) => e.stopPropagation()}
             >
-              {/* ─── Header ─── */}
-              <header className="shrink-0 border-b border-border/60 bg-gradient-to-b from-[#F7F6FE] to-white px-6 py-4 dark:border-white/10 dark:from-[#1C1A2E] dark:to-neutral-950/95">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs text-muted-foreground">
+
+              <header className="shrink-0 border-b border-border/60 bg-linear-to-b from-[#F7F6FE] to-white px-6 py-5 dark:border-white/10 dark:from-[#1C1A2E] dark:to-neutral-950/95">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0 flex-1 space-y-2">
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium uppercase tracking-wider text-muted-foreground border border-border/40 dark:border-white/5">
                         {task.code}
                       </span>
-                      {detail?.isRecurring ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                          <RefreshCw className="size-3" />
-                          Recurring
+                      <span className="text-muted-foreground/40 text-xs">•</span>
+
+                      {/* Worksheet Identifier Pill */}
+                      <div className="inline-flex items-center gap-1 rounded-md bg-indigo-500/5 px-2 py-0.5 text-[11px] font-medium text-[#6366F1] border border-[#6366F1]/10 dark:bg-[#6366F1]/10 dark:text-indigo-400">
+                        <svg className="size-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
+                        </svg>
+                        <span className="truncate">
+                          {detail?.worksheet?.name?.trim() || task.worksheet || "—"}
                         </span>
-                      ) : null}
+                      </div>
+
+                      {/* Recurring Status Flag */}
+                      {detail?.isRecurring && (
+                        <>
+                          <span className="text-muted-foreground/40 text-xs">•</span>
+                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-600 dark:bg-amber-500/20 dark:text-amber-400">
+                            <RefreshCw className="size-2.5 animate-[spin_4s_linear_infinite]" />
+                            Recurring
+                          </span>
+                        </>
+                      )}
                     </div>
+
+                    {/* Main Task Title */}
                     <h2
                       id="task-modal-title"
-                      className="mt-1 text-xl font-semibold leading-tight tracking-tight text-foreground dark:text-white"
+                      className="text-lg font-bold leading-snug tracking-tight text-foreground dark:text-white sm:text-xl"
                     >
                       {mergedTaskTitle}
                     </h2>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {detail?.worksheet?.name?.trim() || task.worksheet || "—"}
-                    </p>
+
                   </div>
-                  <div className="flex items-center gap-1">
+
+                  {/* Close Action Control */}
+                  <div className="flex shrink-0 items-center">
                     <button
                       type="button"
                       onClick={requestClose}
-                      className="flex size-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                      className="flex size-8 shrink-0 items-center justify-center rounded-xl text-muted-foreground/80 transition hover:bg-muted hover:text-foreground dark:hover:bg-neutral-800"
                       aria-label="Close"
                     >
-                      <X className="size-5" />
+                      <X className="size-4.5 stroke-[2.5]" />
                     </button>
                   </div>
                 </div>
@@ -1192,15 +1216,17 @@ export function TaskDetailModal({
               </div>
 
               {/* ─── Footer ─── */}
-              {/* ─── Footer ─── */}
-              <footer className="shrink-0 border-t border-border/60 bg-white px-6 py-3 dark:border-white/10 dark:bg-neutral-950/95">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+              <footer className="shrink-0 border-t border-border/60 bg-white px-6 py-3.5 dark:border-white/10 dark:bg-neutral-950/95">
+                <div className="flex items-center justify-between gap-3">
+
+                  {/* Left Side: Standard Action Utilities (Cohesive & Balanced Layout) */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {/* ── Duplicate Task ── */}
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="gap-1.5 border-emerald-500/40 text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400"
+                      className="h-8 gap-1.5 border-border/80 bg-background text-foreground/80 hover:bg-muted hover:text-foreground dark:border-white/10 dark:hover:bg-neutral-900"
                       disabled={duplicateTaskMut.isPending}
                       onClick={async () => {
                         if (!task?.id) return;
@@ -1208,18 +1234,18 @@ export function TaskDetailModal({
                           await duplicateTaskMut.mutateAsync(task.id);
                           setDuplicateSuccess(true);
                           setTimeout(() => setDuplicateSuccess(false), 3000);
-                        } catch { /* surfaced via dialog */ }
+                        } catch { }
                       }}
                     >
                       {duplicateTaskMut.isPending ? (
                         <>
                           <Loader2 className="size-3.5 animate-spin" />
-                          Duplicating...
+                          <span>Duplicating...</span>
                         </>
                       ) : (
                         <>
-                          <Copy className="size-3.5" />
-                          Duplicate Task
+                          <Copy className="size-3.5 text-muted-foreground" />
+                          <span>Duplicate Task</span>
                         </>
                       )}
                     </Button>
@@ -1229,7 +1255,7 @@ export function TaskDetailModal({
                       type="button"
                       variant="outline"
                       size="sm"
-                      className="gap-1.5 border-violet-500/40 text-violet-600 hover:bg-violet-500/10 dark:text-violet-400"
+                      className="h-8 gap-1.5 border-border/80 bg-background text-foreground/80 hover:bg-muted hover:text-foreground dark:border-white/10 dark:hover:bg-neutral-900"
                       onClick={() => {
                         setSaveTemplateName(mergedTaskTitle);
                         setSaveTemplateSuccess(false);
@@ -1237,55 +1263,45 @@ export function TaskDetailModal({
                         setSaveTemplateOpen(true);
                       }}
                     >
-                      <BookmarkPlus className="size-3.5" />
-                      Save as Template
+                      <BookmarkPlus className="size-3.5 text-muted-foreground" />
+                      <span>Save as Template</span>
                     </Button>
 
-                    {/* ── Apply Template ── */}
+                    {/* ── Apply Template Popover ── */}
                     {task && (
-                      <TaskTemplatePopover
-                        taskId={task.id}
-                        taskSubtasks={(detail?.subtasks ?? []).map((s) => ({
-                          id: s.id,
-                          title: s.title,
-                          priority: s.priority,
-                          orderIndex: s.orderIndex,
-                        }))}
-                      />
+                      <div className="h-8 flex items-center dark:[&_button]:bg-neutral-900/40 dark:[&_button]:border-white/10 [&_button]:border-border/80 [&_button]:h-8 [&_button]:text-foreground/80 [&_button]:hover:text-foreground">
+                        <TaskTemplatePopover
+                          taskId={task.id}
+                          taskSubtasks={(detail?.subtasks ?? []).map((s) => ({
+                            id: s.id,
+                            title: s.title,
+                            priority: s.priority,
+                            orderIndex: s.orderIndex,
+                          }))}
+                        />
+                      </div>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2">
-
+                  {/* Right Side: Controlled Destructive Action */}
+                  <div className="flex items-center">
                     {canEdit && (
-                      <button
+                      <Button
                         type="button"
+                        size="sm"
+                        variant="outline"
                         onClick={() => setDeleteOpen(true)}
                         disabled={deleteTaskMutTop.isPending}
-                        className="
-      group flex items-center gap-2 rounded-xl border border-red-200
-      bg-red-50 px-4 py-2 text-sm font-medium text-red-600
-      transition-all duration-200
-      hover:bg-red-600 hover:text-white hover:shadow-lg
-      disabled:cursor-not-allowed disabled:opacity-60
-      dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-400
-      dark:hover:bg-red-500 dark:hover:text-white
-    "
+                        className="h-8 gap-1.5 border-red-200/60 bg-red-50/30 text-red-600 hover:bg-red-50 hover:text-red-700 dark:border-red-500/10 dark:bg-red-500/5 dark:text-red-400 dark:hover:bg-red-500/10"
                         aria-label="Delete task"
                         title="Delete task"
                       >
                         <Trash2 className="size-4 transition-transform duration-200 group-hover:scale-110" />
-
                         <span>
                           {deleteTaskMutTop.isPending ? "Deleting..." : "Delete Task"}
                         </span>
-                      </button>
-                    )}
-                    {/* <div className="flex items-center gap-2">
-                      <Button type="button" variant="ghost" size="sm" onClick={requestClose}>
-                        Close
                       </Button>
-                    </div> */}
+                    )}
                   </div>
                 </div>
               </footer>
@@ -1297,7 +1313,7 @@ export function TaskDetailModal({
       {/* ── Save as Template dialog ── */}
       {saveTemplateOpen && (
         <div
-          className="fixed inset-0 z-[300] flex items-center justify-center p-4"
+          className="fixed inset-0 z-300 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="save-template-title"
@@ -1574,7 +1590,13 @@ function DetailsTab(props: {
     () => buildFallbackDetailFromPortalTask(task),
     [task],
   );
+
+
+  // console.log(fallbackDetail, "fallbackDetailfallbackDetailfallbackDetailfallbackDetail", task)
+
+
   const effectiveDetail = detail ?? fallbackDetail;
+
 
   // ── Draft state — auto-saving (preserved from original) ──
   const [draftStatus, setDraftStatus] = React.useState(effectiveDetail.status);
@@ -1585,7 +1607,11 @@ function DetailsTab(props: {
   const [draftAssigneeIds, setDraftAssigneeIds] = React.useState<string[]>(
     (effectiveDetail.assignees ?? []).map((a) => a.userId),
   );
-  const [draftDescription, setDraftDescription] = React.useState(effectiveDetail.description ?? "");
+  const [draftDescription, setDraftDescription] = React.useState(() =>
+    effectiveDetail?.description ?? task?.description ?? ""
+  );
+
+
 
   const baseline = React.useMemo(() => ({
     status: effectiveDetail.status,
@@ -1605,8 +1631,8 @@ function DetailsTab(props: {
     setDraftEndDate(toDateInputValue(effectiveDetail.endDate ?? null));
     setDraftAssigneeIds((effectiveDetail.assignees ?? []).map((a) => a.userId));
     setDraftDescription(effectiveDetail.description ?? "");
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveDetail.id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [effectiveDetail?.id, effectiveDetail?.description, task?.description]);
 
   const isDirty = (() => {
     if (isClient) return draftStatus !== baseline.status;
@@ -1844,10 +1870,11 @@ function DetailsTab(props: {
             onChange={(e) => setDraftDescription(e.target.value)}
             style={{ wordBreak: "break-word", overflowWrap: "break-word" }}
           />
-        ) : effectiveDetail.description?.trim() ? (
+        ) : draftDescription?.trim() ? (
           <div className="rounded-xl border border-border/60 bg-muted/20 px-4 py-3 dark:border-white/10">
-            <p className="whitespace-pre-wrap break-words text-sm text-foreground">
-              {effectiveDetail.description.trim()}
+            <p className="whitespace-pre-wrap wrap-break-words text-sm text-foreground">
+              {/* {effectiveDetail.description.trim()}*/}
+              {draftDescription.trim()}
             </p>
           </div>
         ) : (
@@ -2543,7 +2570,7 @@ function CommentItem({
 function EventItem({ item }: { item: Extract<ActivityItem, { kind: "event" }> }) {
   const time = new Date(item.createdAt);
   return (
-    <div className="flex items-center gap-2 pl-9 text-[11px] text-muted-foreground">
+    <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
       <Sparkles className="size-3" />
       <span>{item.text}</span>
       <span>·</span>
@@ -2644,7 +2671,7 @@ function AssigneeSearch({
         </svg>
       </button>
 
-      {open && (
+      {/* {open && (
         <div className="absolute left-0 right-0 top-[calc(100%+4px)] z-50 overflow-hidden rounded-xl border border-border/60 bg-background shadow-xl dark:border-white/10">
           <div className="flex items-center gap-2 border-b border-border/40 px-3 py-2.5 dark:border-white/10">
             <svg className="size-4 shrink-0 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -2707,6 +2734,91 @@ function AssigneeSearch({
                 className="flex w-full items-center justify-center gap-2 py-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground transition-colors hover:text-destructive"
               >
                 <UserPlus className="size-3.5" />
+                Clear selection
+              </button>
+            </div>
+          )}
+        </div>
+      )} */}
+
+      {open && (
+        /* 1. min-w-max ko hata kar fixed width (w-72 ya w-80) use karein */
+        /* 2. shadow-2xl add karein taake dropdown depth nazar aaye */
+        <div className="absolute left-[-80] top-[calc(100%+6px)] z-50 w-64 overflow-hidden rounded-xl border border-border/50 bg-background shadow-2xl ring-1 ring-black/5 dark:border-white/10">
+
+          {/* Search Input Section */}
+          <div className="flex items-center gap-2 border-b border-border/40 bg-muted/20 px-3 py-2 dark:border-white/10">
+            <svg className="size-3.5 shrink-0 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 1 1 5 11a6 6 0 0 1 12 0z" />
+            </svg>
+            <input
+              autoFocus
+              type="text"
+              placeholder="Search assignees…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/70"
+            />
+          </div>
+
+          {/* List Section */}
+          <div className="max-h-[240px] overflow-y-auto p-1"> {/* Added small padding for better button spacing */}
+            {filtered.length === 0 ? (
+              <p className="px-4 py-8 text-center text-xs text-muted-foreground">No members found.</p>
+            ) : (
+              filtered.map((m) => {
+                const checked = selectedIds.includes(m.id);
+                const label = getLabel(m);
+                const initials = getInitials(m);
+                const memberRole = m.role ?? "Personnel";
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => toggle(m.id)}
+                    className={cn(
+                      "group flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-all hover:bg-muted",
+                      checked && "bg-primary/5"
+                    )}
+                  >
+                    <div className={cn(
+                      "flex size-8 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white transition-transform group-active:scale-95",
+                      checked ? "bg-primary shadow-sm" : "bg-zinc-400 dark:bg-zinc-600"
+                    )}>
+                      {initials}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      {/* line-clamp-1 use karein taake agar naam bohat lamba ho to layout na tootay */}
+                      <p className={cn("line-clamp-1 text-sm font-medium leading-none", checked ? "text-primary" : "text-foreground")}>
+                        {label}
+                      </p>
+                      <p className="mt-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/80">
+                        {memberRole}
+                      </p>
+                    </div>
+
+                    {checked && (
+                      <div className="flex size-5 shrink-0 items-center justify-center rounded-full bg-primary/10">
+                        <svg className="size-3 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                        </svg>
+                      </div>
+                    )}
+                  </button>
+                );
+              })
+            )}
+          </div>
+
+          {/* Footer Section */}
+          {selectedIds.length > 0 && (
+            <div className="bg-muted/10 border-t border-border/40 p-1 dark:border-white/10">
+              <button
+                type="button"
+                onClick={() => { onChange([]); setOpen(false); }}
+                className="flex w-full items-center justify-center gap-2 rounded-md py-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground hover:bg-destructive/5 hover:text-destructive transition-colors"
+              >
                 Clear selection
               </button>
             </div>
@@ -2858,10 +2970,12 @@ function FileCenterPickerModal({
   taskId,
   onClose,
   onAdded,
+  showToast,
 }: {
   taskId: string;
   onClose: () => void;
   onAdded: () => void;
+  showToast: (text: string, type: "success" | "error") => void;
 }) {
   const qc = useQueryClient();
   const [search, setSearch] = React.useState("");
@@ -2911,6 +3025,7 @@ function FileCenterPickerModal({
       void qc.invalidateQueries({ queryKey: ["tasks", "detail", taskId] });
       void qc.invalidateQueries({ queryKey: qk.tasks() });
       onAdded();
+      showToast('File attached successfully!', "success");
       onClose();
     } catch (err) {
       setAddError(apiErrorMessage(err));
@@ -3083,6 +3198,14 @@ function AttachmentsTab({
   const [showUploadModal, setShowUploadModal] = React.useState(false);
   const [showFileCenterModal, setShowFileCenterModal] = React.useState(false);
   const [dragOver, setDragOver] = React.useState(false);
+  const [toast, setToast] = React.useState<{ text: string; type: "success" | "error" } | null>(null);
+
+  const showToast = (text: string, type: "success" | "error") => {
+    setToast({ text, type });
+    setTimeout(() => {
+      setToast(null);
+    }, 4000); // 4 seconds baad toast khud hi gayab ho jayega
+  };
 
   const uploadMut = useMutation({
     mutationFn: async (file: File) => {
@@ -3098,8 +3221,14 @@ function AttachmentsTab({
       void qc.invalidateQueries({ queryKey: ["tasks", "detail", taskId] });
       void qc.invalidateQueries({ queryKey: qk.tasks() });
       setShowUploadModal(false);
+      showToast("File uploaded successfully!", "success");
     },
+    onError: (error) => {
+      showToast(apiErrorMessage(error) || "Failed to upload file", "error");
+    }
   });
+
+
 
   const onPick = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -3126,6 +3255,8 @@ function AttachmentsTab({
             taskId={taskId}
             onClose={() => setShowFileCenterModal(false)}
             onAdded={() => setShowFileCenterModal(false)}
+            showToast={showToast}
+
           />
         )}
       </AnimatePresence>
@@ -3178,7 +3309,8 @@ function AttachmentsTab({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-medium text-foreground dark:text-white">
           <span className="size-2 rounded-full bg-emerald-500" />
-          {taskTitle}
+          {/* {taskTitle} */}
+          File Secure Folder
         </div>
         <div className="flex gap-2">
           <Button
@@ -3258,6 +3390,28 @@ function AttachmentsTab({
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+
+      {toast && (
+        <div className="fixed bottom-8 right-8 z-[300] animate-in fade-in slide-in-from-bottom-5 duration-300">
+          <div
+            className={cn(
+              "flex items-center gap-3 rounded-2xl border px-6 py-3.5 text-sm font-semibold shadow-2xl backdrop-blur-md transition-all",
+              toast.type === "success"
+                ? "bg-emerald-600/95 text-white border-emerald-500 shadow-emerald-500/20"
+                : "bg-destructive/95 text-white border-destructive/50 shadow-destructive/20"
+            )}
+          >
+            {toast.type === "success" ? (
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/20 text-xs font-bold">✓</span>
+            ) : (
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/20 text-xs font-bold">✕</span>
+            )}
+
+            <span>{toast.text}</span>
+          </div>
         </div>
       )}
     </div>
@@ -3429,7 +3583,8 @@ function SyncTab({ task, detail }: { task: PortalTask; detail: TaskDetailApi | u
   const [lodge, setLodge] = React.useState(false);
   const [selectedLodgementId, setSelectedLodgementId] = React.useState("");
 
-  const { data: lodgements = [], isLoading: lodgementsLoading } = useLodgementsQuery(true);
+  const { data: lodgementsResult, isLoading: lodgementsLoading } = useLodgementsQuery({ enabled: true });
+  const lodgements = lodgementsResult?.data ?? [];
 
   const [recurringEvery, setRecurringEvery] = React.useState(1);
   const [recurringFrequency, setRecurringFrequency] = React.useState<"days" | "weeks" | "months" | "years">("days");
@@ -3460,9 +3615,9 @@ function SyncTab({ task, detail }: { task: PortalTask; detail: TaskDetailApi | u
         const r = rule as Record<string, unknown>;
         if (typeof r.interval === "number") setRecurringEvery(r.interval);
         if (typeof r.frequency === "string") {
-        const freqMap: Record<string, "days" | "weeks" | "months" | "years"> = {
-          daily: "days", weekly: "weeks", monthly: "months", yearly: "years",
-        };
+          const freqMap: Record<string, "days" | "weeks" | "months" | "years"> = {
+            daily: "days", weekly: "weeks", monthly: "months", yearly: "years",
+          };
           setRecurringFrequency(freqMap[r.frequency] || "days");
         }
         if (typeof r.startDate === "string") setRecurringStartDate(r.startDate);
@@ -3792,7 +3947,7 @@ function SyncTab({ task, detail }: { task: PortalTask; detail: TaskDetailApi | u
                 <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Select lodgement</p>
                 {lodgementsLoading ? (
                   <p className="text-xs text-muted-foreground">Loading lodgements…</p>
-                ) : !lodgements || lodgements.length === 0 ? (
+                ) : lodgements.length === 0 ? (
                   <p className="text-xs text-muted-foreground">No lodgements available</p>
                 ) : (
                   <LodgementSelector

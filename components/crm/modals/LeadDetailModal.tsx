@@ -2,7 +2,7 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CrmModalShell } from "./CrmModalShell";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
@@ -13,6 +13,8 @@ import { Switch } from "@/components/ui/switch";
 import { SelectField } from "@/components/ui/select-field";
 import { CrmSearchableSelect } from "@/components/crm/CrmSearchableSelect";
 import { useUpdateCrmLeadMutation } from "@/hooks/use-crm-leads";
+import { useCustomFields } from "@/hooks/crm/use-custom-fields";
+import { CustomFieldInjector } from "@/components/crm/CustomFieldInjector";
 import {
   Building2,
   User,
@@ -95,6 +97,19 @@ function getJsonArray(val: any): string[] {
 export function LeadDetailModal({ lead, open, onClose, onConvert, isConverting }: LeadDetailModalProps) {
   const updateLead = useUpdateCrmLeadMutation();
   const [formData, setFormData] = useState({ ...lead });
+  const { fields: leadCustomFields } = useCustomFields("LEAD");
+
+  const savedCustomValues = useMemo(() => {
+    const profile = (lead?.extendedProfile ?? {}) as Record<string, unknown>;
+    return (profile.customFields ?? {}) as Record<string, unknown>;
+  }, [lead?.extendedProfile]);
+
+  const [detailCustomValues, setDetailCustomValues] = useState<Record<string, unknown>>(savedCustomValues);
+
+  useEffect(() => {
+    if (open) setDetailCustomValues(savedCustomValues);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, lead?.id]);
 
   useEffect(() => {
     if (open && lead) setFormData({ ...lead });
@@ -103,7 +118,14 @@ export function LeadDetailModal({ lead, open, onClose, onConvert, isConverting }
 
   const handleSave = async () => {
     try {
-      await updateLead.mutateAsync({ id: lead.id, patch: formData });
+      const existingProfile = (lead?.extendedProfile ?? {}) as Record<string, unknown>;
+      const patch: Record<string, unknown> = {
+        ...formData,
+        ...(leadCustomFields.length
+          ? { extendedProfile: { ...existingProfile, customFields: detailCustomValues } }
+          : {}),
+      };
+      await updateLead.mutateAsync({ id: lead.id, patch });
       onClose();
     } catch (err) {
       console.error("Failed to update lead", err);
@@ -240,6 +262,14 @@ export function LeadDetailModal({ lead, open, onClose, onConvert, isConverting }
               />
             </div>
           </div>
+          {leadCustomFields.length > 0 && (
+            <CustomFieldInjector
+              fields={leadCustomFields}
+              values={detailCustomValues}
+              onChange={(k, v) => setDetailCustomValues((prev) => ({ ...prev, [k]: v }))}
+              className="pt-2"
+            />
+          )}
         </TabsContent>
 
         {/* ── SITUATION ── */}

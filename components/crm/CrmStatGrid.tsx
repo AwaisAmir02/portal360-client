@@ -48,7 +48,7 @@ export function CrmStatGrid({ items, className }: { items: CrmStatItem[]; classN
           >
             <div className="relative z-10 flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="mb-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">{item.label}</p>
+                <p className="mb-1 text-[10px] font-bold tracking-widest text-muted-foreground">{item.label}</p>
                 <p className="text-2xl font-black tabular-nums tracking-tight text-foreground transition-transform duration-300 group-hover:scale-[1.02]">
                   {item.value}
                 </p>

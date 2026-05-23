@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCrmEntities, useCrmHierarchy, useCrmMutations } from "@/hooks/crm/use-crm";
 import { getClientRecord } from "@/lib/crm/api";
@@ -94,6 +95,7 @@ export function EntityManager(props: {
   onClearLinkedClientFilter?: () => void;
   onCreated?: () => void;
 }) {
+  // const router = useRouter();
   const queryClient = useQueryClient();
   const { viewMode, setViewMode, setSelectedEntityId } = useCrmStore();
   const { data: session } = usePortalSession();
@@ -138,9 +140,9 @@ export function EntityManager(props: {
   const filteredEntities = useMemo(() => {
     return entities.filter((e) => {
       if (entityIdsForLinkedClient && !entityIdsForLinkedClient.has(e.id)) return false;
-      const matchesSearch = e.entityName.toLowerCase().includes(search.toLowerCase()) || 
-                           (e.abn && e.abn.includes(search)) ||
-                           (e.email && e.email.toLowerCase().includes(search.toLowerCase()));
+      const matchesSearch = e.entityName.toLowerCase().includes(search.toLowerCase()) ||
+        (e.abn && e.abn.includes(search)) ||
+        (e.email && e.email.toLowerCase().includes(search.toLowerCase()));
       const matchesStatus = statusFilter === "ALL" || e.status === statusFilter;
       const matchesType = typeFilter === "ALL" || e.entityType === typeFilter;
       return matchesSearch && matchesStatus && matchesType;
@@ -292,9 +294,10 @@ export function EntityManager(props: {
   }
 
   return (
-    <div className="flex min-h-0 flex-col bg-gradient-to-b from-slate-50/90  via-background to-indigo-50/20 dark:from-slate-950 dark:via-slate-950 dark:to-indigo-950/20">
-      <div className="flex flex-col gap-5 border-b border-border/50 bg-card/90 px-5 pb-6 pt-5 shadow-sm rounded-2xl backdrop-blur-sm dark:bg-slate-900/85 sm:px-6 sm:pt-6">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex min-h-0 flex-col">
+      {/* <div className="flex flex-col gap-5 border-b border-border/50 bg-card/90 px-5 pb-6 pt-5 shadow-sm rounded-2xl backdrop-blur-sm dark:bg-slate-900/85 sm:px-6 sm:pt-6"> */}
+      <div className="flex flex-col gap-5 pb-6 pt-5">
+        {/* <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
               CRM · Entities
@@ -319,7 +322,7 @@ export function EntityManager(props: {
               )}
             </p>
           </div>
-        </div>
+        </div> */}
         <CrmStatGrid items={entityStatItems} />
         {linkedClientRecordId && linkedClientPayload?.record ? (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-500/25 bg-indigo-500/[0.06] px-4 py-3 text-sm dark:bg-indigo-500/[0.08]">
@@ -341,7 +344,8 @@ export function EntityManager(props: {
             ) : null}
           </div>
         ) : null}
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between px-5 pb-6 pt-5 shadow-sm rounded-2xl backdrop-blur-sm dark:bg-slate-900/85 sm:px-6 sm:pt-6">
+          {/* <div className="crm-contacts-toolbar"> */}
           <div className="flex flex-1 flex-wrap items-center gap-4">
             <CrmSearchBar
               value={search}
@@ -423,8 +427,8 @@ export function EntityManager(props: {
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto p-4 sm:p-6">
-    
+      <div className="flex-1 overflow-auto py-4">
+
 
         {viewMode === "table" ? (
           <div className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-md dark:border-white/10 dark:bg-slate-900/50">
@@ -433,105 +437,108 @@ export function EntityManager(props: {
               <p className="text-xs text-muted-foreground">Click a row to open the full entity workspace.</p>
             </div>
             <div className="overflow-x-auto">
-            <table className="w-full min-w-[800px] text-sm">
-              <thead className="sticky top-0 z-10 border-b border-border/50 bg-muted/80 backdrop-blur-md dark:bg-slate-900/90">
-                <tr>
-                  <th className="px-5 py-4 text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Entity</th>
-                  <th className="px-5 py-4 text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Type</th>
-                  <th className="px-5 py-4 text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Status</th>
-                  <th className="px-5 py-4 text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Email / ABN</th>
-                  <th className="px-5 py-4 text-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Sheets</th>
-                  <th className="px-5 py-4 text-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Tasks</th>
-                  <th className="px-5 py-4 text-right text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/35">
-                {filteredEntities.length === 0 ? (
+              <table className="w-full min-w-[800px] text-sm">
+                <thead className="sticky top-0 z-10 border-b border-border/50 bg-muted/80 backdrop-blur-md dark:bg-slate-900/90">
                   <tr>
-                    <td colSpan={7} className="py-24 text-center text-muted-foreground italic text-sm">No entities found matching your search.</td>
+                    <th className="px-5 py-4 text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Entity</th>
+                    <th className="px-5 py-4 text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Type</th>
+                    <th className="px-5 py-4 text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Status</th>
+                    <th className="px-5 py-4 text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Email / ABN</th>
+                    <th className="px-5 py-4 text-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Sheets</th>
+                    <th className="px-5 py-4 text-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Tasks</th>
+                    <th className="px-5 py-4 text-right text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Actions</th>
                   </tr>
-                ) : filteredEntities.map((e, rowIdx) => {
-                  const stats = worksheetStatsByEntityId.get(e.id);
-                  const openTasks = stats?.openTasks ?? 0;
-                  return (
-                    <tr
-                      key={e.id}
-                      role="button"
-                      tabIndex={0}
-                      className={cn(
-                        "group cursor-pointer transition-colors hover:bg-indigo-500/[0.06] dark:hover:bg-indigo-500/10",
-                        rowIdx % 2 === 1 && "bg-muted/20 dark:bg-white/[0.02]",
-                      )}
-                      onClick={() => {
-                        setSelectedEntityId(e.id);
-                        props.onViewEntity?.(e.id);
-                      }}
-                      onKeyDown={(ev) => {
-                        if (ev.key === "Enter" || ev.key === " ") {
-                          ev.preventDefault();
+                </thead>
+                <tbody className="divide-y divide-border/35">
+                  {filteredEntities.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-24 text-center text-muted-foreground italic text-sm">No entities found matching your search.</td>
+                    </tr>
+                  ) : filteredEntities.map((e, rowIdx) => {
+                    const stats = worksheetStatsByEntityId.get(e.id);
+                    const openTasks = stats?.openTasks ?? 0;
+                    return (
+                      <tr
+                        key={e.id}
+                        role="button"
+                        tabIndex={0}
+                        className={cn(
+                          "group cursor-pointer transition-colors hover:bg-indigo-500/[0.06] dark:hover:bg-indigo-500/10",
+                          rowIdx % 2 === 1 && "bg-muted/20 dark:bg-white/[0.02]",
+                        )}
+                        onClick={() => {
                           setSelectedEntityId(e.id);
                           props.onViewEntity?.(e.id);
-                        }
-                      }}
-                    >
-                      <td className="px-5 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500/15 to-violet-500/15 text-indigo-700 dark:text-indigo-300">
-                            <Building className="size-5" />
+                        }}
+                        onKeyDown={(ev) => {
+                          if (ev.key === "Enter" || ev.key === " ") {
+                            ev.preventDefault();
+                            setSelectedEntityId(e.id);
+                            props.onViewEntity?.(e.id);
+                          }
+                        }}
+                      >
+                        <td className="px-5 py-4">
+                          <div className="flex items-center gap-3">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500/15 to-violet-500/15 text-indigo-700 dark:text-indigo-300">
+                              <Building className="size-5" />
+                            </div>
+                            <span className="font-semibold text-foreground">{e.entityName}</span>
                           </div>
-                          <span className="font-semibold text-foreground">{e.entityName}</span>
-                        </div>
-                      </td>
-                      <td className="px-5 py-4 text-xs font-semibold text-muted-foreground">{entityLabel(e.entityType)}</td>
-                      <td className="px-5 py-4">
-                        <Badge variant={e.status === "ACTIVE" ? "default" : "secondary"} className={cn(
-                          "rounded-full text-[10px] font-bold uppercase px-3 py-1",
-                          e.status === "ACTIVE" ? "bg-emerald-500/10 text-emerald-700 border-emerald-500/20" : ""
-                        )}>
-                          {e.status}
-                        </Badge>
-                      </td>
-                      <td className="px-5 py-4">
-                        <div className="flex flex-col gap-0.5">
-                          <span className="text-sm font-medium text-indigo-600 dark:text-indigo-400">{e.email || "—"}</span>
-                          <span className="text-xs text-muted-foreground">{e.abn?.trim() ? e.abn : "—"}</span>
-                        </div>
-                      </td>
-                      <td className="px-5 py-4 text-center text-sm font-semibold tabular-nums text-foreground">{stats?.worksheetIds.size ?? 0}</td>
-                      <td className="px-5 py-4 text-center">
-                        <span className={cn(
-                          "inline-flex items-center rounded-full px-3 py-1 text-xs font-black",
-                          openTasks > 0 ? "bg-amber-500/10 text-amber-600 shadow-sm" : "text-muted-foreground/30"
-                        )}>
-                          {openTasks}
-                        </span>
-                      </td>
-                      <td className="px-5 py-4 text-right" onClick={(ev) => ev.stopPropagation()}>
-                        <div className="flex justify-end items-center gap-3 opacity-100 transition-all duration-200 sm:translate-x-2 sm:opacity-0 sm:group-hover:translate-x-0 sm:group-hover:opacity-100">
-                          <Button
-                            size="sm"
-                            variant="default"
-                            className="h-9 rounded-xl px-5 text-xs font-black bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-500/20"
-                            onClick={() => {
-                              setSelectedEntityId(e.id);
-                              props.onViewEntity?.(e.id);
-                            }}
-                          >
-                            Open Details
-                          </Button>
-                          <Button size="icon" variant="ghost" className="h-9 w-9 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-500/10" title="Edit" onClick={() => setEditId(e.id)}>
-                            <Pencil className="size-4 text-muted-foreground" />
-                          </Button>
-                          <Button size="icon" variant="ghost" className="h-9 w-9 rounded-xl hover:bg-red-50 text-red-500 dark:hover:bg-red-500/10" title="Delete" onClick={() => setDeleteId(e.id)}>
-                            <Trash2 className="size-4" />
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        </td>
+                        <td className="px-5 py-4 text-xs font-semibold text-muted-foreground">{entityLabel(e.entityType)}</td>
+                        <td className="px-5 py-4">
+                          <Badge variant={e.status === "ACTIVE" ? "default" : "secondary"} className={cn(
+                            "rounded-full text-[10px] font-bold uppercase px-3 py-1",
+                            e.status === "ACTIVE" ? "bg-emerald-500/10 text-emerald-700 border-emerald-500/20" : ""
+                          )}>
+                            {e.status}
+                          </Badge>
+                        </td>
+                        <td className="px-5 py-4">
+                          <div className="flex flex-col gap-0.5">
+                            <span className="text-sm font-medium text-indigo-600 dark:text-indigo-400">{e.email || "—"}</span>
+                            <span className="text-xs text-muted-foreground">{e.abn?.trim() ? e.abn : "—"}</span>
+                          </div>
+                        </td>
+                        <td className="px-5 py-4 text-center text-sm font-semibold tabular-nums text-foreground">{stats?.worksheetIds.size ?? 0}</td>
+                        <td className="px-5 py-4 text-center">
+                          <span className={cn(
+                            "inline-flex items-center rounded-full px-3 py-1 text-xs font-black",
+                            openTasks > 0 ? "bg-amber-500/10 text-amber-600 shadow-sm" : "text-muted-foreground/30"
+                          )}>
+                            {openTasks}
+                          </span>
+                        </td>
+                        <td className="px-5 py-4 text-right" onClick={(ev) => ev.stopPropagation()}>
+                          <div className="flex justify-end items-center gap-3 opacity-100 transition-all duration-200 sm:translate-x-2 sm:opacity-0 sm:group-hover:translate-x-0 sm:group-hover:opacity-100">
+                            <Button
+                              size="sm"
+                              variant="default"
+                              className="h-9 rounded-xl px-5 text-xs font-black bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-500/20"
+                              onClick={() => {
+                                setSelectedEntityId(e.id);
+                                props.onViewEntity?.(e.id);
+                              }}
+                            >
+                              Open Details
+                            </Button>
+                            <Button size="icon" variant="ghost" className="h-9 w-9 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-500/10" title="Edit" onClick={() => setEditId(e.id)}>
+                              <Pencil className="size-4 text-muted-foreground" />
+                            </Button>
+                            {/* <Button size="icon" variant="ghost" className="h-9 w-9 rounded-xl hover:bg-violet-50 text-violet-500 dark:hover:bg-violet-500/10 dark:text-violet-400" title="Entity Manager V2" onClick={() => router.push(`/crm/entities/${e.id}`)}>
+                              <UserCog className="size-4" />
+                            </Button> */}
+                            <Button size="icon" variant="ghost" className="h-9 w-9 rounded-xl hover:bg-red-50 text-red-500 dark:hover:bg-red-500/10" title="Delete" onClick={() => setDeleteId(e.id)}>
+                              <Trash2 className="size-4" />
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </div>
         ) : viewMode === "grid" ? (
@@ -646,7 +653,7 @@ export function EntityManager(props: {
         )}
 
 
-            {viewMode === "table" && showComparisonPanel ? (
+        {viewMode === "table" && showComparisonPanel ? (
           <div className="mb-6 overflow-hidden rounded-2xl border border-border/60 bg-card shadow-md mt-10 dark:border-white/10 dark:bg-slate-900/50">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 bg-gradient-to-r from-indigo-500/10 via-transparent to-violet-500/10 px-4 py-3.5 dark:from-indigo-500/15 dark:to-violet-500/10 sm:px-5">
               <div>

@@ -61,20 +61,24 @@ export const MacbookScroll = ({
     return () => mq.removeEventListener("change", apply);
   }, []);
 
+  const startScaleX = isHero ? 1 : 1.2;
+  const startScaleY = isHero ? 0.8 : 0.6;
+  const endScale = isMobile ? 1 : isHero ? 1.18 : 1.5;
+
   const scaleX = useTransform(
     scrollYProgress,
     [0, 0.3],
-    [1.2, isMobile ? 1 : isHero ? 1.45 : 1.5],
+    [startScaleX, endScale],
   );
   const scaleY = useTransform(
     scrollYProgress,
     [0, 0.3],
-    [0.6, isMobile ? 1 : isHero ? 1.45 : 1.5],
+    [startScaleY, endScale],
   );
   const translate = useTransform(
     scrollYProgress,
     [0, 1],
-    [0, isHero ? 380 : 720],
+    [0, isHero ? (isMobile ? 180 : 260) : 720],
   );
   const rotate = useTransform(scrollYProgress, [0.1, 0.12, 0.3], [-28, -28, 0]);
   const textTransform = useTransform(scrollYProgress, [0, 0.3], [0, 100]);
@@ -86,21 +90,27 @@ export const MacbookScroll = ({
   );
 
   const deviceWidth = isHero
-    ? "w-[min(100vw-1.5rem,40rem)] sm:w-[38rem] lg:w-[40rem]"
+    ? isMobile
+      ? "w-[min(100vw-1.5rem,24rem)]"
+      : "w-[min(100vw-1.5rem,40rem)] sm:w-[38rem] lg:w-[40rem]"
     : "w-[32rem]";
-  const lidClosedHeight = isHero ? "h-[14rem]" : "h-[12rem]";
-  const lidScreenHeight = isHero ? "h-[27rem]" : "h-96";
-  const baseHeight = isHero ? "h-[24rem]" : "h-[22rem]";
+  const lidClosedHeight = isHero ? (isMobile ? "h-[10rem]" : "h-[14rem]") : "h-[12rem]";
+  const lidScreenHeight = isHero ? (isMobile ? "h-[18rem]" : "h-[27rem]") : "h-96";
+  const baseHeight = isHero ? (isMobile ? "h-[18rem]" : "h-[24rem]") : "h-[22rem]";
 
   return (
     <motion.div
       ref={ref}
       className={cn(
-        "flex shrink-0 origin-top transform flex-col items-center justify-start py-0 [perspective:800px]",
+        "flex w-full shrink-0 origin-top transform flex-col items-center justify-start [perspective:800px]",
         isHero
-          ? "min-h-[115vh] scale-[0.42] sm:min-h-[105vh] sm:scale-[0.58] md:min-h-[95vh] md:scale-[1.08] lg:scale-[1.2]"
+          ? "py-6 sm:py-10"
           : "min-h-[130vh] scale-[0.35] sm:min-h-[120vh] sm:scale-50 md:min-h-[110vh] md:scale-100",
-        hideTitle ? (isHero ? "md:pt-4 md:pb-32" : "md:pt-2 md:pb-28") : "md:py-80",
+        hideTitle
+          ? isHero
+            ? "pt-4 pb-16 sm:pb-20 md:pb-24"
+            : "md:pt-2 md:pb-28"
+          : "md:py-80",
       )}
     >
       {!hideTitle ? (

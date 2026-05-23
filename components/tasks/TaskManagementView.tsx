@@ -37,6 +37,7 @@ import { useCreateTaskMutation } from "@/hooks/use-create-task";
 import { useDuplicateTaskMutation } from "@/hooks/use-duplicate-task";
 import { useDeleteTaskMutation } from "@/hooks/use-delete-task";
 import { useChecklistTemplatesQuery } from "@/hooks/use-checklist-templates";
+import { useTaskTemplatesQuery } from "@/hooks/use-task-templates";
 import { useTeamMembersQuery, type TeamMemberRow } from "@/hooks/use-team-members";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 import { useCrmEntities } from "@/hooks/crm/use-crm";
@@ -177,6 +178,7 @@ export function TaskManagementView({
   const transitionTaskStatus = useTransitionTaskStatusMutation();
   const { data: customStatuses = [] } = useTaskStatusesQuery(showCreateForms);
   const { data: checklistTemplates = [] } = useChecklistTemplatesQuery(showCreateForms);
+  const { data: subtaskTemplates = [] } = useTaskTemplatesQuery(showCreateForms);
   const { data: teamMembers = [], isLoading: teamLoading } = useTeamMembersQuery({
     enabled: showCreateForms,
   });
@@ -193,6 +195,7 @@ export function TaskManagementView({
   const [newTaskAssigneeIds, setNewTaskAssigneeIds] = React.useState<string[]>([]);
   const [newTaskDueDate, setNewTaskDueDate] = React.useState("");
   const [newTaskChecklistTemplateId, setNewTaskChecklistTemplateId] = React.useState("");
+  const [newTaskSubtaskTemplateId, setNewTaskSubtaskTemplateId] = React.useState("");
 
   // ── Modal open states ──
   const [createWsOpen, setCreateWsOpen] = React.useState(false);
@@ -241,6 +244,7 @@ export function TaskManagementView({
     setNewTaskAssigneeIds([]);
     setNewTaskDueDate("");
     setNewTaskChecklistTemplateId("");
+    setNewTaskSubtaskTemplateId("");
   }, []);
 
   const handleCreateWorksheet = React.useCallback(async () => {
@@ -845,6 +849,9 @@ export function TaskManagementView({
                       ...(newTaskChecklistTemplateId.trim()
                         ? { checklistTemplateId: newTaskChecklistTemplateId.trim() }
                         : {}),
+                      ...(newTaskSubtaskTemplateId.trim()
+                        ? { subtaskTemplateId: newTaskSubtaskTemplateId.trim() }
+                        : {}),
                     })
                     .then(() => {
                       resetTaskForm();
@@ -936,28 +943,46 @@ export function TaskManagementView({
               )}
             </div>
 
-            {/* Checklist template */}
-            <div className="space-y-1.5">
-              <p className="text-sm font-medium text-foreground">
-                Checklist template <span className="font-normal text-muted-foreground">(optional)</span>
-              </p>
-              <select
-                className="h-10 w-full rounded-lg border border-border/60 bg-background px-3 text-sm text-foreground focus:border-[#6366F1] focus:outline-none dark:border-white/10 dark:bg-neutral-900"
-                value={newTaskChecklistTemplateId}
-                onChange={(e) => setNewTaskChecklistTemplateId(e.target.value)}
-              >
-                <option value="">None</option>
-                {checklistTemplates.map((t) => (
-                  <option key={t.id} value={t.id}>{t.name}</option>
-                ))}
-              </select>
-              <p className="text-[11px] text-muted-foreground">
-                Manage templates under{" "}
-                <a className="font-medium text-[#6366F1] underline" href="/settings?tab=tasks">
-                  Settings → Tasks
-                </a>.
-              </p>
+            {/* Templates (side by side) */}
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium text-foreground">
+                  Checklist template <span className="font-normal text-muted-foreground">(optional)</span>
+                </p>
+                <select
+                  className="h-10 w-full rounded-lg border border-border/60 bg-background px-3 text-sm text-foreground focus:border-[#6366F1] focus:outline-none dark:border-white/10 dark:bg-neutral-900"
+                  value={newTaskChecklistTemplateId}
+                  onChange={(e) => setNewTaskChecklistTemplateId(e.target.value)}
+                >
+                  <option value="">None</option>
+                  {checklistTemplates.map((t) => (
+                    <option key={t.id} value={t.id}>{t.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium text-foreground">
+                  Subtask template <span className="font-normal text-muted-foreground">(optional)</span>
+                </p>
+                <select
+                  className="h-10 w-full rounded-lg border border-border/60 bg-background px-3 text-sm text-foreground focus:border-[#6366F1] focus:outline-none dark:border-white/10 dark:bg-neutral-900"
+                  value={newTaskSubtaskTemplateId}
+                  onChange={(e) => setNewTaskSubtaskTemplateId(e.target.value)}
+                >
+                  <option value="">None</option>
+                  {subtaskTemplates.map((t) => (
+                    <option key={t.id} value={t.id}>{t.name}</option>
+                  ))}
+                </select>
+              </div>
             </div>
+            <p className="text-[11px] text-muted-foreground">
+              Manage templates under{" "}
+              <a className="font-medium text-[#6366F1] underline" href="/settings?tab=tasks">
+                Settings → Templates
+              </a>.
+            </p>
 
             {/* Error */}
             {createTask.isError && (

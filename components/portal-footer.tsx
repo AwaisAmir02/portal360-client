@@ -79,7 +79,7 @@ export function PortalFooter() {
     <footer className="relative z-10 border-t border-border bg-background">
       {/* Top section */}
       <div className="mx-auto max-w-7xl px-6 py-14 md:px-10 md:py-20">
-        <div className="grid gap-12 md:grid-cols-[1.6fr_repeat(4,_1fr)]">
+        <div className="grid gap-12 sm:grid-cols-2 lg:grid-cols-[1.6fr_repeat(4,_1fr)]">
 
           {/* Brand column */}
           <div className="flex flex-col gap-5">

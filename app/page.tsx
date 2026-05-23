@@ -19,7 +19,7 @@ export default function Home() {
     <>
       <HomeRedirectGate />
       <MegaHeader />
-      <main className="relative z-0 flex-1">
+      <main className="relative z-0 flex-1 overflow-x-clip">
         <HeroSection />
         <ProblemSection />
         <CoreSolutionsSection />

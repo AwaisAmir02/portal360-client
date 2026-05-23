@@ -228,7 +228,7 @@ function CardGrid<T extends string>({
             className={cn("rounded-xl border border-border/60 bg-card p-4 shadow-sm", "dark:border-white/10 dark:bg-neutral-950/80")}
           >
             <div className="mb-3 flex items-center justify-between gap-2">
-              <span className={cn("rounded-lg px-2 py-1 text-[10px] font-bold uppercase tracking-wide", item.tone)}>{item.label}</span>
+              <span className={cn("rounded-lg px-2 py-1 text-[10px] font-bold tracking-wide", item.tone)}>{item.label}</span>
               <GripVertical className="size-4 cursor-grab text-muted-foreground" />
             </div>
             <p className="text-2xl font-semibold tabular-nums text-foreground">{item.value}</p>

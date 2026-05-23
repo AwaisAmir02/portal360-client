@@ -1,6 +1,8 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { RefreshCw } from "lucide-react";
 
 /** Sections that show a short CRM page label (avoids importing CrmHub and circular refs). */
 export type CrmHierarchyHeroSection = "clients" | "entities" | "contacts" | "leads";
@@ -38,17 +40,36 @@ function sectionCopy(section: CrmHierarchyHeroSection): {
 export function CrmSectionHero({
   activeSection,
   className,
+  refetch,
 }: {
   activeSection: CrmHierarchyHeroSection;
   className?: string;
+  refetch?: () => void;
 }) {
   const copy = sectionCopy(activeSection);
   if (!copy) return null;
 
   return (
     <div className={cn("mb-4", className)}>
-      <h2 className="text-base font-semibold text-foreground sm:text-lg">{copy.title}</h2>
-      <p className="mt-0.5 text-xs text-muted-foreground">{copy.oneLiner}</p>
+      <div className="flex justify-between items-center">
+
+        <div>
+          <h2 className="text-base font-semibold text-foreground sm:text-lg">{copy.title}</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">{copy.oneLiner}</p>
+        </div>
+        <div>
+
+          <Button
+            type="button"
+            variant="outline"
+            className="h-12 gap-2 rounded-2xl border-slate-200 bg-white px-5 shadow-sm"
+            onClick={() => void refetch?.()}
+          >
+            <RefreshCw className="size-4" /> Refresh
+          </Button>
+
+        </div>
+      </div>
     </div>
   );
 }

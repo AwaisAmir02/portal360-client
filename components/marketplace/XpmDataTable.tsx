@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { TableSkeleton } from "@/components/marketplace/TableSkeleton";
 
 export type XpmColumn<T> = {
   key: string;
@@ -56,9 +56,8 @@ export function XpmDataTable<T>({
 
         {/* Table */}
         {isLoading ? (
-          <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" />
-            Loading…
+          <div className="p-1">
+            <TableSkeleton columns={columns.length} rows={5} />
           </div>
         ) : isError ? (
           <div className="py-10 text-center text-sm text-destructive px-4">

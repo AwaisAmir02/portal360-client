@@ -48,6 +48,11 @@ export type ApiTaskRow = {
   isRecurring?: boolean;
   /** Recurring task configuration */
   recurrenceRule?: Record<string, unknown> | null;
+  /** Link to recurring series (new model) */
+  seriesId?: string | null;
+  /** Original date slot for this instance (new model) */
+  occurrenceDate?: string | null;
+  isMaterialized?: boolean | null;
 };
 
 export type TasksListFilters = {
@@ -58,6 +63,8 @@ export type TasksListFilters = {
   q?: string;
   page?: number;
   pageSize?: number;
+  startDate?: string | null;
+  endDate?: string | null;
 };
 
 export type TasksListPage = {
@@ -83,6 +90,8 @@ async function fetchTasksPage(filters?: TasksListFilters): Promise<TasksListPage
   if (filters?.status) sp.set("status", filters.status);
   if (filters?.worksheetId?.trim()) sp.set("worksheetId", filters.worksheetId.trim());
   if (filters?.q?.trim()) sp.set("q", filters.q.trim());
+  if (filters?.startDate) sp.set("startDate", filters.startDate);
+  if (filters?.endDate) sp.set("endDate", filters.endDate);
   sp.set("page", String(filters?.page ?? 1));
   sp.set("pageSize", String(filters?.pageSize ?? 200));
   const qs = sp.toString();

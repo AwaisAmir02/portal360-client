@@ -135,6 +135,7 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
   const [setupType, setSetupType] = React.useState<"personal" | "shared">("personal");
   const [step, setStep] = React.useState<"choose" | "imap">("choose");
   const [connecting, setConnecting] = React.useState<Provider | null>(null);
+  const [pendingRemoveId, setPendingRemoveId] = React.useState<string | null>(null);
 
   const [imapEmail, setImapEmail] = React.useState("");
   const [imapPassword, setImapPassword] = React.useState("");
@@ -1482,6 +1483,32 @@ function BooleanChoice({
         </button>
       </div>
     </div>
+  );
+}
+
+function ProviderTag({ provider }: { provider: string }) {
+  const config: Record<string, { label: string; className: string }> = {
+    GMAIL: {
+      label: "Gmail",
+      className: "bg-red-50 text-red-600 border-red-200 dark:bg-red-950/30 dark:border-red-800/40",
+    },
+    OUTLOOK: {
+      label: "Outlook",
+      className: "bg-blue-50 text-blue-600 border-blue-200 dark:bg-blue-950/30 dark:border-blue-800/40",
+    },
+    IMAP: {
+      label: "IMAP",
+      className: "bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800/40 dark:border-slate-700",
+    },
+  };
+  const { label, className } = config[provider] ?? {
+    label: provider,
+    className: "bg-muted text-muted-foreground border-border",
+  };
+  return (
+    <span className={cn("mt-1 inline-block rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none", className)}>
+      {label}
+    </span>
   );
 }
 

@@ -106,7 +106,7 @@ export function useMyobContactsQuery(options: {
 }) {
   const { page = 1, pageSize = 50, q, enabled = true } = options;
   return useQuery({
-    queryKey: qk.myobContacts(page, q),
+    queryKey: qk.myobContacts(page, q, pageSize),
     queryFn: async () => {
       const sp = new URLSearchParams({
         page: String(page),
@@ -275,7 +275,7 @@ export function useMyobInvoicesQuery(options: {
 }) {
   const { page = 1, pageSize = 50, q, enabled = true } = options;
   return useQuery({
-    queryKey: ["integrations", "myob", "invoices", page, q ?? ""],
+    queryKey: ["integrations", "myob", "invoices", page, q ?? "", pageSize],
     queryFn: async () => {
       const sp = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
       if (q?.trim()) sp.set("q", q.trim());

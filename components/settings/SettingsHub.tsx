@@ -5,7 +5,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Blocks, ClipboardList, HardDrive, Loader2, Shield, Trash2, Upload, User, Users } from "lucide-react";
+import { Bell, Blocks, ClipboardList, HardDrive, Loader2, Shield, Trash2, Upload, User, Users, Sparkles, Check, RotateCcw, CheckCircle2, Image as ImageIcon } from "lucide-react";
+import { Briefcase, CheckSquare, Layers, Plus, X, Zap } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie } from "recharts";
 import { Palette, Sun, Moon, Eye } from "lucide-react";
 import { useTheme } from "next-themes";
@@ -45,6 +46,7 @@ import {
   setFontPreference,
   type AppFontKey,
 } from "@/lib/font-preference";
+import { addToast } from "@heroui/react";
 
 const TABS = [
   { id: "usage", label: "Usage & plan", icon: HardDrive },
@@ -52,9 +54,10 @@ const TABS = [
   { id: "security", label: "Security", icon: Shield },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "appearance", label: "Appearance", icon: Palette },
+  { id: "branding", label: "Branding", icon: Sparkles },
   { id: "integrations", label: "Integrations", icon: Blocks },
   { id: "crm", label: "CRM", icon: Users },
-  { id: "tasks", label: "Tasks & checklists", icon: ClipboardList },
+  { id: "tasks", label: "Templates", icon: ClipboardList },
 ] as const;
 
 export type SettingsTabId = (typeof TABS)[number]["id"];
@@ -92,9 +95,10 @@ export function SettingsHub() {
     security: "Password, multi-factor authentication, and session controls.",
     notifications: "Alerts, live communication, and workspace prompts.",
     appearance: "Theme mode, eye comfort, and font preferences.",
+    branding: "Customize your brand identity with logo and company name.",
     integrations: "Connected products and marketplace access.",
     crm: "Custom fields, saved filters, lead pipeline, and protected sensitive fields.",
-    tasks: "Task templates, checklist templates, and delivery standards.",
+    tasks: "Reusable standards for tasks, including checklists and subtask presets.",
   };
 
   const setTab = (id: SettingsTabId) => {
@@ -184,6 +188,7 @@ export function SettingsHub() {
           {activeTab === "security" ? <SecurityPlaceholderPanel /> : null}
           {activeTab === "notifications" ? <NotificationsPanel isClientPortalUser={isClientPortalUser} /> : null}
           {activeTab === "appearance" ? <AppearancePanel /> : null}
+          {activeTab === "branding" && !isClientPortalUser ? <BrandingPanel /> : null}
           {activeTab === "integrations" && !isClientPortalUser ? <IntegrationsPanel /> : null}
           {activeTab === "crm" && !isClientPortalUser ? <CrmPanel /> : null}
           {activeTab === "tasks" && !isClientPortalUser ? <TasksTemplatesPanel /> : null}
@@ -1589,7 +1594,7 @@ function AppearancePanel() {
                     </span>
                   ) : null}
                 </div>
-                <div className="mt-3 rounded-xl border border-border/50 bg-card/70 p-3 text-sm text-foreground dark:border-white/10 dark:bg-white/[0.03] dark:text-white">
+                <div className="mt-3 rounded-xl border border-border/50 bg-card/70 p-3 text-sm text-foreground dark:border-white/10 dark:bg-white/3 dark:text-white">
                   <p className="font-medium">{option.preview}</p>
                   <p className="mt-1 text-xs text-muted-foreground">
                     ABC xyz 123 · quick brown fox
@@ -1601,6 +1606,315 @@ function AppearancePanel() {
         </CardContent>
       </Card>
     </section>
+  );
+}
+
+function BrandingPanel() {
+  const { data: session, refetch } = usePortalSession();
+  const org = (session?.clientRes?.data ?? {}) as any;
+  const [tradingName, setTradingName] = React.useState(org.tradingName || "");
+  const [logoUrl, setLogoUrl] = React.useState(org.logo || "");
+  const [pendingFile, setPendingFile] = React.useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = React.useState<string | null>(null);
+  const [uploading, setUploading] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+  const [msg, setMsg] = React.useState<{ text: string; ok: boolean } | null>(null);
+
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+
+  React.useEffect(() => {
+    setTradingName(org.tradingName || "");
+    setLogoUrl(org.logo || "");
+    setPendingFile(null);
+    setPreviewUrl(null);
+  }, [org.tradingName, org.logo]);
+
+  // Clean up preview URL on unmount
+  React.useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    setPendingFile(file);
+    setMsg(null);
+  };
+
+  const handleSave = async () => {
+    setSaving(true);
+    setMsg(null);
+    try {
+      let finalLogoUrl = logoUrl;
+
+      // 1. Upload file if pending
+      if (pendingFile) {
+        setUploading(true);
+        const fd = new FormData();
+        fd.append("file", pendingFile);
+        const res = await apiPostForm<any>("/api/client/logo/upload", fd);
+        if (res.success) {
+          finalLogoUrl = res.data.url;
+          setLogoUrl(finalLogoUrl);
+          setPendingFile(null);
+          if (previewUrl) URL.revokeObjectURL(previewUrl);
+          setPreviewUrl(null);
+        } else {
+          throw new Error(res.message || "Logo upload failed");
+        }
+        setUploading(false);
+      }
+
+      // 2. Save client settings
+      const res = await apiPatch<any>("/api/client", {
+        tradingName: tradingName.trim(),
+        logo: finalLogoUrl,
+      });
+      if (res.success) {
+        setMsg({ text: "Branding settings saved successfully.", ok: true });
+        await refetch();
+      } else {
+        throw new Error(res.message || "Save failed");
+      }
+    } catch (err: any) {
+      setMsg({ text: err.message || "Failed to save branding settings.", ok: false });
+    } finally {
+      setSaving(false);
+      setUploading(false);
+    }
+  };
+
+  const handleReset = () => {
+    setTradingName(org.tradingName || "");
+    setLogoUrl(org.logo || "");
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
+    setPendingFile(null);
+    setMsg(null);
+  };
+
+  const currentLogo = previewUrl || logoUrl;
+  const isDirty = tradingName !== (org.tradingName || "") || logoUrl !== (org.logo || "") || !!pendingFile;
+
+  return (
+    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight text-foreground dark:text-white flex items-center gap-2">
+            <Sparkles className="size-5 text-[#6366F1]" />
+            Brand Settings
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Customize your brand identity with logo and company name
+          </p>
+        </div>
+        {msg?.ok && (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+            <CheckCircle2 className="size-3.5" />
+            Up to date
+          </span>
+        )}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="space-y-6">
+          {/* Brand Logo Card */}
+          <Card className="border-border/60 shadow-sm rounded-2xl dark:border-white/10 overflow-hidden">
+            <CardHeader className="pb-3">
+              <div className="flex items-center gap-2">
+                <ImageIcon className="size-4 text-muted-foreground" />
+                <CardTitle className="text-sm font-semibold">Brand Logo</CardTitle>
+              </div>
+              <p className="text-xs text-muted-foreground">Upload your company logo for consistent branding across all platforms</p>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-border/60 rounded-2xl bg-muted/20 dark:bg-white/5 relative group">
+                {currentLogo ? (
+                  <div className="relative size-32 flex items-center justify-center bg-white rounded-xl shadow-sm overflow-hidden p-2">
+                    <img src={currentLogo} alt="Logo" className="max-w-full max-h-full object-contain" />
+                    {(uploading || saving) && (
+                      <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+                        <Loader2 className="size-8 text-white animate-spin" />
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="size-32 flex flex-col items-center justify-center bg-muted dark:bg-white/10 rounded-xl">
+                    <ImageIcon className="size-10 text-muted-foreground/40" />
+                    <p className="mt-2 text-[10px] text-muted-foreground font-medium uppercase tracking-wider">No logo</p>
+                  </div>
+                )}
+                
+                <div className="mt-4 text-center">
+                  {pendingFile ? (
+                    <div className="flex items-center justify-center gap-2 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                      <Check className="size-3.5" />
+                      Logo ready for upload
+                    </div>
+                  ) : logoUrl ? (
+                    <div className="flex items-center justify-center gap-2 text-xs font-medium text-[#6366F1]">
+                      <Check className="size-3.5" />
+                      Logo uploaded
+                    </div>
+                  ) : null}
+                  <p className="mt-1 text-[10px] text-muted-foreground">
+                    Supports: PNG, JPG, SVG, WebP • Max: 5MB<br />
+                    Recommended: 512x512px with transparent background
+                  </p>
+                </div>
+              </div>
+
+              <input type="file" ref={fileInputRef} onChange={handleFileSelect} accept="image/*" className="hidden" />
+              <Button 
+                variant="outline" 
+                className="w-full rounded-xl border-border/60 dark:border-white/10 flex items-center gap-2"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploading || saving}
+              >
+                <Upload className="size-4" />
+                {currentLogo ? "Change Logo" : "Upload Logo"}
+              </Button>
+            </CardContent>
+          </Card>
+
+          {/* Company Name Card */}
+          <Card className="border-border/60 shadow-sm rounded-2xl dark:border-white/10">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-semibold">Company Name</CardTitle>
+              <p className="text-xs text-muted-foreground">Enter your official brand or company name as it should appear everywhere</p>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <label className="text-xs font-medium text-muted-foreground">Company Name *</label>
+                <Input 
+                  value={tradingName} 
+                  onChange={(e) => setTradingName(e.target.value)} 
+                  placeholder="e.g. Tussle Digital"
+                  className="rounded-xl border-border/60 dark:border-white/10"
+                />
+                <p className="text-[10px] text-muted-foreground italic">
+                  * This name will be displayed in navigation, emails, and invoices
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="space-y-6">
+          {/* Live Preview Card */}
+          <Card className="border-border/60 shadow-sm rounded-2xl dark:border-white/10 h-full">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-semibold">Live Preview</CardTitle>
+              <p className="text-xs text-muted-foreground">See how your brand will appear to users</p>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              {/* Nav Preview */}
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 px-3 py-2 rounded-xl border border-border/40 bg-background/50 dark:bg-white/5">
+                  <div className="size-6 rounded-md bg-white p-1 flex items-center justify-center border shadow-sm shrink-0">
+                    {currentLogo ? <img src={currentLogo} alt="Logo" className="max-w-full max-h-full object-contain" /> : <ImageIcon className="size-3 text-muted-foreground" />}
+                  </div>
+                  <span className="text-sm font-semibold truncate">{tradingName || "Company Name"}</span>
+                </div>
+                <p className="text-[10px] text-muted-foreground px-1">Main navigation bar showing your brand identity</p>
+              </div>
+
+              {/* Welcome Preview */}
+              <div className="space-y-2">
+                <div className="p-4 rounded-xl border border-border/40 bg-background/50 dark:bg-white/5">
+                  <div className="flex items-center gap-3">
+                    <div className="size-10 rounded-xl bg-white p-2 flex items-center justify-center border shadow-sm shrink-0">
+                      {currentLogo ? <img src={currentLogo} alt="Logo" className="max-w-full max-h-full object-contain" /> : <ImageIcon className="size-5 text-muted-foreground" />}
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-bold">Welcome to {tradingName || "Brand"} Dashboard</h4>
+                      <p className="text-xs text-muted-foreground">Manage your account and explore features</p>
+                    </div>
+                  </div>
+                  <div className="mt-4 space-y-2">
+                    <div className="h-1.5 w-full rounded-full bg-muted/40" />
+                    <div className="h-1.5 w-3/4 rounded-full bg-muted/40" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Email Signature Preview */}
+              <div className="space-y-2">
+                <div className="p-4 rounded-xl border border-border/40 bg-[#6366F1]/5 dark:bg-[#6366F1]/10">
+                  <div className="flex items-center gap-2">
+                    <div className="size-5 rounded bg-white p-0.5 flex items-center justify-center border shadow-sm shrink-0">
+                      {currentLogo ? <img src={currentLogo} alt="Logo" className="max-w-full max-h-full object-contain" /> : <ImageIcon className="size-2 text-muted-foreground" />}
+                    </div>
+                    <p className="text-[11px] font-bold">Best regards,</p>
+                  </div>
+                  <p className="mt-1 text-[11px] font-semibold">The {tradingName || "Brand"} Team</p>
+                  <p className="text-[10px] text-muted-foreground mt-1 italic">This is how your brand appears in email signatures</p>
+                </div>
+              </div>
+
+              {/* Brand Status */}
+              <div className="mt-auto pt-4 border-t border-border/40 dark:border-white/10">
+                <div className="flex items-center gap-2 mb-3">
+                  <CardTitle className="text-xs font-semibold">Brand Status</CardTitle>
+                </div>
+                <div className="space-y-2 text-[11px]">
+                  <div className="flex justify-between items-center">
+                    <span className="text-muted-foreground font-medium uppercase tracking-wider">Brand Name</span>
+                    <span className="font-bold">{tradingName || "Not set"}</span>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-muted-foreground font-medium uppercase tracking-wider">Logo Status</span>
+                    {currentLogo ? (
+                      <span className="bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 px-2 py-0.5 rounded-full font-bold uppercase tracking-tight">{pendingFile ? "Ready to upload" : "Uploaded"}</span>
+                    ) : (
+                      <span className="bg-muted text-muted-foreground px-2 py-0.5 rounded-full font-bold uppercase tracking-tight">Missing</span>
+                    )}
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-muted-foreground font-medium uppercase tracking-wider">Last Updated</span>
+                    <span className="font-semibold">{org.updatedAt ? new Date(org.updatedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "Never"}</span>
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      {/* Action Footer */}
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-border/60 dark:border-white/10">
+        <div className="flex-1">
+          {msg && !msg.ok && (
+            <p className="text-xs font-medium text-destructive">{msg.text}</p>
+          )}
+        </div>
+        <div className="flex items-center gap-3 w-full sm:w-auto">
+          <Button 
+            variant="ghost" 
+            className="rounded-xl text-muted-foreground hover:bg-muted"
+            onClick={handleReset}
+            disabled={!isDirty || saving}
+          >
+            <RotateCcw className="size-4 mr-2" />
+            Reset Changes
+          </Button>
+          <Button 
+            className="rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3] shadow-lg shadow-[#6366F1]/20 flex-1 sm:flex-none"
+            onClick={handleSave}
+            disabled={!isDirty || saving || tradingName.trim().length < 2}
+          >
+            {saving ? <Loader2 className="size-4 animate-spin mr-2" /> : <Check className="size-4 mr-2" />}
+            Save Brand Settings
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -1675,6 +1989,45 @@ function CrmPanel() {
 }
 
 function TasksTemplatesPanel() {
+  const [activeTab, setActiveTab] = React.useState<"checklist" | "subtask">("checklist");
+
+  return (
+    <section className="space-y-6">
+      <div id="task-statuses" className="scroll-mt-24 rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
+        <TaskStatusManager />
+      </div>
+
+      <div className="flex items-center gap-2 rounded-2xl border border-border/60 bg-muted/40 p-1 dark:border-white/10">
+        <button
+          onClick={() => setActiveTab("checklist")}
+          className={cn(
+            "flex-1 rounded-xl px-4 py-2 text-sm font-semibold transition-all",
+            activeTab === "checklist"
+              ? "bg-white text-[#6366F1] shadow-sm dark:bg-neutral-800"
+              : "text-muted-foreground hover:bg-white/50 hover:text-foreground dark:hover:bg-neutral-800/50"
+          )}
+        >
+          Checklist templates
+        </button>
+        <button
+          onClick={() => setActiveTab("subtask")}
+          className={cn(
+            "flex-1 rounded-xl px-4 py-2 text-sm font-semibold transition-all",
+            activeTab === "subtask"
+              ? "bg-white text-[#6366F1] shadow-sm dark:bg-neutral-800"
+              : "text-muted-foreground hover:bg-white/50 hover:text-foreground dark:hover:bg-neutral-800/50"
+          )}
+        >
+          Subtask templates
+        </button>
+      </div>
+
+      {activeTab === "checklist" ? <ChecklistTemplatesSection /> : <TaskTemplatesSettingsSection />}
+    </section>
+  );
+}
+
+function ChecklistTemplatesSection() {
   const { data: rows = [], isLoading } = useChecklistTemplatesQuery(true);
   const createMut = useCreateChecklistTemplateMutation();
   const updateMut = useUpdateChecklistTemplateMutation();
@@ -1684,14 +2037,11 @@ function TasksTemplatesPanel() {
   const [lines, setLines] = React.useState("");
 
   return (
-    <section className="space-y-6">
-      <div id="task-statuses" className="scroll-mt-24 rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
-        <TaskStatusManager />
-      </div>
+    <div className="space-y-6">
       <div id="checklist-templates" className="scroll-mt-24 rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
-        <h2 className="text-lg font-semibold text-foreground dark:text-white">Checklist templates</h2>
+        <h2 className="text-lg font-semibold text-foreground dark:text-white">Create checklist template</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Step 1: checklist lines. Step 2 below: task presets (title + description + optional checklist template).
+          Define standard checklist lines that can be reused across tasks.
         </p>
 
         <div className="mt-4 space-y-3">
@@ -1734,7 +2084,7 @@ function TasksTemplatesPanel() {
         </div>
       </div>
 
-      <div id="task-templates" className="scroll-mt-24 rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
+      {/* <div id="task-templates" className="scroll-mt-24 rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
         <h3 className="text-sm font-semibold text-foreground dark:text-white">Your templates</h3>
         {isLoading ? (
           <p className="mt-3 text-sm text-muted-foreground">Loading…</p>
@@ -1760,12 +2110,13 @@ function TasksTemplatesPanel() {
             ))}
           </ul>
         )}
-      </div>
+      </div> */}
 
       <TaskTemplatesSettingsSection />
-    </section>
+    </div>
   );
 }
+
 
 function TaskTemplatesSettingsSection() {
   const { data: checklistRows = [] } = useChecklistTemplatesQuery(true);
@@ -1774,105 +2125,298 @@ function TaskTemplatesSettingsSection() {
   const updateMut = useUpdateTaskTemplateMutation();
   const deleteMut = useDeleteTaskTemplateMutation();
 
+  // Existing states
   const [name, setName] = React.useState("");
   const [title, setTitle] = React.useState("");
   const [description, setDescription] = React.useState("");
   const [checklistId, setChecklistId] = React.useState("");
+  const [subtaskLines, setSubtaskLines] = React.useState("");
+
+  // New Required Form Fields
+  const [assigneeIds, setAssigneeIds] = React.useState<string[]>([]);
+  const [billingMode, setBillingMode] = React.useState("");
+  const [priority, setPriority] = React.useState<"LOW" | "MEDIUM" | "HIGH" | "">("");
+  const [subtasks, setSubtasks] = React.useState<string[]>([]);
+  const [newSubtaskText, setNewSubtaskText] = React.useState("");
+  const [isExpanded, setIsExpanded] = React.useState(false);
+
+
+  // Handler to safely push a local subtask item
+  const handleAddSubtask = () => {
+    if (newSubtaskText.trim()) {
+      setSubtasks([...subtasks, newSubtaskText.trim()]);
+      setNewSubtaskText("");
+    }
+  };
 
   return (
-    <>
-      <div className="rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
-        <h2 className="text-lg font-semibold text-foreground dark:text-white">Task templates</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Preset title and description for common tasks. Optionally link a checklist template — new tasks inherit it when
-          you pick this preset.
-        </p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <label className="space-y-1.5">
-            <span className="text-xs font-medium">Preset name</span>
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Client onboarding" />
-          </label>
-          <label className="space-y-1.5">
-            <span className="text-xs font-medium">Default task title</span>
-            <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Task title when applied" />
-          </label>
+    <div className="space-y-6 max-w-5xl">
+      {/* SECTION 1: CREATE TASK TEMPLATE FORM CONTAINER */}
+      <div className="rounded-2xl border border-border/60 bg-card/70 p-6 backdrop-blur-sm dark:border-white/10 dark:bg-neutral-900/70 shadow-sm">
+        {/* Header Block */}
+        <div className="border-b border-border/40 pb-4 dark:border-white/5">
+          <h2 className="text-lg font-semibold tracking-tight text-foreground dark:text-white flex items-center gap-2">
+            <Layers className="size-5 text-[#6366F1]" /> Task Templates
+          </h2>
+          <p className="mt-1 text-xs text-muted-foreground/90 leading-relaxed">
+            Preset title and description for common tasks. Optionally link a checklist template — new tasks inherit it when you pick this preset.
+          </p>
         </div>
-        <label className="mt-3 block space-y-1.5">
-          <span className="text-xs font-medium">Default description (optional)</span>
-          <textarea
-            className="min-h-[72px] w-full rounded-lg border border-border/60 bg-background px-3 py-2 text-sm dark:border-white/10"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-          />
-        </label>
-        <label className="mt-3 block space-y-1.5">
-          <span className="text-xs font-medium">Checklist template (optional)</span>
-          <select
-            className="h-10 w-full max-w-md rounded-md border border-input bg-background px-3 text-sm dark:border-white/10 dark:bg-neutral-900"
-            value={checklistId}
-            onChange={(e) => setChecklistId(e.target.value)}
+
+        <div className="mt-6 space-y-5">
+          {/* Row 1: Preset Name & Default Title */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-bold  tracking-wider text-muted-foreground">Preset Name</span>
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Client onboarding"
+                className="h-10 rounded-xl border-border/80 bg-background/50 focus-visible:ring-indigo-500"
+              />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-bold  tracking-wider text-muted-foreground">Default Task Title</span>
+              <Input
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Task title when applied"
+                className="h-10 rounded-xl border-border/80 bg-background/50 focus-visible:ring-indigo-500"
+              />
+            </label>
+          </div>
+
+          {/* Row 2: Default Description */}
+          <label className="block flex flex-col gap-1.5">
+            <span className="text-[11px] font-bold  tracking-wider text-muted-foreground">Default Description (Optional)</span>
+            <textarea
+              className="min-h-[90px] w-full rounded-xl border border-border/80 bg-background/50 px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 dark:border-white/10 dark:bg-background/30"
+              placeholder="Provide operational guidelines or assignment rules for this preset template..."
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </label>
+
+          {/* Row 3: Priority & Billing Mode Dropdowns */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-bold  tracking-wider text-muted-foreground flex items-center gap-1">
+                <Zap className="size-3 text-amber-500" /> Default Priority
+              </span>
+              <select
+                className="h-10 w-full rounded-xl border border-border/80 bg-background/50 px-3 text-sm outline-none focus:border-indigo-500 dark:border-white/10 dark:bg-neutral-900"
+                value={priority}
+                onChange={(e) => setPriority(e.target.value as "" | "LOW" | "MEDIUM" | "HIGH")}
+              >
+                <option value="">Select Priority</option>
+                <option value="HIGH">High</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="LOW">Low</option>
+              </select>
+            </label>
+
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-bold  tracking-wider text-muted-foreground flex items-center gap-1">
+                <Briefcase className="size-3 text-indigo-500" /> Billing Mode
+              </span>
+              <select
+                className="h-10 w-full rounded-xl border border-border/80 bg-background/50 px-3 text-sm outline-none focus:border-indigo-500 dark:border-white/10 dark:bg-neutral-900"
+                value={billingMode}
+                onChange={(e) => setBillingMode(e.target.value)}
+              >
+                <option value="">Select billing type</option>
+                <option value="fixed">Fixed Rate</option>
+                <option value="hourly">Hourly Billing</option>
+                <option value="non_billable">Non-Billable</option>
+              </select>
+            </label>
+          </div>
+
+          {/* Row 4: Checklist Option */}
+          <label className="block flex flex-col gap-1.5">
+            <span className="text-[11px] font-bold  tracking-wider text-muted-foreground">Checklist Template (Optional)</span>
+            <select
+              className="h-10 w-full max-w-md rounded-xl border border-border/80 bg-background/50 px-3 text-sm outline-none focus:border-indigo-500 dark:border-white/10 dark:bg-neutral-900"
+              value={checklistId}
+              onChange={(e) => setChecklistId(e.target.value)}
+            >
+              <option value="">None Linked</option>
+              {checklistRows.map((c: any) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {/* Row 5: Dynamic Blueprint Subtasks Field Addition Panel */}
+          <div className="flex flex-col gap-2 rounded-xl border border-dashed border-border/80 p-4 bg-muted/20 dark:border-white/5">
+            <span className="text-[11px] font-bold  tracking-wider text-muted-foreground flex items-center gap-1">
+              <CheckSquare className="size-3 text-emerald-500" /> Structural Subtasks Blueprint
+            </span>
+
+            <div className="flex gap-2">
+              <Input
+                value={newSubtaskText}
+                onChange={(e) => setNewSubtaskText(e.target.value)}
+                placeholder="Press add or hit enter to include subtask step..."
+                className="h-9 rounded-lg bg-background"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddSubtask();
+                  }
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 rounded-lg px-3 text-xs gap-1 border-slate-200 shadow-sm"
+                onClick={handleAddSubtask}
+              >
+                <Plus className="size-3" /> Add
+              </Button>
+            </div>
+
+            {/* Displaying Real-time Added Subtask Rows */}
+            {subtasks.length > 0 && (
+              <div className="mt-2 flex flex-col gap-1.5 max-h-[160px] overflow-y-auto pr-1">
+                {subtasks.map((st, index) => (
+                  <div
+                    key={index}
+                    className="flex items-center justify-between rounded-lg bg-background px-3 py-1.5 border border-border/50 text-xs animate-in fade-in-50 duration-150"
+                  >
+                    <span className="text-foreground/90 font-medium truncate max-w-[90%]">
+                      {index + 1}. {st}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSubtasks(subtasks.filter((_, i) => i !== index))}
+                      className="text-muted-foreground hover:text-destructive transition-colors p-0.5"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Action Controls Footer */}
+        <div className="mt-6 flex flex-col gap-2 border-t border-border/40 pt-4 dark:border-white/5">
+          <Button
+            type="button"
+            className="w-full sm:w-auto self-start rounded-xl bg-[#6366F1] px-5 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-[#5558E3] disabled:opacity-50"
+            disabled={name.trim().length < 1 || title.trim().length < 2 || createMut.isPending}
+            onClick={() => {
+              void createMut
+                .mutateAsync({
+                  name: name.trim(),
+                  title: title.trim(),
+                  description: description.trim(),
+                  billingMode: billingMode,
+                  assigneeIds: assigneeIds,
+                  priority: priority === "" ? undefined : priority,
+                  subtasks: subtasks.map((st, index) => ({
+                    title: st,
+                    priority: undefined,
+                    orderIndex: index,
+                  })),
+                  ...(checklistId.trim() ? { checklistTemplateId: checklistId.trim() } : {}),
+                })
+                .then(() => {
+                  addToast({ title: "Task template created successfully!", color: "success" });
+                  setName("");
+                  setTitle("");
+                  setDescription("");
+                  setChecklistId("");
+                  setPriority("");
+                  setBillingMode("");
+                  setAssigneeIds([]);
+                  setSubtasks([]);
+                });
+            }}
           >
-            <option value="">None</option>
-            {checklistRows.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <Button
-          type="button"
-          className="mt-3 rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3]"
-          disabled={name.trim().length < 1 || title.trim().length < 2 || createMut.isPending}
-          onClick={() => {
-            void createMut
-              .mutateAsync({
-                name: name.trim(),
-                title: title.trim(),
-                ...(description.trim() ? { description: description.trim() } : {}),
-                ...(checklistId.trim() ? { checklistTemplateId: checklistId.trim() } : {}),
-              })
-              .then(() => {
-                setName("");
-                setTitle("");
-                setDescription("");
-                setChecklistId("");
-              });
-          }}
-        >
-          {createMut.isPending ? "Saving…" : "Save task template"}
-        </Button>
-        {createMut.isError ? (
-          <p className="mt-2 text-sm text-destructive">{(createMut.error as Error)?.message ?? "Could not save."}</p>
-        ) : null}
+            {createMut.isPending ? "Saving Template…" : "Save Task Template"}
+          </Button>
+
+          {createMut.isError ? (
+            <p className="mt-2 text-xs font-medium text-destructive">
+              {(createMut.error as Error)?.message ?? "Could not save template configuration."}
+            </p>
+          ) : null}
+        </div>
       </div>
 
-      <div className="rounded-2xl border border-border/60 bg-card/70 p-5 dark:border-white/10 dark:bg-neutral-900/70">
-        <h3 className="text-sm font-semibold text-foreground dark:text-white">Your task templates</h3>
-        {isLoading ? (
-          <p className="mt-3 text-sm text-muted-foreground">Loading…</p>
-        ) : taskRows.length === 0 ? (
-          <p className="mt-3 text-sm text-muted-foreground">No task templates yet.</p>
-        ) : (
-          <ul className="mt-3 space-y-3">
-            {taskRows.map((r) => (
-              <TaskTemplateEditRow
-                key={r.id}
-                row={{ ...r, description: r.description ?? null, checklistTemplateId: r.checklistTemplateId ?? null }}
-                checklistOptions={checklistRows}
-                onUpdate={(id, patch) => void updateMut.mutateAsync({ id, patch })}
-                onDelete={(id) => void deleteMut.mutateAsync(id)}
-                busy={updateMut.isPending || deleteMut.isPending}
-              />
-            ))}
-          </ul>
-        )}
+
+      {/* SECTION 2: SAVED CONFIGURATIONS TRACK VIEW */}
+      <div className="rounded-2xl border border-border/60 bg-card/70 p-6 dark:border-white/10 dark:bg-neutral-900/70 shadow-sm">
+        {/* Header Block */}
+        <div className="flex items-center justify-between border-b border-border/40 pb-3 dark:border-white/5">
+          <div>
+            <h3 className="text-sm font-bold  tracking-wider text-foreground dark:text-white">
+              Your Saved Task Templates
+            </h3>
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              Click on any template row or edit button to expand details.
+            </p>
+          </div>
+
+          <span className="rounded-full bg-[#6366F1]/10 px-2.5 py-1 text-xs font-semibold text-[#6366F1] dark:bg-[#6366F1]/20">
+            {taskRows.length} Active
+          </span>
+        </div>
+
+        {/* Dynamic Records Grid & List Stack */}
+        {/* SECTION 2: SAVED CONFIGURATIONS TRACK VIEW */}
+        <div className="rounded-2xl border border-border/60 bg-card/70 p-6 dark:border-white/10 dark:bg-neutral-900/70 shadow-sm">
+          {/* Header Block */}
+          <div className="flex items-center justify-between border-b border-border/40 pb-3 dark:border-white/5">
+            <div>
+              <h3 className="text-sm font-bold tracking-wider text-foreground dark:text-white">
+                Your Saved Task Templates
+              </h3>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                Click on any template row or edit button to expand details.
+              </p>
+            </div>
+            <span className="rounded-full bg-[#6366F1]/10 px-2.5 py-1 text-xs font-semibold text-[#6366F1] dark:bg-[#6366F1]/20">
+              {taskRows.length} Active
+            </span>
+          </div>
+
+          {/* Dynamic Records Grid & List Stack */}
+          {isLoading ? (
+            <div className="mt-4 flex items-center justify-center py-10 text-sm text-muted-foreground font-medium animate-pulse">
+              Syncing data records…
+            </div>
+          ) : taskRows.length === 0 ? (
+            <div className="mt-4 border border-dashed border-border/60 rounded-xl p-8 text-center text-sm text-muted-foreground font-medium bg-slate-50/40 dark:bg-neutral-900/20">
+              No active task templates configurations detected.
+            </div>
+          ) : (
+            <div className="mt-4 divide-y divide-border/40 dark:divide-white/5 overflow-hidden rounded-xl border border-border/50 bg-background/30 shadow-2xs">
+              {taskRows.map((r: any) => (
+                <TemplateIsolatedRow
+                  key={r.id}
+                  template={r}
+                  checklistRows={checklistRows}
+                  updateMut={updateMut}
+                  deleteMut={deleteMut}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
-    </>
+    </div>
   );
 }
 
-function TaskTemplateEditRow({
+
+
+export function TaskTemplateEditRow({
   row,
   checklistOptions,
   onUpdate,
@@ -1884,151 +2428,321 @@ function TaskTemplateEditRow({
     name: string;
     title: string;
     description: string | null;
+    priority: string;
+    billingMode: string;
+    billingRate: number | null;
     checklistTemplateId: string | null;
+    assignees?: any[];
+    assigneeIds?: string[];
+    subtasks?: any[];
   };
   checklistOptions: Array<{ id: string; name: string }>;
-  onUpdate: (id: string, patch: Record<string, string | undefined>) => void;
+  onUpdate: (id: string, patch: Record<string, any>) => void;
   onDelete: (id: string) => void;
   busy: boolean;
 }) {
+  // 1. All JSON Fields Hook States Configured
   const [editName, setEditName] = React.useState(row.name);
   const [editTitle, setEditTitle] = React.useState(row.title);
   const [editDesc, setEditDesc] = React.useState(row.description ?? "");
+  const [editPriority, setEditPriority] = React.useState(row.priority ?? "");
+  const [editBillingMode, setEditBillingMode] = React.useState(row.billingMode ?? "");
+  const [editBillingRate, setEditBillingRate] = React.useState(row.billingRate?.toString() ?? "");
   const [editCl, setEditCl] = React.useState(row.checklistTemplateId ?? "");
+  const [editSubtasks, setEditSubtasks] = React.useState(() =>
+    (row.subtasks ?? []).map((s) => s.title).join("\n"),
+  );
 
+  // 2. Continuous State Syncing
   React.useEffect(() => {
     setEditName(row.name);
     setEditTitle(row.title);
     setEditDesc(row.description ?? "");
+    setEditPriority(row.priority ?? "");
+    setEditBillingMode(row.billingMode ?? "");
+    setEditBillingRate(row.billingRate?.toString() ?? "");
     setEditCl(row.checklistTemplateId ?? "");
+    setEditSubtasks((row.subtasks ?? []).map((s) => s.title).join("\n"));
   }, [row]);
 
   return (
-    <li className="rounded-xl border border-border/50 bg-muted/15 p-3 dark:border-white/10">
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Input value={editName} onChange={(e) => setEditName(e.target.value)} disabled={busy} placeholder="Name" />
-        <Input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} disabled={busy} placeholder="Title" />
+    <div className="space-y-4 rounded-xl border border-border/50 bg-muted/5 p-4 dark:border-white/10">
+      {/* Field Set 1: Core Identification */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="flex flex-col gap-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Preset Name</span>
+          <Input
+            value={editName}
+            onChange={(e) => setEditName(e.target.value)}
+            disabled={busy}
+            placeholder="e.g., Standard Retail Flow"
+            className="h-9 rounded-xl border-border/80 text-xs focus-visible:ring-indigo-500"
+          />
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Default Task Title</span>
+          <Input
+            value={editTitle}
+            onChange={(e) => setEditTitle(e.target.value)}
+            disabled={busy}
+            placeholder="e.g., Restock Store Inventory"
+            className="h-9 rounded-xl border-border/80 text-xs focus-visible:ring-indigo-500"
+          />
+        </label>
       </div>
-      <textarea
-        className="mt-2 min-h-[64px] w-full rounded-lg border border-border/60 bg-background px-3 py-2 text-sm dark:border-white/10"
-        value={editDesc}
-        onChange={(e) => setEditDesc(e.target.value)}
-        disabled={busy}
-        placeholder="Description"
-      />
-      <select
-        className="mt-2 h-9 w-full max-w-md rounded-md border border-input bg-background px-2 text-sm dark:border-white/10"
-        value={editCl}
-        onChange={(e) => setEditCl(e.target.value)}
-        disabled={busy}
-      >
-        <option value="">No checklist template</option>
-        {checklistOptions.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}
-          </option>
-        ))}
-      </select>
-      <div className="mt-2 flex flex-wrap gap-2">
+
+      {/* Field Set 2: Blueprint Parameters */}
+      <div className="grid gap-3 sm:grid-cols-3">
+        {/* Priority Dropdown */}
+        <label className="flex flex-col gap-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Priority System</span>
+          <select
+            className="h-9 w-full rounded-xl border border-border/80 bg-background px-2.5 text-xs outline-none focus:border-indigo-500 dark:border-white/10 dark:bg-neutral-900"
+            value={editPriority}
+            onChange={(e) => setEditPriority(e.target.value)}
+            disabled={busy}
+          >
+            <option value="">No priority level</option>
+            <option value="LOW">Low Level</option>
+            <option value="MEDIUM">Medium Level</option>
+            <option value="HIGH">High Level</option>
+            <option value="URGENT">Urgent Level</option>
+          </select>
+        </label>
+
+        {/* Billing Mode Dropdown */}
+        <label className="flex flex-col gap-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Billing Strategy</span>
+          <select
+            className="h-9 w-full rounded-xl border border-border/80 bg-background px-2.5 text-xs outline-none focus:border-indigo-500 dark:border-white/10 dark:bg-neutral-900"
+            value={editBillingMode}
+            onChange={(e) => setEditBillingMode(e.target.value)}
+            disabled={busy}
+          >
+            <option value="">No tracking mode</option>
+            <option value="fixed">Fixed Flat Rate</option>
+            <option value="hourly">Hourly Rate Basis</option>
+          </select>
+        </label>
+
+        {/* Billing Rate Input */}
+        <label className="flex flex-col gap-1">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Financial Rate ($)</span>
+          <Input
+            type="number"
+            value={editBillingRate}
+            onChange={(e) => setEditBillingRate(e.target.value)}
+            disabled={busy}
+            placeholder="0.00"
+            className="h-9 rounded-xl border-border/80 text-xs focus-visible:ring-indigo-500"
+          />
+        </label>
+      </div>
+
+      {/* Field Set 3: Description Blueprints */}
+      <label className="flex flex-col gap-1">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Default Narrative Description</span>
+        <textarea
+          className="min-h-[64px] w-full rounded-xl border border-border/80 bg-background px-3 py-2 text-xs outline-none transition focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 dark:border-white/10 dark:bg-background/30"
+          value={editDesc}
+          onChange={(e) => setEditDesc(e.target.value)}
+          disabled={busy}
+          placeholder="Provide contextual blueprint description templates..."
+        />
+      </label>
+
+      {/* Field Set 4: Checklist Linkages */}
+      <label className="flex flex-col gap-1">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Linked Checklist Configuration</span>
+        <select
+          className="h-9 w-full rounded-xl border border-border/80 bg-background px-2.5 text-xs outline-none focus:border-indigo-500 dark:border-white/10 dark:bg-neutral-900"
+          value={editCl}
+          onChange={(e) => setEditCl(e.target.value)}
+          disabled={busy}
+        >
+          <option value="">No checklist structure linked</option>
+          {checklistOptions.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      {/* Embedded Metadata Counters Info Pill (Read Only Array states for current version) */}
+      {(row.subtasks?.length ? row.subtasks.length : 0) > 0 && (
+        <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground bg-muted/40 p-2.5 rounded-xl border border-border/30">
+          <span className="font-semibold text-foreground">Template Components:</span>
+          <span>• {(row.subtasks?.length ? row.subtasks.length : 0)} Embedded Subtasks</span>
+          <span>• {(row.assignees?.length ? row.assignees.length : 0)} Pre-assigned Agents</span>
+        </div>
+      )}
+
+      {/* Form Interaction Controls */}
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border/40 pt-3 dark:border-white/5">
         <Button
           type="button"
           size="sm"
-          className="rounded-lg bg-[#6366F1] text-white"
+          className="rounded-xl bg-[#6366F1] text-white hover:bg-[#5558E3] text-xs font-semibold px-4 h-8"
           disabled={busy || editName.trim().length < 1 || editTitle.trim().length < 2}
-          onClick={() =>
+          onClick={() => {
+            const subtasks = editSubtasks
+              .split("\n")
+              .map((s) => s.trim())
+              .filter(Boolean)
+              .map((t) => ({ title: t }));
+
             onUpdate(row.id, {
               name: editName.trim(),
               title: editTitle.trim(),
-              description: editDesc.trim(),
-              checklistTemplateId: editCl.trim() || "",
-            })
-          }
+              description: editDesc.trim() || null,
+              priority: editPriority || null,
+              billingMode: editBillingMode || null,
+              billingRate: editBillingRate.trim() ? parseFloat(editBillingRate) : null,
+              checklistTemplateId: editCl.trim() || null,
+            });
+          }}
         >
-          Save
+          {busy ? "Saving Records…" : "Save Template Changes"}
         </Button>
         <Button
           type="button"
           size="sm"
           variant="outline"
-          className="rounded-lg text-destructive"
+          className="rounded-xl text-destructive border-destructive/20 hover:bg-destructive/5 text-xs font-semibold px-4 h-8"
           disabled={busy}
           onClick={() => onDelete(row.id)}
         >
           Delete
         </Button>
       </div>
-    </li>
+    </div>
   );
 }
 
-function TemplateRow({
-  row,
-  onRename,
-  onSaveLines,
-  onDelete,
-  busy,
-}: {
-  row: { id: string; name: string; items: unknown };
-  onRename: (id: string, name: string) => void;
-  onSaveLines: (id: string, text: string) => void;
-  onDelete: (id: string) => void;
-  busy: boolean;
-}) {
-  const [editName, setEditName] = React.useState(row.name);
-  const [editLines, setEditLines] = React.useState(() => templateItemsAsStrings(row.items).join("\n"));
+// UPDATED ISOLATED ROW WITH ALL METADATA FIELDS VISIBLE
+function TemplateIsolatedRow({ template, checklistRows, updateMut, deleteMut }: any) {
+  const [isExpanded, setIsExpanded] = React.useState(false);
 
-  React.useEffect(() => {
-    setEditName(row.name);
-    setEditLines(templateItemsAsStrings(row.items).join("\n"));
-  }, [row]);
+  // Formatting date string nicely
+  const formattedDate = template?.createdAt
+    ? new Date(template.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    : null;
 
   return (
-    <li className="rounded-xl border border-border/50 bg-muted/15 p-3 dark:border-white/10">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <Input
-          className="max-w-md"
-          value={editName}
-          onChange={(e) => setEditName(e.target.value)}
-          disabled={busy}
-        />
-        <div className="flex gap-2">
+    <div className="transition-all duration-200 hover:bg-slate-50/50 dark:hover:bg-neutral-800/20 p-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          className="flex-1 cursor-pointer select-none space-y-1.5"
+          onClick={() => setIsExpanded(!isExpanded)}
+        >
+          {/* Row 1: Name and Priority Badges */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-semibold text-foreground tracking-tight hover:text-[#6366F1] transition-colors">
+              {template?.name || "Untitled Template"}
+            </span>
+
+            {/* Priority Badge */}
+            {template?.priority && (
+              <span className={`rounded-md px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase ${template.priority === "HIGH" || template.priority === "URGENT"
+                ? "bg-rose-50 text-rose-600 dark:bg-rose-950/40 dark:text-rose-400"
+                : "bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400"
+                }`}>
+                {template.priority}
+              </span>
+            )}
+
+            {/* Billing Mode & Rate Badges */}
+            {template?.billingMode && (
+              <span className="rounded-md bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase">
+                {template.billingMode} {template.billingRate ? `($${template.billingRate})` : ""}
+              </span>
+            )}
+
+            {/* Embedded Arrays Counters */}
+            {template?.subtasks && template.subtasks.length > 0 && (
+              <span className="rounded-md bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                {template.subtasks.length} Subtasks
+              </span>
+            )}
+
+            {template?.assignees && template.assignees.length > 0 && (
+              <span className="rounded-md bg-purple-50 dark:bg-purple-950/40 px-2 py-0.5 text-[10px] font-bold text-purple-600 dark:text-purple-400">
+                {template.assignees.length} Assignees
+              </span>
+            )}
+          </div>
+
+          {/* Row 2: Secondary Descriptions / Core Mapped Strings */}
+          <div className="flex flex-col gap-1 text-xs text-muted-foreground sm:flex-row sm:items-center sm:gap-4">
+            {template?.title && (
+              <p className="line-clamp-1">
+                <span className="font-medium text-foreground/60">Task Title:</span> {template.title}
+              </p>
+            )}
+            {template?.description && (
+              <p className="line-clamp-1 hidden md:block">
+                <span className="font-medium text-foreground/60">Desc:</span> {template.description}
+              </p>
+            )}
+            {formattedDate && (
+              <p className="text-[11px] whitespace-nowrap opacity-80 sm:ml-auto">
+                Created: {formattedDate}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Right Actions Block */}
+        <div className="flex items-center gap-2 self-end sm:self-center">
           <Button
             type="button"
-            size="sm"
-            variant="outline"
-            className="rounded-lg"
-            disabled={busy || editName.trim() === row.name.trim()}
-            onClick={() => onRename(row.id, editName.trim())}
+            variant="ghost"
+            className="h-8 px-2.5 text-xs text-[#6366F1] hover:text-[#5558E3] hover:bg-indigo-50 dark:hover:bg-indigo-950/30 rounded-lg font-medium"
+            onClick={() => setIsExpanded(!isExpanded)}
           >
-            Rename
+            {isExpanded ? "Close" : "Edit template"}
           </Button>
+
           <Button
             type="button"
-            size="sm"
-            variant="outline"
-            className="rounded-lg text-destructive hover:bg-destructive/10"
-            disabled={busy}
-            onClick={() => onDelete(row.id)}
+            variant="ghost"
+            disabled={updateMut?.isPending || deleteMut?.isPending}
+            onClick={() => void deleteMut.mutateAsync(template.id)}
+            className="size-8 rounded-lg text-muted-foreground/80 hover:text-destructive hover:bg-destructive/10 transition-colors p-0"
           >
-            Delete
+            <Trash2 className="size-4" />
           </Button>
         </div>
       </div>
-      <textarea
-        className="mt-2 min-h-[88px] w-full rounded-lg border border-border/60 bg-background px-3 py-2 text-sm dark:border-white/10"
-        value={editLines}
-        onChange={(e) => setEditLines(e.target.value)}
-        disabled={busy}
-      />
-      <Button
-        type="button"
-        size="sm"
-        className="mt-2 rounded-lg bg-[#6366F1] text-white hover:bg-[#5558E3]"
-        disabled={busy}
-        onClick={() => onSaveLines(row.id, editLines)}
-      >
-        Update lines
-      </Button>
-    </li>
+
+      {isExpanded && (
+        <div className="mt-4 border-t border-border/40 pt-4 animate-in slide-in-from-top-2 duration-200 dark:border-white/5">
+          <TaskTemplateEditRow
+            row={{
+              id: template.id,
+              name: template.name,
+              title: template.title,
+              description: template.description ?? null,
+              priority: template.priority ?? "",
+              billingMode: template.billingMode ?? "",
+              billingRate: template.billingRate ?? null,
+              checklistTemplateId: template.checklistTemplateId ?? null,
+              assignees: template.assignees ?? [],
+              assigneeIds: template.assigneeIds ?? [],
+              subtasks: template.subtasks ?? []
+            }}
+            checklistOptions={checklistRows}
+            onUpdate={async (id: string, patch: any) => {
+              await updateMut.mutateAsync({ id, patch });
+              setIsExpanded(false);
+            }}
+            onDelete={(id: string) => void deleteMut.mutateAsync(id)}
+            busy={updateMut.isPending || deleteMut.isPending}
+          />
+        </div>
+      )}
+    </div>
   );
 }
+

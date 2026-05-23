@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 
 import { GOOGLE_WEB_CLIENT_ID } from "@/lib/google-auth";
 import { Loader2 } from "lucide-react";
@@ -40,7 +41,10 @@ export function GoogleSignInButton({
     if (!el || typeof window === "undefined") return;
 
     const update = () => {
-      const next = Math.max(260, Math.min(Math.floor(el.getBoundingClientRect().width || 320), 400));
+      const next = Math.max(
+        260,
+        Math.min(Math.floor(el.getBoundingClientRect().width || 320), 400),
+      );
       setWidth(next);
     };
 
@@ -100,26 +104,36 @@ export function GoogleSignInButton({
 
   return (
     <div className={cn("w-full", className)}>
-      {!ready ? (
-        <div className="flex h-12 w-full items-center justify-center gap-3 rounded-xl border border-border/70 bg-background/80 px-4 text-sm font-medium text-foreground shadow-sm dark:border-white/10">
-          {loading ? (
-            <>
-              <Loader2 className="size-5 animate-spin shrink-0" aria-hidden />
-              Signing in with Google…
-            </>
-          ) : (
-            "Continue with Google"
+      <div className="relative h-12 w-full">
+        <div
+          ref={hostRef}
+          className={cn(
+            "absolute inset-0 opacity-0",
+            !ready && "pointer-events-none",
+            loading && "pointer-events-none",
           )}
+        />
+        <div
+          aria-hidden
+          className={cn(
+            "pointer-events-none flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-border/70 bg-background/80 px-4 text-sm font-medium text-foreground shadow-sm dark:border-white/10",
+            loading && "opacity-70",
+          )}
+        >
+          {loading ? (
+            <Loader2 className="size-5 shrink-0 animate-spin" aria-hidden />
+          ) : (
+            <Image
+              src="/branding/icons8-google-48.png"
+              alt=""
+              width={24}
+              height={24}
+              className="size-6 shrink-0"
+            />
+          )}
+          {loading ? "Signing in with Google…" : "Continue with Google"}
         </div>
-      ) : null}
-      <div
-        ref={hostRef}
-        className={cn(
-          "w-full overflow-hidden rounded-xl",
-          !ready && "absolute -left-[9999px] top-0 opacity-0 pointer-events-none",
-          loading && "pointer-events-none opacity-70",
-        )}
-      />
+      </div>
     </div>
   );
 }

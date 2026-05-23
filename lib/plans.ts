@@ -21,6 +21,12 @@ export type Plan = {
   billingInterval?: string;
   userLimitMin?: number;
   userLimitMax?: number | null;
+  clientsLimit?: number | null;
+  portalSeatsLimit?: number | null;
+  contactsLimit?: number | null;
+  mailboxesLimit?: number | null;
+  storageGbLimit?: number | null;
+  aiCreditsLimit?: number | null;
   worksheetsLimit?: number | null;
   xeroFiles?: number | null;
   myobFiles?: number | null;
@@ -282,6 +288,14 @@ export function normalizePlans(payload: unknown): Plan[] {
       );
       const code = toStringOrUndefined(p?.code);
       const family = code?.replace(/_(monthly|yearly)$/i, "");
+      const clientsLimit = parseNumberOrNull(limits?.clients ?? limits?.maxClients);
+      const portalSeatsLimit = parseNumberOrNull(
+        limits?.clientsWithPortalAccess ?? limits?.maxClientsWithPortalAccess,
+      );
+      const contactsLimit = parseNumberOrNull(limits?.contacts ?? limits?.maxContacts);
+      const mailboxesLimit = parseNumberOrNull(limits?.mailboxes ?? limits?.maxMailboxes);
+      const storageGbLimit = parseNumberOrNull(limits?.storageGB ?? limits?.maxStorageGB);
+      const aiCreditsLimit = parseNumberOrNull(limits?.aiCredits);
       const worksheetsLimit = parseNumberOrNull(
         limits?.worksheets ?? limits?.maxWorksheets,
       );
@@ -350,6 +364,12 @@ export function normalizePlans(payload: unknown): Plan[] {
         billingInterval,
         userLimitMin: userLimitMin !== undefined ? userLimitMin : undefined,
         userLimitMax: userLimitMax !== undefined ? userLimitMax : undefined,
+        clientsLimit,
+        portalSeatsLimit,
+        contactsLimit,
+        mailboxesLimit,
+        storageGbLimit,
+        aiCreditsLimit,
         worksheetsLimit,
         xeroFiles,
         myobFiles,

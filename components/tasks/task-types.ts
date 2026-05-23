@@ -24,6 +24,10 @@ export type PortalTask = {
   assignees?: string[];
   /** True if this task is part of a recurring setup (template or instance) */
   isRecurring?: boolean;
+  seriesId?: string | null;
+  occurrenceDate?: string | null;
+  /** True if this task row is a real DB row (materialized) or a virtual occurrence */
+  isMaterialized?: boolean | null;
   /** Raw API status before UI-only overdue remap. */
   apiStatus?: "TODO" | "IN_PROGRESS" | "REVIEW" | "COMPLETED";
   customStatusId?: string | null;

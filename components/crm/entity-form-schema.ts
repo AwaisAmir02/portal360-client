@@ -25,6 +25,8 @@ export const ENTITY_FIELD_LABELS: Record<string, string> = {
   bsb: "BSB",
   totalShares: "Total shares",
   paidUpValue: "Paid-up value",
+  financialYearStart: "Financial year start",
+  financialYearEnd: "Financial year end",
 };
 
 export function describeFirstEntitySchemaIssue(error: z.ZodError): string {
@@ -255,6 +257,18 @@ export const entityFormSchema = z.object({
         code: z.ZodIssueCode.custom,
         path: ["bsb"],
         message: "BSB must be 6 digits.",
+      });
+    }
+  }
+  // Financial Year validation: if both dates are provided, end must be after start
+  if (value.financialYearStart?.trim() && value.financialYearEnd?.trim()) {
+    const startDate = new Date(value.financialYearStart.trim());
+    const endDate = new Date(value.financialYearEnd.trim());
+    if (startDate >= endDate) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["financialYearEnd"],
+        message: "Financial year end must be after start.",
       });
     }
   }

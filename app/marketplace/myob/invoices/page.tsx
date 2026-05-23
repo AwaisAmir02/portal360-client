@@ -11,6 +11,7 @@ import {
   useMyobPushEntityMutation,
 } from "@/hooks/use-myob";
 import { SyncPushButton } from "@/components/marketplace/SyncPushButton";
+import { TableSkeleton } from "@/components/marketplace/TableSkeleton";
 
 function formatMoney(amount?: number, currency?: string) {
   if (amount == null || Number.isNaN(amount)) return "—";
@@ -34,14 +35,20 @@ export default function MyobInvoicesPage() {
   const hasCompany = connected && Boolean(status.data?.companyFileId);
 
   const [page, setPage] = React.useState(1);
-  const [search, setSearch] = React.useState("");
+  const [searchInput, setSearchInput] = React.useState("");
+  const [debouncedSearch, setDebouncedSearch] = React.useState("");
   const pageSize = 50;
 
   React.useEffect(() => {
-    setPage(1);
-  }, [search]);
+    const t = window.setTimeout(() => setDebouncedSearch(searchInput.trim()), 350);
+    return () => window.clearTimeout(t);
+  }, [searchInput]);
 
-  const q = useMyobInvoicesQuery({ page, pageSize, q: search, enabled: hasCompany });
+  React.useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch]);
+
+  const q = useMyobInvoicesQuery({ page, pageSize, q: debouncedSearch, enabled: hasCompany });
   const push = useMyobPushEntityMutation("invoice");
 
   const total = q.data?.total ?? 0;
@@ -52,8 +59,8 @@ export default function MyobInvoicesPage() {
       <div className="rounded-xl border border-border/60 bg-muted/10 p-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex-1 space-y-2">
           <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search invoices (number, contact, status)"
             className="max-w-md"
           />
@@ -89,17 +96,14 @@ export default function MyobInvoicesPage() {
             Select a company file on the Overview tab, then run a sync.
           </div>
         ) : q.isLoading ? (
-          <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-muted/20 px-4 py-10 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" />
-            Loading invoices…
-          </div>
+          <TableSkeleton columns={7} />
         ) : q.isError ? (
           <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
             Could not load invoices. Run a sync from the MYOB overview.
           </p>
         ) : (q.data?.items ?? []).length === 0 ? (
           <div className="rounded-xl border border-dashed border-border/70 px-4 py-10 text-center text-sm text-muted-foreground">
-            {search.trim()
+            {debouncedSearch.trim()
               ? "No invoices match this search."
               : "No invoices synced yet. Run a sync from the MYOB overview."}
           </div>

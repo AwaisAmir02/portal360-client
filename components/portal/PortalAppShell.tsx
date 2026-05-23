@@ -79,7 +79,20 @@ const DEMO_WORKSHEET_NAME_BLACKLIST = new Set<string>([
   "QA",
 ]);
 
-export function LogoMark({ className }: { className?: string }) {
+export function LogoMark({ className, logoUrl, companyName }: { className?: string; logoUrl?: string; companyName?: string }) {
+  if (logoUrl) {
+    return (
+      <div className={cn("flex h-8 shrink-0 items-center gap-2 overflow-hidden", className)}>
+        <div className="size-8 rounded-md bg-white p-1 flex items-center justify-center border shadow-sm">
+          <img src={logoUrl} alt={companyName || "Logo"} className="max-w-full max-h-full object-contain" />
+        </div>
+        <span className="text-sm font-bold truncate max-w-[120px] dark:text-white">
+          {companyName || "Portal 360"}
+        </span>
+      </div>
+    );
+  }
+
   return (
     <div
       className={cn(
@@ -328,7 +341,7 @@ export function PortalAppShell({
   );
 
   const workspaceDisplayName = React.useMemo(
-    () => (sessionCompanyName ?? companyName ?? "").trim() || "Your workspace",
+    () => (sessionCompanyName || companyName || "").trim() || "Your workspace",
     [sessionCompanyName, companyName],
   );
 
@@ -585,7 +598,7 @@ export function PortalAppShell({
     <CallUiProvider value={{ startCall: calls.startCall }}>
       <div suppressHydrationWarning className="min-h-screen bg-gradient-to-br from-background via-muted/35 to-muted/60 text-foreground dark:from-black dark:via-neutral-950 dark:to-neutral-900">
         <GlobalTopLoader />
-        <InAppNotificationBanner last={lastNotif ?? null} />
+        {/* <InAppNotificationBanner last={lastNotif ?? null} /> */}
         <PostLoginWelcomeOverlay visible={sessionReady && pathname === "/dashboard"} />
         {/* Mobile nav drawer */}
         {mobileNavOpen && (
@@ -596,7 +609,7 @@ export function PortalAppShell({
             />
             <div className="absolute left-0 top-0 flex h-full w-72 flex-col bg-card shadow-2xl dark:bg-neutral-900">
               <div className="flex h-14 items-center justify-between border-b border-border/60 px-4 dark:border-white/10">
-                <LogoMark />
+                <LogoMark logoUrl={sessionCompanyLogo} companyName={sessionCompanyName || companyName} />
                 <button
                   type="button"
                   onClick={() => setMobileNavOpen(false)}
@@ -655,7 +668,11 @@ export function PortalAppShell({
                   sidebarCollapsed ? "justify-center px-3" : "justify-between",
                 )}
               >
-                {!sidebarCollapsed ? <LogoMark /> : <LogoMark className="w-8" />}
+                {!sidebarCollapsed ? (
+                  <LogoMark logoUrl={sessionCompanyLogo} companyName={sessionCompanyName || companyName} />
+                ) : (
+                  <LogoMark className="w-8" logoUrl={sessionCompanyLogo} companyName={sessionCompanyName || companyName} />
+                )}
                 <button
                   type="button"
                   className="inline-flex size-8 items-center justify-center rounded-xl border border-border/60 bg-background/80 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground dark:border-white/10 dark:bg-white/[0.03]"

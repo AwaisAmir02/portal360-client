@@ -8,6 +8,8 @@ import { CrmSearchableSelect } from "../CrmSearchableSelect";
 import { useCrmMutations } from "@/hooks/crm/use-crm";
 import { Loader2 } from "lucide-react";
 import { SelectField } from "@/components/ui/select-field";
+import { useCustomFields, customValuesToArray } from "@/hooks/crm/use-custom-fields";
+import { CustomFieldInjector } from "@/components/crm/CustomFieldInjector";
 
 export type AddContactModalProps = {
   open: boolean;
@@ -40,6 +42,8 @@ export function AddContactModal({
   const [hasPortalAccess, setHasPortalAccess] = React.useState(false);
   const [portalPassword, setPortalPassword] = React.useState("");
 
+  const [contactCustomValues, setContactCustomValues] = React.useState<Record<string, unknown>>({});
+  const { fields: contactCustomFields } = useCustomFields("CONTACT");
   const [toast, setToast] = React.useState<{ type: "success" | "error"; text: string } | null>(null);
 
   React.useEffect(() => {
@@ -56,6 +60,7 @@ export function AddContactModal({
       setIsPrimary(false);
       setHasPortalAccess(false);
       setPortalPassword("");
+      setContactCustomValues({});
     }
   }, [open, defaultEntityId]);
 
@@ -102,6 +107,9 @@ export function AddContactModal({
           isPrimaryContact: isPrimary,
           hasPortalAccess,
           portalPassword: hasPortalAccess ? portalPassword.trim() : undefined,
+          customFieldValues: contactCustomFields.length
+            ? customValuesToArray(contactCustomValues, contactCustomFields)
+            : undefined,
         },
       });
       setToast({ type: "success", text: "Contact successfully created." });
@@ -287,6 +295,18 @@ export function AddContactModal({
               </p>
             </div>
           </div>
+
+          {contactCustomFields.length > 0 && (
+            <div className="space-y-4">
+              <CustomFieldInjector
+                fields={contactCustomFields}
+                values={contactCustomValues}
+                onChange={(k, v) =>
+                  setContactCustomValues((prev) => ({ ...prev, [k]: v }))
+                }
+              />
+            </div>
+          )}
 
           <div className="flex items-center justify-between border-t border-border/60 pt-6 mt-4">
             <p className="text-xs text-muted-foreground hidden sm:block">Complete all required fields to proceed.</p>

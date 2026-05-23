@@ -10,6 +10,8 @@ type UpdateRecurrencePayload = {
   taskId: string;
   isRecurring: boolean;
   recurrenceRule?: {
+    rrule?: string;
+    timezone?: string;
     frequency: "daily" | "weekly" | "monthly" | "yearly";
     interval: number;
     startDate: string;
@@ -21,6 +23,7 @@ type UpdateRecurrencePayload = {
   } | null;
   isLodgement?: boolean;
   lodgementId?: string;
+  recurrenceUpdateMode?: "single" | "future";
 };
 
 async function updateTaskRecurrence(payload: UpdateRecurrencePayload) {

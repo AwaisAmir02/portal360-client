@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { XeroSyncedRecordsTable } from "@/components/marketplace/XeroSyncedRecordsTable";
 import { useCrmEntities, useCrmMutations } from "@/hooks/crm/use-crm";
 import {
@@ -20,7 +19,6 @@ import { Button } from "@/components/ui/button";
 import { RefreshCw } from "lucide-react";
 
 export default function MarketplaceXeroContactsPage() {
-  const router = useRouter();
   const { data: connections = [] } = useIntegrationsQuery();
   const xeroConn = connections.find((c) => c.provider === "XERO");
   const status = useXeroConnectionStatusQuery(Boolean(xeroConn), {
@@ -56,14 +54,23 @@ export default function MarketplaceXeroContactsPage() {
   const { data: entitiesData } = useCrmEntities(undefined, { pageSize: 500 });
   const { createEntityFromXeroSyncedContact } = useCrmMutations();
 
+  const [localEntityMap, setLocalEntityMap] = React.useState<Map<string, string>>(new Map());
+  const [createResult, setCreateResult] = React.useState<{
+    message: string;
+    isError: boolean;
+  } | null>(null);
+
   const entityIdByXeroExternalId = React.useMemo(() => {
     const m = new Map<string, string>();
     for (const row of entitiesData?.rows ?? []) {
       const xid = (row as { xeroContactId?: string | null }).xeroContactId;
       if (xid) m.set(xid, row.id);
     }
+    for (const [xid, eid] of localEntityMap.entries()) {
+      m.set(xid, eid);
+    }
     return m;
-  }, [entitiesData?.rows]);
+  }, [entitiesData?.rows, localEntityMap]);
 
   const handleCreate = React.useCallback(
     (row: SyncedDataItemRow) => {
@@ -72,13 +79,22 @@ export default function MarketplaceXeroContactsPage() {
         {
           onSuccess: (res) => {
             if (res.entityId) {
-              router.push(`/crm/entities?entity=${encodeURIComponent(res.entityId)}`);
+              setLocalEntityMap((prev) => new Map(prev).set(row.externalId, res.entityId));
+              setCreateResult({
+                message: res.alreadyLinked
+                  ? "Entity already exists and is linked"
+                  : "Entity created successfully",
+                isError: false,
+              });
             }
+          },
+          onError: (err) => {
+            setCreateResult({ message: apiErrorMessage(err), isError: true });
           },
         },
       );
     },
-    [createEntityFromXeroSyncedContact, router],
+    [createEntityFromXeroSyncedContact],
   );
 
   const refreshCache = useXeroRefreshCachedRecordsMutation();
@@ -96,11 +112,6 @@ export default function MarketplaceXeroContactsPage() {
     }
   }, [primaryTenantId, refreshCache, q]);
 
-  const entityErr =
-    createEntityFromXeroSyncedContact.isError && createEntityFromXeroSyncedContact.error
-      ? apiErrorMessage(createEntityFromXeroSyncedContact.error)
-      : null;
-
   const showingFiltered = debouncedSearch.trim().length > 0;
 
   return (
@@ -111,9 +122,15 @@ export default function MarketplaceXeroContactsPage() {
         lastSyncAt={xeroConn?.lastSyncAt}
         isLoading={status.isLoading}
       />
-      {entityErr ? (
-        <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          Could not create CRM entity: {entityErr}
+      {createResult ? (
+        <p
+          className={`rounded-xl border px-4 py-3 text-sm ${
+            createResult.isError
+              ? "border-destructive/30 bg-destructive/10 text-destructive"
+              : "border-emerald-300/50 bg-emerald-50/60 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300"
+          }`}
+        >
+          {createResult.message}
         </p>
       ) : null}
 

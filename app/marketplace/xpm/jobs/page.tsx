@@ -22,13 +22,19 @@ export default function MarketplaceXpmJobsPage() {
 
   // Pre-populate search from ?q= URL param (supports drill-down from clients page)
   const [page, setPage] = React.useState(1);
-  const [search, setSearch] = React.useState(() => searchParams.get("q") ?? "");
+  const [searchInput, setSearchInput] = React.useState(() => searchParams.get("q") ?? "");
+  const [debouncedSearch, setDebouncedSearch] = React.useState(() => searchParams.get("q") ?? "");
+
+  React.useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(searchInput.trim()), 350);
+    return () => window.clearTimeout(t);
+  }, [searchInput]);
 
   React.useEffect(() => {
     setPage(1);
-  }, [search]);
+  }, [debouncedSearch]);
 
-  const q = useXpmJobsQuery({ page, pageSize: 50, q: search, enabled: connected });
+  const q = useXpmJobsQuery({ page, pageSize: 50, q: debouncedSearch, enabled: connected });
   const push = useXpmPushEntityMutation("job");
 
   const COLUMNS: XpmColumn<XpmJob>[] = [
@@ -52,7 +58,7 @@ export default function MarketplaceXpmJobsPage() {
         r.clientName ? (
           <button
             className="text-primary hover:underline text-sm text-left"
-            onClick={() => setSearch(r.clientName!)}
+            onClick={() => setSearchInput(r.clientName!)}
             title={`Filter jobs for ${r.clientName}`}
           >
             {r.clientName}
@@ -88,14 +94,14 @@ export default function MarketplaceXpmJobsPage() {
       <div className="rounded-xl border border-border/60 bg-muted/10 p-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="relative max-w-md w-full">
           <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search jobs or client name…"
             className="max-w-md pr-8"
           />
-          {search && (
+          {searchInput && (
             <button
-              onClick={() => { setSearch(""); router.replace("/marketplace/xpm/jobs"); }}
+              onClick={() => { setSearchInput(""); setDebouncedSearch(""); router.replace("/marketplace/xpm/jobs"); }}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               aria-label="Clear filter"
             >
@@ -112,16 +118,16 @@ export default function MarketplaceXpmJobsPage() {
           error={push.error}
           disabled={!connected}
           buttonClassName="bg-[#D97706] text-white hover:bg-[#B45309]"
-          lastSyncAt={status?.lastSync}
+          lastSyncAt={status?.lastSyncAt || status?.lastSync}
         />
       </div>
-      {search && (
+      {debouncedSearch && (
         <p className="text-xs text-muted-foreground px-1">
-          Filtering by: <span className="font-medium text-foreground">&ldquo;{search}&rdquo;</span>
+          Filtering by: <span className="font-medium text-foreground">&ldquo;{debouncedSearch}&rdquo;</span>
           {" — "}
           <button
             className="text-primary hover:underline"
-            onClick={() => { setSearch(""); router.replace("/marketplace/xpm/jobs"); }}
+            onClick={() => { setSearchInput(""); setDebouncedSearch(""); router.replace("/marketplace/xpm/jobs"); }}
           >
             Clear
           </button>

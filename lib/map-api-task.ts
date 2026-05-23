@@ -69,11 +69,14 @@ export function mapApiTaskToPortal(t: ApiTaskRow): PortalTask {
     }) ?? [];
 
   // Check if this task is part of a recurring setup
-  const isRecurring = t.isRecurring || 
+  const isRecurring = !!(
+    t.isRecurring || 
+    t.seriesId ||
     (t.recurrenceRule && 
      (typeof t.recurrenceRule === 'object' && 
-      (t.recurrenceRule as any)?.isRecurringTemplate || 
-      (t.recurrenceRule as any)?.isRecurringInstance));
+      ((t.recurrenceRule as any)?.isRecurringTemplate || 
+       (t.recurrenceRule as any)?.isRecurringInstance)))
+  );
 
   return {
     id: t.id,
@@ -88,6 +91,9 @@ export function mapApiTaskToPortal(t: ApiTaskRow): PortalTask {
     daysOffset,
     assignees: names.length ? names : undefined,
     isRecurring,
+    seriesId: t.seriesId,
+    occurrenceDate: t.occurrenceDate,
+    isMaterialized: (t as any).isMaterialized ?? true,
     apiStatus: t.status,
     customStatusId: t.customStatusId ?? null,
     customStatus: t.customStatus ?? null,

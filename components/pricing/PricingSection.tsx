@@ -1,18 +1,23 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
 
 import { GetStartedPlanCard } from "@/components/pricing/get-started-plan-card";
+import { PerUserInfoBanner } from "@/components/pricing/PerUserInfoBanner";
+import { PlanAccessTable } from "@/components/pricing/PlanAccessTable";
+import { PricingPillarsSection } from "@/components/pricing/PricingPillarsSection";
+import { TeamSizeSlider } from "@/components/pricing/TeamSizeSlider";
 import { apiErrorMessage, apiGet } from "@/lib/api-client";
 import {
   getDisplayPlans,
   pickRecommendedPlan,
   planSupportsUsers,
+  userCapacityLabel,
 } from "@/lib/plan-display";
 import { marketingRoutes } from "@/lib/marketing-routes";
 import type { Plan } from "@/lib/plans";
-import { normalizePlans } from "@/lib/plans";
+import { normalizePlans, resolvePlanIdForBillingCycle } from "@/lib/plans";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useQuery } from "@tanstack/react-query";
@@ -42,6 +47,50 @@ export function PricingSection() {
     () => pickRecommendedPlan(displayPlans, requestedUsers),
     [displayPlans, requestedUsers],
   );
+
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
+  const selectedPlan = useMemo(
+    () => displayPlans.find((p) => p.id === selectedPlanId) ?? null,
+    [displayPlans, selectedPlanId],
+  );
+
+  const requestedUsersDisplay = useMemo(() => {
+    if (selectedPlan?.userLimitMax === null) return "Unlimited";
+    return String(requestedUsers);
+  }, [requestedUsers, selectedPlan?.userLimitMax]);
+
+  useEffect(() => {
+    if (!displayPlans.length) return;
+    if (!selectedPlanId) {
+      const starter = displayPlans.find((p) => (p.family ?? "").toLowerCase() === "starter");
+      setSelectedPlanId(starter?.id ?? displayPlans[0]!.id);
+      return;
+    }
+  }, [displayPlans, selectedPlanId]);
+
+  useEffect(() => {
+    if (!selectedPlanId || !data?.length) return;
+    const resolved = resolvePlanIdForBillingCycle(data, selectedPlanId, billingCycle);
+    if (resolved !== selectedPlanId) setSelectedPlanId(resolved);
+  }, [billingCycle, data, selectedPlanId]);
+
+  useEffect(() => {
+    if (!selectedPlan) return;
+    if (!planSupportsUsers(selectedPlan, requestedUsers)) {
+      setSelectedPlanId(recommendedPlan?.id ?? selectedPlan.id);
+    }
+  }, [recommendedPlan?.id, requestedUsers, selectedPlan]);
+
+  const selectPlan = (plan: Plan) => {
+    setSelectedPlanId(plan.id);
+    if (typeof plan.userLimitMax === "number") {
+      setRequestedUsers(plan.userLimitMax);
+      return;
+    }
+    if (plan.userLimitMax === null) {
+      setRequestedUsers(30);
+    }
+  };
 
   if (isLoading) {
     return (
@@ -144,7 +193,7 @@ export function PricingSection() {
           </p>
 
           {/* Billing toggle */}
-          <div className="mt-7 inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 p-1">
+          <div className="mt-7 inline-flex items-center gap-1 rounded-full border border-border bg-muted/50 p-1 shadow-sm">
             <button
               type="button"
               onClick={() => setBillingCycle("monthly")}
@@ -168,53 +217,43 @@ export function PricingSection() {
               )}
             >
               Yearly
-              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+              <span className="rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm">
                 Save 20%
               </span>
             </button>
           </div>
         </div>
 
-        <div className="mx-auto mt-10 max-w-xl text-left">
-          <label htmlFor="team-size" className="text-sm font-semibold text-foreground">
-            How many users do you need?
-          </label>
-          <input
-            id="team-size"
-            type="range"
-            min={1}
-            max={30}
-            step={1}
+        <div className="mx-auto mt-10 w-full max-w-5xl space-y-6">
+          <PricingPillarsSection />
+          <PerUserInfoBanner />
+          <TeamSizeSlider
             value={requestedUsers}
-            onChange={(e) => setRequestedUsers(Number(e.target.value))}
-            className="mt-3 h-2.5 w-full cursor-pointer appearance-none rounded-full bg-muted accent-primary"
+            onChange={setRequestedUsers}
+            rightPrimary={`${requestedUsersDisplay} ${
+              selectedPlan?.userLimitMax === null ? "users" : requestedUsers === 1 ? "user" : "users"
+            }`}
+            rightSecondary={selectedPlan ? userCapacityLabel(selectedPlan) : undefined}
           />
-          <div className="mt-2 flex justify-between text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-            <span>1</span>
-            <span>5</span>
-            <span>15</span>
-            <span>30+</span>
-          </div>
-          {recommendedPlan ? (
-            <p className="mt-3 text-sm text-muted-foreground">
-              <span className="font-semibold text-foreground">{recommendedPlan.name}</span> is the best fit for{" "}
-              <span className="font-semibold text-foreground">{requestedUsers}</span> users.
-            </p>
-          ) : null}
         </div>
 
-        <div className="mt-10 grid grid-cols-1 gap-5 xl:grid-cols-4">
+        <div id="pricing-plans" className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {displayPlans.map((plan) => (
             <GetStartedPlanCard
               key={plan.id}
               plan={plan}
               billingCycle={billingCycle}
-              isRecommended={recommendedPlan?.id === plan.id}
-              supportsUsers={planSupportsUsers(plan, requestedUsers)}
+              mostPopular={plan.mostPopular === true || plan.family === "starter"}
+              selected={selectedPlanId === plan.id}
+              disabled={false}
+              requestedUsers={requestedUsers}
+              onSelect={() => selectPlan(plan)}
               href={`${marketingRoutes.getStarted}?plan=${encodeURIComponent(plan.id)}`}
             />
           ))}
         </div>
+
+        <PlanAccessTable plans={displayPlans} />
 
         {/* ── Bottom help strip ── */}
         <div className="mt-10 flex flex-col items-center justify-between gap-4 rounded-2xl border border-border bg-muted/40 px-6 py-5 sm:flex-row">

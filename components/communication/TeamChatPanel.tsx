@@ -1592,7 +1592,7 @@ export function TeamChatPanel({
                 </div>
 
               {/* Hint */}
-              <p className="mt-1.5 px-1 text-[10px] text-muted-foreground">
+              {/* <p className="mt-1.5 px-1 text-[10px] text-muted-foreground">
                 <kbd className="rounded border border-border/60 bg-muted/40 px-1 dark:border-white/10 dark:bg-white/5">
                   Enter
                 </kbd>{" "}
@@ -1601,7 +1601,7 @@ export function TeamChatPanel({
                   Shift+Enter
                 </kbd>{" "}
                 newline
-              </p>
+              </p> */}
             </div>
           </div>
         </div>

@@ -71,7 +71,7 @@ function PriorityDropdown({
       </button>
 
       {open && (
-        <div className="absolute left-0 top-[calc(100%+4px)] z-50 min-w-[120px] overflow-hidden rounded-xl border border-border/60 bg-white shadow-xl dark:border-white/10 dark:bg-neutral-900">
+        <div className="absolute left-0 top-[calc(100%+4px)] z-50 min-w-30 overflow-hidden rounded-xl border border-border/60 bg-white shadow-xl dark:border-white/10 dark:bg-neutral-900">
           {PRIORITY_OPTIONS.map((opt) => (
             <button
               key={opt.value}
@@ -130,7 +130,7 @@ export function SubtasksSection({
 
   const handleCreate = async () => {
     if (!title.trim()) return;
-    
+
     try {
       await createMutation.mutateAsync({
         taskId,
@@ -139,7 +139,7 @@ export function SubtasksSection({
         priority,
         assignedToIds: assignedToIds.length > 0 ? assignedToIds : undefined,
       });
-      
+
       // Reset form
       setTitle("");
       setDueDate(new Date().toISOString().split('T')[0]);
@@ -162,7 +162,7 @@ export function SubtasksSection({
 
   const handleSaveEdit = async () => {
     if (!editingId || !editingTitle.trim()) return;
-    
+
     try {
       await updateMutation.mutateAsync({
         taskId,
@@ -172,7 +172,7 @@ export function SubtasksSection({
         priority: editingPriority,
         assignedToIds: editingAssignedToIds,
       });
-      
+
       setEditingId(null);
       onRefetch?.();
     } catch (error) {
@@ -260,7 +260,7 @@ export function SubtasksSection({
             className="h-9"
             autoFocus
           />
-          
+
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">Due Date</label>
@@ -274,7 +274,7 @@ export function SubtasksSection({
                 />
               </div>
             </div>
-            
+
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">Priority</label>
               <PriorityDropdown
@@ -338,7 +338,7 @@ export function SubtasksSection({
             const isEditing = editingId === subtask.id;
             const isDeleting = deleteMutation.isPending && deleteMutation.variables?.subtaskId === subtask.id;
             const isUpdating = updateMutation.isPending && updateMutation.variables?.subtaskId === subtask.id;
-            
+
             return (
               <motion.div
                 key={subtask.id}
@@ -360,7 +360,7 @@ export function SubtasksSection({
                       className="h-9"
                       autoFocus
                     />
-                    
+
                     <div className="grid grid-cols-2 gap-2">
                       <div>
                         <label className="mb-1 block text-xs font-medium text-muted-foreground">Due Date</label>
@@ -374,7 +374,7 @@ export function SubtasksSection({
                           />
                         </div>
                       </div>
-                      
+
                       <div>
                         <label className="mb-1 block text-xs font-medium text-muted-foreground">Priority</label>
                         <PriorityDropdown
@@ -468,22 +468,53 @@ export function SubtasksSection({
                         </button>
                       </div>
                     </div>
-                    
+
                     <div className="ml-7 flex flex-wrap items-center gap-2 text-xs">
-                      <div className="flex items-center gap-1.5">
-                        <User className="size-3 text-muted-foreground" />
-                        <span className="text-muted-foreground">
-                          {getAssigneeLabel(subtask.assignees)}
-                        </span>
-                      </div>
-                      
+                      {subtask.assignees && subtask.assignees.length > 0 ? (
+                        <div className="flex items-center gap-1.5 rounded-lg border border-border/60 bg-muted/70 px-2 py-1 shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:bg-muted dark:border-white/10 dark:bg-neutral-900">
+                          {/* Initials Circle Badge */}
+                          <div className="flex size-4 shrink-0 items-center justify-center rounded-full bg-indigo-500/20 text-[9px] font-bold text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-400">
+                            {(() => {
+                              const firstUser = subtask.assignees[0]?.user;
+                              const firstName = firstUser?.firstName ?? "";
+                              const lastName = firstUser?.lastName ?? "";
+
+                              const f = firstName.length > 0 ? firstName[0] : "";
+                              const l = lastName.length > 0 ? lastName[0] : "";
+
+                              return (f + l).toUpperCase() || "?";
+                            })()}
+                          </div>
+
+                          <span className="text-[11.5px] font-medium text-foreground/80 tracking-tight">
+                            {getAssigneeLabel(subtask.assignees)}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="w-40">
+                          <AssigneeDropdown
+                            teamMembers={teamMembers}
+                            selectedIds={[]}
+                            placeholder="Assign to..."
+                            disabled={isUpdating || isDeleting}
+                            onChange={(newAssigneeIds) => {
+                              updateMutation.mutate({
+                                taskId,
+                                subtaskId: subtask.id,
+                                assignedToIds: newAssigneeIds,
+                              });
+                            }}
+                          />
+                        </div>
+                      )}
+
                       <div className="flex items-center gap-1.5">
                         <Calendar className="size-3 text-muted-foreground" />
                         <span className="text-muted-foreground">
                           {formatDate(subtask.dueDate)}
                         </span>
                       </div>
-                      
+
                       <PriorityDropdown
                         value={subtask.priority}
                         onChange={(newPriority) => {

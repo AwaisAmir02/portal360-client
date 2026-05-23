@@ -21,6 +21,7 @@ import {
   ChevronDown,
   ChevronUp,
   Eye,
+  EyeOff,
   Filter,
   GitBranch,
   GripVertical,
@@ -32,6 +33,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Tags,
+  Trash2,
   X,
 } from "lucide-react";
 
@@ -193,22 +195,24 @@ export function CrmSettingsPanel({
   const { role } = derivePortalLabels(session);
   const isStaff = role === "USER" || role === "ADMIN";
 
-  const [settingsTab, setSettingsTab] = useState<"fields" | "filters" | "masked" | "pipeline">("fields");
+  const [settingsTab, setSettingsTab] = useState<"fields" | "protected" | "filters" | "pipeline">("fields");
   const { customFields, savedFilters } = useCrmSettings();
   const { data: hubPrefs } = useCrmHubPreferences();
 
   const {
     createCustomField,
     createSavedFilter,
-    upsertProtectedFieldPolicy,
-    revealProtectedField,
+    deleteCustomField,
     patchHubPreferences,
+    upsertProtectedFieldPolicy,
   } = useCrmMutations();
 
   const customFieldsRows = (customFields.data ?? []) as Array<{
     id: string;
+    name: string;
     label: string;
     attachTo: string;
+    isMasked?: boolean;
   }>;
 
   const savedFilterRows = (savedFilters.data ?? []) as Array<{
@@ -231,10 +235,16 @@ export function CrmSettingsPanel({
   const [attachTo, setAttachTo] = useState<"ENTITY" | "CONTACT" | "LEAD" | "CLIENT_RECORD">("ENTITY");
   const [fieldType, setFieldType] = useState<"TEXT" | "NUMBER" | "DROPDOWN" | "BOOLEAN">("TEXT");
   const [fieldMarkSensitive, setFieldMarkSensitive] = useState(false);
+  const [dropdownOptions, setDropdownOptions] = useState<string[]>([]);
+  const [dropdownOptionDraft, setDropdownOptionDraft] = useState("");
 
-  const [protectedFieldKey, setProtectedFieldKey] = useState("tfn");
-  const [protectedAttachTo, setProtectedAttachTo] = useState<"ENTITY" | "CONTACT">("ENTITY");
-  const [revealPassword, setRevealPassword] = useState("");
+  const [protLabel, setProtLabel] = useState("");
+  const [protAttachTo, setProtAttachTo] = useState<"ENTITY" | "CONTACT" | "LEAD" | "CLIENT_RECORD">("CLIENT_RECORD");
+  const [protType, setProtType] = useState<"TEXT" | "NUMBER" | "DROPDOWN">("TEXT");
+  const [protPassword, setProtPassword] = useState("");
+  const [showProtPassword, setShowProtPassword] = useState(false);
+  const [protBusy, setProtBusy] = useState(false);
+  const [fieldToDelete, setFieldToDelete] = useState<{ id: string; label: string } | null>(null);
 
   const [toast, setToast] = useState<string | null>(null);
 
@@ -323,6 +333,12 @@ export function CrmSettingsPanel({
         icon: SlidersHorizontal,
       },
       {
+        id: "protected" as const,
+        label: "Protected fields",
+        desc: "Client record fields locked behind a password — values stay hidden until staff enter the correct key.",
+        icon: ShieldCheck,
+      },
+      {
         id: "filters" as const,
         label: "Saved filters",
         desc: "Create reusable presets for CRM entity lists.",
@@ -330,20 +346,14 @@ export function CrmSettingsPanel({
       },
       ...(isStaff
         ? [
-            {
-              id: "pipeline" as const,
-              label: "Lead pipeline",
-              desc: "Control Kanban board stage order and labels across your firm.",
-              icon: GitBranch,
-            },
-          ]
+          {
+            id: "pipeline" as const,
+            label: "Lead pipeline",
+            desc: "Control Kanban board stage order and labels across your firm.",
+            icon: GitBranch,
+          },
+        ]
         : []),
-      {
-        id: "masked" as const,
-        label: "Protected fields",
-        desc: "Mask sensitive fields like TFN, bank details, and director IDs.",
-        icon: Lock,
-      },
     ],
     [isStaff],
   );
@@ -408,19 +418,24 @@ export function CrmSettingsPanel({
                   id="crm-cf-type"
                   className="h-11 rounded-xl"
                   value={fieldType}
-                  onChange={(e) => setFieldType(e.target.value as typeof fieldType)}
+                  onChange={(e) => {
+                    setFieldType(e.target.value as typeof fieldType);
+                    if (e.target.value !== "DROPDOWN") {
+                      setDropdownOptions([]);
+                      setDropdownOptionDraft("");
+                    }
+                  }}
                 >
                   <option value="TEXT">Text</option>
                   <option value="NUMBER">Number</option>
                   <option value="DROPDOWN">Dropdown</option>
-                  <option value="BOOLEAN">Boolean</option>
                 </SelectField>
               </div>
 
               <div className="lg:col-span-2">
                 <Button
                   className="h-11 w-full rounded-xl bg-indigo-600 hover:bg-indigo-700"
-                  disabled={label.trim().length < 2 || createCustomField.isPending}
+                  disabled={label.trim().length < 2 || createCustomField.isPending || (fieldType === "DROPDOWN" && dropdownOptions.length === 0)}
                   onClick={() =>
                     createCustomField.mutate(
                       {
@@ -429,12 +444,15 @@ export function CrmSettingsPanel({
                         label,
                         type: fieldType,
                         isMasked: fieldMarkSensitive,
+                        ...(fieldType === "DROPDOWN" && { options: dropdownOptions }),
                       },
                       {
                         onSuccess: () => {
                           setToast("Custom field added.");
                           setLabel("");
                           setFieldMarkSensitive(false);
+                          setDropdownOptions([]);
+                          setDropdownOptionDraft("");
                           setTimeout(() => setToast(null), 1800);
                         },
                       },
@@ -447,7 +465,81 @@ export function CrmSettingsPanel({
               </div>
             </div>
 
-            <label className="mt-4 flex cursor-pointer items-center gap-2 rounded-xl border border-border/60 bg-muted/25 px-3 py-3 text-xs font-medium text-muted-foreground dark:border-white/10">
+            {fieldType === "DROPDOWN" && (
+              <div className="mt-6 rounded-2xl border border-border/60 bg-card/40 p-5 dark:border-white/10">
+                <div className="mb-4 flex items-start gap-3">
+                  <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-violet-500/10 text-violet-700 dark:text-violet-300">
+                    <Tags className="size-4" />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-bold text-foreground">Dropdown options</h4>
+                    <p className="mt-1 text-xs leading-5 text-muted-foreground">Add the options that will appear in this dropdown field.</p>
+                  </div>
+                </div>
+
+                <div className="mb-4 flex min-h-10 flex-wrap gap-2">
+                  {dropdownOptions.length === 0 ? (
+                    <span className="rounded-xl border border-dashed border-border/70 px-3 py-2 text-xs italic text-muted-foreground dark:border-white/10">
+                      No options — add below
+                    </span>
+                  ) : (
+                    dropdownOptions.map((opt) => (
+                      <span
+                        key={opt}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-indigo-500/20 bg-indigo-500/10 px-3 py-1.5 text-xs font-semibold text-indigo-800 dark:text-indigo-200"
+                      >
+                        {opt}
+                        <button
+                          type="button"
+                          className="rounded-full p-0.5 text-indigo-700/70 transition hover:bg-indigo-500/15 hover:text-indigo-900 dark:text-indigo-200/70 dark:hover:text-white"
+                          onClick={() => setDropdownOptions((prev) => prev.filter((x) => x !== opt))}
+                          aria-label={`Remove ${opt}`}
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </span>
+                    ))
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <Input
+                    value={dropdownOptionDraft}
+                    onChange={(e) => setDropdownOptionDraft(e.target.value)}
+                    placeholder="e.g. Premium"
+                    className="h-10 rounded-xl sm:max-w-[260px]"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        const v = dropdownOptionDraft.trim();
+                        if (v && !dropdownOptions.includes(v)) {
+                          setDropdownOptions((prev) => [...prev, v]);
+                          setDropdownOptionDraft("");
+                        }
+                      }
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="h-10 shrink-0 rounded-xl"
+                    onClick={() => {
+                      const v = dropdownOptionDraft.trim();
+                      if (v && !dropdownOptions.includes(v)) {
+                        setDropdownOptions((prev) => [...prev, v]);
+                        setDropdownOptionDraft("");
+                      }
+                    }}
+                  >
+                    <Plus className="mr-2 size-4" />
+                    Add option
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* <label className="mt-4 flex cursor-pointer items-center gap-2 rounded-xl border border-border/60 bg-muted/25 px-3 py-3 text-xs font-medium text-muted-foreground dark:border-white/10">
               <input
                 type="checkbox"
                 className="size-4 rounded border-border"
@@ -455,7 +547,7 @@ export function CrmSettingsPanel({
                 onChange={(e) => setFieldMarkSensitive(e.target.checked)}
               />
               Sensitive field — mask in UI where supported
-            </label>
+            </label> */}
           </SettingsBlock>
 
           <SettingsBlock
@@ -476,13 +568,101 @@ export function CrmSettingsPanel({
                       key={f.id}
                       className="flex flex-wrap items-center justify-between gap-3 bg-card/40 px-4 py-3"
                     >
-                      <span className="text-sm font-bold text-foreground">{f.label}</span>
-                      <span className="rounded-full border border-indigo-500/20 bg-indigo-500/10 px-3 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
-                        {attachToLabel(f.attachTo)}
-                      </span>
+                      <div className="flex flex-1 flex-col gap-1 min-w-0">
+                        <span className="text-sm font-bold text-foreground truncate">{f.label}</span>
+                        <span className="text-[11px] text-muted-foreground truncate">
+                          Field name: <code className="font-mono text-[10px]">{f.name}</code>
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="rounded-full border border-indigo-500/20 bg-indigo-500/10 px-3 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300 whitespace-nowrap">
+                          {attachToLabel(f.attachTo)}
+                        </span>
+                        {/* <button
+                          type="button"
+                          onClick={() => {
+                            if (confirm(`Delete field "${f.label}"? This action cannot be undone.`)) {
+                              deleteCustomField.mutate(f.id, {
+                                onSuccess: () => {
+                                  setToast("Field deleted successfully.");
+                                  setTimeout(() => setToast(null), 1800);
+                                },
+                                onError: () => {
+                                  setToast("Failed to delete field.");
+                                  setTimeout(() => setToast(null), 2200);
+                                },
+                              });
+                            }
+                          }}
+                          disabled={deleteCustomField.isPending}
+                          className="flex h-9 w-9 items-center justify-center rounded-lg text-red-600/70 transition hover:bg-red-500/10 hover:text-red-700 disabled:opacity-50 dark:text-red-400/70 dark:hover:text-red-300"
+                          aria-label={`Delete field ${f.label}`}
+                          title="Delete this field"
+                        >
+                          <Trash2 className="size-4" />
+                        </button> */}
+
+                        <button
+                          type="button"
+                          onClick={() => setFieldToDelete({ id: f.id, label: f.label })}
+                          disabled={deleteCustomField.isPending}
+                          className="flex h-9 w-9 items-center justify-center rounded-lg text-red-600/70 transition hover:bg-red-500/10 hover:text-red-700 disabled:opacity-50 dark:text-red-400/70 dark:hover:text-red-300"
+                          aria-label={`Delete field ${f.label}`}
+                          title="Delete this field"
+                        >
+                          <Trash2 className="size-4" />
+                        </button>
+                      </div>
                     </li>
                   ))}
                 </ul>
+              </div>
+            )}
+            {fieldToDelete && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-neutral-950/40 p-4 backdrop-blur-xs animate-in fade-in duration-200">
+                {/* Modal Box */}
+                <div className="w-full max-w-sm scale-in-95 rounded-2xl border border-border/80 bg-background p-5 shadow-xl transition-all dark:border-white/10 animate-in duration-200">
+                  <h3 className="text-sm font-bold text-foreground dark:text-white">
+                    Delete Custom Field?
+                  </h3>
+                  <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                    Are you sure you want to delete <span className="font-semibold text-foreground dark:text-white">"{fieldToDelete.label}"</span>? This action is permanent and cannot be undone.
+                  </p>
+
+                  {/* Action CTA Buttons */}
+                  <div className="mt-5 flex items-center justify-end gap-2 border-t border-border/40 pt-3 dark:border-white/5">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="h-8 rounded-lg px-3 text-xs font-medium text-muted-foreground hover:bg-muted/50"
+                      onClick={() => setFieldToDelete(null)}
+                      disabled={deleteCustomField.isPending}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      className="h-8 rounded-lg bg-destructive px-3 text-xs font-semibold text-destructive-foreground shadow-sm hover:bg-destructive/90 disabled:opacity-50"
+                      disabled={deleteCustomField.isPending}
+                      onClick={() => {
+                        deleteCustomField.mutate(fieldToDelete.id, {
+                          onSuccess: () => {
+                            setToast("Field deleted successfully.");
+                            setTimeout(() => setToast(null), 1800);
+                            setFieldToDelete(null); // Close modal on success
+                          },
+                          onError: () => {
+                            setToast("Failed to delete field.");
+                            setTimeout(() => setToast(null), 2200);
+                            setFieldToDelete(null);
+                          },
+                        });
+                      }}
+                    >
+                      {deleteCustomField.isPending ? "Deleting..." : "Delete Field"}
+                    </Button>
+                  </div>
+                </div>
               </div>
             )}
           </SettingsBlock>
@@ -536,6 +716,181 @@ export function CrmSettingsPanel({
               onReset={() => setTypeDraft([...DEFAULT_CLIENT_TYPES])}
             />
           </div>
+        </div>
+      ) : null}
+
+      {settingsTab === "protected" ? (
+        <div className="space-y-6">
+          <SettingsBlock
+            title="Create protected field"
+            description="Add a field to any CRM module that is locked behind a password. Staff must enter the correct key to view the stored value."
+            icon={ShieldCheck}
+          >
+            <div className="grid gap-4 lg:grid-cols-12 lg:items-end">
+              <div className="space-y-2 lg:col-span-4">
+                <Label htmlFor="prot-cf-label" className="text-xs font-semibold text-muted-foreground">
+                  Field label
+                </Label>
+                <Input
+                  id="prot-cf-label"
+                  value={protLabel}
+                  onChange={(e) => setProtLabel(e.target.value)}
+                  className="h-11 rounded-xl"
+                  placeholder="e.g. Tax File Number"
+                />
+              </div>
+
+              <div className="space-y-2 lg:col-span-2">
+                <Label htmlFor="prot-cf-attach" className="text-xs font-semibold text-muted-foreground">
+                  Module
+                </Label>
+                <SelectField
+                  id="prot-cf-attach"
+                  className="h-11 rounded-xl"
+                  value={protAttachTo}
+                  onChange={(e) => setProtAttachTo(e.target.value as typeof protAttachTo)}
+                >
+                  <option value="ENTITY">Entity</option>
+                  <option value="CONTACT">Contact</option>
+                  <option value="LEAD">Lead</option>
+                  <option value="CLIENT_RECORD">Client record</option>
+                </SelectField>
+              </div>
+
+              <div className="space-y-2 lg:col-span-2">
+                <Label htmlFor="prot-cf-type" className="text-xs font-semibold text-muted-foreground">
+                  Type
+                </Label>
+                <SelectField
+                  id="prot-cf-type"
+                  className="h-11 rounded-xl"
+                  value={protType}
+                  onChange={(e) => setProtType(e.target.value as typeof protType)}
+                >
+                  <option value="TEXT">Text</option>
+                  <option value="NUMBER">Number</option>
+                  <option value="DROPDOWN">Dropdown</option>
+                </SelectField>
+              </div>
+
+              <div className="space-y-2 lg:col-span-2">
+                <Label htmlFor="prot-cf-password" className="text-xs font-semibold text-muted-foreground">
+                  Field password
+                </Label>
+                <div className="relative flex items-center">
+                  <Input
+                    id="prot-cf-password"
+                    type={showProtPassword ? "text" : "password"}
+                    value={protPassword}
+                    onChange={(e) => setProtPassword(e.target.value)}
+                    className="h-11 rounded-xl pr-10"
+                    placeholder="Set password"
+                    autoComplete="new-password"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowProtPassword((v) => !v)}
+                    className="absolute right-3 text-muted-foreground/50 hover:text-indigo-600 transition"
+                  >
+                    {showProtPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="lg:col-span-2">
+                <Button
+                  className="h-11 w-full rounded-xl bg-indigo-600 hover:bg-indigo-700"
+                  disabled={protLabel.trim().length < 2 || protPassword.trim().length < 4 || protBusy}
+                  onClick={() => {
+                    const name = protLabel.toLowerCase().replace(/\s+/g, "_");
+                    setProtBusy(true);
+                    createCustomField.mutate(
+                      {
+                        attachTo: protAttachTo,
+                        name,
+                        label: protLabel,
+                        type: protType,
+                        isMasked: true,
+                      },
+                      {
+                        onSuccess: (result) => {
+                          const fieldKey = (result as { name?: string } | null)?.name ?? name;
+                          upsertProtectedFieldPolicy.mutate(
+                            { fieldKey, attachTo: protAttachTo, password: protPassword },
+                            {
+                              onSuccess: () => {
+                                setToast("Protected field created.");
+                                setProtLabel("");
+                                setProtPassword("");
+                                setShowProtPassword(false);
+                                setProtAttachTo("CLIENT_RECORD");
+                                setTimeout(() => setToast(null), 1800);
+                                setProtBusy(false);
+                              },
+                              onError: () => {
+                                setToast("Field created but password could not be saved.");
+                                setTimeout(() => setToast(null), 2500);
+                                setProtBusy(false);
+                              },
+                            },
+                          );
+                        },
+                        onError: () => {
+                          setToast("Could not create protected field.");
+                          setTimeout(() => setToast(null), 2200);
+                          setProtBusy(false);
+                        },
+                      },
+                    );
+                  }}
+                >
+                  <Lock className="mr-2 size-4" />
+                  {protBusy ? "Creating…" : "Add field"}
+                </Button>
+              </div>
+            </div>
+
+            <p className="mt-4 text-xs text-muted-foreground leading-relaxed rounded-xl border border-amber-500/20 bg-amber-500/5 px-4 py-3 dark:border-amber-500/15">
+              The password you set here is required whenever staff want to view this field&apos;s value on a client record. Store it securely — it cannot be recovered if lost.
+            </p>
+          </SettingsBlock>
+
+          <SettingsBlock
+            title="Your protected fields"
+            description="Client record fields that are hidden behind a password."
+            icon={Lock}
+          >
+            {customFieldsRows.filter((f) => f.isMasked).length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-border/70 px-4 py-10 text-center dark:border-white/10">
+                <p className="text-sm font-semibold text-foreground">No protected fields yet</p>
+                <p className="mt-1 text-sm text-muted-foreground">Create your first protected field above.</p>
+              </div>
+            ) : (
+              <div className="overflow-hidden rounded-2xl border border-border/60 dark:border-white/10">
+                <ul className="divide-y divide-border/50 dark:divide-white/10">
+                  {customFieldsRows.filter((f) => f.isMasked).map((f) => (
+                    <li
+                      key={f.id}
+                      className="flex flex-wrap items-center justify-between gap-3 bg-card/40 px-4 py-3"
+                    >
+                      <div className="flex items-center gap-2">
+                        <Lock className="size-3.5 text-indigo-600 dark:text-indigo-400" />
+                        <span className="text-sm font-bold text-foreground">{f.label}</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-full border border-indigo-500/20 bg-indigo-500/10 px-3 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                          {attachToLabel(f.attachTo)}
+                        </span>
+                        <span className="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                          Password protected
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </SettingsBlock>
         </div>
       ) : null}
 
@@ -680,107 +1035,6 @@ export function CrmSettingsPanel({
         </SettingsBlock>
       ) : null}
 
-      {settingsTab === "masked" ? (
-        <SettingsBlock
-          title="Protected fields"
-          description="Require password confirmation before sensitive CRM values are revealed."
-          icon={Lock}
-        >
-          <div className="mb-6 flex gap-3 rounded-2xl border border-amber-500/20 bg-amber-500/[0.07] px-4 py-4 text-sm dark:bg-amber-950/25">
-            <ShieldCheck className="mt-0.5 size-5 shrink-0 text-amber-700 dark:text-amber-400" />
-            <p className="text-xs leading-6 text-muted-foreground">
-              Built-in columns only. Entity examples:{" "}
-              <code className="rounded bg-background/80 px-1.5 py-0.5 font-mono text-[11px]">tfn</code>,{" "}
-              <code className="rounded bg-background/80 px-1.5 py-0.5 font-mono text-[11px]">accountNumber</code>.
-              Contact example:{" "}
-              <code className="rounded bg-background/80 px-1.5 py-0.5 font-mono text-[11px]">din</code>.
-            </p>
-          </div>
-
-          <div className="grid gap-5 lg:grid-cols-2">
-            <div className="rounded-2xl border border-border/60 bg-card/60 p-5 dark:border-white/10">
-              <h4 className="mb-4 text-sm font-bold text-foreground">Protection rule</h4>
-
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label className="text-xs font-semibold text-muted-foreground">Record type</Label>
-                  <SelectField
-                    value={protectedAttachTo}
-                    onChange={(e) => setProtectedAttachTo(e.target.value as "ENTITY" | "CONTACT")}
-                    className="h-11 rounded-xl"
-                  >
-                    <option value="ENTITY">Entity</option>
-                    <option value="CONTACT">Contact</option>
-                  </SelectField>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="crm-protect-key" className="text-xs font-semibold text-muted-foreground">
-                    Field key
-                  </Label>
-                  <Input
-                    id="crm-protect-key"
-                    value={protectedFieldKey}
-                    onChange={(e) => setProtectedFieldKey(e.target.value)}
-                    placeholder="tfn"
-                    className="h-11 rounded-xl font-mono text-sm"
-                  />
-                </div>
-
-                <Button
-                  className="h-11 rounded-xl bg-indigo-600 hover:bg-indigo-700"
-                  disabled={upsertProtectedFieldPolicy.isPending}
-                  onClick={() =>
-                    upsertProtectedFieldPolicy.mutate({
-                      attachTo: protectedAttachTo,
-                      fieldKey: protectedFieldKey,
-                      isProtected: true,
-                      requirePassword: true,
-                    })
-                  }
-                >
-                  <Lock className="mr-2 size-4" />
-                  {upsertProtectedFieldPolicy.isPending ? "Saving…" : "Require password"}
-                </Button>
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-border/60 bg-card/60 p-5 dark:border-white/10">
-              <h4 className="mb-4 text-sm font-bold text-foreground">Reveal value once</h4>
-
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label className="text-xs font-semibold text-muted-foreground">Your login password</Label>
-                  <Input
-                    value={revealPassword}
-                    onChange={(e) => setRevealPassword(e.target.value)}
-                    type="password"
-                    autoComplete="current-password"
-                    placeholder="Enter password"
-                    className="h-11 rounded-xl"
-                  />
-                </div>
-
-                <Button
-                  variant="outline"
-                  className="h-11 rounded-xl"
-                  disabled={revealPassword.trim().length === 0 || revealProtectedField.isPending}
-                  onClick={() =>
-                    revealProtectedField.mutate({
-                      attachTo: protectedAttachTo,
-                      fieldKey: protectedFieldKey,
-                      password: revealPassword,
-                    })
-                  }
-                >
-                  <Eye className="mr-2 size-4" />
-                  {revealProtectedField.isPending ? "Checking…" : "Reveal"}
-                </Button>
-              </div>
-            </div>
-          </div>
-        </SettingsBlock>
-      ) : null}
     </>
   );
 

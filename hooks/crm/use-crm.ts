@@ -5,6 +5,7 @@ import { qk } from "@/lib/query-keys";
 import {
   convertLeadToClient,
   createCustomField,
+  deleteCustomField,
   deleteEntity,
   addEntityOwnership,
   createEntityContact,
@@ -233,6 +234,10 @@ export function useCrmMutations() {
     }),
     createCustomField: useMutation({
       mutationFn: createCustomField,
+      onSuccess: invalidateCore,
+    }),
+    deleteCustomField: useMutation({
+      mutationFn: (id: string) => deleteCustomField(id),
       onSuccess: invalidateCore,
     }),
     createSavedFilter: useMutation({

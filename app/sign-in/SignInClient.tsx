@@ -27,7 +27,6 @@ import { SocialOAuthButton } from "@/components/auth/SocialOAuthButton";
 const BRAND = {
   xero: "/branding/icons8-xero-24.png",
   google: "/branding/icons8-google-48.png",
-  microsoft: "/branding/icons8-microsoft-48.png",
 } as const;
 
 const socialOutlineClass =
@@ -466,14 +465,6 @@ export function SignInClient() {
     }
   };
 
-  const onContinueWithMicrosoft = () => {
-    router.push(
-      planFromQuery
-        ? `/get-started?plan=${encodeURIComponent(planFromQuery)}`
-        : "/get-started",
-    );
-  };
-
   const createAccountHref =
     planFromQuery
       ? `/get-started?plan=${encodeURIComponent(planFromQuery)}`
@@ -717,13 +708,6 @@ export function SignInClient() {
                 />
               ) : null}
 
-              <SocialOAuthButton
-                label="Continue with Microsoft"
-                iconSrc={BRAND.microsoft}
-                disabled={xeroLoading || googleLoading}
-                onClick={onContinueWithMicrosoft}
-                className={socialOutlineClass}
-              />
             </div>
 
             <div className="relative my-7">

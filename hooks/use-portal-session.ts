@@ -104,8 +104,9 @@ export function derivePortalLabels(data: PortalSessionPayload | undefined) {
     "Portal 360";
 
   const companyName =
-    (typeof org.companyName === "string" && org.companyName) ||
-    (typeof org.name === "string" && org.name) ||
+    (typeof org.tradingName === "string" && org.tradingName.trim()) ||
+    (typeof org.companyName === "string" && org.companyName.trim()) ||
+    (typeof org.name === "string" && org.name.trim()) ||
     undefined;
 
   const emailOut = typeof email === "string" ? email : undefined;

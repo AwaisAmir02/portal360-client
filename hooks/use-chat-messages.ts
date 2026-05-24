@@ -29,6 +29,7 @@ export type ChatMessageRow = {
     email?: string | null;
     fullName?: string | null;
   };
+  fromSupport?: boolean;
 };
 
 export type ChatAttachmentInput = {

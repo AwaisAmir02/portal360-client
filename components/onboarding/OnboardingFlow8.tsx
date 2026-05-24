@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from "react";
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -44,7 +44,7 @@ import {
 import { GOOGLE_WEB_CLIENT_ID } from "@/lib/google-auth";
 import { linkedAccountAuthMessage } from "@/lib/linked-account-message";
 import { startXeroAuth, XERO_AUTH_ENABLED, xeroAuthErrorMessage } from "@/lib/xero-auth";
-import { hasPortalAccessToken, performPortalLogout } from "@/lib/portal-logout";
+import { hasPortalAccessToken, clearLocalPortalSession, performPortalLogout } from "@/lib/portal-logout";
 import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 import { SocialOAuthButton } from "@/components/auth/SocialOAuthButton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -285,7 +285,6 @@ function worksheetsLabel(plan: Plan | null) {
 /* ─── Main component ─────────────────────────────────────────── */
 export function OnboardingFlow8() {
   const queryClient = useQueryClient();
-  const portalSession = usePortalSession();
   const router = useRouter();
   const searchParams = useSearchParams();
   const planFromQuery = searchParams.get("plan");
@@ -298,6 +297,27 @@ export function OnboardingFlow8() {
   const inviteToken = searchParams.get("invite")?.trim() ?? "";
   const checkoutReturned = searchParams.get("paid") === "1";
   const checkoutSessionId = searchParams.get("session_id")?.trim() ?? "";
+
+  const onboardingResumeFlow =
+    checkoutReturned ||
+    Boolean(checkoutSessionId) ||
+    Boolean(inviteToken) ||
+    xeroSignupReturn ||
+    searchParams.get("auth_error") === "account_exists";
+
+  const [sessionProbeReady, setSessionProbeReady] = useState(false);
+
+  useLayoutEffect(() => {
+    if (onboardingResumeFlow) {
+      setSessionProbeReady(true);
+      return;
+    }
+    clearLocalPortalSession(queryClient);
+    void apiPost("/api/auth/logout", {}).catch(() => undefined);
+    setSessionProbeReady(true);
+  }, [onboardingResumeFlow, queryClient]);
+
+  const portalSession = usePortalSession({ enabled: sessionProbeReady });
 
   /* ── Step management ─────────────────────────────────── */
   const [step, setStep] = useState<FlowStep>(() => {
@@ -407,6 +427,7 @@ export function OnboardingFlow8() {
   }, [recommendedPlan?.id, requestedUsers]);
 
   useEffect(() => {
+    if (!sessionProbeReady || !onboardingResumeFlow) return;
     if (portalSession.isPending || inviteToken) return;
     const data = portalSession.data;
     if (!data?.userRes.success) return;
@@ -429,6 +450,8 @@ export function OnboardingFlow8() {
       }
     }
   }, [
+    sessionProbeReady,
+    onboardingResumeFlow,
     portalSession.isPending,
     portalSession.data,
     inviteToken,
@@ -1031,7 +1054,7 @@ export function OnboardingFlow8() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                {portalSession.isPending && !inviteToken && !checkoutReturned ? (
+                {portalSession.isPending && onboardingResumeFlow && !inviteToken && !checkoutReturned ? (
                   accountCheckSlow ? (
                     <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-800 dark:text-amber-200">
                       <Loader2 className="size-3.5 animate-spin" />
@@ -1040,7 +1063,7 @@ export function OnboardingFlow8() {
                         type="button"
                         onClick={() =>
                           void performPortalLogout({
-                            callApi: false,
+                            callApi: true,
                             queryClient,
                             redirectTo: "/get-started",
                           })

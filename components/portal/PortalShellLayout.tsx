@@ -4,6 +4,7 @@ import { useMemo } from "react";
 
 import { OnboardingGate } from "@/components/auth/OnboardingGate";
 import { PortalAppShell } from "@/components/portal/PortalAppShell";
+import { PortalPageTracker } from "@/components/portal/PortalPageTracker";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 
 /**
@@ -19,6 +20,7 @@ export function PortalShellLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <OnboardingGate>
+      <PortalPageTracker />
       <PortalAppShell displayName={displayName} companyName={companyName}>
         {children}
       </PortalAppShell>

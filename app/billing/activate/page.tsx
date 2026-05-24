@@ -140,10 +140,11 @@ function BillingActivateInner() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-16">
       <div className="w-full max-w-md space-y-4 rounded-2xl border border-border/60 bg-card p-6 shadow-sm">
-        <h1 className="text-lg font-semibold text-foreground">Card payment required</h1>
+        <h1 className="text-lg font-semibold text-foreground">Add billing details</h1>
         <p className="text-sm text-muted-foreground">
-          Your workspace is on a paid plan. Enter card details in Stripe Checkout to unlock
-          the app. This is separate from your Portal360 password.
+          Your workspace is on a paid plan. Add a card in Stripe Checkout to continue.
+          You will not be charged until your trial ends; after that, billing runs automatically
+          each month.
         </p>
         {!isOwner ? (
           <p className="text-sm text-amber-800 dark:text-amber-200">
@@ -170,7 +171,7 @@ function BillingActivateInner() {
             }
             onClick={() => void startCheckout()}
           >
-            {startingCheckout || subQuery.isLoading ? "Please wait…" : "Pay with card"}
+            {startingCheckout || subQuery.isLoading ? "Please wait…" : "Add card & continue"}
           </Button>
         ) : null}
         <Button

@@ -14,6 +14,18 @@ export type PortalLogoutOptions = {
   useHardRedirect?: boolean;
 };
 
+/** Drop tokens + React Query session cache without navigation (onboarding fresh start). */
+export function clearLocalPortalSession(queryClient?: QueryClient): void {
+  clearPortalTokens();
+  if (queryClient) {
+    queryClient.removeQueries({ queryKey: portalSessionQueryKey });
+    queryClient.clear();
+  }
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("portal360-auth-changed"));
+  }
+}
+
 /**
  * End the Portal session everywhere: API revoke, localStorage tokens, React Query cache.
  */
@@ -23,7 +35,7 @@ export async function performPortalLogout(
   const {
     callApi = true,
     queryClient,
-    redirectTo = "/",
+    redirectTo = "/get-started",
     useHardRedirect = true,
   } = options;
 
@@ -35,20 +47,12 @@ export async function performPortalLogout(
     }
   }
 
-  clearPortalTokens();
-
-  if (queryClient) {
-    queryClient.removeQueries({ queryKey: portalSessionQueryKey });
-    queryClient.clear();
-  }
+  clearLocalPortalSession(queryClient);
 
   if (typeof window === "undefined") return;
 
-  window.dispatchEvent(new Event("portal360-auth-changed"));
-
   if (useHardRedirect) {
     window.location.assign(redirectTo);
-    return;
   }
 }
 

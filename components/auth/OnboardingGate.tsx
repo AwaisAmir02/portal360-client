@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { PortalPageLoader } from "@/components/common/PortalPageLoader";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,7 @@ const emptySubscribe = () => () => {};
 
 export function OnboardingGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const mounted = useSyncExternalStore(
     emptySubscribe,
     clientSnapshot,
@@ -147,7 +149,7 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
                 variant="outline"
                 className="rounded-xl"
                 onClick={() => {
-                  void performPortalLogout({ redirectTo: "/" });
+                  void performPortalLogout({ queryClient, redirectTo: "/get-started" });
                 }}
               >
                 Sign out

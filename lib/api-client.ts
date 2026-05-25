@@ -280,8 +280,70 @@ async function requestJson<T>(
   return data as T;
 }
 
+async function requestBlob(
+  path: string,
+  init: RequestInit,
+  hasRetried = false,
+): Promise<Blob> {
+  const token = getAccessToken();
+  let res: Response;
+  try {
+    res = await fetch(toAbsoluteUrl(path), {
+      ...init,
+      credentials: "include",
+      signal: init.signal ?? AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS),
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...init.headers,
+      },
+    });
+  } catch (e) {
+    throw mapFetchFailure(e);
+  }
+
+  if (!res.ok) {
+    const isAuthPath = path.startsWith("/api/auth/");
+    if (res.status === 401 && !hasRetried && !isAuthPath) {
+      const refreshed = await tryRefreshTokens();
+      if (refreshed) {
+        return requestBlob(path, init, true);
+      }
+      if (typeof window !== "undefined") {
+        removeStoredTokens();
+        window.dispatchEvent(new Event("portal360-auth-changed"));
+        const p = window.location?.pathname || "";
+        const s = window.location?.search || "";
+        if (!p.startsWith("/sign-in") && !isPublicAppPath(p)) {
+          window.location.assign(
+            `/sign-in?next=${encodeURIComponent(`${p}${s}`)}`,
+          );
+        }
+      }
+    }
+    const data = await parseJsonSafe(res);
+    const raw =
+      data && (data as { message?: unknown; error?: unknown }).message != null
+        ? (data as { message: unknown }).message
+        : data && (data as { error?: unknown }).error != null
+          ? (data as { error: unknown }).error
+          : "Download failed";
+    const message = normalizeMessagePart(raw) ?? "Download failed";
+    throw {
+      message,
+      status: res.status,
+      details: data,
+    } satisfies ApiError;
+  }
+
+  return res.blob();
+}
+
 export async function apiGet<T>(path: string): Promise<T> {
   return requestJson<T>(path, { method: "GET" });
+}
+
+export async function apiGetBlob(path: string): Promise<Blob> {
+  return requestBlob(path, { method: "GET" });
 }
 
 export async function apiPost<T, B = unknown>(

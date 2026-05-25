@@ -69,7 +69,7 @@ export function CrmSearchableSelect({
         disabled={disabled}
         type="button"
         className={cn(
-          "flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-border/60 bg-background px-3 text-left text-sm font-medium text-foreground shadow-sm outline-none transition hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:bg-slate-900",
+          "flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-border/60 bg-background px-3 text-left text-sm font-medium text-foreground shadow-sm outline-none transition hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:bg-card",
           triggerClassName,
         )}
       >

@@ -9,7 +9,8 @@ import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { qk } from "@/lib/query-keys";
-import { apiErrorMessage } from "@/lib/api-client";
+import { apiGet, apiErrorMessage } from "@/lib/api-client";
+import { unwrapApiData } from "@/lib/api-envelope";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
@@ -34,7 +35,7 @@ import {
 } from "@/lib/crm/options";
 import { AddEntityWizard } from "@/components/crm/AddEntityWizard";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
-import { CrmSearchableSelect } from "@/components/crm/CrmSearchableSelect";
+import { CrmSearchableSelect, type CrmSearchableOption } from "@/components/crm/CrmSearchableSelect";
 import { GooglePlacesAddressInput } from "@/components/onboarding/GooglePlacesAddressInput";
 import {
   ANZSIC_2006_DIVISIONS,
@@ -303,6 +304,16 @@ export function ClientRecordWizard(props: {
   const isClientSelfServe = Boolean(props.inviteToken?.trim());
   const { handlePlanLimitError, PlanUpgradeModal: planUpgradeModal } = usePlanUpgradeModal();
   const { data: hubPrefs } = useCrmHubPreferences(!isClientSelfServe);
+  const { data: tagsData } = useQuery({
+    queryKey: ["crm", "client-record-tags"],
+    queryFn: async () => {
+      const res = await apiGet("/api/crm-v2/client-records/tags");
+      return unwrapApiData<string[]>(res);
+    },
+    enabled: !isClientSelfServe,
+  });
+  const existingTags = useMemo(() => tagsData ?? [], [tagsData]);
+
   const tierOptions = useMemo(
     () =>
       isClientSelfServe ? [...DEFAULT_CLIENT_TIERS] : clientTierOptionsFromHubPrefs(hubPrefs),
@@ -376,6 +387,21 @@ export function ClientRecordWizard(props: {
       .map(([id, label]) => ({ id, label }))
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [directoryContacts, editRecord]);
+
+  const industryOptions = useMemo((): CrmSearchableOption[] => {
+    const out: CrmSearchableOption[] = [];
+    for (const div of divisions) {
+      for (const sub of div.subdivisions) {
+        out.push({
+          value: formatIndustryValue({ standard: industryStandard, code: sub.code, title: sub.title }),
+          label: `${div.code}${sub.code} — ${sub.title}`,
+          searchText: `${div.code} ${sub.code} ${div.title} ${sub.title}`,
+          group: `${div.code} — ${div.title}`,
+        });
+      }
+    }
+    return out;
+  }, [divisions, industryStandard]);
 
   const { createStandaloneContact } = useCrmMutations();
   const { fields: clientRecordFields } = useCustomFields("CLIENT_RECORD");
@@ -832,60 +858,14 @@ export function ClientRecordWizard(props: {
                       <div className="space-y-1.5">
                         <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Industry</label>
                         <div className="grid grid-cols-1 gap-2">
-                          <div className="grid grid-cols-2 gap-2">
-                            <SelectField
-                              value={industryDivision}
-                              onChange={(e) => setIndustryDivision(e.target.value)}
-                              className="h-10 rounded-xl"
-                              aria-label="Industry division"
-                            >
-                              {divisions.map((d) => (
-                                <option key={d.code} value={d.code}>
-                                  {d.code} — {d.title}
-                                </option>
-                              ))}
-                            </SelectField>
-                            <SelectField
-                              value={(() => {
-                                const parsed = parseIndustryValue(form.watch("industry"));
-                                return parsed.code ? `${parsed.code}` : "";
-                              })()}
-                              onChange={(e) => {
-                                const code = e.target.value;
-                                if (!code) {
-                                  form.setValue("industry", "");
-                                  return;
-                                }
-                                const div = divisions.find((d) => d.code === industryDivision) ?? divisions[0];
-                                const sub = div?.subdivisions.find((s) => s.code === code);
-                                if (!sub) return;
-                                form.setValue("industry", formatIndustryValue({ standard: industryStandard, code: sub.code, title: sub.title }));
-                              }}
-                              className="h-10 rounded-xl"
-                              aria-label="Industry subdivision"
-                            >
-                              <option value="">(optional)</option>
-                              {/* Keep existing legacy value selectable if it doesn't match our code list. */}
-                              {(() => {
-                                const parsed = parseIndustryValue(form.watch("industry"));
-                                if (!parsed.code || !parsed.title) return null;
-                                const exists = divisions.some((d) =>
-                                  d.subdivisions.some((s) => s.code === parsed.code && s.title === parsed.title),
-                                );
-                                if (exists) return null;
-                                return (
-                                  <option value={parsed.code}>
-                                    {parsed.code} — {parsed.title} (legacy)
-                                  </option>
-                                );
-                              })()}
-                              {(divisions.find((d) => d.code === industryDivision)?.subdivisions ?? []).map((s) => (
-                                <option key={s.code} value={s.code}>
-                                  {s.code} — {s.title}
-                                </option>
-                              ))}
-                            </SelectField>
-                          </div>
+                          <CrmSearchableSelect
+                            options={industryOptions}
+                            value={form.watch("industry") ?? ""}
+                            onValueChange={(v) => form.setValue("industry", v, { shouldDirty: true, shouldValidate: true })}
+                            placeholder="Select industry..."
+                            searchPlaceholder="Search industries or codes…"
+                            triggerClassName="h-10 rounded-xl"
+                          />
                           <p className="text-[10px] text-muted-foreground italic">
                             {isClientSelfServe
                               ? "Pick the industry that best describes your household or group (optional)."
@@ -922,36 +902,20 @@ export function ClientRecordWizard(props: {
                             ))}
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <Input
-                              value={tagInput}
-                              onChange={(e) => setTagInput(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                  e.preventDefault();
-                                  const val = tagInput.trim();
-                                  if (val && !tags.includes(val)) {
-                                    setTags(prev => [...prev, val]);
-                                    setTagInput("");
-                                  }
-                                }
-                              }}
-                              placeholder="Type tag and press Enter..."
-                              className="h-10 w-full max-w-[240px] shrink-0 rounded-xl sm:max-w-xs"
-                            />
-                            <Button
-                              type="button"
-                              variant="outline"
-                              className="h-10 shrink-0 px-3 rounded-xl border-dashed border-indigo-300 text-indigo-600 hover:bg-indigo-50"
-                              onClick={() => {
-                                const val = tagInput.trim();
+                            <CrmSearchableSelect
+                              options={existingTags.map(t => ({ value: t, label: t }))}
+                              value=""
+                              onValueChange={(val) => {
                                 if (val && !tags.includes(val)) {
                                   setTags(prev => [...prev, val]);
-                                  setTagInput("");
                                 }
                               }}
-                            >
-                              Add
-                            </Button>
+                              placeholder="Select or type to add tag..."
+                              searchPlaceholder="Search tags or create new…"
+                              allowCreate
+                              createLabel="Add tag"
+                              triggerClassName="h-10 w-full max-w-[320px] rounded-xl"
+                            />
                           </div>
                         </div>
                       ) : null}

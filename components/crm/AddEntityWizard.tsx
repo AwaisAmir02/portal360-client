@@ -1195,12 +1195,12 @@ export function AddEntityWizard(props: {
 
 
   return (
-    <div className="add-entity-wizard-light w-full min-w-0">
+    <div className="w-full min-w-0">
       <form
         onSubmit={submit}
         className={cn(
           "space-y-4 [&_input]:h-10 [&_input]:rounded-lg [&_input]:text-[13px] [&_input]:shadow-sm [&_select]:h-10 [&_select]:rounded-lg [&_label]:text-[11px] [&_label]:font-medium [&_label]:text-muted-foreground",
-          "[&_input]:border-zinc-200 [&_input]:bg-white [&_input]:text-zinc-900 [&_select]:border-zinc-200 [&_select]:bg-white [&_select]:text-zinc-900 [&_textarea]:border-zinc-200 [&_textarea]:bg-white",
+          "[&_input]:border-border [&_input]:text-foreground [&_select]:border-border [&_select]:text-foreground [&_textarea]:border-border",
         )}
       >
         <div className="relative mb-6">
@@ -1221,7 +1221,7 @@ export function AddEntityWizard(props: {
                       ? "w-12 bg-indigo-600"
                       : step > s
                         ? "bg-emerald-500"
-                        : "bg-zinc-200"
+                        : "bg-muted text-muted-foreground"
                   )}
                 />
               ))}
@@ -1242,7 +1242,7 @@ export function AddEntityWizard(props: {
         {step === 1 && (
           <div className="space-y-6">
             {!isPublicInvite ? (
-              <div className="relative overflow-hidden rounded-2xl border border-indigo-200/60 bg-white/50 p-1 shadow-sm backdrop-blur-xl dark:border-indigo-500/20 dark:bg-neutral-900/40">
+              <div className="relative overflow-hidden rounded-2xl border border-indigo-200/60 bg-card/50 p-1 shadow-sm backdrop-blur-xl dark:border-indigo-500/20 dark:bg-neutral-900/40">
                 <div className="flex items-center justify-between gap-3 p-3">
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
@@ -1276,7 +1276,7 @@ export function AddEntityWizard(props: {
                           "group relative flex items-center gap-2 rounded-xl border px-3 py-2 transition-all duration-300",
                           isActive
                             ? "border-indigo-500/50 bg-indigo-500/10 ring-4 ring-indigo-500/5 dark:border-indigo-500/40"
-                            : "border-border/40 bg-background/50 hover:border-indigo-500/30 hover:bg-white dark:border-white/10 dark:bg-neutral-950/50"
+                            : "border-border/40 bg-background/50 hover:border-indigo-500/30 hover:bg-muted/50 dark:border-white/10 dark:bg-neutral-950/50"
                         )}
                       >
                         <button
@@ -1334,9 +1334,9 @@ export function AddEntityWizard(props: {
                 </div>
               </div>
             ) : (
-              <div className="rounded-xl border border-indigo-100 bg-indigo-50/80 px-4 py-3 text-sm text-zinc-700">
-                <p className="font-semibold text-zinc-900">Your organisation</p>
-                <p className="mt-1 text-xs leading-relaxed text-zinc-600">
+              <div className="rounded-xl border border-indigo-200/40 bg-indigo-50/50 px-4 py-3 text-sm text-foreground dark:border-indigo-500/20 dark:bg-indigo-500/10">
+                <p className="font-semibold">Your organisation</p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                   Enter the legal entity you’re confirming. Optional sections stay collapsed — add detail only if you have it.
                 </p>
               </div>
@@ -1365,7 +1365,7 @@ export function AddEntityWizard(props: {
                     }
                     onBlur={() => void form.trigger("abn")}
                     aria-invalid={!!form.formState.errors.abn}
-                    className="h-12 rounded-xl border-border/60 bg-white/50 pl-4 pr-32 text-sm shadow-inner backdrop-blur-sm focus:ring-indigo-500/20 dark:bg-neutral-950/50"
+                    className="h-12 rounded-xl border-border/60 bg-background/50 pl-4 pr-32 text-sm shadow-inner backdrop-blur-sm focus:ring-indigo-500/20 dark:bg-neutral-950/50"
                   />
                   <Button
                     type="button"
@@ -1394,8 +1394,8 @@ export function AddEntityWizard(props: {
                 isPublicInvite && "lg:grid-cols-2 lg:items-start lg:gap-8",
               )}
             >
-              <Card className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm backdrop-blur-md [&_input]:border-zinc-200 [&_input]:bg-white [&_input]:text-zinc-900 [&_select]:border-zinc-200 [&_select]:bg-white">
-                <CardHeader className="bg-zinc-50/80 px-5 py-4">
+              <Card className="overflow-hidden rounded-2xl border border-border bg-card/50 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/50">
+                <CardHeader className="bg-muted/30 px-5 py-4 dark:bg-white/5">
                   <div className="flex items-center gap-3">
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600">
                       <Building2 className="size-4" />
@@ -1424,7 +1424,7 @@ export function AddEntityWizard(props: {
                         placeholder="(Standalone — no group)"
                         searchPlaceholder="Search client groups…"
                         disabled={!!props.linkToClientRecordId}
-                        triggerClassName="h-10 w-full rounded-lg border border-border/60 bg-background dark:border-white/10 dark:bg-slate-900"
+                        triggerClassName="h-10 w-full rounded-lg border border-border/60 bg-background dark:border-white/10 dark:bg-card"
                       />
                       {props.linkToClientRecordId && (
                         <p className="mt-1.5 text-[10px] italic text-muted-foreground">
@@ -1529,8 +1529,8 @@ export function AddEntityWizard(props: {
                 </CardContent>
               </Card>
 
-              <Card className="overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm backdrop-blur-md [&_input]:border-zinc-200 [&_input]:bg-white [&_input]:text-zinc-900 [&_select]:border-zinc-200 [&_select]:bg-white">
-                <CardHeader className="bg-zinc-50/80 px-5 py-4">
+              <Card className="overflow-hidden rounded-2xl border border-border bg-card/50 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/50">
+                <CardHeader className="bg-muted/30 px-5 py-4 dark:bg-white/5">
                   <div className="flex items-center gap-3">
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600">
                       <Mail className="size-4" />
@@ -1574,7 +1574,7 @@ export function AddEntityWizard(props: {
               <details className={cn(
                 "group rounded-xl border shadow-sm open:ring-1 open:ring-indigo-500/15",
                 isPublicInvite
-                  ? "border-zinc-200 bg-white"
+                  ? "border-border bg-card dark:border-white/10 dark:bg-neutral-950"
                   : "border-border/60 bg-card dark:border-white/10 dark:bg-neutral-950",
               )}>
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
@@ -1776,7 +1776,7 @@ export function AddEntityWizard(props: {
               <details className={cn(
                 "group rounded-xl border shadow-sm open:ring-1 open:ring-indigo-500/15",
                 isPublicInvite
-                  ? "border-zinc-200 bg-white"
+                  ? "border-border bg-card dark:border-white/10 dark:bg-neutral-950"
                   : "border-border/60 bg-card dark:border-white/10 dark:bg-neutral-950",
               )}>
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
@@ -1920,7 +1920,7 @@ export function AddEntityWizard(props: {
                           </label>
 
                           {!!isBasEnabled && (
-                            <div className="grid gap-4 md:grid-cols-2 p-4 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/10 animate-in fade-in zoom-in-95 duration-200">
+                            <div className="grid gap-4 md:grid-cols-2 p-4 rounded-2xl bg-muted/30 dark:bg-white/5 border border-border/40 dark:border-white/10 animate-in fade-in zoom-in-95 duration-200">
                               <div className="space-y-1">
                                 <label className="text-[11px] font-medium ml-1 text-muted-foreground uppercase">BAS Frequency</label>
                                 <SelectField {...form.register("basFrequency")}>
@@ -1959,7 +1959,7 @@ export function AddEntityWizard(props: {
                           </label>
 
                           {!!isPayrollEnabled && (
-                            <div className="grid gap-3 md:grid-cols-2 p-4 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/10 animate-in fade-in slide-in-from-top-1">
+                            <div className="grid gap-3 md:grid-cols-2 p-4 rounded-2xl bg-muted/30 dark:bg-white/5 border border-border/40 dark:border-white/10 animate-in fade-in slide-in-from-top-1">
                               <div className="space-y-1">
                                 <label className="text-[11px] font-medium ml-1 text-muted-foreground uppercase">Payroll State</label>
                                 <Input placeholder="e.g. VIC, NSW" {...form.register("payrollState")} />
@@ -1979,7 +1979,7 @@ export function AddEntityWizard(props: {
                           </label>
 
                           {!!isWorkcoverEnabled && (
-                            <div className="grid gap-3 md:grid-cols-2 p-4 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-100 dark:border-white/10 animate-in fade-in slide-in-from-top-1">
+                            <div className="grid gap-3 md:grid-cols-2 p-4 rounded-2xl bg-muted/30 dark:bg-white/5 border border-border/40 dark:border-white/10 animate-in fade-in slide-in-from-top-1">
                               <div className="space-y-1">
                                 <label className="text-[11px] font-medium ml-1 text-muted-foreground uppercase">WorkCover State</label>
                                 <Input placeholder="e.g. QLD, WA" {...form.register("workcoverState")} />
@@ -2578,7 +2578,7 @@ export function AddEntityWizard(props: {
 
             <div className="grid gap-4">
               {contacts.map((c, i) => (
-                <Card key={i} className="group relative overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md transition-all hover:border-indigo-500/30 dark:border-white/10 dark:bg-neutral-950/60">
+                <Card key={i} className="group relative overflow-hidden rounded-2xl border border-border bg-card/40 shadow-sm backdrop-blur-md transition-all hover:border-indigo-500/30 dark:border-white/10 dark:bg-neutral-950/60">
                   <div className={cn(
                     "absolute left-0 top-0 h-full w-1 transition-all",
                     c.isPrimaryContact ? "bg-indigo-600" : "bg-transparent group-hover:bg-muted"
@@ -2681,7 +2681,7 @@ export function AddEntityWizard(props: {
                               type="password"
                               value={c.portalPassword ?? ""}
                               onChange={(e) => setContacts(contacts.map((x, idx) => idx === i ? { ...x, portalPassword: e.target.value } : x))}
-                              className="h-10 rounded-xl bg-white/50 dark:bg-neutral-900/50"
+                              className="h-10 rounded-xl bg-background/50 dark:bg-input/30"
                             />
                           </div>
                         )}
@@ -2719,7 +2719,7 @@ export function AddEntityWizard(props: {
 
             <div className="grid gap-4">
               {ownerships.map((o, i) => (
-                <Card key={i} className="overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
+                <Card key={i} className="overflow-hidden rounded-2xl border border-border bg-card/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
                   <CardHeader className="px-5 py-3 bg-muted/20 dark:bg-white/5 border-b border-border/40 flex flex-row items-center justify-between space-y-0">
                     <div className="flex items-center gap-2">
                       <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
@@ -2747,7 +2747,7 @@ export function AddEntityWizard(props: {
                     ) : (
                       <div className="space-y-1.5">
                         <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Owner</label>
-                        <p className="flex h-10 items-center rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-xs text-zinc-700">Contact from this form</p>
+                        <p className="flex h-10 items-center rounded-xl border border-border bg-muted/50 px-3 text-xs text-foreground">Contact from this form</p>
                       </div>
                     )}
                     <div className="space-y-1.5">
@@ -2788,7 +2788,7 @@ export function AddEntityWizard(props: {
           </div>
         )}
 
-        <div className="sticky bottom-2 z-10 flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white/95 p-3 shadow-sm backdrop-blur">
+        <div className="sticky bottom-2 z-10 flex flex-wrap gap-2 rounded-xl border border-border bg-card/95 p-3 shadow-sm backdrop-blur dark:border-white/10 dark:bg-neutral-950/95">
           <Button type="button" variant="outline" disabled={step === 1} onClick={() => setStep((s) => Math.max(1, s - 1))}>Back</Button>
           {step < 3 ? (
             <Button type="button" onClick={goNext}>Next</Button>
@@ -2858,16 +2858,16 @@ export function AddEntityWizard(props: {
       >
         <DialogContent
           showCloseButton
-          className="max-w-md border-zinc-200 bg-white text-zinc-900 shadow-xl sm:max-w-md"
+          className="max-w-md border-border bg-card text-foreground shadow-xl dark:border-white/10 dark:bg-neutral-950 sm:max-w-md"
         >
           <DialogHeader className="items-center text-center sm:text-center">
-            <div className="mb-2 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+            <div className="mb-2 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-500">
               <CheckCircle2 className="size-8 stroke-[1.75]" />
             </div>
-            <DialogTitle className="text-lg font-semibold text-zinc-900">
+            <DialogTitle className="text-lg font-semibold text-foreground">
               {saveSuccessDialog?.title ?? "Saved"}
             </DialogTitle>
-            <DialogDescription className="text-center text-zinc-600">
+            <DialogDescription className="text-center text-muted-foreground">
               {saveSuccessDialog?.description ?? ""}
             </DialogDescription>
           </DialogHeader>

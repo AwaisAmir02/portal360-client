@@ -3,6 +3,7 @@ import "./globals.css";
 import { Providers } from "./providers";
 import { ChunkLoadRecovery } from "@/components/system/ChunkLoadRecovery";
 import { ExtensionDomGuard } from "@/components/system/ExtensionDomGuard";
+import { APP_VERSION } from "@/lib/version";
 
 export const metadata: Metadata = {
   title: {
@@ -19,6 +20,9 @@ export const metadata: Metadata = {
       { url: "/favIcon.png", type: "image/png" },
     ],
     shortcut: "/favIcon.png",
+  },
+  other: {
+    "app-version": APP_VERSION,
   },
 };
 

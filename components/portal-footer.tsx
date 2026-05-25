@@ -4,6 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { marketingRoutes } from "@/lib/marketing-routes";
+import { APP_VERSION } from "@/lib/version";
+
 
 const FOOTER_LINKS = [
   {
@@ -140,6 +142,9 @@ export function PortalFooter() {
             <Link href={marketingRoutes.security} className="transition-colors hover:text-primary">
               Security
             </Link>
+            <span className="text-xs text-muted-foreground/50">
+              v{APP_VERSION}
+            </span>
           </div>
         </div>
       </div>

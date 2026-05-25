@@ -135,7 +135,7 @@ export function planScaledResourceLines(plan: Plan, users: number): string[] {
   const ai =
     plan.aiCreditsLimit === null
       ? "Unlimited AI credits"
-      : plan.aiCreditsLimit <= 0
+      : typeof plan.aiCreditsLimit !== "number" || plan.aiCreditsLimit <= 0
         ? "No AI credits"
         : `${scaleLimit(plan.aiCreditsLimit, seats)} AI credits`;
 

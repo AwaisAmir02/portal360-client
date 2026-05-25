@@ -371,9 +371,23 @@ export function normalizePlans(payload: unknown): Plan[] {
               const category = toStringOrUndefined(rec?.category);
               const value = toStringOrUndefined(rec?.value);
               if (!name || !displayName || !value) return null;
-              return { name, displayName, category, value };
+              return {
+                name,
+                displayName,
+                category: category ?? "features",
+                value,
+              };
             })
-            .filter(Boolean)
+            .filter(
+              (
+                row,
+              ): row is {
+                name: string;
+                displayName: string;
+                category: string;
+                value: string;
+              } => row !== null,
+            )
         : undefined;
       const gstPercent =
         parseNumberOrNull(limits?.gstPercent ?? limits?.gstRatePercent) ??

@@ -38,6 +38,7 @@ import { unwrapApiData, type ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { useCrmEntities } from "@/hooks/crm/use-crm";
 import { useTeamMembersQuery, type TeamMemberRow } from "@/hooks/use-team-members";
 import type { CrmEntityV2ListRow } from "@/lib/crm/types";
+import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 
 
 interface AccountSetupModalProps {
@@ -123,16 +124,38 @@ const PROVIDER_CONFIG: {
   ];
 
 export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
+  const portalSession = usePortalSession();
+  const portalLabels = React.useMemo(
+    () => derivePortalLabels(portalSession.data),
+    [portalSession.data],
+  );
+  const isClientPortalUser = portalLabels.isClientPortalUser;
+
   const { data: accounts = [] } = useEmailAccountsQuery();
-  const { data: sharedMailboxes = [] } = useSharedMailboxesQuery();
+  // Shared mailboxes are a tenant-owner feature. CLIENT_PORTAL users only
+  // ever connect their own personal mailbox, so skip the query/UI entirely.
+  const { data: sharedMailboxes = [] } = useSharedMailboxesQuery({
+    enabled: !isClientPortalUser,
+  });
   const { data: crmList } = useCrmEntities(undefined, { pageSize: 100 });
-  const { data: teamMembers = [] } = useTeamMembersQuery();
+  const { data: teamMembers = [] } = useTeamMembersQuery({
+    enabled: !isClientPortalUser,
+  });
   const connectMutation = useConnectEmailAccountMutation();
   const createSharedMailbox = useCreateSharedMailboxMutation();
   const disconnectMutation = useDisconnectEmailAccountMutation();
   const updateAccountMutation = useUpdateEmailAccountMutation();
 
-  const [setupType, setSetupType] = React.useState<"personal" | "shared">("personal");
+  const [setupType, setSetupType] = React.useState<"personal" | "shared">(
+    "personal",
+  );
+  // Defensive: client-portal users are forced back onto "personal" even if
+  // some upstream component sets the state.
+  React.useEffect(() => {
+    if (isClientPortalUser && setupType !== "personal") {
+      setSetupType("personal");
+    }
+  }, [isClientPortalUser, setupType]);
   const [step, setStep] = React.useState<"choose" | "imap">("choose");
   const [connecting, setConnecting] = React.useState<Provider | null>(null);
   const [pendingRemoveId, setPendingRemoveId] = React.useState<string | null>(null);
@@ -404,48 +427,58 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
                     Connect mailbox
                   </p>
                   <p className="mt-1 text-sm font-normal text-muted-foreground">
-                    Add a personal mailbox or set up a shared mailbox for the team.
+                    {isClientPortalUser
+                      ? "Connect your Gmail, Outlook, or IMAP account."
+                      : "Add a personal mailbox or set up a shared mailbox for the team."}
                   </p>
                 </div>
               </div>
             </ModalHeader>
             <ModalBody className="gap-4">
-              <div className="grid gap-2 rounded-2xl border border-border/70 bg-muted/20 p-1 sm:grid-cols-2">
-                {[
-                  {
-                    id: "personal",
-                    label: "Personal mailbox",
-                    description: "Connect Gmail, Outlook, or IMAP for one user.",
-                  },
-                  {
-                    id: "shared",
-                    label: "Shared mailbox",
-                    description: "Team inbox for internal or client work.",
-                  },
-                ].map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setSetupType(item.id as "personal" | "shared");
-                      setStep("choose");
-                    }}
-                    className={cn(
-                      "rounded-xl px-4 py-3 text-left transition",
-                      setupType === item.id
-                        ? "bg-background text-foreground shadow-sm ring-1 ring-border"
-                        : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    <span className="block text-sm font-semibold">{item.label}</span>
-                    <span className="mt-1 block text-xs text-muted-foreground">
-                      {item.description}
-                    </span>
-                  </button>
-                ))}
-              </div>
+              {/*
+                Personal / Shared mailbox toggle is only rendered for tenant
+                owners + STAFF. CLIENT_PORTAL users can only connect their own
+                personal mailbox — shared/team mailboxes are a workspace-owner
+                concept and the corresponding backend endpoints reject them.
+              */}
+              {!isClientPortalUser && (
+                <div className="grid gap-2 rounded-2xl border border-border/70 bg-muted/20 p-1 sm:grid-cols-2">
+                  {[
+                    {
+                      id: "personal",
+                      label: "Personal mailbox",
+                      description: "Connect Gmail, Outlook, or IMAP for one user.",
+                    },
+                    {
+                      id: "shared",
+                      label: "Shared mailbox",
+                      description: "Team inbox for internal or client work.",
+                    },
+                  ].map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setSetupType(item.id as "personal" | "shared");
+                        setStep("choose");
+                      }}
+                      className={cn(
+                        "rounded-xl px-4 py-3 text-left transition",
+                        setupType === item.id
+                          ? "bg-background text-foreground shadow-sm ring-1 ring-border"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <span className="block text-sm font-semibold">{item.label}</span>
+                      <span className="mt-1 block text-xs text-muted-foreground">
+                        {item.description}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
 
-              {setupType === "shared" && (
+              {setupType === "shared" && !isClientPortalUser && (
                 <SharedMailboxSettings
                   name={sharedName}
                   onNameChange={setSharedName}
@@ -531,11 +564,13 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
                         </div>
                       </div>
                       <div className="space-y-4">
-                        <MailboxLinkSettings
-                          sharedMailboxes={sharedMailboxes}
-                          value={sharedMailboxLinkId}
-                          onChange={setSharedMailboxLinkId}
-                        />
+                        {!isClientPortalUser && (
+                          <MailboxLinkSettings
+                            sharedMailboxes={sharedMailboxes}
+                            value={sharedMailboxLinkId}
+                            onChange={setSharedMailboxLinkId}
+                          />
+                        )}
                         <MailboxSettings
                           syncTimeframe={syncTimeframe}
                           onSyncTimeframeChange={setSyncTimeframe}
@@ -598,11 +633,13 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
                         </div>
                       </div>
                       <div className="space-y-4">
-                        <MailboxLinkSettings
-                          sharedMailboxes={sharedMailboxes}
-                          value={sharedMailboxLinkId}
-                          onChange={setSharedMailboxLinkId}
-                        />
+                        {!isClientPortalUser && (
+                          <MailboxLinkSettings
+                            sharedMailboxes={sharedMailboxes}
+                            value={sharedMailboxLinkId}
+                            onChange={setSharedMailboxLinkId}
+                          />
+                        )}
                         <MailboxSettings
                           syncTimeframe={syncTimeframe}
                           onSyncTimeframeChange={setSyncTimeframe}

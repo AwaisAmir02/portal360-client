@@ -695,7 +695,7 @@ export function useDeleteEmailTagMutation() {
 
 // ─── Shared Mailboxes ─────────────────────────────────────────────────────────
 
-export function useSharedMailboxesQuery() {
+export function useSharedMailboxesQuery(opts?: { enabled?: boolean }) {
   return useQuery({
     queryKey: emailCenterQK.sharedMailboxes(),
     queryFn: () =>
@@ -703,6 +703,7 @@ export function useSharedMailboxesQuery() {
         "/api/email-center/shared-mailboxes",
       ).then((r) => (Array.isArray(r) ? r : (r as { data?: SharedMailboxRow[] }).data ?? [])),
     staleTime: 60_000,
+    enabled: opts?.enabled ?? true,
   });
 }
 

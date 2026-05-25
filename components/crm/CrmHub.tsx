@@ -382,10 +382,13 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
     () =>
       [
         { section: "overview" as const, href: "/crm", label: "Overview", icon: Sparkles },
-        { section: "clients" as const, href: "/crm/clients", label: "Clients", icon: Briefcase },
+        // Clients + Leads are tenant-staff concepts (CRM client records,
+        // sales pipeline). CLIENT_PORTAL users never see these — they only
+        // get to inspect the entity(s) they're linked to.
+        ...(isStaff ? [{ section: "clients" as const, href: "/crm/clients", label: "Clients", icon: Briefcase }] : []),
         { section: "entities" as const, href: "/crm/entities", label: "Entities", icon: Building2 },
         { section: "contacts" as const, href: "/crm/contacts", label: "Contacts", icon: Users },
-        { section: "leads" as const, href: "/crm/leads", label: "Leads", icon: Funnel },
+        ...(isStaff ? [{ section: "leads" as const, href: "/crm/leads", label: "Leads", icon: Funnel }] : []),
         ...(isStaff ? [{ section: "services" as const, href: "/crm/services", label: "Services", icon: Puzzle }] : []),
         ...(isStaff ? [{ section: "proposals" as const, href: "/crm/proposals", label: "Proposals", icon: FileText }] : []),
         ...(isStaff ? [{ section: "settings" as const, href: "/crm/settings", label: "CRM Settings", icon: Settings2 }] : []),

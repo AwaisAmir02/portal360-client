@@ -291,10 +291,18 @@ export function CommunicationCenterProView() {
 
   React.useEffect(() => {
     setSelectedEntityId((prev) => {
-      if (!prev) return null;
-      return crmRows.some((r) => r.id === prev) ? prev : null;
+      if (prev) {
+        return crmRows.some((r) => r.id === prev) ? prev : null;
+      }
+      // CLIENT_PORTAL users only ever see entities they're linked to (the
+      // backend already filters). With no manual switcher we auto-pick the
+      // first allowed entity so chat / notes / calls have a target.
+      if (isClientPortalUser && crmRows.length > 0) {
+        return crmRows[0]!.id;
+      }
+      return null;
     });
-  }, [crmRows]);
+  }, [crmRows, isClientPortalUser]);
 
   const selectedEntity = selectedEntityId ? crmRows.find((r) => r.id === selectedEntityId) : undefined;
   const userEmail = React.useMemo(() => {
@@ -1940,6 +1948,7 @@ export function CommunicationCenterProView() {
           favoriteClientIds={communicationPrefs.favoriteClientIds}
           canManageFavorites={!isClientPortalUser}
           sortMode={communicationPrefs.sortMode}
+          isClientPortalUser={isClientPortalUser}
           onClientSearchChange={setClientSidebarSearch}
           onToggleFavoriteClient={(id) => {
             const set = new Set(communicationPrefs.favoriteClientIds);

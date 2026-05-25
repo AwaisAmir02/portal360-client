@@ -4,6 +4,7 @@ import * as React from "react";
 import { X, Plus, Trash2, Pencil, Tag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ConfirmDialog } from "@/components/common/AppDialog";
 import {
   Modal,
   ModalContent,
@@ -39,6 +40,7 @@ export function TagManagerModal({ tags, onClose }: TagManagerModalProps) {
   const [newColor, setNewColor] = React.useState(TAG_COLORS[0]!);
   const [editName, setEditName] = React.useState("");
   const [editColor, setEditColor] = React.useState("");
+  const [deleteTarget, setDeleteTarget] = React.useState<EmailTag | null>(null);
 
   function handleCreate() {
     if (!newName.trim()) return;
@@ -80,6 +82,12 @@ export function TagManagerModal({ tags, onClose }: TagManagerModalProps) {
       onSuccess: () => addToast({ title: "Tag deleted", color: "default" }),
       onError: () => addToast({ title: "Failed to delete", color: "danger" }),
     });
+  }
+
+  function handleDeleteConfirm() {
+    if (!deleteTarget) return;
+    handleDelete(deleteTarget.id);
+    setDeleteTarget(null);
   }
 
   return (
@@ -155,7 +163,7 @@ export function TagManagerModal({ tags, onClose }: TagManagerModalProps) {
                         <Pencil className="size-3.5" />
                       </button>
                       <button
-                        onClick={() => handleDelete(tag.id)}
+                        onClick={() => setDeleteTarget(tag)}
                         className="text-muted-foreground hover:text-red-500"
                       >
                         <Trash2 className="size-3.5" />
@@ -193,6 +201,21 @@ export function TagManagerModal({ tags, onClose }: TagManagerModalProps) {
                 </div>
               </div>
             </ModalBody>
+            <ConfirmDialog
+              open={Boolean(deleteTarget)}
+              onOpenChange={(open) => !open && setDeleteTarget(null)}
+              title="Delete tag?"
+              description={
+                deleteTarget
+                  ? `Are you sure you want to delete "${deleteTarget.name}"? This action cannot be undone.`
+                  : undefined
+              }
+              confirmLabel="Delete"
+              cancelLabel="Cancel"
+              variant="danger"
+              loading={deleteTag.isPending}
+              onConfirm={handleDeleteConfirm}
+            />
             <ModalFooter>
               <Button variant="outline" onClick={close}>
                 Done

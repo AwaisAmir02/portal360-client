@@ -72,6 +72,24 @@ function formatEmailDateTime(value: unknown): string {
   return isValid(date) ? format(date, "MMM d, yyyy h:mm a") : "Date unavailable";
 }
 
+function normalizeAiReplySuggestion(value: string): string {
+  const normalized = value
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .trim();
+
+  const withGreeting = normalized.replace(
+    /^(Hi|Hello|Dear)([^\n,]*?)(,?)[ \t]+([A-Z][^\n]*)/,
+    (_, greeting, rest, comma, nextText) =>
+      `${greeting}${rest}${comma}\n${nextText}`,
+  );
+
+  return withGreeting.replace(
+    /([^\n])\s+(Best Regards|Kind Regards|Warm regards|Warm Regards|Regards|Sincerely)\b/gi,
+    "$1\n$2",
+  );
+}
+
 export function EmailDetail({
   messageId,
   onClose,
@@ -300,7 +318,7 @@ export function EmailDetail({
         message: `Write a professional email reply for this email. Return only the reply body text, no subject line:\n\n${emailContext}`,
         pageKey: "email_center",
       });
-      setAiReplySuggestion(result.answer.trim());
+      setAiReplySuggestion(normalizeAiReplySuggestion(result.answer));
     } catch {
       addToast({ title: "AI reply failed", color: "danger" });
     } finally {
@@ -864,7 +882,7 @@ export function EmailDetail({
                   type="button"
                   onClick={() => {
                     if (onAiReplyCompose && aiReplySuggestion) {
-                      onAiReplyCompose(message.id, aiReplySuggestion);
+                      onAiReplyCompose(message.id, normalizeAiReplySuggestion(aiReplySuggestion));
                     } else {
                       onReply(message.id);
                     }

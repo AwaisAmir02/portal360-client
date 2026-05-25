@@ -238,7 +238,7 @@ export function ComposeModal({
       );
       if (composerRef.current) {
         const prefill = prefillBody
-          ? `<p>${prefillBody.replace(/\n/g, "<br/>")}</p>`
+          ? `<p>${prefillBody.trim().replace(/\n/g, "<br/>")}</p>`
           : "";
         composerRef.current.innerHTML = prefill + quotedBlock;
       }

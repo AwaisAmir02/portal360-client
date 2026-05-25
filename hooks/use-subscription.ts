@@ -7,12 +7,26 @@ import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
 import { qk } from "@/lib/query-keys";
 
+export type SubscriptionAddon = {
+  id: string;
+  quantity: number;
+  addOn: {
+    id: string;
+    name: string;
+    price: number;
+    unit?: string;
+    description?: string | null;
+    code?: string;
+  };
+};
+
 export type SubscriptionPayload = {
   id: string;
   planId: string;
   billingCycle: string;
   status: string;
   plan?: { id: string; code?: string; name?: string; monthlyPrice?: number };
+  addOns?: SubscriptionAddon[];
 };
 
 export function useSubscriptionQuery(opts?: { enabled?: boolean }) {

@@ -50,19 +50,30 @@ import { SocialOAuthButton } from "@/components/auth/SocialOAuthButton";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { GooglePlacesAddressInput } from "@/components/onboarding/GooglePlacesAddressInput";
 import { SignupOtpInput } from "@/components/onboarding/SignupOtpInput";
+import { OnboardingOrderSummary } from "@/components/onboarding/onboarding-order-summary";
+import { OnboardingPlanConfigPanel } from "@/components/onboarding/onboarding-plan-config-panel";
+import { OnboardingPlanSidebar } from "@/components/onboarding/onboarding-plan-sidebar";
 import { GetStartedPlanCard } from "@/components/pricing/get-started-plan-card";
+import { PlanAccessTable } from "@/components/pricing/PlanAccessTable";
 import { PerUserInfoBanner } from "@/components/pricing/PerUserInfoBanner";
 import { PricingPillarsSection } from "@/components/pricing/PricingPillarsSection";
 import { TeamSizeSlider } from "@/components/pricing/TeamSizeSlider";
+import { snapTeamSize } from "@/lib/onboarding-order";
+import {
+  calculatePerUserPlanTotal,
+  formatPerUserPlanTotal,
+  perUserPlanUnitPrice,
+} from "@/lib/plan-pricing";
 import { cn } from "@/lib/utils";
 
 /* ─── Types ──────────────────────────────────────────────────── */
-type FlowStep = "plan" | "account" | "workspace" | "payment" | "success";
+type FlowStep = "plan" | "configure" | "account" | "workspace" | "payment" | "success";
 
-const VISIBLE_STEPS: FlowStep[] = ["plan", "account", "payment", "workspace"];
+const VISIBLE_STEPS: FlowStep[] = ["plan", "configure", "account", "payment", "workspace"];
 
 const STEP_LABEL: Record<FlowStep, string> = {
   plan: "Choose plan",
+  configure: "Review & seats",
   account: "Your account",
   workspace: "Company details",
   payment: "Card details",
@@ -342,7 +353,7 @@ export function OnboardingFlow8() {
 
   /* ── Billing cycle ───────────────────────────────────── */
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("monthly");
-  const [requestedUsers, setRequestedUsers] = useState(5);
+  const [requestedUsers, setRequestedUsers] = useState(1);
 
   /* ── Plans ───────────────────────────────────────────── */
   const plansQuery = useQuery({
@@ -421,10 +432,29 @@ export function OnboardingFlow8() {
 
   /** Slider drives recommended plan — keep selection in sync unless user picked another tier. */
   const sliderSyncSkipRef = useRef(false);
+  const sliderInteractionRef = useRef(false);
+
   useEffect(() => {
     if (!recommendedPlan?.id || sliderSyncSkipRef.current) return;
     setSelectedPlanId(recommendedPlan.id);
   }, [recommendedPlan?.id, requestedUsers]);
+
+  /** Scroll plan cards into view when team size changes via slider. */
+  useEffect(() => {
+    if (step !== "plan" || !sliderInteractionRef.current) return;
+    if (sliderSyncSkipRef.current) return;
+    const family = recommendedPlan?.family;
+    if (!family) return;
+
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(`onboarding-plan-${family}`)?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+        inline: "center",
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [recommendedPlan?.family, requestedUsers, step]);
 
   useEffect(() => {
     if (!sessionProbeReady || !onboardingResumeFlow) return;
@@ -468,11 +498,55 @@ export function OnboardingFlow8() {
     return () => window.clearTimeout(t);
   }, [portalSession.isPending, inviteToken, checkoutReturned]);
 
+  const eligiblePlans = useMemo(
+    () => displayPlans.filter((plan) => planSupportsUserCount(plan, requestedUsers)),
+    [displayPlans, requestedUsers],
+  );
+
+  const selectedEligibleIndex = useMemo(() => {
+    if (!selectedPlanId) return 0;
+    const idx = eligiblePlans.findIndex((plan) => plan.id === selectedPlanId);
+    return idx >= 0 ? idx : 0;
+  }, [eligiblePlans, selectedPlanId]);
+
+  const navigateEligiblePlan = (direction: -1 | 1) => {
+    if (!eligiblePlans.length) return;
+    const nextIndex =
+      (selectedEligibleIndex + direction + eligiblePlans.length) % eligiblePlans.length;
+    const nextPlan = eligiblePlans[nextIndex];
+    if (nextPlan) {
+      sliderSyncSkipRef.current = false;
+      setSelectedPlanId(nextPlan.id);
+    }
+  };
+
+  const handleAccountContinue = async () => {
+    if (inviteToken) {
+      void onFinish();
+      return;
+    }
+    if (!accountCanContinue || submitting) return;
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      await ensureRegistered();
+      goTo("payment");
+    } catch (e: unknown) {
+      const msg =
+        e && typeof e === "object" && "message" in e
+          ? String((e as { message?: string }).message)
+          : "Something went wrong. Please try again.";
+      setSubmitError(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleSelectPlan = (planId: string) => {
     sliderSyncSkipRef.current = true;
     const resolved = resolvePlanIdForBillingCycle(plans, planId, billingCycle);
     setSelectedPlanId(resolved);
-    setTimeout(() => goTo("account"), 280);
+    setTimeout(() => goTo("configure"), 280);
   };
 
   const selectPlanOnly = (planId: string) => {
@@ -500,12 +574,20 @@ export function OnboardingFlow8() {
 
   const displayPrice = useMemo(() => {
     if (!selectedPlan) return null;
-    if (billingCycle === "annual" && typeof selectedPlan.annualPrice === "number")
-      return `$${selectedPlan.annualPrice}/yr`;
-    if (typeof selectedPlan.monthlyPrice === "number")
-      return `$${selectedPlan.monthlyPrice}/mo`;
-    return selectedPlan.price ?? null;
-  }, [billingCycle, selectedPlan]);
+    const cycle = billingCycle === "annual" ? "annual" : "monthly";
+    const total = calculatePerUserPlanTotal(selectedPlan, cycle, requestedUsers);
+    if (total === null) return selectedPlan.price ?? null;
+    return `$${total.toLocaleString()}${billingCycle === "annual" ? "/yr" : "/mo"}`;
+  }, [billingCycle, requestedUsers, selectedPlan]);
+
+  const planPricePreview = useMemo(() => {
+    if (!selectedPlan) return null;
+    const cycle = billingCycle === "annual" ? "annual" : "monthly";
+    const unit = perUserPlanUnitPrice(selectedPlan, cycle);
+    const totalLabel = formatPerUserPlanTotal(selectedPlan, cycle, requestedUsers);
+    if (unit === null || !totalLabel) return null;
+    return `$${unit}/user${billingCycle === "annual" ? "/yr" : "/mo"} × ${requestedUsers} = ${totalLabel}`;
+  }, [billingCycle, requestedUsers, selectedPlan]);
   const [paymentSyncing, setPaymentSyncing] = useState(false);
   const [paymentSyncError, setPaymentSyncError] = useState<string | null>(null);
   const [registrationComplete, setRegistrationComplete] = useState(Boolean(checkoutReturned));
@@ -711,7 +793,13 @@ export function OnboardingFlow8() {
           sessionId: checkoutSessionId,
         });
         await queryClient.refetchQueries({ queryKey: portalSessionQueryKey });
-        if (!cancelled) setBillingCompleted(true);
+        if (!cancelled) {
+          setBillingCompleted(true);
+          const fresh = queryClient.getQueryData<PortalSessionPayload>(portalSessionQueryKey);
+          if (fresh && canUsePortalWorkspace(fresh)) {
+            router.replace("/dashboard");
+          }
+        }
       } catch (e) {
         if (!cancelled) {
           setPaymentSyncError(apiErrorMessage(e));
@@ -725,7 +813,7 @@ export function OnboardingFlow8() {
     return () => {
       cancelled = true;
     };
-  }, [checkoutReturned, checkoutSessionId, queryClient]);
+  }, [checkoutReturned, checkoutSessionId, queryClient, router]);
 
   const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
@@ -815,6 +903,7 @@ export function OnboardingFlow8() {
         billingCycle,
       ),
       billingCycle: billingCycle === "annual" ? "YEARLY" : "MONTHLY",
+      licensedSeats: requestedUsers,
       successUrl: `${origin}/get-started?paid=1&session_id={CHECKOUT_SESSION_ID}`,
       cancelUrl: `${origin}/get-started?cancel=1`,
     });
@@ -870,6 +959,7 @@ export function OnboardingFlow8() {
         `${firstName.trim()} ${lastName.trim()}`.trim() ||
         "Portal360 Workspace",
       planId,
+      licensedSeats: requestedUsers,
     }).catch((regErr: unknown) => {
       const regMsg = apiErrorMessage(regErr);
       if (/already registered|already exists|conflict/i.test(regMsg)) {
@@ -916,7 +1006,9 @@ export function OnboardingFlow8() {
         return;
       }
 
-      await ensureRegistered();
+      if (!registrationComplete && !inviteToken) {
+        await ensureRegistered();
+      }
 
       if (isPaidPlan && !billingCompleted) {
         const redirected = await createCheckoutAndRedirect();
@@ -1016,7 +1108,14 @@ export function OnboardingFlow8() {
   }, [isPaidPlan, selectedPlan]);
 
   const stepFrameWidth =
-    step === "success" ? "max-w-4xl" : step === "plan" ? "max-w-7xl" : "max-w-4xl";
+    step === "success"
+      ? "max-w-4xl"
+      : step === "plan" ||
+          step === "configure" ||
+          step === "account" ||
+          step === "payment"
+        ? "max-w-7xl"
+        : "max-w-4xl";
 
   /** Block only when a workspace is already linked — not bare “signed in”. */
   const signupBlocked = Boolean(existingWorkspace) && !inviteToken;
@@ -1025,8 +1124,8 @@ export function OnboardingFlow8() {
   /*  RENDER                                                 */
   /* ─────────────────────────────────────────────────────── */
   return (
-    <div className="relative flex min-h-[calc(100vh-6rem)] flex-col items-center overflow-hidden bg-slate-50/40 px-4 py-10 dark:bg-slate-950/20 sm:px-6 sm:py-14">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(59,130,246,0.08),transparent_24%),radial-gradient(circle_at_top_right,rgba(16,185,129,0.06),transparent_18%)] dark:bg-[radial-gradient(circle_at_top_left,rgba(96,165,250,0.1),transparent_24%),radial-gradient(circle_at_top_right,rgba(52,211,153,0.08),transparent_18%)]" />
+    <div className="relative flex min-h-[calc(100vh-6rem)] flex-col items-center overflow-hidden bg-background px-4 py-10 sm:px-6 sm:py-14">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(59,91,219,0.07),transparent_24%),radial-gradient(circle_at_top_right,rgba(16,185,129,0.05),transparent_18%)]" />
 
       {/* ── Progress header ───────────────────────────────── */}
       {step !== "success" && (
@@ -1203,11 +1302,11 @@ export function OnboardingFlow8() {
                 value={requestedUsers}
                 onChange={(next) => {
                   sliderSyncSkipRef.current = false;
-                  setRequestedUsers(next);
+                  sliderInteractionRef.current = true;
+                  setRequestedUsers(snapTeamSize(next));
                 }}
-                rightPrimary={`${requestedUsersDisplay} ${
-                  selectedPlan?.userLimitMax === null ? "users" : requestedUsers === 1 ? "user" : "users"
-                }`}
+                rightPrimary={requestedUsersDisplay}
+                rightSecondary={planPricePreview ?? undefined}
               />
 
               {plansQuery.isLoading ? (
@@ -1224,47 +1323,113 @@ export function OnboardingFlow8() {
                   No plans available right now.
                 </p>
               ) : (
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                  {displayPlans.map((plan) => {
-                    const isSelected = plan.id === selectedPlanId;
-                    const isMostPopular = plan.mostPopular === true || plan.family === "starter";
-                    const supportsUsers = planSupportsUserCount(plan, requestedUsers);
-                    const disabled = false;
+                <>
+                  <div
+                    id="onboarding-plan-cards"
+                    className="grid grid-cols-1 items-stretch gap-5 pt-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 xl:auto-rows-fr"
+                  >
+                    {displayPlans.map((plan) => {
+                      const isSelected = plan.id === selectedPlanId;
+                      const isMostPopular = plan.mostPopular === true || plan.family === "starter";
+                      const supportsUsers = planSupportsUserCount(plan, requestedUsers);
+                      const label = isSelected ? "Selected, continue" : "Select plan";
 
-                    const label = disabled
-                      ? `Use ${recommendedPlan?.name ?? "a larger plan"}`
-                      : isSelected
-                        ? "Selected, continue"
-                        : "Select plan";
-
-                    return (
-                      <GetStartedPlanCard
-                        key={plan.id}
-                        plan={plan}
-                        billingCycle={billingCycle}
-                        mostPopular={isMostPopular}
-                        selected={isSelected}
-                        disabled={disabled}
-                        requestedUsers={requestedUsers}
-                        ctaLabel={supportsUsers ? label : "Select plan"}
-                        onSelect={() => {
-                          selectPlanOnly(plan.id);
-                          applyUsersForPlan(plan);
-                        }}
-                        onCtaClick={() => {
-                          if (!isSelected) {
+                      return (
+                        <div
+                          key={plan.id}
+                          id={plan.family ? `onboarding-plan-${plan.family}` : undefined}
+                          className="scroll-mt-28"
+                        >
+                        <GetStartedPlanCard
+                          plan={plan}
+                          billingCycle={billingCycle}
+                          mostPopular={isMostPopular}
+                          selected={isSelected}
+                          disabled={false}
+                          requestedUsers={requestedUsers}
+                          ctaLabel={supportsUsers ? label : "Select plan"}
+                          onSelect={() => {
                             selectPlanOnly(plan.id);
                             applyUsersForPlan(plan);
-                            return;
-                          }
-                          handleSelectPlan(plan.id);
-                        }}
-                      />
-                    );
-                  })}
-                </div>
+                          }}
+                          onCtaClick={() => {
+                            if (!isSelected) {
+                              selectPlanOnly(plan.id);
+                              applyUsersForPlan(plan);
+                              return;
+                            }
+                            handleSelectPlan(plan.id);
+                          }}
+                        />
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {selectedPlan ? (
+                    <div className="flex justify-end pt-2">
+                      <button
+                        type="button"
+                        onClick={() => goTo("configure")}
+                        className="inline-flex items-center gap-2 rounded-2xl bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/90"
+                      >
+                        Continue with {selectedPlan.name}
+                        <ArrowRight className="size-4" />
+                      </button>
+                    </div>
+                  ) : null}
+                  <PlanAccessTable plans={displayPlans} className="mt-6" />
+                </>
               )}
 
+            </motion.div>
+          )}
+
+          {/* ══════════════════════════════════════════════ */}
+          {/*  STEP 2 — REVIEW, SEATS & ORDER SUMMARY         */}
+          {/* ══════════════════════════════════════════════ */}
+          {step === "configure" && (
+            <motion.div
+              key="configure"
+              custom={slideDir}
+              variants={pageVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              transition={pageTransition}
+              className="space-y-5"
+            >
+              {!selectedPlan ? (
+                <p className="text-sm text-muted-foreground">Select a plan first.</p>
+              ) : (
+                <div className="grid gap-5 xl:grid-cols-[280px_minmax(0,1fr)_320px]">
+                  <OnboardingPlanSidebar
+                    plan={selectedPlan}
+                    billingCycle={billingCycle}
+                    seats={requestedUsers}
+                    onPrev={() => navigateEligiblePlan(-1)}
+                    onNext={() => navigateEligiblePlan(1)}
+                    canPrev={eligiblePlans.length > 1}
+                    canNext={eligiblePlans.length > 1}
+                  />
+                  <OnboardingPlanConfigPanel
+                    plan={selectedPlan}
+                    billingCycle={billingCycle}
+                    seats={requestedUsers}
+                    onSeatsChange={(next) => {
+                      sliderSyncSkipRef.current = false;
+                      setRequestedUsers(snapTeamSize(next));
+                    }}
+                    onBillingCycleChange={setBillingCycle}
+                  />
+                  <OnboardingOrderSummary
+                    plan={selectedPlan}
+                    billingCycle={billingCycle}
+                    seats={requestedUsers}
+                    submitLabel="Continue"
+                    onSubmit={() => goTo("account")}
+                  />
+                </div>
+              )}
             </motion.div>
           )}
 
@@ -1280,7 +1445,7 @@ export function OnboardingFlow8() {
               animate="center"
               exit="exit"
               transition={pageTransition}
-              className="mx-auto max-w-3xl space-y-4"
+              className="space-y-5"
             >
               {signupBlocked ? (
                 <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 px-5 py-4 text-sm text-amber-950 dark:text-amber-100">
@@ -1319,23 +1484,40 @@ export function OnboardingFlow8() {
                 </div>
               ) : null}
 
-              {selectedPlan && (
-                <SurfaceCard
-                  title={selectedPlan.name}
-                >
-                  {selectedPlan.trialDays ? (
-                    <div className="mb-4 inline-flex items-center rounded-full border border-emerald-500/20 bg-emerald-500/8 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-300">
-                      {selectedPlan.trialDays}-day free trial
-                    </div>
+              <div className="grid gap-6 xl:grid-cols-[minmax(280px,320px)_minmax(0,1fr)] xl:items-start">
+                <aside className="space-y-5 xl:sticky xl:top-6 xl:self-start">
+                  {selectedPlan ? (
+                    <>
+                      <OnboardingPlanSidebar
+                        plan={selectedPlan}
+                        billingCycle={billingCycle}
+                        seats={requestedUsers}
+                        canPrev={false}
+                        canNext={false}
+                      />
+                      <OnboardingOrderSummary
+                        plan={selectedPlan}
+                        billingCycle={billingCycle}
+                        seats={requestedUsers}
+                      />
+                    </>
                   ) : null}
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <StatTile label="Price" value={displayPrice ?? "Free"} />
-                    <StatTile label="Users" value={userCapacityLabel(selectedPlan)} />
-                  </div>
-                </SurfaceCard>
-              )}
+                </aside>
 
-              <div className="space-y-4">
+                <motion.div className="rounded-[1.75rem] border border-border/70 bg-card/95 p-6 shadow-sm">
+                  <div className="mb-5 border-b border-border/60 pb-5">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                      Account setup
+                    </p>
+                    <h2 className="mt-2 text-2xl font-bold tracking-tight text-foreground">
+                      Create your <span className="text-primary">account</span>
+                    </h2>
+                    <p className="mt-2 text-sm text-muted-foreground">
+                      Sign in with Xero, Google, or Microsoft — or verify your work email below.
+                    </p>
+                  </div>
+
+                  <div className="space-y-4">
 
               {/* ── Google / Microsoft quick sign-up ── */}
               {!inviteToken && !googleAuthDone && !xeroAuthDone && (
@@ -1400,7 +1582,7 @@ export function OnboardingFlow8() {
                       <span className="w-full border-t border-border/60" />
                     </div>
                     <div className="relative flex justify-center text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                      <span className="bg-background px-3">Or email</span>
+                      <span className="bg-card px-3">Or email</span>
                     </div>
                   </div>
                 </div>
@@ -1623,9 +1805,7 @@ export function OnboardingFlow8() {
 
                     <button
                       type="button"
-                      onClick={() =>
-                        inviteToken ? onFinish() : goTo("payment")
-                      }
+                      onClick={() => void handleAccountContinue()}
                       disabled={
                         !accountCanContinue ||
                         (inviteToken ? submitting : false)
@@ -1644,6 +1824,8 @@ export function OnboardingFlow8() {
                   </motion.div>
                 )}
               </AnimatePresence>
+                  </div>
+                </motion.div>
               </div>
             </motion.div>
           )}
@@ -1886,82 +2068,109 @@ export function OnboardingFlow8() {
               animate="center"
               exit="exit"
               transition={pageTransition}
-              className="mx-auto max-w-3xl space-y-4"
+              className="space-y-5"
             >
-              <SurfaceCard
-                title={isPaidPlan ? "Billing" : "Complete setup"}
-              >
-                {selectedPlan?.trialDays ? (
-                  <div className="mb-4 inline-flex items-center rounded-full border border-emerald-500/20 bg-emerald-500/8 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-300">
-                    {selectedPlan.trialDays}-day free trial
-                  </div>
-                ) : null}
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <StatTile label="Plan" value={selectedPlan?.name ?? "Plan"} />
-                  <StatTile label="Price" value={displayPrice ?? "Free"} />
-                </div>
-                <div className="mt-5 space-y-3 rounded-[1.25rem] border border-border/70 bg-background/70 px-4 py-4 text-sm text-muted-foreground">
-                  {billingJourney.map((item) => (
-                    <div key={item} className="flex items-start gap-2">
-                      <div className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
-                      <p className="leading-6">{item}</p>
+              <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(300px,360px)] xl:items-start">
+                <div className="space-y-5">
+                <div className="rounded-[1.75rem] border border-border/70 bg-card/95 p-6 shadow-sm">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                    Secure checkout
+                  </p>
+                  <h2 className="mt-2 text-2xl font-bold tracking-tight text-foreground">
+                    Payment <span className="text-primary">credentials</span>
+                  </h2>
+                  <p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">
+                    Activate your {selectedPlan?.name ?? "selected plan"} license for{" "}
+                    {requestedUsers} user{requestedUsers === 1 ? "" : "s"}. You&apos;ll complete
+                    card entry on Stripe&apos;s secure page.
+                  </p>
+                  <div className="mt-6 rounded-2xl border border-border/60 bg-muted/25 p-5">
+                    <div className="flex items-start gap-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <ShieldCheck className="size-5" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold text-foreground">Credit / debit card</p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {isPaidPlan
+                            ? "Redirect to Stripe Checkout — card details are never stored on Portal360 servers."
+                            : "No card is required for this plan."}
+                        </p>
+                      </div>
                     </div>
-                  ))}
+                  </div>
+
+                  {billingJourney.length > 0 ? (
+                    <div className="mt-6 space-y-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                        What happens next
+                      </p>
+                      <ul className="space-y-2.5">
+                        {billingJourney.map((line) => (
+                          <li
+                            key={line}
+                            className="flex items-start gap-2.5 rounded-xl border border-border/60 bg-background/70 px-4 py-3 text-sm text-muted-foreground"
+                          >
+                            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />
+                            <span>{line}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={onFinish}
+                    disabled={submitting || (isPaidPlan && !termsAccepted)}
+                    className="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3.5 text-sm font-bold uppercase tracking-[0.12em] text-primary-foreground transition hover:bg-primary/90 disabled:opacity-40 xl:hidden"
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" />
+                        Processing…
+                      </>
+                    ) : (
+                      <>
+                        {isPaidPlan ? "Continue to Stripe" : "Complete setup"}
+                        <ArrowRight className="size-4" />
+                      </>
+                    )}
+                  </button>
+                  <p className="mt-3 text-center text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground xl:hidden">
+                    Secured by Stripe
+                  </p>
+                </div>
                 </div>
 
-                <div className="mt-5 space-y-3 text-sm">
-                  <div className="flex gap-3 rounded-2xl border border-border/70 bg-background/70 px-4 py-3">
-                    <span className="w-24 shrink-0 text-muted-foreground">Name</span>
-                    <span className="font-medium text-foreground">
-                      {firstName} {lastName}
-                    </span>
-                  </div>
-                  <div className="flex gap-3 rounded-2xl border border-border/70 bg-background/70 px-4 py-3">
-                    <span className="w-24 shrink-0 text-muted-foreground">Email</span>
-                    <span className="font-medium text-foreground">{email}</span>
-                  </div>
-                </div>
+                <aside className="xl:sticky xl:top-6 xl:self-start">
+                  <OnboardingOrderSummary
+                  plan={selectedPlan}
+                  billingCycle={billingCycle}
+                  seats={requestedUsers}
+                  showTerms
+                  termsAccepted={termsAccepted}
+                  onTermsChange={setTermsAccepted}
+                  submitLabel={isPaidPlan ? "Agree & continue" : "Complete setup"}
+                  onSubmit={onFinish}
+                  submitting={submitting}
+                  disabled={isPaidPlan && !termsAccepted}
+                  paymentDateLabel={
+                    selectedPlan?.trialDays
+                      ? `Payment will be deducted after your ${selectedPlan.trialDays}-day trial.`
+                      : undefined
+                  }
+                />
+                </aside>
+              </div>
 
-                <button
-                  type="button"
-                  onClick={onFinish}
-                  disabled={submitting}
-                  className="mt-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-primary px-4 py-3.5 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/90 disabled:opacity-50"
-                >
-                  {submitting ? (
-                    <>
-                      <Loader2 className="size-4 animate-spin" />
-                      Processing…
-                    </>
-                  ) : isPaidPlan ? (
-                    <>
-                      Continue to secure card checkout
-                      <ArrowRight className="size-4" />
-                    </>
-                  ) : (
-                    <>
-                      Complete free setup
-                      <ArrowRight className="size-4" />
-                    </>
-                  )}
-                </button>
-              </SurfaceCard>
-
-              {submitError && (
+              {submitError ? (
                 <div className="rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">
                   {submitError}
                 </div>
-              )}
-
-              <p className="text-center text-xs text-muted-foreground">
-                By completing setup you agree to our Terms & Privacy Policy.
-              </p>
+              ) : null}
             </motion.div>
           )}
 
-          {/* ══════════════════════════════════════════════ */}
-          {/*  STEP 5 — SUCCESS                             */}
-          {/* ══════════════════════════════════════════════ */}
           {step === "success" && (
             <motion.div
               key="success"

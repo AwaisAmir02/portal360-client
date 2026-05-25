@@ -22,6 +22,7 @@ import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
 import { IntegrationsMarketplace } from "@/components/marketplace/IntegrationsMarketplace";
 import { useTenantUsageQuery } from "@/hooks/use-tenant-usage";
+import { SubscriptionAddonsPanel } from "@/components/settings/SubscriptionAddonsPanel";
 import {
   useChecklistTemplatesQuery,
   templateItemsAsStrings,
@@ -241,7 +242,9 @@ function UsagePanel() {
   const rows = [
     { label: "Storage", used: u.storage.usedBytes, limit: u.storage.limitBytes, pct: u.storage.percentUsed },
     { label: "Team seats", used: u.users.used, limit: u.users.limit, pct: u.users.percentUsed },
-    { label: "Workspaces", used: u.worksheets.used, limit: u.worksheets.limit, pct: u.worksheets.percentUsed },
+    { label: "Client groups", used: u.clientRecords.used, limit: u.clientRecords.limit, pct: u.clientRecords.percentUsed },
+    { label: "Worksheets", used: u.worksheets.used, limit: u.worksheets.limit, pct: u.worksheets.percentUsed },
+    { label: "Portal access", used: u.portalSeats.used, limit: u.portalSeats.limit, pct: u.portalSeats.percentUsed },
     { label: "CRM contacts", used: u.contacts.used, limit: u.contacts.limit, pct: u.contacts.percentUsed },
     { label: "CRM entities", used: u.crmEntities.used, limit: u.crmEntities.limit, pct: u.crmEntities.percentUsed },
     { label: "Tasks", used: u.tasks.used, limit: u.tasks.limit, pct: u.tasks.percentUsed },
@@ -502,6 +505,8 @@ function UsagePanel() {
           Manage storage
         </Link>
       </div>
+
+      {!isClientPortalUser ? <SubscriptionAddonsPanel /> : null}
     </section>
   );
 }

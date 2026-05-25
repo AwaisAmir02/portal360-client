@@ -48,7 +48,11 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
     if (!canUsePortalWorkspace(data)) {
       if (!billingRefetchDoneRef.current) {
         billingRefetchDoneRef.current = true;
-        void refetch();
+        void refetch().then((result) => {
+          const next = result.data;
+          if (next && canUsePortalWorkspace(next)) return;
+          router.replace("/billing/activate");
+        });
         return;
       }
       router.replace("/billing/activate");

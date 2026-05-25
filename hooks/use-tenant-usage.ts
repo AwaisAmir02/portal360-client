@@ -32,6 +32,8 @@ export type TenantUsageSnapshot = {
   contacts: TenantUsageMeter;
   /** Legal entities — companies, trusts (`maxClients`). */
   crmEntities: TenantUsageMeter;
+  /** Contacts with portal login enabled. */
+  portalSeats: TenantUsageMeter;
   tasks: TenantUsageMeter;
 };
 

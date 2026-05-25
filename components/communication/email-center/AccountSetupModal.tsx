@@ -106,13 +106,13 @@ const PROVIDER_CONFIG: {
       bgColor: "bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800/40",
       description: "Connect via Microsoft OAuth 2.0",
     },
-    {
-      id: "IMAP",
-      label: "Other Email Provider (IMAP)",
-      color: "text-slate-600", // Ek neutral professional color
-      bgColor: "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800",
-      description: "Connect Yahoo, iCloud, or your private work email",
-    },
+    // {
+    //   id: "IMAP",
+    //   label: "Other Email Provider (IMAP)",
+    //   color: "text-slate-600", // Ek neutral professional color
+    //   bgColor: "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800",
+    //   description: "Connect Yahoo, iCloud, or your private work email",
+    // },
     // {
     //   id: "IMAP",
     //   label: "Custom (IMAP)",

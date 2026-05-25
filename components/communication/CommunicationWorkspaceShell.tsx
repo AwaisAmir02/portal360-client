@@ -18,6 +18,12 @@ type CommunicationWorkspaceShellProps = {
   favoriteClientIds?: string[];
   canManageFavorites?: boolean;
   sortMode?: ClientSidebarSortMode;
+  /**
+   * When true, the left-hand "All clients" picker (entity list + shared
+   * mailbox / accounts switcher) is hidden. CLIENT_PORTAL users can only act
+   * inside their own entity, so the workspace switcher does not apply.
+   */
+  isClientPortalUser?: boolean;
   onClientSearchChange: (value: string) => void;
   onSelectClient: (id: string | null) => void;
   onToggleFavoriteClient?: (id: string) => void;
@@ -34,6 +40,7 @@ export function CommunicationWorkspaceShell({
   favoriteClientIds,
   canManageFavorites,
   sortMode,
+  isClientPortalUser = false,
   onClientSearchChange,
   onSelectClient,
   onToggleFavoriteClient,
@@ -57,57 +64,59 @@ export function CommunicationWorkspaceShell({
 
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden bg-background">
-      <ClientSidebar
-        clients={clients}
-        accounts={accountsQuery.data ?? []}
-        sharedMailboxes={sharedMailboxesQuery.data ?? []}
-        selectedClientId={selectedClientId}
-        selectedAccountId={selectedAccountId}
-        selectedSharedMailboxId={selectedSharedMailboxId}
-        selectedMailboxScope={selectedMailboxScope}
-        search={clientSearch}
-        isLoading={clientsLoading}
-        favoriteClientIds={favoriteClientIds}
-        canManageFavorites={canManageFavorites}
-        sortMode={sortMode}
-        onSearchChange={onClientSearchChange}
-        onAddAccount={() => setShowAccountSetup(true)}
-        onToggleFavoriteClient={onToggleFavoriteClient}
-        onFavoriteReorder={onFavoriteReorder}
-        onSortModeChange={onSortModeChange}
-        onSelectAccount={(id) => {
-          setSelectedAccountId(id);
-          setSelectedSharedMailboxId(null);
-          setSelectedMailboxScope("accounts");
-          setSelectedClientId(null);
-          setSelectedEmailId(null);
-          onSelectClient(null);
-        }}
-        onSelectMailboxScope={(scope) => {
-          setSelectedMailboxScope(scope);
-          setSelectedAccountId(null);
-          setSelectedSharedMailboxId(null);
-          setSelectedClientId(null);
-          setSelectedEmailId(null);
-          onSelectClient(null);
-        }}
-        onSelectSharedMailbox={(id) => {
-          setSelectedSharedMailboxId(id);
-          setSelectedAccountId(null);
-          setSelectedMailboxScope("shared");
-          setSelectedClientId(null);
-          setSelectedEmailId(null);
-          onSelectClient(null);
-        }}
-        onSelectClient={(id) => {
-          setSelectedClientId(id);
-          setSelectedAccountId(null);
-          setSelectedSharedMailboxId(null);
-          setSelectedMailboxScope("all");
-          setSelectedEmailId(null);
-          onSelectClient(id);
-        }}
-      />
+      {!isClientPortalUser && (
+        <ClientSidebar
+          clients={clients}
+          accounts={accountsQuery.data ?? []}
+          sharedMailboxes={sharedMailboxesQuery.data ?? []}
+          selectedClientId={selectedClientId}
+          selectedAccountId={selectedAccountId}
+          selectedSharedMailboxId={selectedSharedMailboxId}
+          selectedMailboxScope={selectedMailboxScope}
+          search={clientSearch}
+          isLoading={clientsLoading}
+          favoriteClientIds={favoriteClientIds}
+          canManageFavorites={canManageFavorites}
+          sortMode={sortMode}
+          onSearchChange={onClientSearchChange}
+          onAddAccount={() => setShowAccountSetup(true)}
+          onToggleFavoriteClient={onToggleFavoriteClient}
+          onFavoriteReorder={onFavoriteReorder}
+          onSortModeChange={onSortModeChange}
+          onSelectAccount={(id) => {
+            setSelectedAccountId(id);
+            setSelectedSharedMailboxId(null);
+            setSelectedMailboxScope("accounts");
+            setSelectedClientId(null);
+            setSelectedEmailId(null);
+            onSelectClient(null);
+          }}
+          onSelectMailboxScope={(scope) => {
+            setSelectedMailboxScope(scope);
+            setSelectedAccountId(null);
+            setSelectedSharedMailboxId(null);
+            setSelectedClientId(null);
+            setSelectedEmailId(null);
+            onSelectClient(null);
+          }}
+          onSelectSharedMailbox={(id) => {
+            setSelectedSharedMailboxId(id);
+            setSelectedAccountId(null);
+            setSelectedMailboxScope("shared");
+            setSelectedClientId(null);
+            setSelectedEmailId(null);
+            onSelectClient(null);
+          }}
+          onSelectClient={(id) => {
+            setSelectedClientId(id);
+            setSelectedAccountId(null);
+            setSelectedSharedMailboxId(null);
+            setSelectedMailboxScope("all");
+            setSelectedEmailId(null);
+            onSelectClient(id);
+          }}
+        />
+      )}
 
       <div className="flex h-full min-h-0 min-w-0 flex-1 overflow-hidden">{children}</div>
 

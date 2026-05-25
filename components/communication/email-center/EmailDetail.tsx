@@ -40,6 +40,7 @@ import {
 import { apiErrorMessage } from "@/lib/api-client";
 import { COMM_META } from "@/lib/comm-activity-meta";
 import { parseDatetimeLocalToIso } from "@/lib/comm-datetime";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCrmMutations } from "@/hooks/crm/use-crm";
 import {
   useEmailMessageDetailQuery,
@@ -114,6 +115,7 @@ export function EmailDetail({
   const addTag = useAddTagToMessageMutation();
   const removeTag = useRemoveTagFromMessageMutation();
   const markEmail = useMarkEmailMutation();
+  const qc = useQueryClient();
   const { data: crmData } = useCrmEntities(undefined, { pageSize: 100 });
   const crmEntities = crmData?.rows ?? [];
 
@@ -349,8 +351,11 @@ export function EmailDetail({
         notes: `Created from email: ${message.subject ?? "(no subject)"}`,
       },
       {
-        onSuccess: () =>
-          addToast({ title: "Lead created", description: fromName || fromAddress, color: "success" }),
+        onSuccess: () => {
+          addToast({ title: "Lead created", description: fromName || fromAddress, color: "success" });
+          void qc.invalidateQueries({ queryKey: ["email-center", "messages", message.id] });
+          void qc.invalidateQueries({ queryKey: ["email-center", "messages"] });
+        },
         onError: (err) =>
           addToast({ title: apiErrorMessage(err), color: "danger" }),
       },

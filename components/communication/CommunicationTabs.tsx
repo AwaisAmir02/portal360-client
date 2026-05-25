@@ -14,7 +14,7 @@ const TABS: { id: CommunicationTab; label: string; icon: React.ElementType }[] =
   { id: "notes", label: "Notes", icon: FileText },
   { id: "schedule", label: "Schedule", icon: CalendarDays },
   { id: "broadcast", label: "Broadcast", icon: Megaphone },
-  { id: "rules", label: "Rules", icon: Workflow },
+  // { id: "rules", label: "Rules", icon: Workflow },
 ];
 
 type CommunicationTabsProps = {

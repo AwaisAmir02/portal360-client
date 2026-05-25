@@ -107,13 +107,13 @@ const PROVIDER_CONFIG: {
       bgColor: "bg-blue-50 dark:bg-blue-950/30 border-blue-200 dark:border-blue-800/40",
       description: "Connect via Microsoft OAuth 2.0",
     },
-    // {
-    //   id: "IMAP",
-    //   label: "Other Email Provider (IMAP)",
-    //   color: "text-slate-600", // Ek neutral professional color
-    //   bgColor: "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800",
-    //   description: "Connect Yahoo, iCloud, or your private work email",
-    // },
+    {
+      id: "IMAP",
+      label: "Other Email Provider (IMAP)",
+      color: "text-slate-600", // Ek neutral professional color
+      bgColor: "bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800",
+      description: "Connect Yahoo, iCloud, or your private work email",
+    },
     // {
     //   id: "IMAP",
     //   label: "Custom (IMAP)",
@@ -220,7 +220,6 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
   async function handleOAuthConnect(
     provider: "GMAIL" | "OUTLOOK",
     sharedMailboxIdOverride?: string,
-    emailAddress?: string,
   ) {
     if (!validateSettings()) return;
     setConnecting(provider);
@@ -529,13 +528,8 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
                               key={p.id}
                               type="button"
                               onClick={() => {
-                                if (p.id === "IMAP") {
-                                  setStep("imap");
-                                  return;
-                                }
-                                setSelectedOAuthProvider(p.id);
-                                setSelectedOAuthEmail("");
-                                setStep("providerEmail");
+                                if (p.id === "IMAP") setStep("imap");
+                                else void handleOAuthConnect(p.id);
                               }}
                               disabled={connecting !== null}
                               className={cn(
@@ -567,103 +561,6 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
                               <ExternalLink className="size-4 shrink-0 text-muted-foreground" />
                             </button>
                           ))}
-                        </div>
-                      </div>
-                      <div className="space-y-4">
-                        {!isClientPortalUser && (
-                          <MailboxLinkSettings
-                            sharedMailboxes={sharedMailboxes}
-                            value={sharedMailboxLinkId}
-                            onChange={setSharedMailboxLinkId}
-                          />
-                        )}
-                        <MailboxSettings
-                          syncTimeframe={syncTimeframe}
-                          onSyncTimeframeChange={setSyncTimeframe}
-                          syncFromDate={syncFromDate}
-                          onSyncFromDateChange={setSyncFromDate}
-                          saveAttachments={saveAttachments}
-                          onSaveAttachmentsChange={setSaveAttachments}
-                          orgVisible={orgVisible}
-                          onOrgVisibleChange={setOrgVisible}
-                          orgVisibleClientMapped={orgVisibleClientMapped}
-                          onOrgVisibleClientMappedChange={setOrgVisibleClientMapped}
-                          allowOrgSend={allowOrgSend}
-                          onAllowOrgSendChange={setAllowOrgSend}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {step === "providerEmail" && selectedOAuthProvider && (
-                    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-                      <div className="space-y-4 rounded-2xl border border-border/70 bg-background p-4">
-                        <button
-                          onClick={() => {
-                            setStep("choose");
-                            setSelectedOAuthProvider(null);
-                            setSelectedOAuthEmail("");
-                          }}
-                          className="text-xs font-medium text-muted-foreground hover:text-foreground"
-                        >
-                          Back to providers
-                        </button>
-                        <div>
-                          <p className="text-sm font-semibold">
-                            Choose email for {selectedOAuthProvider === "GMAIL" ? "Gmail" : "Outlook"}
-                          </p>
-                          <p className="mt-1 text-xs text-muted-foreground">
-                            Select the mailbox email address before continuing with OAuth.
-                          </p>
-                        </div>
-                        <div className="space-y-3">
-                          {accounts.filter((acc) => acc.provider === selectedOAuthProvider).length > 0 ? (
-                            <div className="space-y-2">
-                              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                                Existing {selectedOAuthProvider === "GMAIL" ? "Gmail" : "Outlook"} accounts
-                              </p>
-                              <div className="grid gap-2">
-                                {accounts
-                                  .filter((acc) => acc.provider === selectedOAuthProvider)
-                                  .map((acc) => (
-                                    <button
-                                      key={acc.id}
-                                      type="button"
-                                      onClick={() => setSelectedOAuthEmail(acc.emailAddress)}
-                                      className={cn(
-                                        "flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-left transition hover:border-primary/30 hover:bg-primary/5",
-                                        selectedOAuthEmail === acc.emailAddress
-                                          ? "border-primary bg-primary/10"
-                                          : "border-border bg-background",
-                                      )}
-                                    >
-                                      <div className="min-w-0">
-                                        <p className="truncate text-sm font-semibold">
-                                          {acc.displayName || acc.emailAddress}
-                                        </p>
-                                        <p className="truncate text-xs text-muted-foreground">
-                                          {acc.emailAddress}
-                                        </p>
-                                      </div>
-                                      {selectedOAuthEmail === acc.emailAddress ? (
-                                        <CheckCircle2 className="size-4 text-emerald-500" />
-                                      ) : null}
-                                    </button>
-                                  ))}
-                              </div>
-                            </div>
-                          ) : null}
-                          <div className="space-y-1.5">
-                            <label className="text-xs font-medium">Or enter an email address</label>
-                            <Input
-                              value={selectedOAuthEmail}
-                              onChange={(e) => setSelectedOAuthEmail(e.target.value)}
-                              placeholder="user@example.com"
-                            />
-                          </div>
-                          <p className="text-xs text-muted-foreground">
-                            This will be used as the mailbox email address for the OAuth connection.
-                          </p>
                         </div>
                       </div>
                       <div className="space-y-4">
@@ -835,21 +732,6 @@ export function AccountSetupModal({ onClose }: AccountSetupModalProps) {
                   disabled={connectMutation.isPending}
                 >
                   {connectMutation.isPending ? "Connecting…" : "Connect IMAP"}
-                </Button>
-              )}
-              {setupType === "personal" && step === "providerEmail" && selectedOAuthProvider && (
-                <Button
-                  className="bg-[#6366F1] text-white hover:bg-[#4F52D9]"
-                  onClick={() =>
-                    void handleOAuthConnect(
-                      selectedOAuthProvider,
-                      undefined,
-                      selectedOAuthEmail || undefined,
-                    )
-                  }
-                  disabled={connectMutation.isPending || !selectedOAuthEmail || connecting !== null}
-                >
-                  {connecting === selectedOAuthProvider ? "Connecting…" : `Connect ${selectedOAuthProvider}`}
                 </Button>
               )}
             </ModalFooter>

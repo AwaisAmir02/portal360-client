@@ -524,7 +524,12 @@ export function ClientRecordWizard(props: {
         });
         const token = res.token ?? "";
         if (token) form.setValue("token", token);
-        showToast({ type: "success", text: "Invite sent successfully." }, 5000);
+        showToast({ type: "success", text: "Invite sent successfully. Closing modal..." }, 5000);
+        
+        // Wait 2 seconds before closing so the user can see the success message
+        setTimeout(() => {
+          props.onCreated?.({ keepOpen: false });
+        }, 2000);
         return;
       }
 
@@ -726,21 +731,12 @@ export function ClientRecordWizard(props: {
                           </div>
                           <div className="space-y-1.5">
                             <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Client Email Address</label>
-                            <div className="flex gap-2">
-                              <Input
-                                placeholder="client@example.com"
-                                type="email"
-                                {...form.register("inviteEmail")}
-                                className="h-11 rounded-xl"
-                              />
-                              <Button
-                                type="submit"
-                                disabled={busy}
-                                className="h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-6 font-bold text-white shadow-lg shadow-emerald-500/20"
-                              >
-                                {busy ? "Sending..." : "Send Invite"}
-                              </Button>
-                            </div>
+                            <Input
+                              placeholder="client@example.com"
+                              type="email"
+                              {...form.register("inviteEmail")}
+                              className="h-11 rounded-xl"
+                            />
                           </div>
                         </div>
                         {inviteToken && (
@@ -754,7 +750,7 @@ export function ClientRecordWizard(props: {
                 </Card>
               ) : (
                 <div className="grid gap-6">
-                  <Card className="overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
+                  <Card className="overflow-hidden rounded-2xl border-border/60 bg-card/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
                     <CardHeader className="px-5 py-4 bg-muted/20 dark:bg-white/5 border-b border-border/40">
                       <div className="flex items-center gap-2">
                         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
@@ -934,7 +930,7 @@ export function ClientRecordWizard(props: {
               exit={{ opacity: 0, x: -20 }}
               className="space-y-6"
             >
-              <Card className="overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
+              <Card className="overflow-hidden rounded-2xl border-border/60 bg-card/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
                 <CardHeader className="px-5 py-4 bg-muted/20 dark:bg-white/5 border-b border-border/40">
                   <div className="flex items-center gap-2">
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
@@ -1349,7 +1345,7 @@ export function ClientRecordWizard(props: {
 
       {/* Footer Controls (inside modal, not fixed to viewport) */}
       {step < 4 && !(isEditMode && (editLoading || editError)) && (
-        <div className="sticky bottom-0 z-20 -mx-6 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border/40 bg-white/80 p-4 backdrop-blur-md dark:bg-neutral-950/80">
+        <div className="sticky bottom-0 z-20 -mx-6 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border/40 bg-card/80 p-4 backdrop-blur-md dark:bg-neutral-950/80">
           <div className="flex items-center gap-2">
             {step > 0 && !(isEditMode && step === 1) && (
               <Button

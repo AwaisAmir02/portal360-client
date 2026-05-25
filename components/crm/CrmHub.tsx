@@ -72,6 +72,7 @@ import {
   Star,
   Trophy,
   Upload,
+  LinkIcon,
   UserRoundPlus,
   Users,
   Zap,
@@ -178,10 +179,11 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
   const entityIdFromUrl = searchParams.get("entity");
   const clientFilterForEntitiesTab = searchParams.get("client")?.trim() ?? null;
   const { createEntityContact, createStandaloneContact, updateEntityContact } = useCrmMutations();
-  const { data: entitiesData, refetch: refetchEntities } = useCrmEntities();
-  const { data: directoryContactRows = [] } = useCrmDirectoryContacts(isStaff);
-  const { data: leads = [] } = useCrmLeadsQuery();
-  const { data: clientRecordsData } = useQuery({
+  const { data: entitiesData, refetch: refetchEntities, isFetching: isFetchingEntities } = useCrmEntities();
+  const { data: directoryContactRows = [], refetch: refetchContacts, isFetching: isFetchingContacts } = useCrmDirectoryContacts(isStaff);
+  const { data: leadsData, refetch: refetchLeads, isFetching: isFetchingLeads } = useCrmLeadsQuery();
+  const leads = leadsData ?? [];
+  const { data: clientRecordsData, refetch: refetchClientRecords, isFetching: isFetchingClientRecords } = useQuery({
     queryKey: ["crm", "client-records"],
     queryFn: listClientRecords,
   });
@@ -1010,7 +1012,23 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
           {(section === "clients" ||
             section === "entities" ||
             section === "contacts" ||
-            section === "leads") && <CrmSectionHero activeSection={section} />}
+            section === "leads") && (
+              <CrmSectionHero
+                activeSection={section}
+                isFetching={
+                  (section === "clients" && isFetchingClientRecords) ||
+                  (section === "entities" && isFetchingEntities) ||
+                  (section === "contacts" && isFetchingContacts) ||
+                  (section === "leads" && isFetchingLeads)
+                }
+                refetch={() => {
+                  if (section === "clients") void refetchClientRecords();
+                  if (section === "entities") void refetchEntities();
+                  if (section === "contacts") void refetchContacts();
+                  if (section === "leads") void refetchLeads();
+                }}
+              />
+            )}
           {hubPrefs.showMetricsStrip &&
             stats.length > 0 &&
             section !== "overview" &&
@@ -1497,33 +1515,43 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                                         </td>
                                       ) : null}
                                       <td className="text-right">
-                                        <div className="flex flex-wrap justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-                                          <Button size="sm" variant="outline" onClick={() => setViewContactId(c.id)}>
-                                            View
-                                          </Button>
-                                          <Button
-                                            size="sm"
-                                            variant="secondary"
-                                            onClick={() => {
-                                              setEditContactEntityContextId(resolveEntityIdForContact(c.id));
-                                              setEditContactId(c.id);
-                                            }}
-                                          >
-                                            Edit
-                                          </Button>
+                                        <div className="flex flex-wrap justify-end items-center gap-2" onClick={(e) => e.stopPropagation()}>
                                           {isStaff &&
                                             (c as { contactSource?: string }).contactSource === "directory" ? (
                                             <Button
                                               size="sm"
                                               variant="default"
+                                              className="h-8 gap-1 px-3 text-[11px] font-bold bg-indigo-600 hover:bg-indigo-700"
                                               onClick={() => {
                                                 setLinkContactId(c.id);
                                                 setLinkToEntityId("");
                                               }}
                                             >
+                                              <LinkIcon className="size-3" />
                                               Link
                                             </Button>
                                           ) : null}
+                                          <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-8 gap-1 px-3 text-[11px] font-bold border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/30 dark:text-indigo-300"
+                                            onClick={() => setViewContactId(c.id)}
+                                          >
+                                            <Eye className="size-3" />
+                                            Detail
+                                          </Button>
+                                          <Button
+                                            size="sm"
+                                            variant="secondary"
+                                            className="h-8 gap-1 px-3 text-[11px] font-bold"
+                                            onClick={() => {
+                                              setEditContactEntityContextId(resolveEntityIdForContact(c.id));
+                                              setEditContactId(c.id);
+                                            }}
+                                          >
+                                            <Pencil className="size-3" />
+                                            Edit
+                                          </Button>
                                         </div>
                                       </td>
                                     </tr>

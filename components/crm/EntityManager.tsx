@@ -27,11 +27,13 @@ import {
   ChevronRight,
   ClipboardList,
   Eye,
-  LayoutList,
+  FileDown,
   Pencil,
   Plus,
   RefreshCw,
+  Search,
   Table2,
+  LayoutList,
   Trash2,
   Users,
   Grid2X2,
@@ -514,22 +516,32 @@ export function EntityManager(props: {
                           <div className="flex justify-end items-center gap-3 opacity-100 transition-all duration-200 sm:translate-x-2 sm:opacity-0 sm:group-hover:translate-x-0 sm:group-hover:opacity-100">
                             <Button
                               size="sm"
-                              variant="default"
-                              className="h-9 rounded-xl px-5 text-xs font-black bg-indigo-600 hover:bg-indigo-700 shadow-lg shadow-indigo-500/20"
+                              variant="outline"
+                              className="h-8 gap-1 px-3 text-[11px] font-bold border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/30 dark:text-indigo-300"
                               onClick={() => {
                                 setSelectedEntityId(e.id);
                                 props.onViewEntity?.(e.id);
                               }}
                             >
-                              Open Details
+                              <Eye className="size-3" />
+                              Detail
                             </Button>
-                            <Button size="icon" variant="ghost" className="h-9 w-9 rounded-xl hover:bg-indigo-50 dark:hover:bg-indigo-500/10" title="Edit" onClick={() => setEditId(e.id)}>
-                              <Pencil className="size-4 text-muted-foreground" />
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className="h-8 gap-1 px-3 text-[11px] font-bold"
+                              onClick={() => setEditId(e.id)}
+                            >
+                              <Pencil className="size-3" />
+                              Edit
                             </Button>
-                            {/* <Button size="icon" variant="ghost" className="h-9 w-9 rounded-xl hover:bg-violet-50 text-violet-500 dark:hover:bg-violet-500/10 dark:text-violet-400" title="Entity Manager V2" onClick={() => router.push(`/crm/entities/${e.id}`)}>
-                              <UserCog className="size-4" />
-                            </Button> */}
-                            <Button size="icon" variant="ghost" className="h-9 w-9 rounded-xl hover:bg-red-50 text-red-500 dark:hover:bg-red-500/10" title="Delete" onClick={() => setDeleteId(e.id)}>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-8 w-8 rounded-xl hover:bg-red-50 text-red-500 dark:hover:bg-red-500/10"
+                              title="Delete"
+                              onClick={() => setDeleteId(e.id)}
+                            >
                               <Trash2 className="size-4" />
                             </Button>
                           </div>

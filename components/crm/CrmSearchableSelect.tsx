@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, ChevronsUpDown } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
@@ -69,12 +69,12 @@ export function CrmSearchableSelect({
         disabled={disabled}
         type="button"
         className={cn(
-          "flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-border/60 bg-background px-3 text-left text-sm font-medium text-foreground shadow-sm outline-none transition hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:bg-card",
+          "flex h-10 w-full items-center justify-between gap-2 rounded-lg border border-border/60 bg-card/90 px-3 text-left text-sm font-medium text-foreground shadow-sm outline-none transition hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-indigo-500/30 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/10 dark:bg-input/30",
           triggerClassName,
         )}
       >
         <span className="min-w-0 flex-1 truncate">{selected?.label ?? placeholder}</span>
-        <ChevronsUpDown className="size-4 shrink-0 opacity-50" aria-hidden />
+        <ChevronDown className="size-4 shrink-0 opacity-70" aria-hidden />
       </PopoverTrigger>
       <PopoverContent
         className={cn("max-h-[min(80vh,360px)] w-[min(calc(100vw-2rem),380px)] overflow-hidden p-0", className)}

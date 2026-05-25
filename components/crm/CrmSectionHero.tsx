@@ -41,10 +41,12 @@ export function CrmSectionHero({
   activeSection,
   className,
   refetch,
+  isFetching,
 }: {
   activeSection: CrmHierarchyHeroSection;
   className?: string;
   refetch?: () => void;
+  isFetching?: boolean;
 }) {
   const copy = sectionCopy(activeSection);
   if (!copy) return null;
@@ -62,10 +64,10 @@ export function CrmSectionHero({
           <Button
             type="button"
             variant="outline"
-            className="h-12 gap-2 rounded-2xl border-slate-200 bg-white px-5 shadow-sm"
+            className="h-12 gap-2 rounded-2xl border-border bg-card px-5 shadow-sm dark:border-white/10 dark:bg-neutral-900/50"
             onClick={() => void refetch?.()}
           >
-            <RefreshCw className="size-4" /> Refresh
+            <RefreshCw className={cn("size-4", isFetching && "animate-spin")} /> Refresh
           </Button>
 
         </div>

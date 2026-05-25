@@ -14,6 +14,7 @@ import {
   Eye,
   EyeOff,
   Loader2,
+  Pencil,
   Plus,
   UserRoundPlus,
   Users,
@@ -692,7 +693,7 @@ export function ClientRecordManager({
                             <Button
                               size="sm"
                               variant="outline"
-                              className="h-7 gap-1 px-2 text-[11px] font-bold border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/30 dark:text-indigo-300"
+                              className="h-8 gap-1 px-3 text-[11px] font-bold border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/30 dark:text-indigo-300"
                               onClick={() => {
                                 if (onOpenClientWorkspace) {
                                   onOpenClientWorkspace(r.id);
@@ -717,10 +718,11 @@ export function ClientRecordManager({
                               <Button
                                 size="sm"
                                 variant="secondary"
-                                className="h-7 gap-1 px-2 text-[11px] font-bold"
+                                className="h-8 gap-1 px-3 text-[11px] font-bold"
                                 type="button"
                                 onClick={() => onEditClientRecord(r.id)}
                               >
+                                <Pencil className="size-3" />
                                 Edit
                               </Button>
                             ) : null}

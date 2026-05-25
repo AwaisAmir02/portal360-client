@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { PortalPageLoader } from "@/components/common/PortalPageLoader";
 import { Button } from "@/components/ui/button";
+import { ForcePasswordChangeModal } from "@/components/auth/ForcePasswordChangeModal";
 import { performPortalLogout } from "@/lib/portal-logout";
 import {
   canUsePortalWorkspace,
@@ -13,6 +14,7 @@ import {
   useHasPortalSessionToken,
   usePortalSession,
 } from "@/hooks/use-portal-session";
+import { passwordRotationFromSession } from "@/lib/password-rotation";
 
 const clientSnapshot = () => true;
 const serverSnapshot = () => false;
@@ -179,6 +181,16 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
 
   if (!data.clientRes.success || !canUsePortalWorkspace(data)) {
     return null;
+  }
+
+  const rotation = passwordRotationFromSession(data);
+  if (rotation.mustChangePassword) {
+    return (
+      <>
+        {children}
+        <ForcePasswordChangeModal email={rotation.email} />
+      </>
+    );
   }
 
   return <>{children}</>;

@@ -3,6 +3,7 @@
 import { Fragment, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MarketplaceProviderLogo } from "@/components/marketplace/MarketplaceProviderLogo";
+import { MarketplaceModalHeader } from "@/components/marketplace/MarketplaceModalHeader";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -523,36 +524,31 @@ export function QuickbooksOrgManagerModal({ open, onClose }: QuickbooksOrgManage
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="w-full max-w-xl sm:max-w-2xl gap-0 p-0 overflow-hidden rounded-2xl">
+      <DialogContent className="w-full max-w-xl sm:max-w-2xl gap-0 p-0 overflow-hidden rounded-2xl" showCloseButton={false}>
 
         {/* ── Header ── */}
-        <div className="flex items-center justify-between gap-3 px-6 py-5 border-b border-border/60">
-          <div className="flex items-center gap-3">
-            <MarketplaceProviderLogo id="QUICKBOOKS" size={38} />
-            <div>
-              <DialogTitle className="text-[15px] font-semibold text-foreground leading-tight">
-                QuickBooks organisations
-              </DialogTitle>
-              <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                Manage which QuickBooks Online companies are active in Portal&nbsp;360.
-              </DialogDescription>
-            </div>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={addLoading}
-            onClick={() => void handleAddOrg()}
-            className="shrink-0 gap-1.5 rounded-lg border-[#2CA01C]/40 text-[#2CA01C] hover:bg-[#2CA01C]/8 hover:border-[#2CA01C]/60 disabled:opacity-50"
-          >
-            {addLoading ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <Plus className="size-3.5" />
-            )}
-            Add organisation
-          </Button>
-        </div>
+        <MarketplaceModalHeader
+          providerId="QUICKBOOKS"
+          title="QuickBooks organisations"
+          description="Manage which QuickBooks Online companies are active in Portal 360."
+          onClose={onClose}
+          actionButton={
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={addLoading}
+              onClick={() => void handleAddOrg()}
+              className="shrink-0 gap-1.5 rounded-lg border-[#2CA01C]/40 text-[#2CA01C] hover:bg-[#2CA01C]/8 hover:border-[#2CA01C]/60 disabled:opacity-50"
+            >
+              {addLoading ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Plus className="size-3.5" />
+              )}
+              Add organisation
+            </Button>
+          }
+        />
 
         {/* ── Info message or errors ── */}
         {errorMsg && (

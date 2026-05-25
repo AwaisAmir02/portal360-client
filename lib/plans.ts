@@ -13,6 +13,15 @@ export type Plan = {
   description?: string;
   monthlyPrice?: number;
   annualPrice?: number;
+  /** Admin list / strikethrough price per user (before promo). */
+  launchPriceMonthly?: number;
+  launchPriceAnnual?: number;
+  /** Promo per-user price from plan limits (e.g. discountAmount). */
+  promoUnitPriceMonthly?: number;
+  promoUnitPriceAnnual?: number;
+  /** GST / tax rate for checkout display (admin-controlled). */
+  gstPercent?: number;
+  currency?: string;
   price?: string;
   features?: string[];
   addons?: Addon[];
@@ -21,6 +30,12 @@ export type Plan = {
   billingInterval?: string;
   userLimitMin?: number;
   userLimitMax?: number | null;
+  clientsLimit?: number | null;
+  portalSeatsLimit?: number | null;
+  contactsLimit?: number | null;
+  mailboxesLimit?: number | null;
+  storageGbLimit?: number | null;
+  aiCreditsLimit?: number | null;
   worksheetsLimit?: number | null;
   xeroFiles?: number | null;
   myobFiles?: number | null;
@@ -30,6 +45,15 @@ export type Plan = {
   xpmAddonPriceMonthly?: number;
   trialDays?: number;
   recommendedUsersLabel?: string;
+  /** Promo duration label from admin (e.g. `6_months`). */
+  discountPeriod?: string;
+  /** Full CMS feature rows for “show more” counts. */
+  catalogFeatures?: Array<{
+    name: string;
+    displayName: string;
+    category: string;
+    value: string;
+  }>;
 };
 
 type LooseRecord = Record<string, unknown>;
@@ -282,6 +306,14 @@ export function normalizePlans(payload: unknown): Plan[] {
       );
       const code = toStringOrUndefined(p?.code);
       const family = code?.replace(/_(monthly|yearly)$/i, "");
+      const clientsLimit = parseNumberOrNull(limits?.clients ?? limits?.maxClients);
+      const portalSeatsLimit = parseNumberOrNull(
+        limits?.clientsWithPortalAccess ?? limits?.maxClientsWithPortalAccess,
+      );
+      const contactsLimit = parseNumberOrNull(limits?.contacts ?? limits?.maxContacts);
+      const mailboxesLimit = parseNumberOrNull(limits?.mailboxes ?? limits?.maxMailboxes);
+      const storageGbLimit = parseNumberOrNull(limits?.storageGB ?? limits?.maxStorageGB);
+      const aiCreditsLimit = parseNumberOrNull(limits?.aiCredits);
       const worksheetsLimit = parseNumberOrNull(
         limits?.worksheets ?? limits?.maxWorksheets,
       );
@@ -310,6 +342,59 @@ export function normalizePlans(payload: unknown): Plan[] {
         typeof p?.monthlyPrice === "number" ? p.monthlyPrice : Number(p?.monthlyPrice);
       const annualPrice =
         typeof p?.annualPrice === "number" ? p.annualPrice : Number(p?.annualPrice);
+      const launchPriceMonthly =
+        typeof p?.launchPriceMonthly === "number"
+          ? p.launchPriceMonthly
+          : Number(p?.launchPriceMonthly);
+      const launchPriceAnnual =
+        typeof p?.launchPriceAnnual === "number"
+          ? p.launchPriceAnnual
+          : Number(p?.launchPriceAnnual);
+      const stripeLimits = asLooseRecord(limits?.stripe);
+      const promoUnitPriceMonthly = parseNumberOrNull(
+        limits?.discountAmount ?? stripeLimits?.discountAmount,
+      );
+      const promoUnitPriceAnnual =
+        billingInterval?.toLowerCase() === "annual" && promoUnitPriceMonthly !== null
+          ? promoUnitPriceMonthly
+          : promoUnitPriceMonthly !== null
+            ? promoUnitPriceMonthly * 12
+            : null;
+      const discountPeriod = toStringOrUndefined(limits?.discountPeriod);
+      const catalogFeaturesRaw = limits?.catalogFeatures;
+      const catalogFeatures = Array.isArray(catalogFeaturesRaw)
+        ? catalogFeaturesRaw
+            .map((row) => {
+              const rec = asLooseRecord(row);
+              const name = toStringOrUndefined(rec?.name);
+              const displayName = toStringOrUndefined(rec?.displayName);
+              const category = toStringOrUndefined(rec?.category);
+              const value = toStringOrUndefined(rec?.value);
+              if (!name || !displayName || !value) return null;
+              return {
+                name,
+                displayName,
+                category: category ?? "features",
+                value,
+              };
+            })
+            .filter(
+              (
+                row,
+              ): row is {
+                name: string;
+                displayName: string;
+                category: string;
+                value: string;
+              } => row !== null,
+            )
+        : undefined;
+      const gstPercent =
+        parseNumberOrNull(limits?.gstPercent ?? limits?.gstRatePercent) ??
+        parseNumberOrNull(asLooseRecord(p?.limits)?.gstPercent);
+      const currency =
+        toStringOrUndefined(stripeLimits?.currency ?? limits?.currency)?.toUpperCase() ??
+        "AUD";
 
       const price = (() => {
         if (billingInterval?.toLowerCase() === "annual") {
@@ -341,6 +426,18 @@ export function normalizePlans(payload: unknown): Plan[] {
         mostPopular,
         monthlyPrice: Number.isFinite(monthlyPrice) ? monthlyPrice : undefined,
         annualPrice: Number.isFinite(annualPrice) ? annualPrice : undefined,
+        launchPriceMonthly: Number.isFinite(launchPriceMonthly) ? launchPriceMonthly : undefined,
+        launchPriceAnnual: Number.isFinite(launchPriceAnnual) ? launchPriceAnnual : undefined,
+        promoUnitPriceMonthly:
+          promoUnitPriceMonthly !== null && promoUnitPriceMonthly > 0
+            ? promoUnitPriceMonthly
+            : undefined,
+        promoUnitPriceAnnual:
+          promoUnitPriceAnnual !== null && promoUnitPriceAnnual > 0
+            ? promoUnitPriceAnnual
+            : undefined,
+        gstPercent: gstPercent !== null ? gstPercent : undefined,
+        currency,
         discountPercentage:
           typeof p?.discountPercentage === "number"
             ? p.discountPercentage
@@ -350,6 +447,12 @@ export function normalizePlans(payload: unknown): Plan[] {
         billingInterval,
         userLimitMin: userLimitMin !== undefined ? userLimitMin : undefined,
         userLimitMax: userLimitMax !== undefined ? userLimitMax : undefined,
+        clientsLimit,
+        portalSeatsLimit,
+        contactsLimit,
+        mailboxesLimit,
+        storageGbLimit,
+        aiCreditsLimit,
         worksheetsLimit,
         xeroFiles,
         myobFiles,
@@ -359,6 +462,8 @@ export function normalizePlans(payload: unknown): Plan[] {
         xpmAddonPriceMonthly,
         trialDays,
         recommendedUsersLabel,
+        discountPeriod,
+        catalogFeatures: catalogFeatures?.length ? catalogFeatures : undefined,
       } satisfies Plan;
     })
     .filter(Boolean) as Plan[];
@@ -390,7 +495,13 @@ export function planSupportsUserCount(plan: Plan, requestedUsers: number): boole
 }
 
 export function pickRecommendedPlan(plans: Plan[], requestedUsers: number): Plan | null {
-  const supported = plans.filter((p) => planSupportsUserCount(p, requestedUsers));
+  const supported = plans
+    .filter((p) => planSupportsUserCount(p, requestedUsers))
+    .sort((a, b) => {
+      const aMax = a.userLimitMax ?? Number.MAX_SAFE_INTEGER;
+      const bMax = b.userLimitMax ?? Number.MAX_SAFE_INTEGER;
+      return aMax - bMax;
+    });
   if (!supported.length) return plans[plans.length - 1] ?? null;
-  return supported[supported.length - 1] ?? null;
+  return supported[0] ?? null;
 }

@@ -8,6 +8,7 @@ import { Loader2 } from "lucide-react";
 import { useIntegrationsQuery } from "@/hooks/use-integrations-catalog";
 import { useQBContactsQuery, useQBConnectionStatusQuery, useQBPushEntityMutation } from "@/hooks/use-quickbooks";
 import { SyncPushButton } from "@/components/marketplace/SyncPushButton";
+import { TableSkeleton } from "@/components/marketplace/TableSkeleton";
 import { useCrmEntities, useCrmMutations } from "@/hooks/crm/use-crm";
 import { apiErrorMessage } from "@/lib/api-client";
 
@@ -32,17 +33,23 @@ export default function QBContactsPage() {
   const { data: qbStatus } = useQBConnectionStatusQuery(connected);
 
   const [page, setPage] = React.useState(1);
-  const [search, setSearch] = React.useState("");
+  const [searchInput, setSearchInput] = React.useState("");
+  const [debouncedSearch, setDebouncedSearch] = React.useState("");
   const pageSize = 50;
 
   React.useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(searchInput.trim()), 350);
+    return () => window.clearTimeout(t);
+  }, [searchInput]);
+
+  React.useEffect(() => {
     setPage(1);
-  }, [search]);
+  }, [debouncedSearch]);
 
   const q = useQBContactsQuery({
     page,
     pageSize,
-    q: search,
+    q: debouncedSearch,
     enabled: !connLoading,
   });
   const push = useQBPushEntityMutation("customer");
@@ -107,8 +114,8 @@ export default function QBContactsPage() {
       <div className="rounded-xl border border-border/60 bg-muted/10 p-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex-1 space-y-2">
           <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search customers (name, email)"
             className="max-w-md"
           />
@@ -137,10 +144,7 @@ export default function QBContactsPage() {
         </div>
 
         {q.isLoading ? (
-          <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-muted/20 px-4 py-10 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" />
-            Loading customers…
-          </div>
+          <TableSkeleton columns={6} />
         ) : q.isError ? (
           <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
             Could not load customers. Run a sync from the QuickBooks overview.
@@ -150,7 +154,7 @@ export default function QBContactsPage() {
             {connLoading
               ? "Loading…"
               : connected
-                ? search.trim()
+                ? debouncedSearch.trim()
                   ? "No customers match this search."
                   : "No customers synced yet. Run a sync from the QuickBooks overview."
                 : "Connect QuickBooks first, then run a sync."}

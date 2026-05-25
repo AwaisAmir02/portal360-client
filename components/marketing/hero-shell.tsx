@@ -7,8 +7,7 @@ import SplitText from "@/components/SplitText";
 import { MacbookScroll } from "@/components/ui/macbook-scroll";
 import { marketingRoutes } from "@/lib/marketing-routes";
 
-/** Drop `portal-app-screen.webp` (or .png) here to replace the placeholder SVG. */
-export const HERO_MACBOOK_SCREEN = "/assets/marketing/portal-app-screen.svg";
+export const HERO_MACBOOK_SCREEN = "/Dashboard.png";
 
 export function HeroShell() {
   return (
@@ -72,7 +71,7 @@ export function HeroShell() {
         </div>
       </div>
 
-      <div className="relative z-10 w-full overflow-visible pt-4 pb-6 md:pt-8 md:pb-12">
+      <div className="relative z-10 w-full overflow-visible pt-4 pb-16 md:pt-8 md:pb-28 lg:pb-32">
         <MacbookScroll
           variant="hero"
           src={HERO_MACBOOK_SCREEN}

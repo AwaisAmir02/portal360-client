@@ -28,6 +28,7 @@ import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
 import { VerifimeEntityKycCard } from "@/components/crm/verifime/VerifimeEntityKycCard";
 import { CrmEntityFinancialsTab } from "@/components/crm/entity-detail/CrmEntityFinancialsTab";
 import { CrmProtectedFieldInline } from "@/components/crm/CrmProtectedFieldInline";
+import EntityComplianceTab from "@/components/compliance/EntityComplianceTab";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
@@ -65,6 +66,7 @@ import {
   GitBranch,
   Search,
   Star,
+  FileCheck2,
 } from "lucide-react";
 
 interface EntityDetailWorkspaceProps {
@@ -73,6 +75,7 @@ interface EntityDetailWorkspaceProps {
   onRequestAddContact?: () => void;
   /** When opened from the client workspace, scope hierarchy to that client’s linked entities. */
   scopedClientRecordId?: string | null;
+  justCreated?: boolean;
 }
 
 function entityInitials(name: string): string {
@@ -283,6 +286,7 @@ export function EntityDetailWorkspace({
   onEditContact,
   onRequestAddContact,
   scopedClientRecordId,
+  justCreated,
 }: EntityDetailWorkspaceProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -831,6 +835,10 @@ export function EntityDetailWorkspace({
             <TabsTrigger value="financials" className={entityTabTriggerCls}>
               <BadgeDollarSign className="size-4 shrink-0" />
               Financials
+            </TabsTrigger>
+            <TabsTrigger value="compliance" className={entityTabTriggerCls}>
+              <FileCheck2 className="size-4 shrink-0" />
+              Compliance
             </TabsTrigger>
           </TabsList>
         </div>
@@ -1624,6 +1632,19 @@ export function EntityDetailWorkspace({
               <CrmEntityFinancialsTab entityId={selectedEntityId} />
             ) : (
               <p className="text-sm text-muted-foreground">Select an entity to view financial data.</p>
+            )}
+          </TabsContent>
+
+          <TabsContent value="compliance" className="m-0 mt-0 p-4 pb-12 md:p-8">
+            {selectedEntityId ? (
+              <EntityComplianceTab
+                entityId={selectedEntityId}
+                entityName={entity.entityName}
+                isStaff={isStaff}
+                justCreated={justCreated}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">Select an entity to view compliance.</p>
             )}
           </TabsContent>
         </div>

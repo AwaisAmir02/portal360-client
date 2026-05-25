@@ -133,7 +133,7 @@ export function CallOverlay({
           aria-modal="true"
           aria-labelledby="call-permission-title"
         >
-          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-neutral-900 to-neutral-950 p-6 text-white shadow-2xl">
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-white/10 bg-linear-to-b from-neutral-900 to-neutral-950 p-6 text-white shadow-2xl">
             <div className="mb-4 flex size-12 items-center justify-center rounded-2xl bg-[#6366F1]/20 text-[#6366F1] ring-2 ring-[#6366F1]/30">
               <Shield className="size-6" aria-hidden />
             </div>
@@ -246,7 +246,7 @@ export function CallOverlay({
             ref={activeWindowRef}
             className={cn(
               "overflow-hidden border border-white/10 shadow-2xl",
-              "bg-gradient-to-b from-neutral-900 to-neutral-950 text-white",
+              "bg-linear-to-b from-neutral-900 to-neutral-950 text-white",
               isFullscreen ? "flex h-full flex-col rounded-none" : "rounded-2xl",
             )}
           >

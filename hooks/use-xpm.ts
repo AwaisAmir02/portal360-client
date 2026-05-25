@@ -11,6 +11,7 @@ import { qk } from "@/lib/query-keys";
 export type XpmStatus = {
   connected: boolean;
   lastSync: string | null;
+  lastSyncAt?: string | null;
   provider: "XPM";
   /** Practice name returned by the backend (coordinate with backend to add this field). */
   practiceName?: string;
@@ -170,7 +171,7 @@ export function useXpmClientsQuery(params: {
   enabled?: boolean;
 }) {
   return useQuery({
-    queryKey: qk.xpmClients(params.page, params.q),
+    queryKey: qk.xpmClients(params.page, params.q, params.pageSize),
     queryFn: async () => {
       const raw = await apiGet<ApiSuccessEnvelope<XpmPageResult<XpmClient>>>(
         `/api/integrations/xpm/clients?${buildSp(params.page, params.pageSize ?? 50, params.q)}`,
@@ -188,7 +189,7 @@ export function useXpmStaffQuery(params: {
   enabled?: boolean;
 }) {
   return useQuery({
-    queryKey: qk.xpmStaff(params.page, params.q),
+    queryKey: qk.xpmStaff(params.page, params.q, params.pageSize),
     queryFn: async () => {
       const raw = await apiGet<ApiSuccessEnvelope<XpmPageResult<XpmStaff>>>(
         `/api/integrations/xpm/staff?${buildSp(params.page, params.pageSize ?? 50, params.q)}`,
@@ -206,7 +207,7 @@ export function useXpmJobsQuery(params: {
   enabled?: boolean;
 }) {
   return useQuery({
-    queryKey: qk.xpmJobs(params.page, params.q),
+    queryKey: qk.xpmJobs(params.page, params.q, params.pageSize),
     queryFn: async () => {
       const raw = await apiGet<ApiSuccessEnvelope<XpmPageResult<XpmJob>>>(
         `/api/integrations/xpm/jobs?${buildSp(params.page, params.pageSize ?? 50, params.q)}`,
@@ -224,7 +225,7 @@ export function useXpmTasksQuery(params: {
   enabled?: boolean;
 }) {
   return useQuery({
-    queryKey: qk.xpmTasks(params.page, params.q),
+    queryKey: qk.xpmTasks(params.page, params.q, params.pageSize),
     queryFn: async () => {
       const raw = await apiGet<ApiSuccessEnvelope<XpmPageResult<XpmTask>>>(
         `/api/integrations/xpm/tasks?${buildSp(params.page, params.pageSize ?? 50, params.q)}`,
@@ -242,7 +243,7 @@ export function useXpmTimeQuery(params: {
   enabled?: boolean;
 }) {
   return useQuery({
-    queryKey: qk.xpmTime(params.page, params.q),
+    queryKey: qk.xpmTime(params.page, params.q, params.pageSize),
     queryFn: async () => {
       const raw = await apiGet<ApiSuccessEnvelope<XpmPageResult<XpmTimeEntry>>>(
         `/api/integrations/xpm/time?${buildSp(params.page, params.pageSize ?? 50, params.q)}`,

@@ -11,6 +11,8 @@ import {
   useUpdateCrmLeadMutation,
 } from "@/hooks/use-crm-leads";
 import { useCrmHubPreferences, useCrmMutations } from "@/hooks/crm/use-crm";
+import { useCustomFields } from "@/hooks/crm/use-custom-fields";
+import { CustomFieldInjector } from "@/components/crm/CustomFieldInjector";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
@@ -78,6 +80,8 @@ export function CrmLeadSection({
     "NEW" | "CONTACTED" | "QUALIFIED" | "PROPOSAL" | "NEGOTIATION" | "CLOSED_WON" | "CLOSED_LOST"
   >("NEW");
   const [selectedLead, setSelectedLead] = useState<CrmLeadRecord | null>(null);
+  const [leadCustomValues, setLeadCustomValues] = useState<Record<string, unknown>>({});
+  const { fields: leadCustomFields } = useCustomFields("LEAD");
   const [convertingLeadId, setConvertingLeadId] = useState<string | null>(null);
   const { data: leads = [] } = useCrmLeadsQuery(q);
   const { data: hubPrefs } = useCrmHubPreferences();
@@ -196,6 +200,7 @@ export function CrmLeadSection({
     setUrgency("");
     setNotes("");
     setStatus("NEW");
+    setLeadCustomValues({});
   };
 
   const saveLead = async () => {
@@ -223,6 +228,9 @@ export function CrmLeadSection({
         priorityService: priorityService.trim() || undefined,
         urgency: urgency.trim() || undefined,
         notes: notes.trim() || undefined,
+        extendedProfile: leadCustomFields.length
+          ? { customFields: leadCustomValues }
+          : undefined,
       });
       setToast({ type: "success", text: "Lead created successfully." });
       setTimeout(() => setToast(null), 2200);
@@ -661,6 +669,16 @@ export function CrmLeadSection({
           </div>
               </div>
             </section>
+
+            {leadCustomFields.length > 0 && (
+              <section className="rounded-2xl border border-border/60 bg-muted/20 p-4 dark:border-white/10 dark:bg-white/[0.03]">
+                <CustomFieldInjector
+                  fields={leadCustomFields}
+                  values={leadCustomValues}
+                  onChange={(k, v) => setLeadCustomValues((prev) => ({ ...prev, [k]: v }))}
+                />
+              </section>
+            )}
           </div>
 
           <aside className="space-y-5">

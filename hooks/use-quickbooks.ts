@@ -175,7 +175,7 @@ export function useQBContactsQuery(options: {
 }) {
   const { page = 1, pageSize = 50, q, enabled = true } = options;
   return useQuery({
-    queryKey: qk.qbContacts(page, q),
+    queryKey: qk.qbContacts(page, q, pageSize),
     queryFn: async () => {
       const sp = new URLSearchParams({ page: String(page), limit: String(pageSize) });
       if (q?.trim()) sp.set("search", q.trim());
@@ -213,7 +213,7 @@ export function useQBVendorsQuery(options: {
 }) {
   const { page = 1, pageSize = 50, q, enabled = true } = options;
   return useQuery({
-    queryKey: qk.qbVendors(page, q),
+    queryKey: qk.qbVendors(page, q, pageSize),
     queryFn: async () => {
       const sp = new URLSearchParams({ page: String(page), limit: String(pageSize) });
       if (q?.trim()) sp.set("search", q.trim());
@@ -252,7 +252,7 @@ export function useQBAccountsQuery(options: {
 }) {
   const { page = 1, pageSize = 50, q, type, enabled = true } = options;
   return useQuery({
-    queryKey: [...qk.qbAccounts(page, q), type ?? ""],
+    queryKey: [...qk.qbAccounts(page, q, pageSize), type ?? ""],
     queryFn: async () => {
       const sp = new URLSearchParams({ page: String(page), limit: String(pageSize) });
       if (q?.trim()) sp.set("search", q.trim());
@@ -291,7 +291,7 @@ export function useQBInvoicesQuery(options: {
 }) {
   const { page = 1, pageSize = 50, q, enabled = true } = options;
   return useQuery({
-    queryKey: qk.qbInvoices(page, q),
+    queryKey: qk.qbInvoices(page, q, pageSize),
     queryFn: async () => {
       const sp = new URLSearchParams({ page: String(page), limit: String(pageSize) });
       if (q?.trim()) sp.set("search", q.trim());

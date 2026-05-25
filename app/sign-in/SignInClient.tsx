@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 
-import { apiErrorMessage, apiPost, storePortalTokens } from "@/lib/api-client";
+import { apiErrorMessage, apiGet, apiPost, storePortalTokens } from "@/lib/api-client";
 import { portalSessionQueryKey } from "@/hooks/use-portal-session";
 import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
@@ -27,7 +27,6 @@ import { SocialOAuthButton } from "@/components/auth/SocialOAuthButton";
 const BRAND = {
   xero: "/branding/icons8-xero-24.png",
   google: "/branding/icons8-google-48.png",
-  microsoft: "/branding/icons8-microsoft-48.png",
 } as const;
 
 const socialOutlineClass =
@@ -222,14 +221,31 @@ export function SignInClient() {
     );
   }, [searchParams]);
 
-  const afterAuthRedirect = useCallback(() => {
+  const afterAuthRedirect = useCallback(async () => {
     const fromNext = safeInternalPath(nextPath);
-    if (fromNext) {
-      router.push(fromNext);
-      return;
-    }
     if (planFromQuery) {
       router.push(`/get-started?plan=${encodeURIComponent(planFromQuery)}`);
+      return;
+    }
+
+    try {
+      const clientRes = await apiGet<{
+        success?: boolean;
+        data?: { requiresStripeCheckout?: boolean };
+      }>("/api/client/me");
+      if (
+        clientRes?.success === true &&
+        clientRes.data?.requiresStripeCheckout === true
+      ) {
+        router.push("/billing/activate");
+        return;
+      }
+    } catch {
+      /* fall through to dashboard / next path */
+    }
+
+    if (fromNext) {
+      router.push(fromNext);
       return;
     }
     router.push("/dashboard");
@@ -256,7 +272,7 @@ export function SignInClient() {
       if (isLoginSuccess(data)) {
         persistToken(data.accessToken, data.refreshToken);
         afterTokensStored();
-        afterAuthRedirect();
+        void afterAuthRedirect();
         return;
       }
       const statusMessage = getGoogleStatusMessage(data);
@@ -319,7 +335,7 @@ export function SignInClient() {
       if (isLoginSuccess(data)) {
         persistToken(data.accessToken, data.refreshToken);
         afterTokensStored();
-        afterAuthRedirect();
+        void afterAuthRedirect();
         return;
       }
 
@@ -353,7 +369,7 @@ export function SignInClient() {
         afterTokensStored();
         setTwoFactorToken(null);
         setTotpCode("");
-        afterAuthRedirect();
+        void afterAuthRedirect();
         return;
       }
       setError("Two-factor sign-in did not return a session.");
@@ -402,7 +418,7 @@ export function SignInClient() {
       if (isLoginSuccess(data)) {
         persistToken(data.accessToken, data.refreshToken);
         afterTokensStored();
-        afterAuthRedirect();
+        void afterAuthRedirect();
         return;
       }
       setError("Unexpected response after MFA verification.");
@@ -436,7 +452,7 @@ export function SignInClient() {
       if (isLoginSuccess(data)) {
         persistToken(data.accessToken, data.refreshToken);
         afterTokensStored();
-        afterAuthRedirect();
+        void afterAuthRedirect();
         return;
       }
       setError("Passkey authentication failed.");
@@ -464,14 +480,6 @@ export function SignInClient() {
       setError(xeroAuthErrorMessage(err));
       setXeroLoading(false);
     }
-  };
-
-  const onContinueWithMicrosoft = () => {
-    router.push(
-      planFromQuery
-        ? `/get-started?plan=${encodeURIComponent(planFromQuery)}`
-        : "/get-started",
-    );
   };
 
   const createAccountHref =
@@ -717,13 +725,6 @@ export function SignInClient() {
                 />
               ) : null}
 
-              <SocialOAuthButton
-                label="Continue with Microsoft"
-                iconSrc={BRAND.microsoft}
-                disabled={xeroLoading || googleLoading}
-                onClick={onContinueWithMicrosoft}
-                className={socialOutlineClass}
-              />
             </div>
 
             <div className="relative my-7">

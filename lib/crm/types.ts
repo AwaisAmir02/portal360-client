@@ -235,6 +235,12 @@ export type CreateCrmClientRecordPayload = {
     partnerSignOffRequired?: boolean;
     internalNotes?: string;
   };
+  customFieldValues?: Array<{
+    fieldId: string;
+    valueString?: string;
+    valueNumber?: number;
+    valueBoolean?: boolean;
+  }>;
 };
 
 export type AddEntityWizardPayload = {
@@ -349,6 +355,12 @@ export type AddEntityWizardPayload = {
     kycMethod?: string;
     countryOfTaxResidence?: string;
     doubleTaxTreatyFlag?: boolean;
+    customFieldValues?: Array<{
+      fieldId: string;
+      valueString?: string;
+      valueNumber?: number;
+      valueBoolean?: boolean;
+    }>;
   };
   contacts: Array<{
     firstName: string;
@@ -454,6 +466,12 @@ export type CreateCrmContactPayload = {
   imageUrl?: string;
   title?: string;
   contactStatus?: string;
+  customFieldValues?: Array<{
+    fieldId: string;
+    valueString?: string;
+    valueNumber?: number;
+    valueBoolean?: boolean;
+  }>;
 };
 
 /** PATCH contact — all fields optional (matches Nest `UpdateCrmV2ContactDto`). */

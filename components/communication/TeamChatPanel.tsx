@@ -49,6 +49,7 @@ import {
   FileText,
   MoreHorizontal,
   Bell,
+  ShieldCheck,
 } from "lucide-react";
 
 const FileCenterPickerModal = dynamic(
@@ -913,8 +914,10 @@ export function TeamChatPanel({
                   );
                   const showDayDivider = !sameDayAsPrev;
                   const showAvatar = !mine && !sameSenderAsPrev;
-                  const label =
-                    m.user?.fullName?.trim() ||
+                  const isSupport = Boolean(m.fromSupport);
+                  const label = isSupport
+                    ? "Portal360 Security"
+                    : m.user?.fullName?.trim() ||
                     m.user?.email?.split("@")[0] ||
                     "Member";
                   const senderName = mine ? "You" : label;
@@ -1073,14 +1076,22 @@ export function TeamChatPanel({
                           {/* Sender label */}
                           {(!sameSenderAsPrev || mine) && (
                             <div className="mb-1 flex items-center justify-between gap-3">
-                              <p
-                                className={cn(
-                                  "text-[11px] font-semibold uppercase tracking-[0.14em]",
-                                  mine ? "text-white/75" : "text-primary",
-                                )}
-                              >
-                                {senderName}
-                              </p>
+                              <div className="flex items-center gap-1.5">
+                                <p
+                                  className={cn(
+                                    "text-[11px] font-semibold uppercase tracking-[0.14em]",
+                                    mine ? "text-white/75" : "text-primary",
+                                  )}
+                                >
+                                  {senderName}
+                                </p>
+                                {isSupport && !mine ? (
+                                  <span className="inline-flex items-center gap-0.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                                    <ShieldCheck className="size-3" />
+                                    Verified
+                                  </span>
+                                ) : null}
+                              </div>
                               <p
                                 className={cn(
                                   "text-[10px] tabular-nums",

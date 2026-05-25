@@ -120,17 +120,17 @@ const CATALOG: CatalogItem[] = [
     category: "communication",
     supportsSync: false,
   },
-  {
-    id: "VERIFIME",
-    name: "VerifiMe",
-    description: "AML/CTF compliant identity verification for Australian businesses.",
-    accent: "from-emerald-500/15 to-green-600/5 dark:from-emerald-500/10 dark:to-green-900/10",
-    badgeColor: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
-    logo: "VM",
-    searchBlob: "verifime kyc aml ctf identity verification compliance austrac australia",
-    category: "compliance",
-    supportsSync: false,
-  },
+  // {
+  //   id: "VERIFIME",
+  //   name: "VerifiMe",
+  //   description: "AML/CTF compliant identity verification for Australian businesses.",
+  //   accent: "from-emerald-500/15 to-green-600/5 dark:from-emerald-500/10 dark:to-green-900/10",
+  //   badgeColor: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  //   logo: "VM",
+  //   searchBlob: "verifime kyc aml ctf identity verification compliance austrac australia",
+  //   category: "compliance",
+  //   supportsSync: false,
+  // },
 ];
 
 function connectionFor(list: IntegrationConnectionRow[] | undefined, id: string) {

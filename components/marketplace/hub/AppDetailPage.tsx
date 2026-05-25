@@ -541,7 +541,7 @@ function ConnectionPanel({
               ) : (
                 <>
                   <RefreshCcw className="w-3.5 h-3.5 mr-1.5" />
-                  Reconnect to {app.name}
+                  Reconnect
                 </>
               )}
             </Button>
@@ -560,7 +560,7 @@ function ConnectionPanel({
                   Connecting…
                 </>
               ) : (
-                `Connect ${app.name}`
+                `Connect`
               )}
             </Button>
           )}

@@ -55,10 +55,18 @@ export function EditedByClientBadge({
   resourceType,
   resourceId,
   className,
+  /**
+   * When true, the badge renders ONLY when the most recent edit was made by a
+   * CLIENT_PORTAL user. Useful in list views where we want the "Edited by
+   * client" alert to stand out instead of showing a "Last edit" badge on
+   * every single row.
+   */
+  onlyClientPortal = false,
 }: {
   resourceType: "entity" | "contact";
   resourceId: string;
   className?: string;
+  onlyClientPortal?: boolean;
 }) {
   const endpoint =
     resourceType === "entity"
@@ -79,6 +87,7 @@ export function EditedByClientBadge({
   if (!latest) return null;
 
   const editedByClient = latest.actorKind === "CLIENT_PORTAL";
+  if (onlyClientPortal && !editedByClient) return null;
   const actorLabel = formatActor(latest);
 
   return (

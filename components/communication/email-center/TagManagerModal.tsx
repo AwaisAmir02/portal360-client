@@ -143,7 +143,7 @@ export function TagManagerModal({ tags, onClose }: TagManagerModalProps) {
                         style={{ backgroundColor: tag.color }}
                       />
                       <span className="flex-1 text-sm font-medium">{tag.name}</span>
-                      {tag._count && (
+                      {tag._count && tag._count.messages > 0 && (
                         <span className="text-xs text-muted-foreground">
                           {tag._count.messages}
                         </span>
@@ -188,7 +188,7 @@ export function TagManagerModal({ tags, onClose }: TagManagerModalProps) {
                     disabled={!newName.trim() || createTag.isPending}
                   >
                     <Plus className="size-4" />
-                    Add
+                  
                   </Button>
                 </div>
               </div>

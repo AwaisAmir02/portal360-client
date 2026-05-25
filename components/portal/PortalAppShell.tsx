@@ -370,7 +370,7 @@ export function PortalAppShell({
     try {
       await performPortalLogout({
         queryClient,
-        redirectTo: "/",
+        redirectTo: "/get-started",
       });
     } finally {
       setLogoutLoading(false);

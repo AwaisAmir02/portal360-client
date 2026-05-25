@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { PortalPageLoader } from "@/components/common/PortalPageLoader";
 import { Button } from "@/components/ui/button";
+import { ForcePasswordChangeModal } from "@/components/auth/ForcePasswordChangeModal";
 import { performPortalLogout } from "@/lib/portal-logout";
 import {
   canUsePortalWorkspace,
@@ -12,6 +14,7 @@ import {
   useHasPortalSessionToken,
   usePortalSession,
 } from "@/hooks/use-portal-session";
+import { passwordRotationFromSession } from "@/lib/password-rotation";
 
 const clientSnapshot = () => true;
 const serverSnapshot = () => false;
@@ -19,6 +22,7 @@ const emptySubscribe = () => () => {};
 
 export function OnboardingGate({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const mounted = useSyncExternalStore(
     emptySubscribe,
     clientSnapshot,
@@ -46,7 +50,11 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
     if (!canUsePortalWorkspace(data)) {
       if (!billingRefetchDoneRef.current) {
         billingRefetchDoneRef.current = true;
-        void refetch();
+        void refetch().then((result) => {
+          const next = result.data;
+          if (next && canUsePortalWorkspace(next)) return;
+          router.replace("/billing/activate");
+        });
         return;
       }
       router.replace("/billing/activate");
@@ -147,7 +155,7 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
                 variant="outline"
                 className="rounded-xl"
                 onClick={() => {
-                  void performPortalLogout({ redirectTo: "/" });
+                  void performPortalLogout({ queryClient, redirectTo: "/get-started" });
                 }}
               >
                 Sign out
@@ -173,6 +181,16 @@ export function OnboardingGate({ children }: { children: React.ReactNode }) {
 
   if (!data.clientRes.success || !canUsePortalWorkspace(data)) {
     return null;
+  }
+
+  const rotation = passwordRotationFromSession(data);
+  if (rotation.mustChangePassword) {
+    return (
+      <>
+        {children}
+        <ForcePasswordChangeModal email={rotation.email} />
+      </>
+    );
   }
 
   return <>{children}</>;

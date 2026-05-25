@@ -4,8 +4,13 @@ import type { NextConfig } from "next";
 
 /** Inlined for Azure runtime — deploy package may omit `./lib` (only `.next` + config). */
 const SIMPLE_ICONS_VERSION = "11.14.0";
+const PROD_MAIN_API_ORIGIN =
+  "https://portal360v2backend-chhyc3dccdcug6d9.australiaeast-01.azurewebsites.net";
 
 function resolveBackendOrigin(): string {
+  if (process.env.NODE_ENV === "production") {
+    return PROD_MAIN_API_ORIGIN;
+  }
   const raw =
     process.env.NEXT_PUBLIC_API_BASE_URL ||
     process.env.NEXT_PUBLIC_BACKEND_URL ||
@@ -13,11 +18,6 @@ function resolveBackendOrigin(): string {
     "";
   const trimmed = raw.replace(/\/$/, "");
   if (trimmed) return trimmed;
-  if (process.env.NODE_ENV === "production") {
-    throw new Error(
-      "Set BACKEND_URL, NEXT_PUBLIC_BACKEND_URL, or NEXT_PUBLIC_API_BASE_URL for portal360_web.",
-    );
-  }
   return "http://127.0.0.1:8080";
 }
 

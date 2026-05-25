@@ -12,6 +12,7 @@ export const qk = {
   notificationsInbox: ["notifications", "inbox"] as const,
   reportSnapshot: (range: string) => ["reports", "snapshot", range] as const,
   billingSubscription: ["billing", "subscription"] as const,
+  billingAddons: ["billing", "addons"] as const,
   /** Aggregated storage + seats + worksheets (GET /api/billing/tenant-usage) */
   tenantUsage: ["billing", "tenant-usage"] as const,
   integrations: ["integrations", "list"] as const,

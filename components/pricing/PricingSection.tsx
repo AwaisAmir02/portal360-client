@@ -8,12 +8,13 @@ import { PerUserInfoBanner } from "@/components/pricing/PerUserInfoBanner";
 import { PlanAccessTable } from "@/components/pricing/PlanAccessTable";
 import { PricingPillarsSection } from "@/components/pricing/PricingPillarsSection";
 import { TeamSizeSlider } from "@/components/pricing/TeamSizeSlider";
+import { formatPerUserPlanTotal } from "@/lib/plan-pricing";
+import { snapTeamSize } from "@/lib/onboarding-order";
 import { apiErrorMessage, apiGet } from "@/lib/api-client";
 import {
   getDisplayPlans,
   pickRecommendedPlan,
   planSupportsUsers,
-  userCapacityLabel,
 } from "@/lib/plan-display";
 import { marketingRoutes } from "@/lib/marketing-routes";
 import type { Plan } from "@/lib/plans";
@@ -36,7 +37,7 @@ export function PricingSection() {
     },
   });
 
-  const [requestedUsers, setRequestedUsers] = useState(5);
+  const [requestedUsers, setRequestedUsers] = useState(1);
 
   const displayPlans = useMemo(
     () => getDisplayPlans(data ?? [], billingCycle),
@@ -62,11 +63,10 @@ export function PricingSection() {
   useEffect(() => {
     if (!displayPlans.length) return;
     if (!selectedPlanId) {
-      const starter = displayPlans.find((p) => (p.family ?? "").toLowerCase() === "starter");
-      setSelectedPlanId(starter?.id ?? displayPlans[0]!.id);
+      setSelectedPlanId(recommendedPlan?.id ?? displayPlans[0]!.id);
       return;
     }
-  }, [displayPlans, selectedPlanId]);
+  }, [displayPlans, recommendedPlan?.id, selectedPlanId]);
 
   useEffect(() => {
     if (!selectedPlanId || !data?.length) return;
@@ -229,15 +229,17 @@ export function PricingSection() {
           <PerUserInfoBanner />
           <TeamSizeSlider
             value={requestedUsers}
-            onChange={setRequestedUsers}
-            rightPrimary={`${requestedUsersDisplay} ${
-              selectedPlan?.userLimitMax === null ? "users" : requestedUsers === 1 ? "user" : "users"
-            }`}
-            rightSecondary={selectedPlan ? userCapacityLabel(selectedPlan) : undefined}
+            onChange={(next) => setRequestedUsers(snapTeamSize(next))}
+            rightPrimary={requestedUsersDisplay}
+            rightSecondary={
+              selectedPlan
+                ? formatPerUserPlanTotal(selectedPlan, billingCycle, requestedUsers) ?? undefined
+                : undefined
+            }
           />
         </div>
 
-        <div id="pricing-plans" className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div id="pricing-plans" className="mt-10 grid grid-cols-1 items-stretch gap-5 pt-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {displayPlans.map((plan) => (
             <GetStartedPlanCard
               key={plan.id}

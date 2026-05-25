@@ -62,14 +62,15 @@ export function useHasPortalSessionToken() {
   );
 }
 
-export function usePortalSession() {
+export function usePortalSession(options?: { enabled?: boolean }) {
   const hasToken = useHasPortalSessionToken();
+  const probeEnabled = options?.enabled ?? true;
 
   return useQuery({
     queryKey: portalSessionQueryKey,
     queryFn: fetchPortalSession,
     /** No token → skip API (avoids 401 redirect on marketing home after logout). */
-    enabled: typeof window !== "undefined" && hasToken,
+    enabled: typeof window !== "undefined" && probeEnabled && hasToken,
     staleTime: 60_000,
     gcTime: 300_000,
     retry: 2,

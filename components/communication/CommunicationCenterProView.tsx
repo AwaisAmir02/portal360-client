@@ -1958,7 +1958,19 @@ export function CommunicationCenterProView() {
           }}
         >
           <section className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
-            <CommunicationTabs value={activeSimpleTab} onChange={handleSimpleTabChange} />
+            <CommunicationTabs
+              value={activeSimpleTab}
+              onChange={handleSimpleTabChange}
+              /**
+               * Broadcast + Rules are tenant-owner features. The matching
+               * APIs are also locked to UserRole.USER on the backend, so a
+               * CLIENT_PORTAL user clicking these would just see empty
+               * states / 403s.
+               */
+              hideTabs={
+                isClientPortalUser ? ["broadcast", "rules"] : undefined
+              }
+            />
             <div className="h-full min-h-0 flex-1 overflow-hidden">
               {pageBootLoading ? (
                 <div className="space-y-2 p-3">

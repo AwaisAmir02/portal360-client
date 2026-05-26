@@ -239,10 +239,10 @@ export function EmailCenterView({ selectedClientId, clientEmails, clientLabel }:
             <FileText className="size-3.5" />
             Templates
           </button>
-          <button type="button" onClick={() => setShowAccountSetup(true)} className="flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs text-muted-foreground transition hover:bg-muted hover:text-foreground">
+          {/* <button type="button" onClick={() => setShowAccountSetup(true)} className="flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs text-muted-foreground transition hover:bg-muted hover:text-foreground">
             <Mail className="size-3.5" />
             Accounts
-          </button>
+          </button> */}
           <button
             type="button"
             onClick={() => openCompose({ mode: "new" })}

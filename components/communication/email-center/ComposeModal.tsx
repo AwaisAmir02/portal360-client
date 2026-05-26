@@ -171,6 +171,44 @@ function createForwardBody(message: {
   `.trim();
 }
 
+function buildReplyQuote(message: {
+  bodyHtml: string | null;
+  bodyText: string | null;
+  snippet: string | null;
+}) {
+  const originalBody = message.bodyHtml
+    ? message.bodyHtml
+    : message.bodyText
+      ? `<div style="white-space:pre-wrap;margin:0;">${escapeHtml(message.bodyText)}</div>`
+      : message.snippet
+        ? `<div style="white-space:pre-wrap;margin:0;">${escapeHtml(message.snippet)}</div>`
+        : "";
+
+  if (!originalBody) return "";
+
+  return `
+    <div contenteditable="false" style="margin:16px 0 0;padding:0.75rem 0 0 16px;border-left:3px solid #d4d4d8;color:#71717a;">
+      <div style="font-size:0.95rem;line-height:1.5;">${originalBody}</div>
+    </div>
+  `.trim();
+}
+
+function placeCaretAtEnd(element: HTMLElement | null) {
+  if (!element) return;
+  element.focus();
+  const selection = window.getSelection();
+  const range = document.createRange();
+  const lastChild = element.lastChild;
+  if (!lastChild) {
+    range.selectNodeContents(element);
+  } else {
+    range.selectNodeContents(lastChild);
+  }
+  range.collapse(false);
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+}
+
 export function ComposeModal({
   accounts,
   mode = "new",
@@ -249,11 +287,20 @@ export function ComposeModal({
       accounts.find((item) => item.id === sourceMessage.accountId) ??
       defaultAccount;
     const accountEmail = account?.emailAddress?.toLowerCase() ?? "";
-    const quotedBlock = sourceMessage.bodyHtml
-      ? `<br/><br/><blockquote style="margin:16px 0 0;padding-left:16px;border-left:3px solid #d4d4d8;color:#71717a;">${sourceMessage.bodyHtml}</blockquote>`
+    const quotedContent = sourceMessage.bodyHtml
+      ? sourceMessage.bodyHtml
       : sourceMessage.bodyText
-        ? `<br/><br/><blockquote style="margin:16px 0 0;padding-left:16px;border-left:3px solid #d4d4d8;color:#71717a;white-space:pre-wrap;">${sourceMessage.bodyText}</blockquote>`
-        : "";
+        ? `<div style="white-space:pre-wrap;margin:0;">${escapeHtml(
+            sourceMessage.bodyText,
+          )}</div>`
+        : sourceMessage.snippet
+          ? `<div style="white-space:pre-wrap;margin:0;">${escapeHtml(
+              sourceMessage.snippet,
+            )}</div>`
+          : "";
+    const quotedBlock = quotedContent
+      ? `<br/><br/><blockquote style="margin:16px 0 0;padding-left:16px;border-left:3px solid #d4d4d8;color:#71717a;">${quotedContent}</blockquote>`
+      : "";
 
     if (mode === "draft") {
       setAccountId(sourceMessage.accountId);
@@ -294,7 +341,13 @@ export function ComposeModal({
         const prefill = prefillBody
           ? `<p>${prefillBody.trim().replace(/\n/g, "<br/>")}</p>`
           : "";
-        composerRef.current.innerHTML = prefill + quotedBlock;
+        const replyQuote = buildReplyQuote({
+          bodyHtml: sourceMessage.bodyHtml,
+          bodyText: sourceMessage.bodyText,
+          snippet: sourceMessage.snippet,
+        });
+        composerRef.current.innerHTML = `${prefill}${replyQuote}<div><br/></div>`;
+        placeCaretAtEnd(composerRef.current);
       }
     } else if (mode === "replyAll") {
       const replyAllRecipients = [
@@ -319,7 +372,15 @@ export function ComposeModal({
           ? sourceMessage.subject
           : `Re: ${sourceMessage.subject}`,
       );
-      if (composerRef.current) composerRef.current.innerHTML = quotedBlock;
+      if (composerRef.current) {
+        const replyQuote = buildReplyQuote({
+          bodyHtml: sourceMessage.bodyHtml,
+          bodyText: sourceMessage.bodyText,
+          snippet: sourceMessage.snippet,
+        });
+        composerRef.current.innerHTML = `${replyQuote}<div><br/></div>`;
+        placeCaretAtEnd(composerRef.current);
+      }
     } else if (mode === "forward") {
       setTo("");
       setCc("");

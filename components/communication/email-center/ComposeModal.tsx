@@ -117,6 +117,60 @@ function parseDraftAttachments(
   return next;
 }
 
+function escapeHtml(value: string) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function createForwardBody(message: {
+  fromName: string | null;
+  fromAddress: string;
+  toAddresses: string[];
+  ccAddresses: string[];
+  subject: string;
+  receivedAt: string;
+  bodyHtml: string | null;
+  bodyText: string | null;
+  snippet: string | null;
+}) {
+  const fromLabel = message.fromName
+    ? `${message.fromName} <${message.fromAddress}>`
+    : message.fromAddress;
+  const toLabel = message.toAddresses.join(", ");
+  const ccLabel = message.ccAddresses.join(", ");
+  const receivedAt = message.receivedAt
+    ? new Date(message.receivedAt).toLocaleString()
+    : "";
+  const originalBody = message.bodyHtml
+    ? message.bodyHtml
+    : message.snippet
+      ? `<div style="white-space:pre-wrap;margin:0;">${escapeHtml(message.snippet)}</div>`
+      : `<pre style="white-space:pre-wrap;margin:0;">${escapeHtml(
+          message.bodyText ?? "",
+        )}</pre>`;
+
+  return `
+    <p></p>
+    <p style="margin:0 0 1rem;font-size:0.95rem;font-weight:600;">
+      ---------- Forwarded message ----------
+    </p>
+    <div style="margin-bottom:16px;font-size:0.95rem;line-height:1.5;">
+      <div><strong>From:</strong> ${escapeHtml(fromLabel)}</div>
+      <div><strong>Sent:</strong> ${escapeHtml(receivedAt)}</div>
+      <div><strong>To:</strong> ${escapeHtml(toLabel)}</div>
+      ${ccLabel ? `<div><strong>Cc:</strong> ${escapeHtml(ccLabel)}</div>` : ""}
+      <div><strong>Subject:</strong> ${escapeHtml(message.subject ?? "")}</div>
+    </div>
+    <div style="margin:16px 0 0;padding-left:16px;border-left:3px solid #d4d4d8;color:#71717a;">
+      ${originalBody}
+    </div>
+  `.trim();
+}
+
 export function ComposeModal({
   accounts,
   mode = "new",
@@ -278,7 +332,19 @@ export function ComposeModal({
           ? sourceMessage.subject
           : `Fwd: ${sourceMessage.subject}`,
       );
-      if (composerRef.current) composerRef.current.innerHTML = quotedBlock;
+      if (composerRef.current) {
+        composerRef.current.innerHTML = createForwardBody({
+          fromName: sourceMessage.fromName,
+          fromAddress: sourceMessage.fromAddress,
+          toAddresses: sourceMessage.toAddresses,
+          ccAddresses: sourceMessage.ccAddresses,
+          subject: sourceMessage.subject,
+          receivedAt: sourceMessage.receivedAt,
+          bodyHtml: sourceMessage.bodyHtml,
+          bodyText: sourceMessage.bodyText,
+          snippet: sourceMessage.snippet,
+        });
+      }
     }
 
     prefilledSourceRef.current = currentKey;

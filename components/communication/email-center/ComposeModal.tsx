@@ -117,6 +117,98 @@ function parseDraftAttachments(
   return next;
 }
 
+function escapeHtml(value: string) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function createForwardBody(message: {
+  fromName: string | null;
+  fromAddress: string;
+  toAddresses: string[];
+  ccAddresses: string[];
+  subject: string;
+  receivedAt: string;
+  bodyHtml: string | null;
+  bodyText: string | null;
+  snippet: string | null;
+}) {
+  const fromLabel = message.fromName
+    ? `${message.fromName} <${message.fromAddress}>`
+    : message.fromAddress;
+  const toLabel = message.toAddresses.join(", ");
+  const ccLabel = message.ccAddresses.join(", ");
+  const receivedAt = message.receivedAt
+    ? new Date(message.receivedAt).toLocaleString()
+    : "";
+  const originalBody = message.bodyHtml
+    ? message.bodyHtml
+    : message.snippet
+      ? `<div style="white-space:pre-wrap;margin:0;">${escapeHtml(message.snippet)}</div>`
+      : `<pre style="white-space:pre-wrap;margin:0;">${escapeHtml(
+          message.bodyText ?? "",
+        )}</pre>`;
+
+  return `
+    <p></p>
+    <p style="margin:0 0 1rem;font-size:0.95rem;font-weight:600;">
+      ---------- Forwarded message ----------
+    </p>
+    <div style="margin-bottom:16px;font-size:0.95rem;line-height:1.5;">
+      <div><strong>From:</strong> ${escapeHtml(fromLabel)}</div>
+      <div><strong>Sent:</strong> ${escapeHtml(receivedAt)}</div>
+      <div><strong>To:</strong> ${escapeHtml(toLabel)}</div>
+      ${ccLabel ? `<div><strong>Cc:</strong> ${escapeHtml(ccLabel)}</div>` : ""}
+      <div><strong>Subject:</strong> ${escapeHtml(message.subject ?? "")}</div>
+    </div>
+    <div style="margin:16px 0 0;padding-left:16px;border-left:3px solid #d4d4d8;color:#71717a;">
+      ${originalBody}
+    </div>
+  `.trim();
+}
+
+function buildReplyQuote(message: {
+  bodyHtml: string | null;
+  bodyText: string | null;
+  snippet: string | null;
+}) {
+  const originalBody = message.bodyHtml
+    ? message.bodyHtml
+    : message.bodyText
+      ? `<div style="white-space:pre-wrap;margin:0;">${escapeHtml(message.bodyText)}</div>`
+      : message.snippet
+        ? `<div style="white-space:pre-wrap;margin:0;">${escapeHtml(message.snippet)}</div>`
+        : "";
+
+  if (!originalBody) return "";
+
+  return `
+    <div contenteditable="false" style="margin:16px 0 0;padding:0.75rem 0 0 16px;border-left:3px solid #d4d4d8;color:#71717a;">
+      <div style="font-size:0.95rem;line-height:1.5;">${originalBody}</div>
+    </div>
+  `.trim();
+}
+
+function placeCaretAtEnd(element: HTMLElement | null) {
+  if (!element) return;
+  element.focus();
+  const selection = window.getSelection();
+  const range = document.createRange();
+  const lastChild = element.lastChild;
+  if (!lastChild) {
+    range.selectNodeContents(element);
+  } else {
+    range.selectNodeContents(lastChild);
+  }
+  range.collapse(false);
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+}
+
 export function ComposeModal({
   accounts,
   mode = "new",
@@ -195,11 +287,20 @@ export function ComposeModal({
       accounts.find((item) => item.id === sourceMessage.accountId) ??
       defaultAccount;
     const accountEmail = account?.emailAddress?.toLowerCase() ?? "";
-    const quotedBlock = sourceMessage.bodyHtml
-      ? `<br/><br/><blockquote style="margin:16px 0 0;padding-left:16px;border-left:3px solid #d4d4d8;color:#71717a;">${sourceMessage.bodyHtml}</blockquote>`
+    const quotedContent = sourceMessage.bodyHtml
+      ? sourceMessage.bodyHtml
       : sourceMessage.bodyText
-        ? `<br/><br/><blockquote style="margin:16px 0 0;padding-left:16px;border-left:3px solid #d4d4d8;color:#71717a;white-space:pre-wrap;">${sourceMessage.bodyText}</blockquote>`
-        : "";
+        ? `<div style="white-space:pre-wrap;margin:0;">${escapeHtml(
+            sourceMessage.bodyText,
+          )}</div>`
+        : sourceMessage.snippet
+          ? `<div style="white-space:pre-wrap;margin:0;">${escapeHtml(
+              sourceMessage.snippet,
+            )}</div>`
+          : "";
+    const quotedBlock = quotedContent
+      ? `<br/><br/><blockquote style="margin:16px 0 0;padding-left:16px;border-left:3px solid #d4d4d8;color:#71717a;">${quotedContent}</blockquote>`
+      : "";
 
     if (mode === "draft") {
       setAccountId(sourceMessage.accountId);
@@ -240,7 +341,13 @@ export function ComposeModal({
         const prefill = prefillBody
           ? `<p>${prefillBody.trim().replace(/\n/g, "<br/>")}</p>`
           : "";
-        composerRef.current.innerHTML = prefill + quotedBlock;
+        const replyQuote = buildReplyQuote({
+          bodyHtml: sourceMessage.bodyHtml,
+          bodyText: sourceMessage.bodyText,
+          snippet: sourceMessage.snippet,
+        });
+        composerRef.current.innerHTML = `${prefill}${replyQuote}<div><br/></div>`;
+        placeCaretAtEnd(composerRef.current);
       }
     } else if (mode === "replyAll") {
       const replyAllRecipients = [
@@ -265,7 +372,15 @@ export function ComposeModal({
           ? sourceMessage.subject
           : `Re: ${sourceMessage.subject}`,
       );
-      if (composerRef.current) composerRef.current.innerHTML = quotedBlock;
+      if (composerRef.current) {
+        const replyQuote = buildReplyQuote({
+          bodyHtml: sourceMessage.bodyHtml,
+          bodyText: sourceMessage.bodyText,
+          snippet: sourceMessage.snippet,
+        });
+        composerRef.current.innerHTML = `${replyQuote}<div><br/></div>`;
+        placeCaretAtEnd(composerRef.current);
+      }
     } else if (mode === "forward") {
       setTo("");
       setCc("");
@@ -278,7 +393,19 @@ export function ComposeModal({
           ? sourceMessage.subject
           : `Fwd: ${sourceMessage.subject}`,
       );
-      if (composerRef.current) composerRef.current.innerHTML = quotedBlock;
+      if (composerRef.current) {
+        composerRef.current.innerHTML = createForwardBody({
+          fromName: sourceMessage.fromName,
+          fromAddress: sourceMessage.fromAddress,
+          toAddresses: sourceMessage.toAddresses,
+          ccAddresses: sourceMessage.ccAddresses,
+          subject: sourceMessage.subject,
+          receivedAt: sourceMessage.receivedAt,
+          bodyHtml: sourceMessage.bodyHtml,
+          bodyText: sourceMessage.bodyText,
+          snippet: sourceMessage.snippet,
+        });
+      }
     }
 
     prefilledSourceRef.current = currentKey;
@@ -566,7 +693,7 @@ export function ComposeModal({
             <div className="shrink-0 divide-y divide-border/40 border-b border-border/40">
               {accounts.length > 1 && (
                 <div className="flex items-center gap-2 px-4 py-1.5">
-                  <span className="w-12 shrink-0 text-right text-xs text-muted-foreground">From</span>
+                  <span className="w-2 shrink-0 text-right text-xs text-muted-foreground">From</span>
                   <select
                     className="flex-1 bg-transparent text-sm outline-none"
                     value={accountId}
@@ -581,7 +708,7 @@ export function ComposeModal({
                 </div>
               )}
               <div className="flex items-center gap-2 px-4 py-1.5">
-                <span className="w-12 shrink-0 text-right text-xs text-muted-foreground">To</span>
+                <span className="w-2 shrink-0 text-right text-xs text-muted-foreground">To</span>
                 <input
                   className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/50"
                   placeholder="Recipients…"
@@ -603,7 +730,7 @@ export function ComposeModal({
               </div>
               {showCc && (
                 <div className="flex items-center gap-2 px-4 py-1.5">
-                  <span className="w-12 shrink-0 text-right text-xs text-muted-foreground">Cc</span>
+                  <span className="w-2 shrink-0 text-right text-xs text-muted-foreground">Cc</span>
                   <input
                     className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/50"
                     placeholder="Cc…"
@@ -614,7 +741,7 @@ export function ComposeModal({
               )}
               {showBcc && (
                 <div className="flex items-center gap-2 px-4 py-1.5">
-                  <span className="w-12 shrink-0 text-right text-xs text-muted-foreground">Bcc</span>
+                  <span className="w-4 shrink-0 text-right text-xs text-muted-foreground">Bcc</span>
                   <input
                     className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/50"
                     placeholder="Bcc…"
@@ -624,7 +751,7 @@ export function ComposeModal({
                 </div>
               )}
               <div className="flex items-center gap-2 px-4 py-1.5">
-                <span className="w-12 shrink-0 text-right text-xs text-muted-foreground">Subject</span>
+                <span className="w-10 shrink-0 text-right text-xs text-muted-foreground">Subject</span>
                 <input
                   className="flex-1 bg-transparent text-sm font-medium outline-none placeholder:text-muted-foreground/50"
                   placeholder="Subject"

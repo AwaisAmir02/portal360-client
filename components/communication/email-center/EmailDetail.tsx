@@ -49,9 +49,7 @@ import {
   useEmailTagsQuery,
   useAddTagToMessageMutation,
   useRemoveTagFromMessageMutation,
-  useMarkEmailMutation,
 } from "@/hooks/email-center/use-email-center";
-import { useCrmEntities } from "@/hooks/crm/use-crm";
 import { useCreateCrmLeadMutation } from "@/hooks/use-crm-leads";
 import { Bookmark, Copy, Check, UserPlus } from "lucide-react";
 import { TaskCreateFromEmailModal } from "./TaskCreateFromEmailModal";
@@ -114,14 +112,10 @@ export function EmailDetail({
   const trashMsg = useTrashMessageMutation();
   const addTag = useAddTagToMessageMutation();
   const removeTag = useRemoveTagFromMessageMutation();
-  const markEmail = useMarkEmailMutation();
   const qc = useQueryClient();
-  const { data: crmData } = useCrmEntities(undefined, { pageSize: 100 });
-  const crmEntities = crmData?.rows ?? [];
 
   const [showTagPicker, setShowTagPicker] = React.useState(false);
   const [showMarkPicker, setShowMarkPicker] = React.useState(false);
-  const [markSearch, setMarkSearch] = React.useState("");
   const markPickerRef = React.useRef<HTMLDivElement>(null);
   const [showAllHeaders, setShowAllHeaders] = React.useState(false);
   const [showTaskModal, setShowTaskModal] = React.useState(false);
@@ -505,67 +499,46 @@ export function EmailDetail({
 
         {/* MARK button */}
         <div className="relative" ref={markPickerRef}>
-          <Tooltip content="Mark email (link to entity)">
+          <Tooltip content="Mark email status">
             <Button
               size="sm"
               variant="ghost"
               className={cn(
                 "h-8 gap-1 px-2 text-xs",
-                message.markedEntityId
-                  ? "text-indigo-600 dark:text-indigo-400"
+                message.isFlagged
+                  ? "text-amber-600 dark:text-amber-300"
                   : "text-muted-foreground",
               )}
               onClick={() => setShowMarkPicker((p) => !p)}
             >
-              <Bookmark className={cn("size-3.5", message.markedEntityId && "fill-current")} />
-              {message.markLabel ?? (message.markedEntityId ? "Marked" : "Mark")}
+              <Bookmark className={cn("size-3.5", message.isFlagged && "fill-current")} />
+              {message.isFlagged ? "Important" : "Mark"}
             </Button>
           </Tooltip>
           {showMarkPicker && (
-            <div className="absolute left-0 top-10 z-50 w-64 rounded-xl border border-border/60 bg-popover p-2 shadow-lg">
+            <div className="absolute left-0 top-10 z-50 w-44 rounded-xl border border-border/60 bg-popover p-2 shadow-lg">
               <p className="mb-1.5 px-2 text-[10px] font-semibold uppercase text-muted-foreground">
-                Mark as
+                Mark options
               </p>
-              <input
-                className="mb-2 w-full rounded-lg border border-border/50 bg-background px-2 py-1.5 text-xs outline-none focus:border-indigo-400/60"
-                placeholder="Search clients…"
-                value={markSearch}
-                onChange={(e) => setMarkSearch(e.target.value)}
-              />
-              <div className="max-h-48 overflow-y-auto">
-                {message.markedEntityId && (
-                  <button
-                    className="mb-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs text-destructive hover:bg-destructive/10"
-                    onClick={() => {
-                      markEmail.mutate({ messageId: message.id, markedEntityId: null, markLabel: null });
-                      setShowMarkPicker(false);
-                    }}
-                  >
-                    <X className="size-3" /> Remove mark
-                  </button>
-                )}
-                {crmEntities
-                  .filter((e) =>
-                    !markSearch.trim() ||
-                    e.entityName.toLowerCase().includes(markSearch.toLowerCase()),
-                  )
-                  .slice(0, 15)
-                  .map((e) => (
-                    <button
-                      key={e.id}
-                      className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs hover:bg-muted"
-                      onClick={() => {
-                        markEmail.mutate({ messageId: message.id, markedEntityId: e.id, markLabel: e.entityName });
-                        setShowMarkPicker(false);
-                        setMarkSearch("");
-                      }}
-                    >
-                      <div className="flex size-5 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-[10px] font-bold text-indigo-700">
-                        {e.entityName[0]?.toUpperCase()}
-                      </div>
-                      <span className="truncate">{e.entityName}</span>
-                    </button>
-                  ))}
+              <div className="space-y-1">
+                <button
+                  className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-xs text-foreground hover:bg-muted"
+                  onClick={() => {
+                    updateMsg.mutate({ messageId: message.id, data: { isRead: !message.isRead } });
+                    setShowMarkPicker(false);
+                  }}
+                >
+                  {message.isRead ? "Mark as Unread" : "Mark as Read"}
+                </button>
+                <button
+                  className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-xs text-foreground hover:bg-muted"
+                  onClick={() => {
+                    updateMsg.mutate({ messageId: message.id, data: { isFlagged: !message.isFlagged } });
+                    setShowMarkPicker(false);
+                  }}
+                >
+                  {message.isFlagged ? "Remove Important flag" : "Mark as Important"}
+                </button>
               </div>
             </div>
           )}

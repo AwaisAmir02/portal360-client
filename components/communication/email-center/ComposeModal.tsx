@@ -566,7 +566,7 @@ export function ComposeModal({
             <div className="shrink-0 divide-y divide-border/40 border-b border-border/40">
               {accounts.length > 1 && (
                 <div className="flex items-center gap-2 px-4 py-1.5">
-                  <span className="w-12 shrink-0 text-right text-xs text-muted-foreground">From</span>
+                  <span className="w-2 shrink-0 text-right text-xs text-muted-foreground">From</span>
                   <select
                     className="flex-1 bg-transparent text-sm outline-none"
                     value={accountId}
@@ -581,7 +581,7 @@ export function ComposeModal({
                 </div>
               )}
               <div className="flex items-center gap-2 px-4 py-1.5">
-                <span className="w-12 shrink-0 text-right text-xs text-muted-foreground">To</span>
+                <span className="w-2 shrink-0 text-right text-xs text-muted-foreground">To</span>
                 <input
                   className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/50"
                   placeholder="Recipients…"
@@ -603,7 +603,7 @@ export function ComposeModal({
               </div>
               {showCc && (
                 <div className="flex items-center gap-2 px-4 py-1.5">
-                  <span className="w-12 shrink-0 text-right text-xs text-muted-foreground">Cc</span>
+                  <span className="w-2 shrink-0 text-right text-xs text-muted-foreground">Cc</span>
                   <input
                     className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/50"
                     placeholder="Cc…"
@@ -614,7 +614,7 @@ export function ComposeModal({
               )}
               {showBcc && (
                 <div className="flex items-center gap-2 px-4 py-1.5">
-                  <span className="w-12 shrink-0 text-right text-xs text-muted-foreground">Bcc</span>
+                  <span className="w-4 shrink-0 text-right text-xs text-muted-foreground">Bcc</span>
                   <input
                     className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/50"
                     placeholder="Bcc…"
@@ -624,7 +624,7 @@ export function ComposeModal({
                 </div>
               )}
               <div className="flex items-center gap-2 px-4 py-1.5">
-                <span className="w-12 shrink-0 text-right text-xs text-muted-foreground">Subject</span>
+                <span className="w-10 shrink-0 text-right text-xs text-muted-foreground">Subject</span>
                 <input
                   className="flex-1 bg-transparent text-sm font-medium outline-none placeholder:text-muted-foreground/50"
                   placeholder="Subject"

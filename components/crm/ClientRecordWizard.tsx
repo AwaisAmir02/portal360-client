@@ -69,6 +69,7 @@ import { cn } from "@/lib/utils";
 import { ImageUpload } from "@/components/ui/image-upload";
 import { useCustomFields, customValuesToArray } from "@/hooks/crm/use-custom-fields";
 import { CustomFieldInjector } from "@/components/crm/CustomFieldInjector";
+import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 
 const clientStatusOptions = ["Active", "Inactive", "On Hold", "Ceased", "Archived"] as const;
 const preferredChannelOptions = ["Email", "Phone", "Post", "Portal"] as const;
@@ -136,6 +137,8 @@ const manualSchema = z.object({
   newPrimaryPhone: z.string().optional(),
   newPrimaryHasPortal: z.boolean().default(false),
   newPrimaryPortalPassword: z.string().optional(),
+
+  customFieldValuesJson: z.string().optional(),
 });
 
 const inviteSchema = z.object({
@@ -178,6 +181,19 @@ function tagsFromCsv(raw?: string): string[] | undefined {
     .map((x) => x.trim())
     .filter(Boolean);
   return t.length ? Array.from(new Set(t)) : undefined;
+}
+
+function customFieldValuesFromJson(raw?: string): Array<{ fieldId: string; valueString?: string; valueNumber?: number; valueBoolean?: boolean }> | undefined {
+  if (!raw?.trim()) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((item) => item && typeof item === "object" && item.fieldId);
+    }
+  } catch {
+    // Invalid JSON, return undefined
+  }
+  return undefined;
 }
 
 function buildPayload(
@@ -238,6 +254,7 @@ function buildPayload(
       amlRiskRatingDate: v.amlRiskRatingDate?.trim() || undefined,
       amlNotes: v.amlNotes?.trim() || undefined,
     },
+    customFieldValues: customFieldValuesFromJson(v.customFieldValuesJson),
   };
 }
 
@@ -303,6 +320,9 @@ export function ClientRecordWizard(props: {
   const isEditMode = Boolean(props.editRecordId?.trim());
   const isClientSelfServe = Boolean(props.inviteToken?.trim());
   const { handlePlanLimitError, PlanUpgradeModal: planUpgradeModal } = usePlanUpgradeModal();
+  const { data: sessionData } = usePortalSession({ enabled: !isClientSelfServe });
+  const { userId: sessionUserId } = derivePortalLabels(sessionData);
+  const sessionClientId = typeof sessionData?.clientRes?.data?.id === "string" ? sessionData.clientRes.data.id : undefined;
   const { data: hubPrefs } = useCrmHubPreferences(!isClientSelfServe);
   const { data: tagsData } = useQuery({
     queryKey: ["crm", "client-record-tags"],
@@ -524,8 +544,16 @@ export function ClientRecordWizard(props: {
         });
         const token = res.token ?? "";
         if (token) form.setValue("token", token);
+        showToast({ type: "success", text: "Invite sent successfully." }, 3000);
+        setTimeout(() => {
+          form.setValue("inviteEmail", "");
+          form.setValue("inviteFirstName", "");
+          form.setValue("inviteLastName", "");
+          form.setValue("token", "");
+          props.onCreated?.();
+        }, 1200);
         showToast({ type: "success", text: "Invite sent successfully. Closing modal..." }, 5000);
-        
+
         // Wait 2 seconds before closing so the user can see the success message
         setTimeout(() => {
           props.onCreated?.({ keepOpen: false });
@@ -824,6 +852,8 @@ export function ClientRecordWizard(props: {
                           value={form.watch("imageUrl")}
                           onChange={(url) => form.setValue("imageUrl", url, { shouldValidate: true, shouldDirty: true })}
                           placeholder="Upload client logo or photo"
+                          clientId={sessionClientId}
+                          ownerUserId={sessionUserId}
                         />
                       </div>
 
@@ -1345,7 +1375,8 @@ export function ClientRecordWizard(props: {
 
       {/* Footer Controls (inside modal, not fixed to viewport) */}
       {step < 4 && !(isEditMode && (editLoading || editError)) && (
-        <div className="sticky bottom-0 z-20 -mx-6 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border/40 bg-card/80 p-4 backdrop-blur-md dark:bg-neutral-950/80">
+        <div className="sticky bottom-0 z-20 -mx-6 mt-6 mb-[-1] flex flex-wrap items-center justify-between gap-3 border-t border-border/40 bg-white/80 p-4 backdrop-blur-md dark:bg-neutral-950/80">
+        // {/* <div className="sticky bottom-0 z-20 -mx-6 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border/40 bg-card/80 p-4 backdrop-blur-md dark:bg-neutral-950/80"> */}
           <div className="flex items-center gap-2">
             {step > 0 && !(isEditMode && step === 1) && (
               <Button
@@ -1395,6 +1426,8 @@ export function ClientRecordWizard(props: {
         </div>
       )}
 
+
+
       {toast && (
         <div
           className={cn(
@@ -1409,6 +1442,7 @@ export function ClientRecordWizard(props: {
         </div>
       )}
       {planUpgradeModal}
+
     </form>
   );
 }

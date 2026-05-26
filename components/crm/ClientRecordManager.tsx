@@ -431,6 +431,7 @@ export function ClientRecordManager({
   const [selectLinkEntity, setSelectLinkEntity] = useState<Record<string, string>>({});
   const [selectLinkContact, setSelectLinkContact] = useState<Record<string, string>>({});
   const [addEntityToClientId, setAddEntityToClientId] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [portalAccessContact, setPortalAccessContact] = useState<{ clientId: string; contactId: string } | null>(null);
   const linkedEntitiesForRecord = (record: CrmClientRecordV2Row) => {
     const byId = new Map<string, { id: string; entityName: string; entityType?: string | null; status?: string | null; parentEntityId?: string | null }>();
@@ -463,6 +464,21 @@ export function ClientRecordManager({
         });
       }
       router.push(`/tasks?q=${encodeURIComponent(ws.linked[0]?.entityName ?? record.clientName)}`);
+    } catch (err: any) {
+      const errorMessage =
+        err?.response?.data?.message ||
+        err?.data?.message ||
+        err?.message ||
+        "An error occurred while creating workspace.";
+        
+      setToast({
+        type: "error",
+        text: errorMessage
+      });
+      setTimeout(() => {
+        setToast(null);
+      }, 4000);
+
     } finally {
       setBusyKey(null);
     }
@@ -693,7 +709,8 @@ export function ClientRecordManager({
                             <Button
                               size="sm"
                               variant="outline"
-                              className="h-8 gap-1 px-3 text-[11px] font-bold border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/30 dark:text-indigo-300"
+                              className="h-7 gap-1 px-2 text-[11px] font-bold border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/30 dark:text-indigo-300"
+                              disabled={!r.primaryEntityId && !linkedEntities[0]?.id}
                               onClick={() => {
                                 if (onOpenClientWorkspace) {
                                   onOpenClientWorkspace(r.id);
@@ -958,6 +975,20 @@ export function ClientRecordManager({
             onClose={() => setOpenWorkspaceClientId(null)}
             onEditClient={onEditClientRecord ? () => onEditClientRecord(openWorkspaceClientId) : undefined}
           />
+        </div>
+      )}
+
+
+      {toast && (
+        <div className="fixed bottom-10 right-10 z-[100] animate-in slide-in-from-bottom-6">
+          <div className={cn(
+            "rounded-[24px] border bg-white px-8 py-4 text-sm font-medium text-black shadow-2xl transition-all dark:bg-neutral-900 dark:text-white",
+            toast.type === "success"
+              ? "border-emerald-500/30 shadow-emerald-500/10"
+              : "border-red-500/30 shadow-red-500/10"
+          )}>
+            {toast.text}
+          </div>
         </div>
       )}
     </>

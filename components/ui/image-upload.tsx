@@ -10,9 +10,11 @@ interface ImageUploadProps {
   onChange: (value: string) => void;
   className?: string;
   placeholder?: string;
+  clientId?: string;
+  ownerUserId?: string;
 }
 
-export function ImageUpload({ value, onChange, className, placeholder = "Upload an image" }: ImageUploadProps) {
+export function ImageUpload({ value, onChange, className, placeholder = "Upload an image", clientId, ownerUserId }: ImageUploadProps) {
   const [isUploading, setIsUploading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
@@ -31,6 +33,8 @@ export function ImageUpload({ value, onChange, className, placeholder = "Upload 
 
     const formData = new FormData();
     formData.append("file", file);
+    if (clientId) formData.append("clientId", clientId);
+    if (ownerUserId) formData.append("ownerUserId", ownerUserId);
 
     try {
       const res = await fetch("/api/storage/upload-image", {
@@ -42,9 +46,10 @@ export function ImageUpload({ value, onChange, className, placeholder = "Upload 
         throw new Error("Failed to upload image");
       }
 
-      const data = await res.json();
-      if (data.url) {
-        onChange(data.url);
+      const json = await res.json();
+      const url = json?.data?.url ?? json?.url;
+      if (url) {
+        onChange(url);
       }
     } catch (err: any) {
       setError(err.message || "An error occurred during upload.");

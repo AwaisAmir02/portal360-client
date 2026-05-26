@@ -659,10 +659,11 @@ export function PortalAppShell({
                 "hidden shrink-0 flex-col border-r border-border/60 bg-card/95 shadow-sm backdrop-blur-md transition-[width] duration-300 dark:border-white/10 dark:bg-neutral-900/95 md:flex",
                 "h-screen sticky top-0 overflow-y-auto", // Fixed height aur scroll enable
                 "scrollbar-none [ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:display-none",
-                sidebarCollapsed ? "w-[92px]" : "w-[280px] xl:w-[304px]",
+                // sidebarCollapsed ? "w-[92px]" : "w-[280px] xl:w-[304px]",
+                sidebarCollapsed ? "w-16" : "w-[280px] xl:w-[304px]",
               )}
             >
-              <div
+              {/* <div
                 className={cn(
                   "flex h-14 items-center gap-3 border-b border-border/60 px-4 dark:border-white/10",
                   sidebarCollapsed ? "justify-center px-3" : "justify-between",
@@ -676,6 +677,40 @@ export function PortalAppShell({
                 <button
                   type="button"
                   className="inline-flex size-8 items-center justify-center rounded-xl border border-border/60 bg-background/80 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground dark:border-white/10 dark:bg-white/[0.03]"
+                  onClick={() => setSidebarCollapsed((value) => !value)}
+                  title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                  aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+                >
+                  <ChevronLeft
+                    className={cn(
+                      "size-4 transition-transform duration-200",
+                      sidebarCollapsed && "rotate-180",
+                    )}
+                  />
+                </button>
+              </div> */}
+
+              <div
+                className={cn(
+                  "flex border-b border-border/60 dark:border-white/10 transition-all duration-300",
+                  sidebarCollapsed
+                    ? "flex-col h-24 justify-center items-center gap-3 py-3 px-0"
+                    : "flex-row h-14 justify-between items-center gap-3 px-4"
+                )}
+              >
+                {/* Logo Container */}
+                <div className={cn("flex items-center justify-center", sidebarCollapsed ? "w-full" : "min-w-0")}>
+                  {!sidebarCollapsed ? (
+                    <LogoMark logoUrl={sessionCompanyLogo} companyName={sessionCompanyName || companyName} />
+                  ) : (
+                       <LogoMark className="w-18" logoUrl={sessionCompanyLogo} companyName={sessionCompanyName || companyName} />
+                  )}
+                </div>
+
+                {/* Toggle Button (Jo dono states me chalega) */}
+                <button
+                  type="button"
+                  className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl border border-border/60 bg-background/80 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground dark:border-white/10 dark:bg-white/[0.03]"
                   onClick={() => setSidebarCollapsed((value) => !value)}
                   title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
                   aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
@@ -869,12 +904,20 @@ export function PortalAppShell({
                 </div>
               )}
 
-              <div className="mt-auto border-t border-border/60 p-3 dark:border-white/10">
+              {/* <div className="mt-auto border-t border-border/60 p-3 dark:border-white/10">
                 <div className="rounded-xl border border-border/60 bg-muted/20 p-2 dark:border-white/10 dark:bg-white/[0.03]">
                   <p className="px-1 pb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
                     Quick links
                   </p>
-                  <div className={cn("flex gap-2", sidebarCollapsed ? "justify-center" : "flex-wrap")}>
+                  <div className={cn("flex gap-2", sidebarCollapsed ? "justify-center" : "flex-wrap")}> */}
+              <div className={cn("mt-auto border-t border-border/60 dark:border-white/10", sidebarCollapsed ? "p-1" : "p-3")}>
+                <div className={cn("rounded-xl border border-border/60 bg-muted/20 dark:border-white/10 dark:bg-white/[0.03]", sidebarCollapsed ? "p-1" : "p-2")}>
+                  {!sidebarCollapsed && (
+                    <p className="px-1 pb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+                      Quick links
+                    </p>
+                  )}
+                  <div className={cn("flex", sidebarCollapsed ? "flex-col items-center gap-1.5" : "flex-wrap gap-2")}>
                     <Link
                       href="/settings"
                       title="Settings"

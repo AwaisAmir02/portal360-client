@@ -14,6 +14,7 @@ import { useCrmStore } from "@/lib/crm/store";
 import { AddEntityWizard } from "@/components/crm/AddEntityWizard";
 import { EntityEditForm } from "@/components/crm/EntityEditForm";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
+import { EditedByClientBadge } from "@/components/crm/EditedByClientBadge";
 import { ConfirmDialog } from "@/components/common/AppDialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -483,7 +484,15 @@ export function EntityManager(props: {
                             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500/15 to-violet-500/15 text-indigo-700 dark:text-indigo-300">
                               <Building className="size-5" />
                             </div>
-                            <span className="font-semibold text-foreground">{e.entityName}</span>
+                            <div className="flex min-w-0 flex-col gap-1">
+                              <span className="font-semibold text-foreground">{e.entityName}</span>
+                              <EditedByClientBadge
+                                resourceType="entity"
+                                resourceId={e.id}
+                                onlyClientPortal
+                                className="self-start"
+                              />
+                            </div>
                           </div>
                         </td>
                         <td className="px-5 py-4 text-xs font-semibold text-muted-foreground">{entityLabel(e.entityType)}</td>
@@ -566,7 +575,13 @@ export function EntityManager(props: {
                     </Badge>
                   </div>
                   <h3 className="mb-1 line-clamp-2 text-base font-bold text-foreground">{e.entityName}</h3>
-                  <p className="mb-4 text-xs font-semibold text-muted-foreground">{entityLabel(e.entityType)}</p>
+                  <p className="mb-2 text-xs font-semibold text-muted-foreground">{entityLabel(e.entityType)}</p>
+                  <EditedByClientBadge
+                    resourceType="entity"
+                    resourceId={e.id}
+                    onlyClientPortal
+                    className="mb-3"
+                  />
 
                   <div className="grid grid-cols-2 gap-3 border-t border-border/50 pt-4">
                     <div>

@@ -5,11 +5,7 @@ import { DayPicker } from "react-day-picker";
 import "react-day-picker/style.css";
 import { format, parse, isValid } from "date-fns";
 import { CalendarDays, Clock, ChevronDown } from "lucide-react";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
+import { useOutsideClick } from "@/hooks/use-outside-click";
 import { cn } from "@/lib/utils";
 
 // Value format mirrors datetime-local: "YYYY-MM-DDTHH:mm" or ""
@@ -46,6 +42,9 @@ export function DateTimePicker({
 }: DateTimePickerProps) {
   const { date, hours, minutes } = parseValue(value);
   const [open, setOpen] = React.useState(false);
+  const dropdownRef = React.useRef<HTMLDivElement | null>(null);
+
+  useOutsideClick(dropdownRef, () => setOpen(false));
 
   const h12 = hours % 12 || 12;
   const isPm = hours >= 12;
@@ -74,9 +73,11 @@ export function DateTimePicker({
   };
 
   return (
-    <Popover open={open} onOpenChange={disabled ? undefined : setOpen}>
-      <PopoverTrigger
+    <div ref={dropdownRef} className="relative w-full">
+      <button
+        type="button"
         disabled={disabled}
+        onClick={() => setOpen((prev) => !prev)}
         className={cn(
           "flex h-10 w-full items-center gap-2 rounded-xl border border-border/60 bg-background px-3 text-sm transition",
           "hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20",
@@ -96,97 +97,88 @@ export function DateTimePicker({
             open && "rotate-180",
           )}
         />
-      </PopoverTrigger>
+      </button>
 
-      <PopoverContent
-        className="w-auto overflow-hidden p-0"
-        side="bottom"
-        align="start"
-        sideOffset={6}
-      >
-        <div className="flex flex-col">
-          {/* Calendar */}
-          <DayPicker
-            mode="single"
-            selected={date}
-            onSelect={(d) => emit(d, hours, minutes)}
-            className="p-3"
-            classNames={{
-              today: "font-bold text-primary",
-              selected: "!bg-primary !text-primary-foreground rounded-full",
-              day: "size-8 rounded-full text-sm",
-            }}
-          />
+      {open && (
+        <div className="absolute left-0 top-full z-50 mt-2 w-full overflow-hidden rounded-2xl border border-border/60 bg-popover shadow-lg">
+          <div className="flex flex-col">
+            <DayPicker
+              mode="single"
+              selected={date}
+              onSelect={(d) => emit(d, hours, minutes)}
+              className="p-3"
+              classNames={{
+                today: "font-bold text-primary",
+                selected: "!bg-primary !text-primary-foreground rounded-full",
+                day: "size-8 rounded-full text-sm",
+              }}
+            />
 
-          {/* Time row */}
-          <div className="border-t border-border/60 px-3 py-3">
-            <div className="mb-2 flex items-center gap-1.5">
-              <Clock className="size-3.5 shrink-0 text-muted-foreground" />
-              <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-                Time
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              {/* Hour */}
-              <select
-                value={h12}
-                onChange={(e) => handleHour(parseInt(e.target.value, 10))}
-                className="h-9 rounded-lg border border-border/60 bg-background px-2 text-sm text-foreground outline-none focus:border-primary/50"
-              >
-                {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
-                  <option key={h} value={h}>
-                    {String(h).padStart(2, "0")}
-                  </option>
-                ))}
-              </select>
-              <span className="font-semibold text-muted-foreground">:</span>
-              {/* Minute */}
-              <select
-                value={minutes}
-                onChange={(e) =>
-                  emit(date, hours, parseInt(e.target.value, 10))
-                }
-                className="h-9 rounded-lg border border-border/60 bg-background px-2 text-sm text-foreground outline-none focus:border-primary/50"
-              >
-                {[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map((m) => (
-                  <option key={m} value={m}>
-                    {String(m).padStart(2, "0")}
-                  </option>
-                ))}
-              </select>
-              {/* AM / PM */}
-              <div className="flex overflow-hidden rounded-lg border border-border/60">
-                {(["AM", "PM"] as const).map((period) => (
-                  <button
-                    key={period}
-                    type="button"
-                    onClick={() => handleAmPm(period === "PM")}
-                    className={cn(
-                      "px-2.5 py-1 text-xs font-semibold transition",
-                      (period === "PM") === isPm
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:bg-muted",
-                    )}
-                  >
-                    {period}
-                  </button>
-                ))}
+            <div className="border-t border-border/60 px-3 py-3">
+              <div className="mb-2 flex items-center gap-1.5">
+                <Clock className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+                  Time
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={h12}
+                  onChange={(e) => handleHour(parseInt(e.target.value, 10))}
+                  className="h-9 rounded-lg border border-border/60 bg-background px-2 text-sm text-foreground outline-none focus:border-primary/50"
+                >
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
+                    <option key={h} value={h}>
+                      {String(h).padStart(2, "0")}
+                    </option>
+                  ))}
+                </select>
+                <span className="font-semibold text-muted-foreground">:</span>
+                <select
+                  value={minutes}
+                  onChange={(e) =>
+                    emit(date, hours, parseInt(e.target.value, 10))
+                  }
+                  className="h-9 rounded-lg border border-border/60 bg-background px-2 text-sm text-foreground outline-none focus:border-primary/50"
+                >
+                  {[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map((m) => (
+                    <option key={m} value={m}>
+                      {String(m).padStart(2, "0")}
+                    </option>
+                  ))}
+                </select>
+                <div className="flex overflow-hidden rounded-lg border border-border/60">
+                  {(["AM", "PM"] as const).map((period) => (
+                    <button
+                      key={period}
+                      type="button"
+                      onClick={() => handleAmPm(period === "PM")}
+                      className={cn(
+                        "px-2.5 py-1 text-xs font-semibold transition",
+                        (period === "PM") === isPm
+                          ? "bg-primary text-primary-foreground"
+                          : "text-muted-foreground hover:bg-muted",
+                      )}
+                    >
+                      {period}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Done */}
-          <div className="border-t border-border/60 px-3 pb-3">
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="h-8 w-full rounded-lg bg-primary/10 text-xs font-semibold text-primary transition hover:bg-primary/20"
-            >
-              Done
-            </button>
+            <div className="border-t border-border/60 px-3 pb-3">
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="h-8 w-full rounded-lg bg-primary/10 text-xs font-semibold text-primary transition hover:bg-primary/20"
+              >
+                Done
+              </button>
+            </div>
           </div>
         </div>
-      </PopoverContent>
-    </Popover>
+      )}
+    </div>
   );
 }

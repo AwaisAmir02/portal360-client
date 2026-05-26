@@ -49,6 +49,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { SelectField } from "@/components/ui/select-field";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
+import { WorksheetShareDialog } from "@/components/worksheets/WorksheetShareDialog";
 import { PlanUpgradeModal } from "@/components/billing/PlanUpgradeModal";
 import { AssigneeDropdown } from "@/components/common/AssigneeDropdown";
 import { AutomationWorkbench } from "@/components/automation/AutomationWorkbench";
@@ -214,6 +215,7 @@ export function TaskManagementView({
   const [showTaskImport, setShowTaskImport] = React.useState(false);
   const [editWsOpen, setEditWsOpen] = React.useState(false);
   const [editWsName, setEditWsName] = React.useState("");
+  const [shareWsOpen, setShareWsOpen] = React.useState(false);
   const [planUpgradeOpen, setPlanUpgradeOpen] = React.useState(false);
   const [planUpgradeReason, setPlanUpgradeReason] = React.useState<string | null>(null);
 
@@ -665,14 +667,25 @@ export function TaskManagementView({
           {panel === "tasks" && showCreateForms && (
             <div className="flex flex-wrap items-center gap-2">
               {selectedWorksheetRow && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="rounded-xl"
-                  onClick={() => { setEditWsName(selectedWorksheetRow.name); setEditWsOpen(true); }}
-                >
-                  Edit sheet name
-                </Button>
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="rounded-xl"
+                    onClick={() => { setEditWsName(selectedWorksheetRow.name); setEditWsOpen(true); }}
+                  >
+                    Edit sheet name
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="rounded-xl"
+                    onClick={() => setShareWsOpen(true)}
+                    title="Share this worksheet with a client-portal user"
+                  >
+                    Share with client
+                  </Button>
+                </>
               )}
               <Button
                 type="button"
@@ -790,6 +803,19 @@ export function TaskManagementView({
                 : null}
           </div>
         </CrmModalShell>
+
+        {/* ══════════════════════════════════════════════════════
+            SHARE WORKSHEET WITH CLIENT-PORTAL USER
+        ══════════════════════════════════════════════════════ */}
+        <WorksheetShareDialog
+          open={shareWsOpen}
+          onClose={() => setShareWsOpen(false)}
+          worksheet={
+            selectedWorksheetRow
+              ? { id: selectedWorksheetRow.id, name: selectedWorksheetRow.name }
+              : null
+          }
+        />
 
         {/* ══════════════════════════════════════════════════════
             EDIT WORKSHEET MODAL

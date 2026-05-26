@@ -10,6 +10,8 @@ import { EntityManager } from "./EntityManager";
 import { CrmLeadSection } from "./CrmLeadSection";
 import { EntityDetailWorkspace } from "./EntityDetailWorkspace";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
+import { CrmFieldHistoryView } from "@/components/crm/CrmFieldHistoryView";
+import { EditedByClientBadge } from "@/components/crm/EditedByClientBadge";
 import { ContactEditModal } from "@/components/crm/modals/ContactEditModal";
 import { AddContactModal } from "@/components/crm/modals/AddContactModal";
 import { ServiceCatalogueSection } from "./ServiceCatalogueSection";
@@ -384,10 +386,13 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
     () =>
       [
         { section: "overview" as const, href: "/crm", label: "Overview", icon: Sparkles },
-        { section: "clients" as const, href: "/crm/clients", label: "Clients", icon: Briefcase },
+        // Clients + Leads are tenant-staff concepts (CRM client records,
+        // sales pipeline). CLIENT_PORTAL users never see these — they only
+        // get to inspect the entity(s) they're linked to.
+        ...(isStaff ? [{ section: "clients" as const, href: "/crm/clients", label: "Clients", icon: Briefcase }] : []),
         { section: "entities" as const, href: "/crm/entities", label: "Entities", icon: Building2 },
         { section: "contacts" as const, href: "/crm/contacts", label: "Contacts", icon: Users },
-        { section: "leads" as const, href: "/crm/leads", label: "Leads", icon: Funnel },
+        ...(isStaff ? [{ section: "leads" as const, href: "/crm/leads", label: "Leads", icon: Funnel }] : []),
         ...(isStaff ? [{ section: "services" as const, href: "/crm/services", label: "Services", icon: Puzzle }] : []),
         ...(isStaff ? [{ section: "proposals" as const, href: "/crm/proposals", label: "Proposals", icon: FileText }] : []),
         ...(isStaff ? [{ section: "settings" as const, href: "/crm/settings", label: "CRM Settings", icon: Settings2 }] : []),
@@ -1506,15 +1511,15 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                                         />
                                       </td>
                                       <td className="font-medium text-foreground">
-                                        <div className="flex flex-col gap-1">
-                                          <span>{`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "—"}</span>
-                                          {(c as any).tags && (c as any).tags.length > 0 && (
-                                            <div className="flex flex-wrap gap-1">
-                                              {(c as any).tags.map((t: any) => (
-                                                <TagPill key={t.tag.id} name={t.tag.name} color={t.tag.color} className="text-[9px] py-0 px-1.5 font-bold" />
-                                              ))}
-                                            </div>
-                                          )}
+                                        <div className="flex flex-col items-start gap-1">
+                                          <span>
+                                            {`${c.firstName ?? ""} ${c.lastName ?? ""}`.trim() || "—"}
+                                          </span>
+                                          <EditedByClientBadge
+                                            resourceType="contact"
+                                            resourceId={c.id}
+                                            onlyClientPortal
+                                          />
                                         </div>
                                       </td>
                                       <td className="max-w-[200px] truncate text-muted-foreground">{c.email ?? "—"}</td>
@@ -1690,6 +1695,13 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                                     {tc.phone ? (
                                       <p className="mt-1.5 truncate text-xs text-muted-foreground">{c.phone ?? "—"}</p>
                                     ) : null}
+                                    <div className="mt-2">
+                                      <EditedByClientBadge
+                                        resourceType="contact"
+                                        resourceId={c.id}
+                                        onlyClientPortal
+                                      />
+                                    </div>
                                   </button>
                                   <div
                                     className="mt-3 flex flex-wrap gap-1.5 border-t border-border/40 pt-3"
@@ -1981,6 +1993,17 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                     Edit contact
                   </Button>
                 </div>
+                {viewContactId ? (
+                  <div>
+                    <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                      Edit history
+                    </p>
+                    <CrmFieldHistoryView
+                      resourceType="contact"
+                      resourceId={viewContactId}
+                    />
+                  </div>
+                ) : null}
               </div>
             ) : (
               <p className="text-sm text-muted-foreground">Contact not found.</p>

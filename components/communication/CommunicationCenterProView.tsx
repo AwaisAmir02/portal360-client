@@ -291,10 +291,18 @@ export function CommunicationCenterProView() {
 
   React.useEffect(() => {
     setSelectedEntityId((prev) => {
-      if (!prev) return null;
-      return crmRows.some((r) => r.id === prev) ? prev : null;
+      if (prev) {
+        return crmRows.some((r) => r.id === prev) ? prev : null;
+      }
+      // CLIENT_PORTAL users only ever see entities they're linked to (the
+      // backend already filters). With no manual switcher we auto-pick the
+      // first allowed entity so chat / notes / calls have a target.
+      if (isClientPortalUser && crmRows.length > 0) {
+        return crmRows[0]!.id;
+      }
+      return null;
     });
-  }, [crmRows]);
+  }, [crmRows, isClientPortalUser]);
 
   const selectedEntity = selectedEntityId ? crmRows.find((r) => r.id === selectedEntityId) : undefined;
   const userEmail = React.useMemo(() => {
@@ -1940,6 +1948,7 @@ export function CommunicationCenterProView() {
           favoriteClientIds={communicationPrefs.favoriteClientIds}
           canManageFavorites={!isClientPortalUser}
           sortMode={communicationPrefs.sortMode}
+          isClientPortalUser={isClientPortalUser}
           onClientSearchChange={setClientSidebarSearch}
           onToggleFavoriteClient={(id) => {
             const set = new Set(communicationPrefs.favoriteClientIds);
@@ -1958,7 +1967,19 @@ export function CommunicationCenterProView() {
           }}
         >
           <section className="flex h-full min-w-0 flex-1 flex-col overflow-hidden">
-            <CommunicationTabs value={activeSimpleTab} onChange={handleSimpleTabChange} />
+            <CommunicationTabs
+              value={activeSimpleTab}
+              onChange={handleSimpleTabChange}
+              /**
+               * Broadcast + Rules are tenant-owner features. The matching
+               * APIs are also locked to UserRole.USER on the backend, so a
+               * CLIENT_PORTAL user clicking these would just see empty
+               * states / 403s.
+               */
+              hideTabs={
+                isClientPortalUser ? ["broadcast", "rules"] : undefined
+              }
+            />
             <div className="h-full min-h-0 flex-1 overflow-hidden">
               {pageBootLoading ? (
                 <div className="space-y-2 p-3">

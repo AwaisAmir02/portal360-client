@@ -15,6 +15,7 @@ import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
 import { useTasksListItemsQuery } from "@/hooks/use-tasks-list";
 import { CrmVisualHierarchy } from "@/components/crm/CrmVisualHierarchy";
 import { EntityLodgementsView } from "@/components/crm/EntityLodgementsView";
+import { CrmFieldHistoryView } from "@/components/crm/CrmFieldHistoryView";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -74,7 +75,7 @@ type ComparisonRow = {
   get: (e: EntityWithStats) => React.ReactNode;
 };
 
-type ViewMode = "table" | "card" | "hierarchy" | "lodgements";
+type ViewMode = "table" | "card" | "hierarchy" | "lodgements" | "history";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers
@@ -407,6 +408,7 @@ const VIEW_MODES: {
     { key: "card", label: "Card View", Icon: LayoutGrid },
     { key: "hierarchy", label: "Hierarchy View", Icon: GitBranch },
     { key: "lodgements", label: "Lodgements", Icon: ClipboardList },
+    { key: "history", label: "Edit history", Icon: Clock },
   ];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -937,6 +939,11 @@ export function EntityManagerV2Detail({ entityId }: { entityId: string }) {
           {/* ── Lodgements view ── */}
           {viewMode === "lodgements" && (
             <EntityLodgementsView entityId={entityId} />
+          )}
+
+          {/* ── Edit history view ── */}
+          {viewMode === "history" && (
+            <CrmFieldHistoryView resourceType="entity" resourceId={entityId} />
           )}
 
           {/* ── Bottom analytics (table view only) ── */}

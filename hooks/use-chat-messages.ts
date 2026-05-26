@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
-import { apiGet, apiPost } from "@/lib/api-client";
+import { apiGet, apiGetBlob, apiPost } from "@/lib/api-client";
 import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
 import { unwrapApiData } from "@/lib/api-envelope";
 
@@ -109,10 +109,9 @@ export function usePostChatMessageMutation(roomKey = "general") {
 }
 
 export async function exportChatCsv(roomKey = "general"): Promise<void> {
-  const url = `/api/chat/export?roomKey=${encodeURIComponent(roomKey)}&limit=100`;
-  const res = await fetch(url, { credentials: "include" });
-  if (!res.ok) throw new Error("Export failed");
-  const blob = await res.blob();
+  const blob = await apiGetBlob(
+    `/api/chat/export?roomKey=${encodeURIComponent(roomKey)}&limit=100`,
+  );
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `chat-${roomKey}-${Date.now()}.csv`;
@@ -121,10 +120,9 @@ export async function exportChatCsv(roomKey = "general"): Promise<void> {
 }
 
 export async function exportChatPdf(roomKey = "general"): Promise<void> {
-  const url = `/api/chat/export/pdf?roomKey=${encodeURIComponent(roomKey)}`;
-  const res = await fetch(url, { credentials: "include" });
-  if (!res.ok) throw new Error("PDF export failed");
-  const blob = await res.blob();
+  const blob = await apiGetBlob(
+    `/api/chat/export/pdf?roomKey=${encodeURIComponent(roomKey)}`,
+  );
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `chat-${roomKey}-${Date.now()}.pdf`;

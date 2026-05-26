@@ -313,7 +313,7 @@ export function ChatWorkspaceView({
 
   // ── Render ───────────────────────────────────────────────────────────────
   return (
-    <div className="flex h-full min-h-0 w-full overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm">
+    <div className="flex h-screen min-h-0 w-full overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm">
       {/* ── Channel sidebar ──────────────────────────────────────────── */}
       {!isClientPortalUser && (
         <div className="hidden w-60 shrink-0 flex-col border-r border-border/60 bg-muted/20 md:flex">

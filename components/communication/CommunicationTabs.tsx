@@ -14,18 +14,26 @@ const TABS: { id: CommunicationTab; label: string; icon: React.ElementType }[] =
   { id: "notes", label: "Notes", icon: FileText },
   { id: "schedule", label: "Schedule", icon: CalendarDays },
   { id: "broadcast", label: "Broadcast", icon: Megaphone },
-  { id: "rules", label: "Rules", icon: Workflow },
+  // { id: "rules", label: "Rules", icon: Workflow },
 ];
 
 type CommunicationTabsProps = {
   value: CommunicationTab;
   onChange: (tab: CommunicationTab) => void;
+  /** Tabs to hide (e.g. tenant-only features for CLIENT_PORTAL users). */
+  hideTabs?: CommunicationTab[];
 };
 
-export function CommunicationTabs({ value, onChange }: CommunicationTabsProps) {
+export function CommunicationTabs({
+  value,
+  onChange,
+  hideTabs,
+}: CommunicationTabsProps) {
+  const hidden = new Set(hideTabs ?? []);
+  const visibleTabs = TABS.filter((tab) => !hidden.has(tab.id));
   return (
     <div className="flex h-12 shrink-0 items-center gap-1 overflow-x-auto border-b border-border/70 bg-card px-2">
-      {TABS.map((tab) => (
+      {visibleTabs.map((tab) => (
         <button
           key={tab.id}
           type="button"

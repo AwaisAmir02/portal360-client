@@ -3,10 +3,8 @@ const path = require("path");
 
 const versionFile = path.join(__dirname, "../version.json");
 const current = JSON.parse(fs.readFileSync(versionFile, "utf8"));
-
 const [major, minor, patch] = current.version.split(".").map(Number);
-
-const bumpType = process.argv[2] || "patch"; // patch | minor | major
+const bumpType = process.argv[2] || "patch";
 
 let newVersion;
 if (bumpType === "major") newVersion = `${major + 1}.0.0`;

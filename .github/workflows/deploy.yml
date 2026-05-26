@@ -9,7 +9,6 @@ on:
 permissions:
   contents: write
 
-# Do not cancel an in-flight Azure deploy — overlapping zip deploys restart SCM and fail.
 concurrency:
   group: portal360-frontend-production
   cancel-in-progress: false
@@ -57,9 +56,13 @@ jobs:
       - name: Bump version
         run: node scripts/bump-version.js ${{ steps.bump_type.outputs.type }}
 
+      - name: Read bumped version
+        id: version
+        run: echo "number=$(node -e \"console.log(require('./version.json').version)\")" >> $GITHUB_OUTPUT
+
       - name: Update changelog
         run: |
-          VERSION=$(node -e "console.log(require('./version.json').version)")
+          VERSION=${{ steps.version.outputs.number }}
           DATE=$(date +%Y-%m-%d)
           COMMIT=$(git log -1 --pretty=%B | head -1)
           touch CHANGELOG.md
@@ -69,9 +72,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          VERSION=$(node -e "console.log(require('./version.json').version)")
           git add version.json CHANGELOG.md
-          git commit -m "chore: bump version to v$VERSION [skip ci]"
+          git commit -m "chore: bump version to v${{ steps.version.outputs.number }} [skip ci]"
           git push
 
       - name: Build Next.js app
@@ -87,7 +89,8 @@ jobs:
           NEXT_PUBLIC_XERO_MARKETPLACE_ENABLED: "true"
           NEXT_PUBLIC_REQUIRE_SIGNUP_EMAIL_VERIFICATION: "false"
           NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY: pk_test_51T1ycEAQXAaxMP61POJxpk52e1ba3KnGeVtHq0Ck9O5l7uBhOccYbn8OR3YSt4Fvi73I5uWdoO1ehCuruJx2Smnf00G2VckOf8
-          NEXT_PUBLIC_APP_VERSION: ${{ steps.bump_type.outputs.type }}
+          # FIX: actual version number (e.g. "2.0.1"), not bump type string
+          NEXT_PUBLIC_APP_VERSION: ${{ steps.version.outputs.number }}
         run: npm run build
 
       - name: Prune devDependencies
@@ -98,7 +101,6 @@ jobs:
           rm -rf deploy
           mkdir deploy
 
-          # Drop build cache — not needed at runtime; shrinks upload significantly.
           rm -rf .next/cache
 
           cp package.json package-lock.json next.config.ts deploy/
@@ -113,8 +115,6 @@ jobs:
             cp .npmrc deploy/.npmrc
           fi
 
-          # Trim node_modules: drop docs, source maps, tests, examples to keep
-          # the upload small and to discourage Azure Oryx from re-optimizing it.
           find deploy/node_modules \
             \( -name '*.md' -o -name '*.markdown' -o -name '*.map' \
                -o -name 'CHANGELOG*' -o -name 'HISTORY*' -o -name 'LICENSE*' \
@@ -128,9 +128,6 @@ jobs:
                -o -name '.github' -o -name '.cache' \) \
             -type d -prune -exec rm -rf {} + 2>/dev/null || true
 
-          # Tell Oryx (Azure App Service build pipeline) to skip its own build.
-          # We already built and pruned in CI, so any additional optimization here
-          # only adds time and risks the OneDeploy timeout.
           cat > deploy/.deployment <<'EOF'
           [config]
           SCM_DO_BUILD_DURING_DEPLOYMENT=false

@@ -13,9 +13,9 @@ export function SelectField({ className, children, ...props }: SelectFieldProps)
       <select
         {...props}
         className={cn(
-          "h-11 w-full min-h-11 appearance-none rounded-xl border border-border/70 bg-background px-3.5 pr-10 text-sm font-medium text-foreground shadow-sm outline-none transition",
+          "h-11 w-full min-h-11 appearance-none rounded-xl border border-border/70 bg-card/90 px-3.5 pr-10 text-sm font-medium text-foreground shadow-sm outline-none transition",
           "hover:border-border focus-visible:border-indigo-500/80 focus-visible:ring-2 focus-visible:ring-indigo-500/25",
-          "disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-card dark:hover:border-white/15",
+          "disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/10 dark:bg-input/30 dark:hover:border-white/15",
           className,
         )}
       >

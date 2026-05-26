@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { CrmModalShell } from "./CrmModalShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,6 +11,7 @@ import { Loader2 } from "lucide-react";
 import { SelectField } from "@/components/ui/select-field";
 import { useCustomFields, customValuesToArray } from "@/hooks/crm/use-custom-fields";
 import { CustomFieldInjector } from "@/components/crm/CustomFieldInjector";
+import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 
 export type AddContactModalProps = {
   open: boolean;
@@ -26,7 +28,11 @@ export function AddContactModal({
   defaultEntityId,
   onSuccess,
 }: AddContactModalProps) {
+  const queryClient = useQueryClient();
   const { createEntityContact } = useCrmMutations();
+  const { data: sessionData } = usePortalSession();
+  const { userId } = derivePortalLabels(sessionData);
+  const sessionClientId = typeof sessionData?.clientRes?.data?.id === "string" ? sessionData.clientRes.data.id : undefined;
 
   const [firstName, setFirstName] = React.useState("");
   const [lastName, setLastName] = React.useState("");
@@ -112,6 +118,12 @@ export function AddContactModal({
             : undefined,
         },
       });
+
+      await queryClient.invalidateQueries({ queryKey: ["crm", "entities"] });
+      await queryClient.invalidateQueries({ queryKey: ["crm", "entity", entityId] });
+      await queryClient.invalidateQueries({ queryKey: ["crm", "directory-contacts"] });
+      await queryClient.invalidateQueries({ queryKey: ["crm", "contacts"] });
+
       setToast({ type: "success", text: "Contact successfully created." });
       setTimeout(() => {
         setToast(null);
@@ -233,6 +245,8 @@ export function AddContactModal({
                   value={imageUrl}
                   onChange={setImageUrl}
                   className="mt-1"
+                  clientId={sessionClientId}
+                  ownerUserId={userId}
                 />
               </div>
             </div>
@@ -328,9 +342,8 @@ export function AddContactModal({
       </CrmModalShell>
       {toast ? (
         <div
-          className={`fixed bottom-4 right-4 z-[250] rounded-xl border px-4 py-3 text-sm shadow-lg ${
-            toast.type === "success" ? "crm-toast-success" : "crm-toast-error"
-          }`}
+          className={`fixed bottom-4 right-4 z-[250] rounded-xl border px-4 py-3 text-sm shadow-lg ${toast.type === "success" ? "crm-toast-success" : "crm-toast-error"
+            }`}
         >
           {toast.text}
         </div>

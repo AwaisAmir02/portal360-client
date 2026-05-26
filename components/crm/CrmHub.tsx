@@ -76,6 +76,7 @@ import {
   Star,
   Trophy,
   Upload,
+  LinkIcon,
   UserRoundPlus,
   Users,
   Zap,
@@ -184,10 +185,11 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
   const entityIdFromUrl = searchParams.get("entity");
   const clientFilterForEntitiesTab = searchParams.get("client")?.trim() ?? null;
   const { createEntityContact, createStandaloneContact, updateEntityContact } = useCrmMutations();
-  const { data: entitiesData, refetch: refetchEntities } = useCrmEntities();
-  const { data: directoryContactRows = [] } = useCrmDirectoryContacts(isStaff);
-  const { data: leads = [] } = useCrmLeadsQuery();
-  const { data: clientRecordsData } = useQuery({
+  const { data: entitiesData, refetch: refetchEntities, isFetching: isFetchingEntities } = useCrmEntities();
+  const { data: directoryContactRows = [], refetch: refetchContacts, isFetching: isFetchingContacts } = useCrmDirectoryContacts(isStaff);
+  const { data: leadsData, refetch: refetchLeads, isFetching: isFetchingLeads } = useCrmLeadsQuery();
+  const leads = leadsData ?? [];
+  const { data: clientRecordsData, refetch: refetchClientRecords, isFetching: isFetchingClientRecords } = useQuery({
     queryKey: ["crm", "client-records"],
     queryFn: listClientRecords,
   });
@@ -1025,7 +1027,23 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
           {(section === "clients" ||
             section === "entities" ||
             section === "contacts" ||
-            section === "leads") && <CrmSectionHero activeSection={section} />}
+            section === "leads") && (
+              <CrmSectionHero
+                activeSection={section}
+                isFetching={
+                  (section === "clients" && isFetchingClientRecords) ||
+                  (section === "entities" && isFetchingEntities) ||
+                  (section === "contacts" && isFetchingContacts) ||
+                  (section === "leads" && isFetchingLeads)
+                }
+                refetch={() => {
+                  if (section === "clients") void refetchClientRecords();
+                  if (section === "entities") void refetchEntities();
+                  if (section === "contacts") void refetchContacts();
+                  if (section === "leads") void refetchLeads();
+                }}
+              />
+            )}
           {hubPrefs.showMetricsStrip &&
             stats.length > 0 &&
             section !== "overview" &&
@@ -1102,112 +1120,112 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                 </div>
               ) : null}
 
-      {viewingClientRecordId && (
-        <div className="absolute inset-0 z-[50] flex flex-col bg-background/95 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-200">
-          <div className="sticky top-0 z-10 flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/40 bg-background/90 px-4 py-2 backdrop-blur-md sm:h-16 sm:px-6">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-10 gap-2 rounded-xl border border-border/60 bg-card shadow-sm hover:bg-muted"
-              onClick={closeClientWorkspace}
-            >
-              <ChevronRight className="size-4 rotate-180" />
-              <span className="font-bold">Back</span>
-            </Button>
-            <div className="min-w-0 flex-1 px-2 text-center sm:text-left">
-              <p className="truncate text-sm font-semibold text-foreground">
-                {activeClientRecordPayload?.record?.clientName ?? "Client"}
-              </p>
-              <p className="truncate text-[11px] text-muted-foreground">
-                Client workspace · primary entity detail, timeline & contacts
-              </p>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              className="shrink-0 gap-1.5"
-              type="button"
-              onClick={() => setEditingClientRecordId(viewingClientRecordId)}
-            >
-              <Pencil className="size-3.5" />
-              Edit client
-            </Button>
-            {isStaff ? (
-              <Button
-                size="sm"
-                className="shrink-0 gap-1.5 bg-indigo-600 hover:bg-indigo-700"
-                type="button"
-                onClick={() => setAddEntityForClientRecordId(viewingClientRecordId)}
-              >
-                <Plus className="size-3.5" />
-                Add entity
-              </Button>
-            ) : null}
-          </div>
-          <div className="flex-1 overflow-hidden bg-background">
-            {activeClientRecordPayload?.record?.primaryEntityId?.trim() ? (
-              <EntityDetailWorkspace
-                scopedClientRecordId={viewingClientRecordId ?? null}
-                justCreated={lastCreatedEntityJustCreated}
-                onEditContact={(id) => {
-                  setEditContactEntityContextId(selectedEntityId);
-                  setEditContactId(id);
-                }}
-                onRequestAddContact={() => {
-                  if (selectedEntityId) {
-                    setContactEntityId(selectedEntityId);
-                    setOpenAddContact(true);
-                  }
-                }}
-              />
-            ) : (
-              <div className="flex flex-col items-center justify-center gap-4 px-6 py-16 text-center">
-                <p className="max-w-md text-sm text-muted-foreground">
-                  No primary entity is linked yet. Edit this client and assign a primary entity to load the full workspace (tasks, notes, meetings, portal access).
-                </p>
-                <Button type="button" onClick={() => setEditingClientRecordId(viewingClientRecordId)}>
-                  Edit client record
-                </Button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+              {viewingClientRecordId && (
+                <div className="absolute inset-0 z-[50] flex flex-col bg-background/95 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-200">
+                  <div className="sticky top-0 z-10 flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border/40 bg-background/90 px-4 py-2 backdrop-blur-md sm:h-16 sm:px-6">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-10 gap-2 rounded-xl border border-border/60 bg-card shadow-sm hover:bg-muted"
+                      onClick={closeClientWorkspace}
+                    >
+                      <ChevronRight className="size-4 rotate-180" />
+                      <span className="font-bold">Back</span>
+                    </Button>
+                    <div className="min-w-0 flex-1 px-2 text-center sm:text-left">
+                      <p className="truncate text-sm font-semibold text-foreground">
+                        {activeClientRecordPayload?.record?.clientName ?? "Client"}
+                      </p>
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        Client workspace · primary entity detail, timeline & contacts
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="shrink-0 gap-1.5"
+                      type="button"
+                      onClick={() => setEditingClientRecordId(viewingClientRecordId)}
+                    >
+                      <Pencil className="size-3.5" />
+                      Edit client
+                    </Button>
+                    {isStaff ? (
+                      <Button
+                        size="sm"
+                        className="shrink-0 gap-1.5 bg-indigo-600 hover:bg-indigo-700"
+                        type="button"
+                        onClick={() => setAddEntityForClientRecordId(viewingClientRecordId)}
+                      >
+                        <Plus className="size-3.5" />
+                        Add entity
+                      </Button>
+                    ) : null}
+                  </div>
+                  <div className="flex-1 overflow-hidden bg-background">
+                    {activeClientRecordPayload?.record?.primaryEntityId?.trim() ? (
+                      <EntityDetailWorkspace
+                        scopedClientRecordId={viewingClientRecordId ?? null}
+                        justCreated={lastCreatedEntityJustCreated}
+                        onEditContact={(id) => {
+                          setEditContactEntityContextId(selectedEntityId);
+                          setEditContactId(id);
+                        }}
+                        onRequestAddContact={() => {
+                          if (selectedEntityId) {
+                            setContactEntityId(selectedEntityId);
+                            setOpenAddContact(true);
+                          }
+                        }}
+                      />
+                    ) : (
+                      <div className="flex flex-col items-center justify-center gap-4 px-6 py-16 text-center">
+                        <p className="max-w-md text-sm text-muted-foreground">
+                          No primary entity is linked yet. Edit this client and assign a primary entity to load the full workspace (tasks, notes, meetings, portal access).
+                        </p>
+                        <Button type="button" onClick={() => setEditingClientRecordId(viewingClientRecordId)}>
+                          Edit client record
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
-      {!viewingClientRecordId && viewingEntityId && (
-        <div className="absolute inset-0 z-[50] flex flex-col bg-background/95 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-200">
-          <div className="sticky top-0 z-10 flex h-16 items-center justify-between border-b border-border/40 bg-background/50 px-6 backdrop-blur-md">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-10 gap-2 rounded-xl border border-border/60 bg-white shadow-sm hover:bg-muted dark:bg-slate-900"
-              onClick={closeEntityDetail}
-            >
-              <ChevronRight className="size-4 rotate-180" />
-              <span className="font-bold">Back to List</span>
-            </Button>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest">Entity Workspace</span>
-              <Badge variant="outline" className="rounded-full bg-indigo-500/10 text-indigo-700">Live</Badge>
-            </div>
-          </div>
-          <div className="flex-1 overflow-hidden bg-background">
-            <EntityDetailWorkspace
-                justCreated={lastCreatedEntityJustCreated}
-                onEditContact={(id) => {
-                  setEditContactEntityContextId(selectedEntityId);
-                  setEditContactId(id);
-                }}
-                onRequestAddContact={() => {
-                  if (selectedEntityId) {
-                    setContactEntityId(selectedEntityId);
-                    setOpenAddContact(true);
-                  }
-                }}
-              />
-          </div>
-        </div>
-      )}
+              {!viewingClientRecordId && viewingEntityId && (
+                <div className="absolute inset-0 z-[50] flex flex-col bg-background/95 backdrop-blur-xl animate-in fade-in zoom-in-95 duration-200">
+                  <div className="sticky top-0 z-10 flex h-16 items-center justify-between border-b border-border/40 bg-background/50 px-6 backdrop-blur-md">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="h-10 gap-2 rounded-xl border border-border/60 bg-white shadow-sm hover:bg-muted dark:bg-slate-900"
+                      onClick={closeEntityDetail}
+                    >
+                      <ChevronRight className="size-4 rotate-180" />
+                      <span className="font-bold">Back to List</span>
+                    </Button>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest">Entity Workspace</span>
+                      <Badge variant="outline" className="rounded-full bg-indigo-500/10 text-indigo-700">Live</Badge>
+                    </div>
+                  </div>
+                  <div className="flex-1 overflow-hidden bg-background">
+                    <EntityDetailWorkspace
+                      justCreated={lastCreatedEntityJustCreated}
+                      onEditContact={(id) => {
+                        setEditContactEntityContextId(selectedEntityId);
+                        setEditContactId(id);
+                      }}
+                      onRequestAddContact={() => {
+                        if (selectedEntityId) {
+                          setContactEntityId(selectedEntityId);
+                          setOpenAddContact(true);
+                        }
+                      }}
+                    />
+                  </div>
+                </div>
+              )}
 
               {!viewingEntityId && !viewingClientRecordId && section === "clients" ? (
                 <div className="space-y-4">
@@ -1253,20 +1271,6 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                 />
               ) : null}
 
-      {!viewingEntityId && !viewingClientRecordId && section === "entities" ? (
-        <EntityManager
-          allowAddEntity={isStaff}
-          onViewEntity={(id) => openEntityDetail(id)}
-          onCreated={() => setLastCreatedEntityJustCreated(true)}
-          linkedClientRecordId={clientFilterForEntitiesTab}
-          onClearLinkedClientFilter={() => {
-            const next = new URLSearchParams(searchParams.toString());
-            next.delete("client");
-            const q = next.toString();
-            router.replace(q ? `${pathname}?${q}` : pathname, { scroll: false });
-          }}
-        />
-      ) : null}
 
               {section === "services" && isStaff ? (
                 <div className="mx-auto max-w-[1600px] animate-in fade-in slide-in-from-bottom-2 duration-300">
@@ -1563,33 +1567,43 @@ export function CrmHub({ section, leadsPanel = "pipeline" }: CrmHubProps) {
                                         </td>
                                       ) : null}
                                       <td className="text-right">
-                                        <div className="flex flex-wrap justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-                                          <Button size="sm" variant="outline" onClick={() => setViewContactId(c.id)}>
-                                            View
-                                          </Button>
-                                          <Button
-                                            size="sm"
-                                            variant="secondary"
-                                            onClick={() => {
-                                              setEditContactEntityContextId(resolveEntityIdForContact(c.id));
-                                              setEditContactId(c.id);
-                                            }}
-                                          >
-                                            Edit
-                                          </Button>
+                                        <div className="flex flex-wrap justify-end items-center gap-2" onClick={(e) => e.stopPropagation()}>
                                           {isStaff &&
                                             (c as { contactSource?: string }).contactSource === "directory" ? (
                                             <Button
                                               size="sm"
                                               variant="default"
+                                              className="h-8 gap-1 px-3 text-[11px] font-bold bg-indigo-600 hover:bg-indigo-700"
                                               onClick={() => {
                                                 setLinkContactId(c.id);
                                                 setLinkToEntityId("");
                                               }}
                                             >
+                                              <LinkIcon className="size-3" />
                                               Link
                                             </Button>
                                           ) : null}
+                                          <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-8 gap-1 px-3 text-[11px] font-bold border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-500/30 dark:text-indigo-300"
+                                            onClick={() => setViewContactId(c.id)}
+                                          >
+                                            <Eye className="size-3" />
+                                            Detail
+                                          </Button>
+                                          <Button
+                                            size="sm"
+                                            variant="secondary"
+                                            className="h-8 gap-1 px-3 text-[11px] font-bold"
+                                            onClick={() => {
+                                              setEditContactEntityContextId(resolveEntityIdForContact(c.id));
+                                              setEditContactId(c.id);
+                                            }}
+                                          >
+                                            <Pencil className="size-3" />
+                                            Edit
+                                          </Button>
                                         </div>
                                       </td>
                                     </tr>

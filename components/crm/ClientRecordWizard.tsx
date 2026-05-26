@@ -9,7 +9,8 @@ import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { qk } from "@/lib/query-keys";
-import { apiErrorMessage } from "@/lib/api-client";
+import { apiGet, apiErrorMessage } from "@/lib/api-client";
+import { unwrapApiData } from "@/lib/api-envelope";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectField } from "@/components/ui/select-field";
@@ -34,7 +35,7 @@ import {
 } from "@/lib/crm/options";
 import { AddEntityWizard } from "@/components/crm/AddEntityWizard";
 import { CrmModalShell } from "@/components/crm/modals/CrmModalShell";
-import { CrmSearchableSelect } from "@/components/crm/CrmSearchableSelect";
+import { CrmSearchableSelect, type CrmSearchableOption } from "@/components/crm/CrmSearchableSelect";
 import { GooglePlacesAddressInput } from "@/components/onboarding/GooglePlacesAddressInput";
 import {
   ANZSIC_2006_DIVISIONS,
@@ -68,6 +69,7 @@ import { cn } from "@/lib/utils";
 import { ImageUpload } from "@/components/ui/image-upload";
 import { useCustomFields, customValuesToArray } from "@/hooks/crm/use-custom-fields";
 import { CustomFieldInjector } from "@/components/crm/CustomFieldInjector";
+import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 
 const clientStatusOptions = ["Active", "Inactive", "On Hold", "Ceased", "Archived"] as const;
 const preferredChannelOptions = ["Email", "Phone", "Post", "Portal"] as const;
@@ -135,6 +137,8 @@ const manualSchema = z.object({
   newPrimaryPhone: z.string().optional(),
   newPrimaryHasPortal: z.boolean().default(false),
   newPrimaryPortalPassword: z.string().optional(),
+
+  customFieldValuesJson: z.string().optional(),
 });
 
 const inviteSchema = z.object({
@@ -177,6 +181,19 @@ function tagsFromCsv(raw?: string): string[] | undefined {
     .map((x) => x.trim())
     .filter(Boolean);
   return t.length ? Array.from(new Set(t)) : undefined;
+}
+
+function customFieldValuesFromJson(raw?: string): Array<{ fieldId: string; valueString?: string; valueNumber?: number; valueBoolean?: boolean }> | undefined {
+  if (!raw?.trim()) return undefined;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      return parsed.filter((item) => item && typeof item === "object" && item.fieldId);
+    }
+  } catch {
+    // Invalid JSON, return undefined
+  }
+  return undefined;
 }
 
 function buildPayload(
@@ -237,6 +254,7 @@ function buildPayload(
       amlRiskRatingDate: v.amlRiskRatingDate?.trim() || undefined,
       amlNotes: v.amlNotes?.trim() || undefined,
     },
+    customFieldValues: customFieldValuesFromJson(v.customFieldValuesJson),
   };
 }
 
@@ -302,7 +320,20 @@ export function ClientRecordWizard(props: {
   const isEditMode = Boolean(props.editRecordId?.trim());
   const isClientSelfServe = Boolean(props.inviteToken?.trim());
   const { handlePlanLimitError, PlanUpgradeModal: planUpgradeModal } = usePlanUpgradeModal();
+  const { data: sessionData } = usePortalSession({ enabled: !isClientSelfServe });
+  const { userId: sessionUserId } = derivePortalLabels(sessionData);
+  const sessionClientId = typeof sessionData?.clientRes?.data?.id === "string" ? sessionData.clientRes.data.id : undefined;
   const { data: hubPrefs } = useCrmHubPreferences(!isClientSelfServe);
+  const { data: tagsData } = useQuery({
+    queryKey: ["crm", "client-record-tags"],
+    queryFn: async () => {
+      const res = await apiGet("/api/crm-v2/client-records/tags");
+      return unwrapApiData<string[]>(res);
+    },
+    enabled: !isClientSelfServe,
+  });
+  const existingTags = useMemo(() => tagsData ?? [], [tagsData]);
+
   const tierOptions = useMemo(
     () =>
       isClientSelfServe ? [...DEFAULT_CLIENT_TIERS] : clientTierOptionsFromHubPrefs(hubPrefs),
@@ -376,6 +407,21 @@ export function ClientRecordWizard(props: {
       .map(([id, label]) => ({ id, label }))
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [directoryContacts, editRecord]);
+
+  const industryOptions = useMemo((): CrmSearchableOption[] => {
+    const out: CrmSearchableOption[] = [];
+    for (const div of divisions) {
+      for (const sub of div.subdivisions) {
+        out.push({
+          value: formatIndustryValue({ standard: industryStandard, code: sub.code, title: sub.title }),
+          label: `${div.code}${sub.code} — ${sub.title}`,
+          searchText: `${div.code} ${sub.code} ${div.title} ${sub.title}`,
+          group: `${div.code} — ${div.title}`,
+        });
+      }
+    }
+    return out;
+  }, [divisions, industryStandard]);
 
   const { createStandaloneContact } = useCrmMutations();
   const { fields: clientRecordFields } = useCustomFields("CLIENT_RECORD");
@@ -498,7 +544,20 @@ export function ClientRecordWizard(props: {
         });
         const token = res.token ?? "";
         if (token) form.setValue("token", token);
-        showToast({ type: "success", text: "Invite sent successfully." }, 5000);
+        showToast({ type: "success", text: "Invite sent successfully." }, 3000);
+        setTimeout(() => {
+          form.setValue("inviteEmail", "");
+          form.setValue("inviteFirstName", "");
+          form.setValue("inviteLastName", "");
+          form.setValue("token", "");
+          props.onCreated?.();
+        }, 1200);
+        showToast({ type: "success", text: "Invite sent successfully. Closing modal..." }, 5000);
+
+        // Wait 2 seconds before closing so the user can see the success message
+        setTimeout(() => {
+          props.onCreated?.({ keepOpen: false });
+        }, 2000);
         return;
       }
 
@@ -700,21 +759,12 @@ export function ClientRecordWizard(props: {
                           </div>
                           <div className="space-y-1.5">
                             <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Client Email Address</label>
-                            <div className="flex gap-2">
-                              <Input
-                                placeholder="client@example.com"
-                                type="email"
-                                {...form.register("inviteEmail")}
-                                className="h-11 rounded-xl"
-                              />
-                              <Button
-                                type="submit"
-                                disabled={busy}
-                                className="h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-6 font-bold text-white shadow-lg shadow-emerald-500/20"
-                              >
-                                {busy ? "Sending..." : "Send Invite"}
-                              </Button>
-                            </div>
+                            <Input
+                              placeholder="client@example.com"
+                              type="email"
+                              {...form.register("inviteEmail")}
+                              className="h-11 rounded-xl"
+                            />
                           </div>
                         </div>
                         {inviteToken && (
@@ -728,7 +778,7 @@ export function ClientRecordWizard(props: {
                 </Card>
               ) : (
                 <div className="grid gap-6">
-                  <Card className="overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
+                  <Card className="overflow-hidden rounded-2xl border-border/60 bg-card/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
                     <CardHeader className="px-5 py-4 bg-muted/20 dark:bg-white/5 border-b border-border/40">
                       <div className="flex items-center gap-2">
                         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
@@ -802,6 +852,8 @@ export function ClientRecordWizard(props: {
                           value={form.watch("imageUrl")}
                           onChange={(url) => form.setValue("imageUrl", url, { shouldValidate: true, shouldDirty: true })}
                           placeholder="Upload client logo or photo"
+                          clientId={sessionClientId}
+                          ownerUserId={sessionUserId}
                         />
                       </div>
 
@@ -832,60 +884,14 @@ export function ClientRecordWizard(props: {
                       <div className="space-y-1.5">
                         <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Industry</label>
                         <div className="grid grid-cols-1 gap-2">
-                          <div className="grid grid-cols-2 gap-2">
-                            <SelectField
-                              value={industryDivision}
-                              onChange={(e) => setIndustryDivision(e.target.value)}
-                              className="h-10 rounded-xl"
-                              aria-label="Industry division"
-                            >
-                              {divisions.map((d) => (
-                                <option key={d.code} value={d.code}>
-                                  {d.code} — {d.title}
-                                </option>
-                              ))}
-                            </SelectField>
-                            <SelectField
-                              value={(() => {
-                                const parsed = parseIndustryValue(form.watch("industry"));
-                                return parsed.code ? `${parsed.code}` : "";
-                              })()}
-                              onChange={(e) => {
-                                const code = e.target.value;
-                                if (!code) {
-                                  form.setValue("industry", "");
-                                  return;
-                                }
-                                const div = divisions.find((d) => d.code === industryDivision) ?? divisions[0];
-                                const sub = div?.subdivisions.find((s) => s.code === code);
-                                if (!sub) return;
-                                form.setValue("industry", formatIndustryValue({ standard: industryStandard, code: sub.code, title: sub.title }));
-                              }}
-                              className="h-10 rounded-xl"
-                              aria-label="Industry subdivision"
-                            >
-                              <option value="">(optional)</option>
-                              {/* Keep existing legacy value selectable if it doesn't match our code list. */}
-                              {(() => {
-                                const parsed = parseIndustryValue(form.watch("industry"));
-                                if (!parsed.code || !parsed.title) return null;
-                                const exists = divisions.some((d) =>
-                                  d.subdivisions.some((s) => s.code === parsed.code && s.title === parsed.title),
-                                );
-                                if (exists) return null;
-                                return (
-                                  <option value={parsed.code}>
-                                    {parsed.code} — {parsed.title} (legacy)
-                                  </option>
-                                );
-                              })()}
-                              {(divisions.find((d) => d.code === industryDivision)?.subdivisions ?? []).map((s) => (
-                                <option key={s.code} value={s.code}>
-                                  {s.code} — {s.title}
-                                </option>
-                              ))}
-                            </SelectField>
-                          </div>
+                          <CrmSearchableSelect
+                            options={industryOptions}
+                            value={form.watch("industry") ?? ""}
+                            onValueChange={(v) => form.setValue("industry", v, { shouldDirty: true, shouldValidate: true })}
+                            placeholder="Select industry..."
+                            searchPlaceholder="Search industries or codes…"
+                            triggerClassName="h-10 rounded-xl"
+                          />
                           <p className="text-[10px] text-muted-foreground italic">
                             {isClientSelfServe
                               ? "Pick the industry that best describes your household or group (optional)."
@@ -922,36 +928,20 @@ export function ClientRecordWizard(props: {
                             ))}
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <Input
-                              value={tagInput}
-                              onChange={(e) => setTagInput(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                  e.preventDefault();
-                                  const val = tagInput.trim();
-                                  if (val && !tags.includes(val)) {
-                                    setTags(prev => [...prev, val]);
-                                    setTagInput("");
-                                  }
-                                }
-                              }}
-                              placeholder="Type tag and press Enter..."
-                              className="h-10 w-full max-w-[240px] shrink-0 rounded-xl sm:max-w-xs"
-                            />
-                            <Button
-                              type="button"
-                              variant="outline"
-                              className="h-10 shrink-0 px-3 rounded-xl border-dashed border-indigo-300 text-indigo-600 hover:bg-indigo-50"
-                              onClick={() => {
-                                const val = tagInput.trim();
+                            <CrmSearchableSelect
+                              options={existingTags.map(t => ({ value: t, label: t }))}
+                              value=""
+                              onValueChange={(val) => {
                                 if (val && !tags.includes(val)) {
                                   setTags(prev => [...prev, val]);
-                                  setTagInput("");
                                 }
                               }}
-                            >
-                              Add
-                            </Button>
+                              placeholder="Select or type to add tag..."
+                              searchPlaceholder="Search tags or create new…"
+                              allowCreate
+                              createLabel="Add tag"
+                              triggerClassName="h-10 w-full max-w-[320px] rounded-xl"
+                            />
                           </div>
                         </div>
                       ) : null}
@@ -970,7 +960,7 @@ export function ClientRecordWizard(props: {
               exit={{ opacity: 0, x: -20 }}
               className="space-y-6"
             >
-              <Card className="overflow-hidden rounded-2xl border-border/60 bg-white/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
+              <Card className="overflow-hidden rounded-2xl border-border/60 bg-card/40 shadow-sm backdrop-blur-md dark:border-white/10 dark:bg-neutral-950/60">
                 <CardHeader className="px-5 py-4 bg-muted/20 dark:bg-white/5 border-b border-border/40">
                   <div className="flex items-center gap-2">
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
@@ -1385,7 +1375,8 @@ export function ClientRecordWizard(props: {
 
       {/* Footer Controls (inside modal, not fixed to viewport) */}
       {step < 4 && !(isEditMode && (editLoading || editError)) && (
-        <div className="sticky bottom-0 z-20 -mx-6 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border/40 bg-white/80 p-4 backdrop-blur-md dark:bg-neutral-950/80">
+        <div className="sticky bottom-0 z-20 -mx-6 mt-6 mb-[-1] flex flex-wrap items-center justify-between gap-3 border-t border-border/40 bg-white/80 p-4 backdrop-blur-md dark:bg-neutral-950/80">
+        // {/* <div className="sticky bottom-0 z-20 -mx-6 mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border/40 bg-card/80 p-4 backdrop-blur-md dark:bg-neutral-950/80"> */}
           <div className="flex items-center gap-2">
             {step > 0 && !(isEditMode && step === 1) && (
               <Button
@@ -1435,6 +1426,8 @@ export function ClientRecordWizard(props: {
         </div>
       )}
 
+
+
       {toast && (
         <div
           className={cn(
@@ -1449,6 +1442,7 @@ export function ClientRecordWizard(props: {
         </div>
       )}
       {planUpgradeModal}
+
     </form>
   );
 }

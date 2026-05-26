@@ -76,7 +76,7 @@ export function CrmModalShell({
                 <X className="size-4" />
               </button>
             </div>
-            <div className={cn("overflow-y-auto px-5 py-4", bodyClassName ?? "max-h-[72vh] space-y-4")}>{children}</div>
+            <div className={cn("overflow-y-auto px-5 pt-4", bodyClassName ?? "max-h-[72vh] space-y-4")}>{children}</div>
             {footer ? <div className="flex items-center justify-end gap-2 border-t border-border/60 bg-muted/20 px-5 py-3 dark:border-white/10">{footer}</div> : null}
           </motion.div>
         </motion.div>

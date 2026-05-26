@@ -7,7 +7,6 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
-
 import { apiErrorMessage, apiGet, apiPost, storePortalTokens } from "@/lib/api-client";
 import { portalSessionQueryKey } from "@/hooks/use-portal-session";
 import type { ApiSuccessEnvelope } from "@/lib/api-envelope";
@@ -15,7 +14,7 @@ import { unwrapApiData } from "@/lib/api-envelope";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
-import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Loader2, LogIn } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { GOOGLE_WEB_CLIENT_ID } from "@/lib/google-auth";
 import { linkedAccountAuthMessage } from "@/lib/linked-account-message";
@@ -77,9 +76,9 @@ async function postLogin(body: { email: string; password: string }) {
   if (!response.ok) {
     const message =
       payload &&
-      typeof payload === "object" &&
-      "message" in payload &&
-      typeof (payload as { message?: unknown }).message === "string"
+        typeof payload === "object" &&
+        "message" in payload &&
+        typeof (payload as { message?: unknown }).message === "string"
         ? (payload as { message: string }).message
         : "Login failed";
     throw {
@@ -151,9 +150,9 @@ function getSignInErrorMessage(err: unknown): string {
       : undefined;
   const errPayload =
     details &&
-    typeof details === "object" &&
-    details !== null &&
-    "error" in details
+      typeof details === "object" &&
+      details !== null &&
+      "error" in details
       ? (details as { error?: { type?: string; code?: string } }).error
       : undefined;
   const isDbSchemaDrift =
@@ -193,6 +192,7 @@ export function SignInClient() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [createAccountLoading, setCreateAccountLoading] = useState(false);
   const [xeroLoading, setXeroLoading] = useState(false);
 
   const [twoFactorToken, setTwoFactorToken] = useState<string | null>(null);
@@ -786,9 +786,19 @@ export function SignInClient() {
                 <Button
                   type="submit"
                   disabled={loading}
-                  className="h-12 w-full shrink-0 rounded-xl bg-[#6366F1] px-8 text-base font-semibold text-white shadow-md shadow-[#6366F1]/25 hover:bg-[#5558E3]"
+                  className="h-12 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#6366F1] px-8 text-base font-semibold text-white shadow-md shadow-[#6366F1]/25 hover:bg-[#5558E3] transition-colors"
                 >
-                  {loading ? "Signing in…" : "Sign in"}
+                  {loading ? (
+                    <>
+                      <Loader2 className="size-5 animate-spin" />
+                      Signing in…
+                    </>
+                  ) : (
+                    <>
+                      <LogIn className="size-5" />
+                      Sign in
+                    </>
+                  )}
                 </Button>
 
                 <Button
@@ -801,25 +811,33 @@ export function SignInClient() {
                   Forgot password?
                 </Button>
               </div>
-           
+
 
               <div className="mt-6 rounded-2xl border border-dashed border-border/70 bg-muted/25 p-5 text-center dark:border-white/15 dark:bg-white/[0.04]">
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">
                   New to Portal 360?
                 </p>
 
-                <motion.div
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.96 }}
-                  className="mt-3"
+                <motion.button
+                  type="button"
+                  whileHover={{ scale: createAccountLoading ? 1 : 1.02 }}
+                  whileTap={{ scale: createAccountLoading ? 1 : 0.96 }}
+                  className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white shadow-md shadow-[#6366F1]/20 transition-colors hover:bg-[#5558E3] disabled:opacity-70 disabled:cursor-not-allowed"
+                  disabled={createAccountLoading}
+                  onClick={() => {
+                    setCreateAccountLoading(true);
+                    router.push(createAccountHref);
+                  }}
                 >
-                  <Link
-                    href={createAccountHref}
-                    className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-[#6366F1] px-4 text-sm font-semibold text-white shadow-md shadow-[#6366F1]/20 transition-colors hover:bg-[#5558E3]"
-                  >
-                    Create an account
-                  </Link>
-                </motion.div>
+                  {createAccountLoading ? (
+                    <>
+                      <Loader2 className="size-4 animate-spin" />
+                      Getting started…
+                    </>
+                  ) : (
+                    "Create an account"
+                  )}
+                </motion.button>
 
                 <p className="mt-2 text-xs text-muted-foreground">
                   Same workspace as sign-in — pick a plan on the next step.

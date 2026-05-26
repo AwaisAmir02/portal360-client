@@ -246,6 +246,12 @@ export function TaskManagementView({
   const [deleteConfirmTask, setDeleteConfirmTask] = React.useState<PortalTask | null>(null);
   const [toast, setToast] = React.useState<{ type: "success" | "error"; text: string } | null>(null);
 
+
+  const showToast = (next: { type: "success" | "error"; text: string }, ms = 3200) => {
+    setToast(next);
+    setTimeout(() => setToast(null), ms);
+  };
+
   // Default due date to today when modal opens
   // React.useEffect(() => {
   //   if (createTaskOpen && !newTaskDueDate) {
@@ -275,10 +281,11 @@ export function TaskManagementView({
       setCreateWsOpen(false);
     } catch (error) {
       if (isPlanLimitError(error)) {
-        createWs.reset();
-        setPlanUpgradeReason(apiErrorMessage(error));
-        setPlanUpgradeOpen(true);
-        setCreateWsOpen(false);
+        // createWs.reset();
+        showToast({ type: "error", text: "Worksheet limit reached. Please upgrade your plan." });
+        // setPlanUpgradeReason(apiErrorMessage(error));
+        // setPlanUpgradeOpen(true);
+        // setCreateWsOpen(false);
         return;
       }
       setCreateWsError(apiErrorMessage(error));
@@ -794,7 +801,7 @@ export function TaskManagementView({
             </label>
             <label className="space-y-1.5">
               <p className="text-sm font-medium">Worksheet name</p>
-              <Input placeholder="e.g. Operations" value={newWsName} onChange={(e) => setNewWsName(e.target.value)} />
+              <Input className="mb-2" placeholder="e.g. Operations" value={newWsName} onChange={(e) => setNewWsName(e.target.value)} />
             </label>
             {createWsError
               ? <p className="text-sm text-destructive">{createWsError}</p>

@@ -14,6 +14,8 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { getClientRecord } from "@/lib/crm/api";
 import { apiErrorMessage } from "@/lib/api-client";
+import { isPlanLimitError } from "@/lib/limit-errors";
+import { PlanUpgradeModal } from "@/components/billing/PlanUpgradeModal";
 import { derivePortalLabels, usePortalSession } from "@/hooks/use-portal-session";
 import { useWorksheetsListQuery } from "@/hooks/use-worksheets-list";
 import { useCreateWorksheetMutation } from "@/hooks/use-create-worksheet";
@@ -374,6 +376,8 @@ export function EntityDetailWorkspace({
   const [activityTitle, setActivityTitle] = useState("");
   const [activityType, setActivityType] = useState<"TASK" | "MEETING" | "NOTE" | "EMAIL_LOG">("NOTE");
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [planUpgradeOpen, setPlanUpgradeOpen] = useState(false);
+  const [planUpgradeReason, setPlanUpgradeReason] = useState<string | null>(null);
   const [entitySwitcherOpen, setEntitySwitcherOpen] = useState(false);
   const [entitySwitcherSearch, setEntitySwitcherSearch] = useState("");
   const [editEntityOpen, setEditEntityOpen] = useState(false);
@@ -576,6 +580,12 @@ export function EntityDetailWorkspace({
       setTimeout(() => setToast(null), 2400);
       router.push(`/tasks?q=${encodeURIComponent(entityDisplayName)}`);
     } catch (err) {
+      if (isPlanLimitError(err)) {
+        createWorksheet.reset();
+        setPlanUpgradeReason(apiErrorMessage(err));
+        setPlanUpgradeOpen(true);
+        return;
+      }
       setToast({ type: "error", text: apiErrorMessage(err) });
       setTimeout(() => setToast(null), 4000);
     }
@@ -662,7 +672,7 @@ export function EntityDetailWorkspace({
                   className={cn(
                     "rounded-full text-[10px] font-bold uppercase",
                     entity.status === "ACTIVE" &&
-                      "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200",
+                    "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200",
                   )}
                 >
                   {entity.status}
@@ -695,7 +705,7 @@ export function EntityDetailWorkspace({
               <Button
                 type="button"
                 variant="outline"
-                className="h-10 rounded-xl border-border/60 bg-background/80 px-4 text-sm font-semibold shadow-sm backdrop-blur-sm dark:bg-slate-950/50"
+                className="h-9 rounded-xl border-border/60 bg-background/80 px-4 text-sm font-semibold shadow-sm backdrop-blur-sm dark:bg-slate-950/50"
                 onClick={() => setEditEntityOpen(true)}
               >
                 <Pencil className="mr-2 size-4 text-indigo-500" /> Edit
@@ -703,7 +713,7 @@ export function EntityDetailWorkspace({
             ) : null}
             <Button
               variant="outline"
-              className="h-10 rounded-xl border-border/60 bg-background/80 px-4 text-sm font-semibold shadow-sm backdrop-blur-sm dark:bg-slate-950/50"
+              className="h-9 rounded-xl border-border/60 bg-background/80 px-4 text-sm font-semibold shadow-sm backdrop-blur-sm dark:bg-slate-950/50"
               onClick={() => setEntitySwitcherOpen(true)}
             >
               <Users className="mr-2 size-4 text-indigo-500" /> Switch
@@ -714,7 +724,7 @@ export function EntityDetailWorkspace({
                 title="Opens Productivity Centre — when creating a worksheet, choose this entity so the title starts with “Entity / …”"
                 className={cn(
                   buttonVariants({ variant: "default", size: "lg" }),
-                  "inline-flex h-10 rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 hover:bg-indigo-700",
+                  "inline-flex h-9 rounded-xl bg-indigo-600 px-5 text-sm font-semibold text-white shadow-md shadow-indigo-500/20 hover:bg-indigo-700",
                 )}
               >
                 <Plus className="mr-2 size-4" /> Tasks
@@ -724,7 +734,7 @@ export function EntityDetailWorkspace({
               <Button
                 type="button"
                 variant="outline"
-                className="h-10 rounded-xl border-indigo-500/30 bg-background/80 px-4 text-sm font-semibold text-indigo-700 shadow-sm dark:bg-slate-950/50 dark:text-indigo-300"
+                className="h-9 rounded-xl border-indigo-500/30 bg-background/80 px-4 text-sm font-semibold text-indigo-700 shadow-sm dark:bg-slate-950/50 dark:text-indigo-300"
                 disabled={createWorksheet.isPending}
                 onClick={() => void createEntityWorkspace()}
               >
@@ -1047,403 +1057,403 @@ export function EntityDetailWorkspace({
               </aside>
             </div>
             <div className="hidden">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {[
-                { label: "Active worksheet tasks", value: activeTasksOpen, icon: Clock, color: "text-blue-600", bg: "bg-blue-500/15" },
-                { label: "Overdue", value: overdueTaskCount, icon: AlertTriangle, color: "text-red-600", bg: "bg-red-500/15" },
-                { label: "Approvals pending", value: pendingClientApprovals, icon: CheckCircle2, color: "text-amber-600", bg: "bg-amber-500/15" },
-                { label: "Outstanding balance", value: outstandingBalanceDisplay, icon: Wallet, color: "text-emerald-600", bg: "bg-emerald-500/15" },
-              ].map((stat, i) => (
-                <Card key={i} className="rounded-2xl border-border/50 shadow-sm">
-                  <CardContent className="flex items-center gap-4 p-5">
-                    <div className={cn("flex h-11 w-11 items-center justify-center rounded-xl", stat.bg)}>
-                      <stat.icon className={cn("size-5", stat.color)} />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{stat.label}</p>
-                      <p className="text-2xl font-bold tabular-nums tracking-tight text-foreground">{stat.value}</p>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-
-            {isStaff && entityWorksheets.length === 0 ? (
-              <div className="rounded-xl border border-amber-500/40 bg-amber-500/[0.08] px-4 py-3 text-sm dark:bg-amber-500/10">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <p className="font-semibold text-amber-950 dark:text-amber-100">Workspace not linked yet</p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="rounded-xl bg-indigo-600 font-semibold text-white hover:bg-indigo-700"
-                    disabled={!entityDisplayName || createWorksheet.isPending}
-                    onClick={() => void createEntityWorkspace()}
-                  >
-                    {createWorksheet.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Plus className="mr-2 size-4" />}
-                    Create workspace
-                  </Button>
-                </div>
-                <p className="mt-1 text-muted-foreground">
-                  Each worksheet title should start with{" "}
-                  <code className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium">
-                    {entityDisplayName ? `${entityDisplayName} / …` : "EntityName / …"}
-                  </code>
-                  . Pick the entity when creating a worksheet in{" "}
-                  <Link href="/tasks" className="font-semibold text-indigo-600 underline underline-offset-2 dark:text-indigo-400">
-                    Tasks
-                  </Link>
-                  .
-                </p>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {[
+                  { label: "Active worksheet tasks", value: activeTasksOpen, icon: Clock, color: "text-blue-600", bg: "bg-blue-500/15" },
+                  { label: "Overdue", value: overdueTaskCount, icon: AlertTriangle, color: "text-red-600", bg: "bg-red-500/15" },
+                  { label: "Approvals pending", value: pendingClientApprovals, icon: CheckCircle2, color: "text-amber-600", bg: "bg-amber-500/15" },
+                  { label: "Outstanding balance", value: outstandingBalanceDisplay, icon: Wallet, color: "text-emerald-600", bg: "bg-emerald-500/15" },
+                ].map((stat, i) => (
+                  <Card key={i} className="rounded-2xl border-border/50 shadow-sm">
+                    <CardContent className="flex items-center gap-4 p-5">
+                      <div className={cn("flex h-11 w-11 items-center justify-center rounded-xl", stat.bg)}>
+                        <stat.icon className={cn("size-5", stat.color)} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">{stat.label}</p>
+                        <p className="text-2xl font-bold tabular-nums tracking-tight text-foreground">{stat.value}</p>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
               </div>
-            ) : null}
 
-            <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_280px] xl:items-start">
-              <div className="min-w-0 space-y-8">
-                <div className="grid gap-6 md:grid-cols-2">
-                  <Card className="rounded-2xl border-border/60 shadow-sm">
-                    <CardHeader className="border-b border-border/40 pb-3">
-                      <CardTitle className="text-xs font-bold uppercase tracking-wider text-indigo-600">Registration</CardTitle>
-                    </CardHeader>
-                    <CardContent className="pt-1">
-                      <DetailRow label="Legal Name" value={entity.entityName} icon={Building2} />
-                      <DetailRow label="Trading As" value={entity.tradingName} />
-                      <DetailRow label="ABN" value={entity.abn} icon={Globe} />
-                      <DetailRow label="ACN" value={entity.acn} icon={Landmark} />
-                      <DetailRow
-                        label="Incorp Date"
-                        value={entity.incorporationDate ? new Date(entity.incorporationDate).toLocaleDateString() : null}
-                        icon={Calendar}
-                      />
-                      <DetailRow label="Address" value={addressLine} icon={MapPin} />
-                    </CardContent>
-                  </Card>
-
-                  <Card className="rounded-2xl border-border/60 shadow-sm">
-                    <CardHeader className="border-b border-border/40 pb-3">
-                      <CardTitle className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-500">Tax & banking</CardTitle>
-                    </CardHeader>
-                    <CardContent className="pt-1">
-                      <DetailRow
-                        label="TFN"
-                        value={entity.tfn}
-                        icon={Shield}
-                        isProtected
-                        onRevealWithPassword={async (password) => {
-                          if (!selectedEntityId) return null;
-                          const res = (await revealProtectedField.mutateAsync({
-                            attachTo: "ENTITY",
-                            fieldKey: "tfn",
-                            entityId: selectedEntityId,
-                            password,
-                          })) as { value?: string | null };
-                          return res?.value ?? null;
-                        }}
-                      />
-                      <DetailRow
-                        label="AusKey"
-                        value={entity.ausKey}
-                        icon={KeyRound}
-                        isProtected
-                        onRevealWithPassword={async (password) => {
-                          if (!selectedEntityId) return null;
-                          const res = (await revealProtectedField.mutateAsync({
-                            attachTo: "ENTITY",
-                            fieldKey: "ausKey",
-                            entityId: selectedEntityId,
-                            password,
-                          })) as { value?: string | null };
-                          return res?.value ?? null;
-                        }}
-                      />
-                      <DetailRow label="Bank" value={entity.bankName} icon={Landmark} />
-                      <DetailRow label="BSB" value={entity.bsb} />
-                      <DetailRow label="Account #" value={entity.accountNumber} />
-                      <DetailRow label="BAS Frequency" value={entity.basFrequency} />
-                    </CardContent>
-                  </Card>
+              {isStaff && entityWorksheets.length === 0 ? (
+                <div className="rounded-xl border border-amber-500/40 bg-amber-500/[0.08] px-4 py-3 text-sm dark:bg-amber-500/10">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="font-semibold text-amber-950 dark:text-amber-100">Workspace not linked yet</p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="rounded-xl bg-indigo-600 font-semibold text-white hover:bg-indigo-700"
+                      disabled={!entityDisplayName || createWorksheet.isPending}
+                      onClick={() => void createEntityWorkspace()}
+                    >
+                      {createWorksheet.isPending ? <Loader2 className="mr-2 size-4 animate-spin" /> : <Plus className="mr-2 size-4" />}
+                      Create workspace
+                    </Button>
+                  </div>
+                  <p className="mt-1 text-muted-foreground">
+                    Each worksheet title should start with{" "}
+                    <code className="rounded bg-muted px-1.5 py-0.5 text-xs font-medium">
+                      {entityDisplayName ? `${entityDisplayName} / …` : "EntityName / …"}
+                    </code>
+                    . Pick the entity when creating a worksheet in{" "}
+                    <Link href="/tasks" className="font-semibold text-indigo-600 underline underline-offset-2 dark:text-indigo-400">
+                      Tasks
+                    </Link>
+                    .
+                  </p>
                 </div>
+              ) : null}
 
-                {entityCustomFieldRows.length > 0 ? (
-                  <Card className="rounded-2xl border border-indigo-500/20 bg-indigo-500/[0.04] shadow-sm dark:border-indigo-500/25 dark:bg-indigo-500/[0.07]">
+              <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_280px] xl:items-start">
+                <div className="min-w-0 space-y-8">
+                  <div className="grid gap-6 md:grid-cols-2">
+                    <Card className="rounded-2xl border-border/60 shadow-sm">
+                      <CardHeader className="border-b border-border/40 pb-3">
+                        <CardTitle className="text-xs font-bold uppercase tracking-wider text-indigo-600">Registration</CardTitle>
+                      </CardHeader>
+                      <CardContent className="pt-1">
+                        <DetailRow label="Legal Name" value={entity.entityName} icon={Building2} />
+                        <DetailRow label="Trading As" value={entity.tradingName} />
+                        <DetailRow label="ABN" value={entity.abn} icon={Globe} />
+                        <DetailRow label="ACN" value={entity.acn} icon={Landmark} />
+                        <DetailRow
+                          label="Incorp Date"
+                          value={entity.incorporationDate ? new Date(entity.incorporationDate).toLocaleDateString() : null}
+                          icon={Calendar}
+                        />
+                        <DetailRow label="Address" value={addressLine} icon={MapPin} />
+                      </CardContent>
+                    </Card>
+
+                    <Card className="rounded-2xl border-border/60 shadow-sm">
+                      <CardHeader className="border-b border-border/40 pb-3">
+                        <CardTitle className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-500">Tax & banking</CardTitle>
+                      </CardHeader>
+                      <CardContent className="pt-1">
+                        <DetailRow
+                          label="TFN"
+                          value={entity.tfn}
+                          icon={Shield}
+                          isProtected
+                          onRevealWithPassword={async (password) => {
+                            if (!selectedEntityId) return null;
+                            const res = (await revealProtectedField.mutateAsync({
+                              attachTo: "ENTITY",
+                              fieldKey: "tfn",
+                              entityId: selectedEntityId,
+                              password,
+                            })) as { value?: string | null };
+                            return res?.value ?? null;
+                          }}
+                        />
+                        <DetailRow
+                          label="AusKey"
+                          value={entity.ausKey}
+                          icon={KeyRound}
+                          isProtected
+                          onRevealWithPassword={async (password) => {
+                            if (!selectedEntityId) return null;
+                            const res = (await revealProtectedField.mutateAsync({
+                              attachTo: "ENTITY",
+                              fieldKey: "ausKey",
+                              entityId: selectedEntityId,
+                              password,
+                            })) as { value?: string | null };
+                            return res?.value ?? null;
+                          }}
+                        />
+                        <DetailRow label="Bank" value={entity.bankName} icon={Landmark} />
+                        <DetailRow label="BSB" value={entity.bsb} />
+                        <DetailRow label="Account #" value={entity.accountNumber} />
+                        <DetailRow label="BAS Frequency" value={entity.basFrequency} />
+                      </CardContent>
+                    </Card>
+                  </div>
+
+                  {entityCustomFieldRows.length > 0 ? (
+                    <Card className="rounded-2xl border border-indigo-500/20 bg-indigo-500/[0.04] shadow-sm dark:border-indigo-500/25 dark:bg-indigo-500/[0.07]">
+                      <CardHeader className="border-b border-border/40 pb-3">
+                        <CardTitle className="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                          Custom fields
+                        </CardTitle>
+                        <p className="text-[11px] leading-relaxed text-muted-foreground">
+                          Values on this entity. Configure definitions in CRM Settings → Custom fields.
+                        </p>
+                      </CardHeader>
+                      <CardContent className="pt-1">
+                        {entityCustomFieldRows.map((cf) => (
+                          <DetailRow key={cf.id} label={cf.label} value={cf.value} />
+                        ))}
+                      </CardContent>
+                    </Card>
+                  ) : null}
+
+                  <Card className="overflow-hidden rounded-2xl border-border/60 shadow-sm">
+                    <CardHeader className="border-b border-border/40 bg-muted/20 pb-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Contacts</CardTitle>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-9 rounded-lg text-xs font-semibold"
+                          onClick={() => onRequestAddContact?.()}
+                        >
+                          <Plus className="mr-2 size-4" /> Add contact
+                        </Button>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="p-0">
+                      <table className="w-full text-sm">
+                        <thead className="bg-muted/40">
+                          <tr>
+                            <th className="px-6 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Name</th>
+                            <th className="px-6 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Role</th>
+                            <th className="px-6 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Portal</th>
+                            <th className="px-6 py-3 text-right text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border/40">
+                          {contactsSorted.map((c: any) => {
+                            const cfRows = Array.isArray(c.customFieldValues) ? c.customFieldValues : [];
+                            return (
+                              <Fragment key={c.id}>
+                                <tr
+                                  className="cursor-pointer transition-colors hover:bg-muted/20"
+                                  onClick={() => onEditContact?.(c.id)}
+                                >
+                                  <td className="px-6 py-4">
+                                    <p className="font-semibold text-foreground">
+                                      {c.firstName} {c.lastName}
+                                    </p>
+                                    <p className="text-xs text-muted-foreground">{c.email}</p>
+                                  </td>
+                                  <td className="px-6 py-4">
+                                    <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold uppercase text-muted-foreground">
+                                      {c.role || "Contact"}
+                                    </span>
+                                  </td>
+                                  <td className="px-6 py-4">
+                                    <Badge
+                                      variant={c.hasPortalAccess ? "default" : "outline"}
+                                      className={cn(
+                                        "rounded-full text-[10px] font-bold uppercase",
+                                        c.hasPortalAccess ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300" : "",
+                                      )}
+                                    >
+                                      {c.hasPortalAccess ? "Portal on" : "No portal"}
+                                    </Badge>
+                                  </td>
+                                  <td className="px-6 py-4 text-right">
+                                    <div className="flex flex-wrap justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+                                      {isStaff && c.email?.trim() && c.hasPortalAccess ? (
+                                        <Button
+                                          type="button"
+                                          size="sm"
+                                          variant="outline"
+                                          className="h-8 rounded-lg px-2 text-[11px] font-semibold"
+                                          disabled={portalSyncContactId === c.id && syncPortalLoginFromContact.isPending}
+                                          onClick={async () => {
+                                            setPortalSyncContactId(c.id);
+                                            try {
+                                              await syncPortalLoginFromContact.mutateAsync(c.id);
+                                              setToast({ type: "success", text: "Portal login synced from contact." });
+                                              setTimeout(() => setToast(null), 2800);
+                                            } catch (e) {
+                                              setToast({ type: "error", text: apiErrorMessage(e) });
+                                              setTimeout(() => setToast(null), 4500);
+                                            } finally {
+                                              setPortalSyncContactId(null);
+                                            }
+                                          }}
+                                        >
+                                          <RefreshCw
+                                            className={cn(
+                                              "mr-1 size-3.5",
+                                              portalSyncContactId === c.id && syncPortalLoginFromContact.isPending && "animate-spin",
+                                            )}
+                                          />
+                                          Sync
+                                        </Button>
+                                      ) : null}
+                                      <Button type="button" size="icon" variant="ghost" className="h-8 w-8 rounded-lg" onClick={() => onEditContact?.(c.id)}>
+                                        <Pencil className="size-4" />
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        size="icon"
+                                        variant="ghost"
+                                        className="h-8 w-8 rounded-lg"
+                                        title="Practice & portal"
+                                        onClick={() => onEditContact?.(c.id)}
+                                      >
+                                        <ShieldCheck className="size-4" />
+                                      </Button>
+                                    </div>
+                                  </td>
+                                </tr>
+                                {cfRows.length > 0 ? (
+                                  <tr className="bg-muted/25 hover:bg-muted/25 dark:bg-white/[0.02]">
+                                    <td colSpan={4} className="px-6 py-2.5">
+                                      <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                                        Contact custom fields
+                                      </p>
+                                      <dl className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs">
+                                        {cfRows.map((cf: { id: string; label: string; value: string | null }) => (
+                                          <div key={cf.id} className="flex max-w-full gap-1.5">
+                                            <dt className="shrink-0 font-semibold text-muted-foreground">{cf.label}:</dt>
+                                            <dd className="min-w-0 break-words font-medium text-foreground">{cf.value ?? "—"}</dd>
+                                          </div>
+                                        ))}
+                                      </dl>
+                                    </td>
+                                  </tr>
+                                ) : null}
+                              </Fragment>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </CardContent>
+                  </Card>
+
+                  <div className="flex flex-wrap gap-2 border-b border-border/40 pb-6">
+                    <Button variant="outline" size="sm" className="h-10 rounded-xl border-border/60 font-semibold" type="button">
+                      <Mail className="mr-2 size-4 text-indigo-500" />
+                      Email
+                    </Button>
+                    <Button variant="outline" size="sm" className="h-10 rounded-xl border-border/60 font-semibold" type="button">
+                      <BadgeDollarSign className="mr-2 size-4 text-emerald-600" />
+                      Billing
+                    </Button>
+                    {entityDisplayName ? (
+                      <Link
+                        href={`/tasks?q=${encodeURIComponent(entityDisplayName)}`}
+                        className={cn(
+                          buttonVariants({ variant: "outline", size: "sm" }),
+                          "h-10 rounded-xl border-border/60 font-semibold",
+                        )}
+                      >
+                        <ExternalLink className="mr-2 size-4" />
+                        Productivity Centre
+                      </Link>
+                    ) : null}
+                  </div>
+
+                  <EntityActivityComposerBar
+                    activityType={activityType}
+                    onActivityTypeChange={setActivityType}
+                    activityTitle={activityTitle}
+                    onActivityTitleChange={setActivityTitle}
+                    activityPlaceholder={activityPlaceholder}
+                    disabled={!selectedEntityId || createTimelineItem.isPending}
+                    isPosting={createTimelineItem.isPending}
+                    onPost={() => void postActivity()}
+                    footer={
+                      <>
+                        Worksheet execution tasks are on the{" "}
+                        <button
+                          type="button"
+                          className="font-semibold text-indigo-600 underline underline-offset-2 dark:text-indigo-400"
+                          onClick={() => setMainTab("tasks")}
+                        >
+                          Productivity tasks
+                        </button>{" "}
+                        tab.
+                      </>
+                    }
+                  />
+
+                  <Card className="rounded-2xl border-border/60 shadow-sm">
                     <CardHeader className="border-b border-border/40 pb-3">
-                      <CardTitle className="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
-                        Custom fields
-                      </CardTitle>
-                      <p className="text-[11px] leading-relaxed text-muted-foreground">
-                        Values on this entity. Configure definitions in CRM Settings → Custom fields.
+                      <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Timeline — all activity</CardTitle>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Newest first (sorted by date; ties broken consistently).
                       </p>
                     </CardHeader>
-                    <CardContent className="pt-1">
-                      {entityCustomFieldRows.map((cf) => (
-                        <DetailRow key={cf.id} label={cf.label} value={cf.value} />
-                      ))}
+                    <CardContent className="pt-4">
+                      {!timelineSorted.length ? (
+                        <div className="space-y-3 text-sm text-muted-foreground">
+                          <p>
+                            No CRM timeline entries yet — use <strong className="text-foreground">Add to CRM timeline</strong> above.
+                          </p>
+                          {entityTasks.length > 0 ? (
+                            <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/[0.06] px-4 py-3 text-xs dark:bg-indigo-500/10">
+                              <p>
+                                You have <strong className="text-foreground">{entityTasks.length}</strong> worksheet task
+                                {entityTasks.length === 1 ? "" : "s"} — open the{" "}
+                                <button
+                                  type="button"
+                                  className="font-semibold text-indigo-600 underline underline-offset-2 dark:text-indigo-400"
+                                  onClick={() => setMainTab("tasks")}
+                                >
+                                  Productivity tasks
+                                </button>{" "}
+                                tab to see them (separate from this CRM log).
+                              </p>
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : (
+                        <div>{timelineSorted.map((item) => (
+                          <TimelineEntryRow key={item.id} item={item} />
+                        ))}</div>
+                      )}
                     </CardContent>
                   </Card>
-                ) : null}
+                </div>
 
-                <Card className="overflow-hidden rounded-2xl border-border/60 shadow-sm">
-                  <CardHeader className="border-b border-border/40 bg-muted/20 pb-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Contacts</CardTitle>
+                <aside className="space-y-4 xl:sticky xl:top-6 xl:self-start">
+                  <Card className="rounded-2xl border border-border/60 bg-card/95 shadow-md backdrop-blur-sm dark:border-white/10 dark:bg-slate-900/60">
+                    <CardHeader className="border-b border-border/40 pb-3">
+                      <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                        At a glance
+                      </CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-3 pt-3 text-sm">
+                      <div className="flex justify-between gap-2 border-b border-border/30 pb-2">
+                        <span className="text-muted-foreground">Worksheets</span>
+                        <span className="font-bold tabular-nums text-foreground">{entityWorksheets.length}</span>
+                      </div>
+                      <div className="flex justify-between gap-2 border-b border-border/30 pb-2">
+                        <span className="text-muted-foreground">Tasks</span>
+                        <span className="font-bold tabular-nums text-foreground">{entityTasks.length}</span>
+                      </div>
+                      <div className="flex justify-between gap-2 border-b border-border/30 pb-2">
+                        <span className="text-muted-foreground">Contacts</span>
+                        <span className="font-bold tabular-nums text-foreground">{contactsSorted.length}</span>
+                      </div>
+                      {entity.incorporationDate ? (
+                        <div className="flex justify-between gap-2 border-b border-border/30 pb-2">
+                          <span className="text-muted-foreground">Incorporated</span>
+                          <span className="font-medium tabular-nums text-foreground">
+                            {new Date(entity.incorporationDate).toLocaleDateString()}
+                          </span>
+                        </div>
+                      ) : null}
+                      {entity.hourlyRate != null && String(entity.hourlyRate).trim() !== "" ? (
+                        <div className="flex justify-between gap-2">
+                          <span className="text-muted-foreground">Hourly rate</span>
+                          <span className="font-medium text-foreground">{String(entity.hourlyRate)}</span>
+                        </div>
+                      ) : null}
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
-                        className="h-9 rounded-lg text-xs font-semibold"
-                        onClick={() => onRequestAddContact?.()}
+                        className="mt-1 w-full rounded-xl font-semibold"
+                        onClick={() => setMainTab("structure")}
                       >
-                        <Plus className="mr-2 size-4" /> Add contact
+                        <GitBranch className="mr-2 size-4" />
+                        Entity structure
                       </Button>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="p-0">
-                    <table className="w-full text-sm">
-                      <thead className="bg-muted/40">
-                        <tr>
-                          <th className="px-6 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Name</th>
-                          <th className="px-6 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Role</th>
-                          <th className="px-6 py-3 text-left text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Portal</th>
-                          <th className="px-6 py-3 text-right text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border/40">
-                        {contactsSorted.map((c: any) => {
-                          const cfRows = Array.isArray(c.customFieldValues) ? c.customFieldValues : [];
-                          return (
-                            <Fragment key={c.id}>
-                              <tr
-                                className="cursor-pointer transition-colors hover:bg-muted/20"
-                                onClick={() => onEditContact?.(c.id)}
-                              >
-                                <td className="px-6 py-4">
-                                  <p className="font-semibold text-foreground">
-                                    {c.firstName} {c.lastName}
-                                  </p>
-                                  <p className="text-xs text-muted-foreground">{c.email}</p>
-                                </td>
-                                <td className="px-6 py-4">
-                                  <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold uppercase text-muted-foreground">
-                                    {c.role || "Contact"}
-                                  </span>
-                                </td>
-                                <td className="px-6 py-4">
-                                  <Badge
-                                    variant={c.hasPortalAccess ? "default" : "outline"}
-                                    className={cn(
-                                      "rounded-full text-[10px] font-bold uppercase",
-                                      c.hasPortalAccess ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300" : "",
-                                    )}
-                                  >
-                                    {c.hasPortalAccess ? "Portal on" : "No portal"}
-                                  </Badge>
-                                </td>
-                                <td className="px-6 py-4 text-right">
-                                  <div className="flex flex-wrap justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
-                                    {isStaff && c.email?.trim() && c.hasPortalAccess ? (
-                                      <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="outline"
-                                        className="h-8 rounded-lg px-2 text-[11px] font-semibold"
-                                        disabled={portalSyncContactId === c.id && syncPortalLoginFromContact.isPending}
-                                        onClick={async () => {
-                                          setPortalSyncContactId(c.id);
-                                          try {
-                                            await syncPortalLoginFromContact.mutateAsync(c.id);
-                                            setToast({ type: "success", text: "Portal login synced from contact." });
-                                            setTimeout(() => setToast(null), 2800);
-                                          } catch (e) {
-                                            setToast({ type: "error", text: apiErrorMessage(e) });
-                                            setTimeout(() => setToast(null), 4500);
-                                          } finally {
-                                            setPortalSyncContactId(null);
-                                          }
-                                        }}
-                                      >
-                                        <RefreshCw
-                                          className={cn(
-                                            "mr-1 size-3.5",
-                                            portalSyncContactId === c.id && syncPortalLoginFromContact.isPending && "animate-spin",
-                                          )}
-                                        />
-                                        Sync
-                                      </Button>
-                                    ) : null}
-                                    <Button type="button" size="icon" variant="ghost" className="h-8 w-8 rounded-lg" onClick={() => onEditContact?.(c.id)}>
-                                      <Pencil className="size-4" />
-                                    </Button>
-                                    <Button
-                                      type="button"
-                                      size="icon"
-                                      variant="ghost"
-                                      className="h-8 w-8 rounded-lg"
-                                      title="Practice & portal"
-                                      onClick={() => onEditContact?.(c.id)}
-                                    >
-                                      <ShieldCheck className="size-4" />
-                                    </Button>
-                                  </div>
-                                </td>
-                              </tr>
-                              {cfRows.length > 0 ? (
-                                <tr className="bg-muted/25 hover:bg-muted/25 dark:bg-white/[0.02]">
-                                  <td colSpan={4} className="px-6 py-2.5">
-                                    <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-                                      Contact custom fields
-                                    </p>
-                                    <dl className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs">
-                                      {cfRows.map((cf: { id: string; label: string; value: string | null }) => (
-                                        <div key={cf.id} className="flex max-w-full gap-1.5">
-                                          <dt className="shrink-0 font-semibold text-muted-foreground">{cf.label}:</dt>
-                                          <dd className="min-w-0 break-words font-medium text-foreground">{cf.value ?? "—"}</dd>
-                                        </div>
-                                      ))}
-                                    </dl>
-                                  </td>
-                                </tr>
-                              ) : null}
-                            </Fragment>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </CardContent>
-                </Card>
-
-              <div className="flex flex-wrap gap-2 border-b border-border/40 pb-6">
-                  <Button variant="outline" size="sm" className="h-10 rounded-xl border-border/60 font-semibold" type="button">
-                    <Mail className="mr-2 size-4 text-indigo-500" />
-                    Email
-                  </Button>
-                  <Button variant="outline" size="sm" className="h-10 rounded-xl border-border/60 font-semibold" type="button">
-                    <BadgeDollarSign className="mr-2 size-4 text-emerald-600" />
-                    Billing
-                  </Button>
-                  {entityDisplayName ? (
-                    <Link
-                      href={`/tasks?q=${encodeURIComponent(entityDisplayName)}`}
-                      className={cn(
-                        buttonVariants({ variant: "outline", size: "sm" }),
-                        "h-10 rounded-xl border-border/60 font-semibold",
-                      )}
-                    >
-                      <ExternalLink className="mr-2 size-4" />
-                      Productivity Centre
-                    </Link>
-                  ) : null}
-                </div>
-
-              <EntityActivityComposerBar
-                activityType={activityType}
-                onActivityTypeChange={setActivityType}
-                activityTitle={activityTitle}
-                onActivityTitleChange={setActivityTitle}
-                activityPlaceholder={activityPlaceholder}
-                disabled={!selectedEntityId || createTimelineItem.isPending}
-                isPosting={createTimelineItem.isPending}
-                onPost={() => void postActivity()}
-                footer={
-                  <>
-                    Worksheet execution tasks are on the{" "}
-                    <button
-                      type="button"
-                      className="font-semibold text-indigo-600 underline underline-offset-2 dark:text-indigo-400"
-                      onClick={() => setMainTab("tasks")}
-                    >
-                      Productivity tasks
-                    </button>{" "}
-                    tab.
-                  </>
-                }
-              />
-
-                <Card className="rounded-2xl border-border/60 shadow-sm">
-                  <CardHeader className="border-b border-border/40 pb-3">
-                    <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Timeline — all activity</CardTitle>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Newest first (sorted by date; ties broken consistently).
-                    </p>
-                  </CardHeader>
-                  <CardContent className="pt-4">
-                    {!timelineSorted.length ? (
-                      <div className="space-y-3 text-sm text-muted-foreground">
-                        <p>
-                          No CRM timeline entries yet — use <strong className="text-foreground">Add to CRM timeline</strong> above.
-                        </p>
-                        {entityTasks.length > 0 ? (
-                          <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/[0.06] px-4 py-3 text-xs dark:bg-indigo-500/10">
-                            <p>
-                              You have <strong className="text-foreground">{entityTasks.length}</strong> worksheet task
-                              {entityTasks.length === 1 ? "" : "s"} — open the{" "}
-                              <button
-                                type="button"
-                                className="font-semibold text-indigo-600 underline underline-offset-2 dark:text-indigo-400"
-                                onClick={() => setMainTab("tasks")}
-                              >
-                                Productivity tasks
-                              </button>{" "}
-                              tab to see them (separate from this CRM log).
-                            </p>
-                          </div>
-                        ) : null}
-                      </div>
-                    ) : (
-                      <div>{timelineSorted.map((item) => (
-                        <TimelineEntryRow key={item.id} item={item} />
-                      ))}</div>
-                    )}
-                  </CardContent>
-                </Card>
+                    </CardContent>
+                  </Card>
+                </aside>
               </div>
-
-              <aside className="space-y-4 xl:sticky xl:top-6 xl:self-start">
-                <Card className="rounded-2xl border border-border/60 bg-card/95 shadow-md backdrop-blur-sm dark:border-white/10 dark:bg-slate-900/60">
-                  <CardHeader className="border-b border-border/40 pb-3">
-                    <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                      At a glance
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-3 pt-3 text-sm">
-                    <div className="flex justify-between gap-2 border-b border-border/30 pb-2">
-                      <span className="text-muted-foreground">Worksheets</span>
-                      <span className="font-bold tabular-nums text-foreground">{entityWorksheets.length}</span>
-                    </div>
-                    <div className="flex justify-between gap-2 border-b border-border/30 pb-2">
-                      <span className="text-muted-foreground">Tasks</span>
-                      <span className="font-bold tabular-nums text-foreground">{entityTasks.length}</span>
-                    </div>
-                    <div className="flex justify-between gap-2 border-b border-border/30 pb-2">
-                      <span className="text-muted-foreground">Contacts</span>
-                      <span className="font-bold tabular-nums text-foreground">{contactsSorted.length}</span>
-                    </div>
-                    {entity.incorporationDate ? (
-                      <div className="flex justify-between gap-2 border-b border-border/30 pb-2">
-                        <span className="text-muted-foreground">Incorporated</span>
-                        <span className="font-medium tabular-nums text-foreground">
-                          {new Date(entity.incorporationDate).toLocaleDateString()}
-                        </span>
-                      </div>
-                    ) : null}
-                    {entity.hourlyRate != null && String(entity.hourlyRate).trim() !== "" ? (
-                      <div className="flex justify-between gap-2">
-                        <span className="text-muted-foreground">Hourly rate</span>
-                        <span className="font-medium text-foreground">{String(entity.hourlyRate)}</span>
-                      </div>
-                    ) : null}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="mt-1 w-full rounded-xl font-semibold"
-                      onClick={() => setMainTab("structure")}
-                    >
-                      <GitBranch className="mr-2 size-4" />
-                      Entity structure
-                    </Button>
-                  </CardContent>
-                </Card>
-              </aside>
-            </div>
             </div>
           </TabsContent>
 
@@ -1651,9 +1661,9 @@ export function EntityDetailWorkspace({
       </Tabs>
 
       {/* MODALS */}
-      <CrmModalShell 
-        open={entitySwitcherOpen} 
-        onClose={() => setEntitySwitcherOpen(false)} 
+      <CrmModalShell
+        open={entitySwitcherOpen}
+        onClose={() => setEntitySwitcherOpen(false)}
         title="Switch entity"
         subtitle={
           scopedClientRecordId?.trim()
@@ -1760,6 +1770,12 @@ export function EntityDetailWorkspace({
           </div>
         </div>
       )}
+
+      <PlanUpgradeModal
+        open={planUpgradeOpen}
+        onClose={() => { setPlanUpgradeOpen(false); setPlanUpgradeReason(null); }}
+        reason={planUpgradeReason}
+      />
     </div>
   );
 }

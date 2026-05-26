@@ -8,7 +8,8 @@ import { useCrmLeadsQuery } from "@/hooks/use-crm-leads";
 import { useCrmContactsQuery } from "@/hooks/use-crm-contacts";
 import { useTasksSummaryQuery } from "@/hooks/use-tasks-summary";
 import { useCrmEntities } from "@/hooks/crm/use-crm";
-import { Loader2, Share2, Table } from "lucide-react";
+import { ChevronLeft, Loader2, Share2, Table } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -65,6 +66,7 @@ function snapshotToCsv(
 }
 
 export function PortalReportsView() {
+  const router = useRouter();
   const [range, setRange] = React.useState<"daily" | "weekly" | "monthly" | "all">("monthly");
   const [reportTab, setReportTab] = React.useState<"all" | "crm" | "tasks" | "billing" | "files">("all");
   const { data, isLoading, error, refetch } = useReportSnapshotQuery(range);
@@ -235,192 +237,250 @@ export function PortalReportsView() {
   ] as const;
 
   return (
-    <div className="mx-auto max-w-[1100px] space-y-6 p-4 md:p-8">
+    <div className="space-y-6 p-6 max-w-[1600px] mx-auto min-h-screen bg-background">
+
+      {/* ── Back button ── */}
       <div>
-        <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-[#6366F1]">Reporting</p>
-        <h1 className="mt-1 text-3xl font-black tracking-tight">Workspace reports</h1>
-        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-          Workspace-wide metrics (same engine as the dashboard), CRM clients, leads, contacts, and tasks — export as
-          PDF or CSV for clients or auditors.
-        </p>
+        <button
+          type="button"
+          onClick={() => router.back()}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-border/60 bg-background px-4 py-2 text-sm font-medium text-muted-foreground shadow-sm transition-all duration-200 hover:border-indigo-500/40 hover:bg-indigo-500/5 hover:text-indigo-600 dark:border-white/10 dark:bg-slate-900/50"
+        >
+          <ChevronLeft className="size-4" />
+          Back
+        </button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      {/* ── Header ── */}
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-border/60 pb-5">
+        <div>
+          <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-indigo-500">Reporting</p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-foreground">Workspace reports</h1>
+          <p className="mt-1.5 max-w-2xl text-sm text-muted-foreground">
+            Workspace-wide metrics, CRM clients, leads, contacts, and tasks — export as PDF or CSV for clients or auditors.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button
+            variant="outline"
+            className="h-11 gap-2 rounded-xl border-border/60 px-5 text-sm font-medium transition-all duration-200"
+            onClick={() => void refetch()}
+            disabled={isLoading}
+          >
+            {isLoading ? <Loader2 className="size-4 animate-spin" /> : null}
+            Refresh
+          </Button>
+          <Button
+            variant="outline"
+            className="h-11 gap-2 rounded-xl border-border/60 px-5 text-sm font-medium transition-all duration-200"
+            onClick={shareReport}
+            disabled={!data}
+          >
+            <Share2 className="size-4" /> Share
+          </Button>
+          <Button
+            className="h-11 gap-2 rounded-xl bg-indigo-600 px-5 font-medium text-white shadow-sm hover:bg-indigo-700 transition-all duration-200 cursor-pointer"
+            onClick={downloadPdf}
+            disabled={!data}
+          >
+            Export PDF
+          </Button>
+          <Button
+            className="h-11 gap-2 rounded-xl bg-indigo-600 px-5 font-medium text-white shadow-sm hover:bg-indigo-700 transition-all duration-200 cursor-pointer"
+            onClick={downloadCsv}
+            disabled={!data}
+          >
+            <Table className="size-4" /> Export CSV
+          </Button>
+        </div>
+      </div>
+
+      {/* ── Filter toolbar ── */}
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-border/60 bg-muted/20 p-4 backdrop-blur-sm dark:border-white/10 dark:bg-slate-900/30">
+        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Range</span>
         {(["daily", "weekly", "monthly", "all"] as const).map((r) => (
           <button
             key={r}
             type="button"
             onClick={() => setRange(r)}
             className={cn(
-              "rounded-full border px-3 py-1.5 text-xs font-semibold uppercase tracking-wide transition",
+              "h-9 rounded-xl border px-4 text-xs font-semibold uppercase tracking-wide transition-all duration-200",
               range === r
-                ? "border-[#6366F1] bg-[#6366F1]/10 text-[#6366F1]"
-                : "border-border/60 text-muted-foreground hover:bg-muted/50",
+                ? "border-indigo-500/40 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
+                : "border-border/60 bg-background text-muted-foreground hover:bg-muted/50",
             )}
           >
             {r}
           </button>
         ))}
-        <Button variant="outline" size="sm" className="ml-auto gap-1" onClick={() => void refetch()} disabled={isLoading}>
-          {isLoading ? <Loader2 className="size-3.5 animate-spin" /> : null}
-          Refresh
-        </Button>
-        <Button size="sm" variant="outline" className="gap-1" onClick={shareReport} disabled={!data}>
-          <Share2 className="size-3.5" /> Share
-        </Button>
-        <Button size="sm" className="gap-1 bg-[#111827] text-white dark:bg-white dark:text-black" onClick={downloadPdf} disabled={!data}>
-          PDF
-        </Button>
-        <Button size="sm" variant="secondary" className="gap-1" onClick={downloadCsv} disabled={!data}>
-          <Table className="size-3.5" /> CSV
-        </Button>
+
+        <div className="mx-2 h-5 w-px bg-border/60" />
+
+        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">View</span>
+        <div className="inline-flex rounded-xl border border-border/60 bg-background/60 p-1 dark:border-white/10">
+          {(["all", "crm", "tasks", "billing", "files"] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setReportTab(t)}
+              className={cn(
+                "rounded-lg px-4 py-1.5 text-xs font-semibold uppercase tracking-wide transition-all duration-200",
+                reportTab === t
+                  ? "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="inline-flex rounded-xl border border-border/60 bg-muted/20 p-1">
-        {(["all", "crm", "tasks", "billing", "files"] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => setReportTab(t)}
-            className={cn(
-              "rounded-lg px-3 py-1.5 text-xs font-semibold uppercase tracking-wide",
-              reportTab === t ? "bg-[#6366F1]/15 text-[#6366F1]" : "text-muted-foreground",
-            )}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
-
+      {/* ── Error ── */}
       {error ? (
-        <p className="text-sm text-destructive" role="alert">
-          {(error as Error).message}
-        </p>
+        <div className="rounded-2xl border border-destructive/30 bg-destructive/5 px-5 py-4" role="alert">
+          <p className="text-sm font-medium text-destructive">{(error as Error).message}</p>
+        </div>
       ) : null}
 
+      {/* ── KPI cards ── */}
       {isLoading ? (
-        <div className="flex min-h-[200px] items-center justify-center">
-          <Loader2 className="size-10 animate-spin text-[#6366F1]" />
+        <div className="flex min-h-[200px] items-center justify-center rounded-2xl border border-border/60 bg-card dark:border-white/10">
+          <Loader2 className="size-10 animate-spin text-indigo-500" />
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
           {reportCards
             .filter((c) => reportTab === "all" || reportTab === c.key)
             .map((card) => (
-              <Card className="border-border/60" key={card.title}>
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-base">{card.title}</CardTitle>
-                </CardHeader>
-                <CardContent className="text-sm text-muted-foreground">
-                  <p className="text-2xl font-bold tabular-nums text-foreground">
-                    {card.total != null ? String(card.total) : "—"}
-                  </p>
-                  <p className="mt-1">{card.sub}</p>
-                </CardContent>
-              </Card>
+              <div
+                key={card.title}
+                className="rounded-2xl border border-border/60 bg-card p-6 shadow-sm transition-all duration-200 hover:shadow-md dark:border-white/10 dark:bg-slate-900/50"
+              >
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{card.title}</p>
+                <p className="mt-1 text-3xl font-bold tracking-tight text-foreground">
+                  {card.total != null ? String(card.total) : "—"}
+                </p>
+                <p className="mt-1.5 text-xs text-muted-foreground">{card.sub}</p>
+              </div>
             ))}
         </div>
       )}
 
+      {/* ── Detail grid ── */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="border-border/60">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">CRM clients (entities)</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1 text-sm">
+
+        {/* CRM clients */}
+        <div className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm dark:border-white/10 dark:bg-slate-900/40">
+          <div className="border-b border-border/60 bg-muted/40 px-5 py-3.5 dark:border-white/10">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">CRM clients (entities)</p>
+          </div>
+          <div className="divide-y divide-border/40 text-sm">
             {crmEntityRows.length === 0 ? (
-              <p className="text-muted-foreground">No CRM entities yet.</p>
+              <p className="px-5 py-4 text-muted-foreground">No CRM entities yet.</p>
             ) : (
               crmEntityRows.map((e) => (
                 <div
                   key={e.id}
-                  className="flex items-center justify-between rounded-md bg-muted/30 px-2 py-1"
+                  className="flex h-14 items-center justify-between px-5 transition-colors hover:bg-muted/30 last:border-0"
                 >
-                  <span className="min-w-0 truncate font-medium">{e.name}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground">
+                  <span className="min-w-0 truncate font-medium text-foreground/90">{e.name}</span>
+                  <span className="shrink-0 rounded-lg border border-border/60 bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground">
                     {e.type} · {e.status}
                   </span>
                 </div>
               ))
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
-        <Card className="border-border/60">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Lead stage distribution</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1 text-sm">
+        {/* Lead stage distribution */}
+        <div className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm dark:border-white/10 dark:bg-slate-900/40">
+          <div className="border-b border-border/60 bg-muted/40 px-5 py-3.5 dark:border-white/10">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Lead stage distribution</p>
+          </div>
+          <div className="divide-y divide-border/40 text-sm">
             {Object.entries(leadsByStage).map(([k, v]) => (
-              <div key={k} className="flex items-center justify-between rounded-md bg-muted/30 px-2 py-1">
-                <span className="text-muted-foreground">{k}</span>
-                <span className="font-semibold">{v}</span>
+              <div key={k} className="flex h-14 items-center justify-between px-5 transition-colors hover:bg-muted/30">
+                <span className="text-foreground/90">{k}</span>
+                <span className="rounded-lg border border-indigo-500/20 bg-indigo-500/10 px-3 py-0.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400">{v}</span>
               </div>
             ))}
-            {Object.keys(leadsByStage).length === 0 ? <p className="text-muted-foreground">No lead data</p> : null}
-          </CardContent>
-        </Card>
+            {Object.keys(leadsByStage).length === 0 ? (
+              <p className="px-5 py-4 text-muted-foreground">No lead data</p>
+            ) : null}
+          </div>
+        </div>
 
-        <Card className="border-border/60">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Task execution</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1 text-sm">
+        {/* Task execution */}
+        <div className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm dark:border-white/10 dark:bg-slate-900/40">
+          <div className="border-b border-border/60 bg-muted/40 px-5 py-3.5 dark:border-white/10">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Task execution</p>
+          </div>
+          <div className="divide-y divide-border/40 text-sm">
             {Object.entries(tasksByStatus).map(([k, v]) => (
-              <div key={k} className="flex items-center justify-between rounded-md bg-muted/30 px-2 py-1">
-                <span className="text-muted-foreground">{k}</span>
-                <span className="font-semibold">{v}</span>
+              <div key={k} className="flex h-14 items-center justify-between px-5 transition-colors hover:bg-muted/30">
+                <span className="text-foreground/90">{k}</span>
+                <span className="rounded-lg border border-border/60 bg-muted/40 px-3 py-0.5 text-xs font-semibold text-foreground">{v}</span>
               </div>
             ))}
-            {Object.keys(tasksByStatus).length === 0 ? <p className="text-muted-foreground">No task data</p> : null}
-          </CardContent>
-        </Card>
+            {Object.keys(tasksByStatus).length === 0 ? (
+              <p className="px-5 py-4 text-muted-foreground">No task data</p>
+            ) : null}
+          </div>
+        </div>
 
-        <Card className="border-border/60">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Top leads by score</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-1 text-sm">
+        {/* Top leads by score */}
+        <div className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm dark:border-white/10 dark:bg-slate-900/40">
+          <div className="border-b border-border/60 bg-muted/40 px-5 py-3.5 dark:border-white/10">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Top leads by score</p>
+          </div>
+          <div className="divide-y divide-border/40 text-sm">
             {topLeads.map((lead) => (
-              <div key={lead.id} className="rounded-md bg-muted/30 px-2 py-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-medium">{lead.title}</span>
-                  <span className="font-semibold">{lead.leadScore ?? 0}</span>
+              <div key={lead.id} className="flex h-14 items-center justify-between px-5 transition-colors hover:bg-muted/30">
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-foreground/90">{lead.title}</p>
+                  <p className="text-xs text-muted-foreground">{lead.companyName || "No company"}</p>
                 </div>
-                <p className="text-xs text-muted-foreground">{lead.companyName || "No company"}</p>
+                <span className="ml-4 shrink-0 rounded-lg border border-indigo-500/20 bg-indigo-500/10 px-3 py-0.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                  {lead.leadScore ?? 0}
+                </span>
               </div>
             ))}
-            {topLeads.length === 0 ? <p className="text-muted-foreground">No lead scoring data</p> : null}
-          </CardContent>
-        </Card>
+            {topLeads.length === 0 ? (
+              <p className="px-5 py-4 text-muted-foreground">No lead scoring data</p>
+            ) : null}
+          </div>
+        </div>
       </div>
 
+      {/* ── Workspace metrics deep-dive ── */}
       {data ? (
-        <Card className="border-border/60">
-          <CardHeader>
-            <CardTitle className="text-sm font-medium">Workspace metrics</CardTitle>
+        <div className="overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm dark:border-white/10 dark:bg-slate-900/40">
+          <div className="flex flex-col gap-0.5 border-b border-border/60 bg-muted/40 px-6 py-4 dark:border-white/10">
+            <p className="text-sm font-semibold text-foreground">Workspace metrics</p>
             <p className="text-xs text-muted-foreground">
               Generated {new Date(data.generatedAt).toLocaleString()} · {data.client?.name ?? "Workspace"}
             </p>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-3 md:grid-cols-2">
+          </div>
+          <div className="p-6">
+            <div className="grid gap-4 md:grid-cols-2">
               {Object.entries(data.overview ?? {}).map(([sectionKey, sectionVal]) => {
                 const sectionObj =
                   sectionVal && typeof sectionVal === "object" && !Array.isArray(sectionVal)
                     ? (sectionVal as Record<string, unknown>)
                     : null;
                 return (
-                  <div key={sectionKey} className="rounded-xl border border-border/60 bg-muted/20 p-3">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  <div key={sectionKey} className="rounded-xl border border-border/60 bg-muted/20 p-4 dark:border-white/10">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       {sectionKey.replace(/_/g, " ")}
                     </p>
                     {sectionObj ? (
-                      <div className="mt-2 space-y-1">
+                      <div className="mt-3 space-y-2">
                         {Object.entries(sectionObj)
                           .slice(0, 12)
                           .map(([k, v]) => (
-                            <div key={k} className="flex items-center justify-between gap-2 text-xs">
+                            <div key={k} className="flex items-center justify-between gap-2 border-b border-border/40 pb-2 last:border-0 last:pb-0 text-xs">
                               <span className="text-muted-foreground">{k.replace(/_/g, " ")}</span>
                               <span className="font-semibold text-foreground">
                                 {typeof v === "number" || typeof v === "string" ? String(v) : "—"}
@@ -435,8 +495,8 @@ export function PortalReportsView() {
                 );
               })}
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       ) : null}
     </div>
   );

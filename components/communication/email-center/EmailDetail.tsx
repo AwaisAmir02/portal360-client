@@ -565,7 +565,7 @@ export function EmailDetail({
           AI Reply
         </Button>
 
-        <Dropdown>
+        {/* <Dropdown>
           <DropdownTrigger>
             <Button size="sm" variant="ghost" className="h-8 gap-1.5 text-xs">
               <StatusIcon status={message.status} />
@@ -580,7 +580,7 @@ export function EmailDetail({
             <DropdownItem key="IN_PROGRESS">In Progress</DropdownItem>
             <DropdownItem key="CLOSED">Closed</DropdownItem>
           </DropdownMenu>
-        </Dropdown>
+        </Dropdown> */}
 
         <div className="relative" ref={tagPickerRef}>
           <Button

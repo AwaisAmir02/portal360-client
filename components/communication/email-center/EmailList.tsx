@@ -238,16 +238,16 @@ function BulkActionBar({
   }
 
   return (
-    <div className="flex items-center gap-1.5 rounded-lg border border-[#6366F1]/30 bg-[#6366F1]/5 px-3 py-1.5">
-      <span className="min-w-6 text-center text-xs font-semibold text-[#6366F1]">
+    <div className="flex flex-wrap items-center gap-1.5 overflow-x-auto rounded-lg border border-[#6366F1]/30 bg-[#6366F1]/5 px-3 py-1.5">
+      <span className="flex-shrink-0 min-w-6 text-center text-xs font-semibold text-[#6366F1]">
         {count}
       </span>
-      <span className="text-xs text-muted-foreground">selected</span>
+      <span className="flex-shrink-0 text-xs text-muted-foreground">selected</span>
       <div className="mx-1 h-3 w-px bg-border/60" />
 
       <button
         onClick={markRead}
-        className="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="flex-shrink-0 flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
         title="Mark as read"
       >
         <MailOpen className="size-3.5" />
@@ -255,7 +255,7 @@ function BulkActionBar({
       </button>
       <button
         onClick={markUnread}
-        className="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="flex-shrink-0 flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
         title="Mark as unread"
       >
         <Mail className="size-3.5" />
@@ -265,7 +265,7 @@ function BulkActionBar({
       {allTags.length > 0 && (
         <Dropdown>
           <DropdownTrigger>
-            <button className="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground">
+            <button className="flex-shrink-0 flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground">
               <Tag className="size-3.5" />
               Tag
             </button>
@@ -285,14 +285,14 @@ function BulkActionBar({
 
       <button
         onClick={archive}
-        className="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="flex-shrink-0 flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground"
       >
         <Archive className="size-3.5" />
         Archive
       </button>
       <button
         onClick={trash}
-        className="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-red-500/70 hover:bg-muted hover:text-red-600"
+        className="flex-shrink-0 flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-red-500/70 hover:bg-muted hover:text-red-600"
       >
         <Trash2 className="size-3.5" />
         Delete
@@ -300,7 +300,7 @@ function BulkActionBar({
 
       <button
         onClick={onClear}
-        className="ml-auto flex size-5 items-center justify-center rounded-md hover:bg-muted"
+        className="ml-auto flex-shrink-0 flex size-5 items-center justify-center rounded-md hover:bg-muted"
       >
         <X className="size-3 text-muted-foreground" />
       </button>
